@@ -1,0 +1,29 @@
+# LatchMap
+
+**If we stop accepting a passkey signature algorithm at cutoff, which accounts can still sign in?** LatchMap is an offline, read-only CLI in development. It will compare policies against the same accounts and explain what changed, what was already true, and what the records cannot establish.
+
+## First working milestone
+
+The Phase 11 target is `latchmap assess --example twelve --policy examples/cutoff.json`. **There is no runnable command yet.** The first fixture has 12 synthetic accounts, including a dormant account, an empty account, and an account with missing records. Every account needs an explanation; totals alone are not enough.
+
+| Outcome | What the reader can conclude |
+| --- | --- |
+| Can sign in directly | A verified target passkey or another eligible direct method works under the policy. Report these two groups separately. |
+| Needs account recovery | No direct method qualifies. An approved recovery route exists; recovery has not necessarily happened. |
+| No eligible method | Complete records rule out both direct sign-in and recovery within the stated scope. |
+| Not enough information | A missing fact could change the answer. Say which fact, rather than calling the account locked out. |
+
+## Who uses it
+
+- **Offline analyst:** Compare the same accounts under both policies. Ask for K's recovery status and L's missing method records; do not count either as locked out.
+- **Identity engineer:** Trace B's replacement to its enrollment authority. Explain why it counts in the planned case but not the emergency case. Test uncertain behavior only in an authorized, isolated lab.
+- **Security reviewer:** Ask for a successful sign-in test of H's exact replacement. A saved passkey proves registration, not access. Check the scope and date of the evidence before accepting a retest.
+- **Release maintainer:** Reject an assessment that drops dormant I or empty J. Trace the expected result to the tested revision; check privacy, package contents, and publication rights before release.
+
+## Scope and authority
+
+Assessment reads local files. It must not call providers, open a listener, change an account, or send telemetry. The separate reference lab is for disposable synthetic identities only. No hosted dashboard, remote discovery, credential extraction, custom cryptography, recovery service, or production enforcement. An algorithm in an example is not a claim that it is broken. A report is not permission to change a policy.
+
+The organization owns the cutoff, acceptable assurance, recovery, incident response, and any decision to share results. The project maintainer owns the release, not those decisions.
+
+[Glossary and decision owners](docs/decisions.md) · [Trust boundaries](docs/boundaries.md) · [Phase 1 walkthroughs](docs/phase-1-review.md) · [Approved design](docs/design.md) · [Progress](docs/progress.md) · [Development rules](AGENTS.md)
