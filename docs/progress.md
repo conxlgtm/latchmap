@@ -4,7 +4,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 
 | Phase | Status | Owner and reviewer | Tested commit | Evidence |
 | --- | --- | --- | --- | --- |
-| 1 | Technical checks passed; human reading check not run | Implementing assistant; original tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [CR-1](design.md#human-reading-check) |
+| 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
 | 2 | | | | |
 | 3 | | | | |
 | 4 | | | | |
@@ -72,11 +72,4 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 - **Observed:** All 12 account rows matched F1. Confirmed direct access was 10 current, 6 planned, and 5 emergency. In disposable copies, removing one of C's source rows changed only the input digest. Changing B's emergency label changed the outcome digest and emergency recount, not the inputs or planned recount. The independent proof that expires at midnight remained valid on both sides of the frozen comparison.
 - **Consent:** In the Figma player, “Do this later” returned to the one original, ready passkey. “Continue to browser” reached the waiting screen. The unsafe last-path case reported no attempt. These are prototype observations, not tests of an authenticator.
 - **Checks:** Markdown lint passed on nine files. All 24 local links and anchors resolved. Both complete PNGs matched their recorded dimensions and digests.
-- **Human evidence:** [CR-1](design.md#human-reading-check) was not run. There are no reader answers to score. Phase 2 remains on hold.
-
-To share the frozen packet without the answer key or other project files:
-
-```sh
-git archive --format=zip --output="${TMPDIR:-/tmp}/latchmap-CR-1.zip" \
-  132183df6ae515511e41bc900bedc192b1500746:docs/evidence/reading
-```
+- **Owner decision:** The formal reader check is no longer required. The [design record](design.md#report-screenshots) keeps the informal feedback and the open spacing issue. Phase 1 makes no usability-study claim.
