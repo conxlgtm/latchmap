@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "fixtures/src",
+    "outDir": "fixtures/dist",
+    "noEmit": false,
+    "noEmitOnError": true,
+    "declaration": true
+  },
+  "include": ["fixtures/src/**/*"]
+}

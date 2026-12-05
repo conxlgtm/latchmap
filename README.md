@@ -4,7 +4,7 @@
 
 ## First working milestone
 
-The Phase 11 target is `latchmap assess --example twelve --policy examples/cutoff.json`. **There is no runnable command yet.** The first fixture has 12 synthetic accounts, including a dormant account, an empty account, and an account with missing records. Every account needs an explanation; totals alone are not enough.
+The Phase 11 target is `latchmap assess --example twelve --policy examples/cutoff.json`. **The assessment command is not implemented yet.** The first fixture has 12 synthetic accounts, including a dormant account, an empty account, and an account with missing records. Every account needs an explanation; totals alone are not enough.
 
 | Outcome | What the reader can conclude |
 | --- | --- |
@@ -19,6 +19,18 @@ The Phase 11 target is `latchmap assess --example twelve --policy examples/cutof
 - **Identity engineer:** Trace B's replacement to its enrollment authority. Explain why it counts in the planned case but not the emergency case. Test uncertain behavior only in an authorized, isolated lab.
 - **Security reviewer:** Ask for a successful sign-in test of H's exact replacement. A saved passkey proves registration, not access. Check the scope and date of the evidence before accepting a retest.
 - **Release maintainer:** Reject an assessment that drops dormant I or empty J. Trace the expected result to the tested revision; check privacy, package contents, and publication rights before release.
+
+## Development
+
+Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). From a clean checkout, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm check
+```
+
+The build compiles synthetic fixture code. The checks cover formatting, lint, types, package boundaries, and fast tests. They do not contact an identity provider or require a browser or database.
 
 ## Scope and authority
 

@@ -1,0 +1,8 @@
+packages:
+  - fixtures
+  - packages/*
+  - apps/*
+
+engineStrict: true
+saveExact: true
+strictPeerDependencies: true

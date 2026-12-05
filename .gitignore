@@ -1,0 +1,22 @@
+# External briefs and local credentials
+LatchMap-*.md
+**/.env
+**/.env.*
+!**/.env.example
+
+# Assessment outputs, disposable lab state, and browser artifacts
+**/scratch/
+**/reports/
+**/.lab/
+**/lab-state/
+**/playwright/.auth/
+**/playwright-report/
+**/test-results/
+**/blob-report/
+
+# Workspace dependencies and generated files
+**/node_modules/
+**/.pnpm-store/
+**/dist/
+**/coverage/
+**/*.tsbuildinfo

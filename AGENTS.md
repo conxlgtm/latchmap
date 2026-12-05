@@ -12,17 +12,15 @@
 
 - Prefer small, idiomatic TypeScript modules with one owner for each rule. Keep the classifier pure. Parse untrusted data as `unknown` at the boundary; pass validated values inward. Use discriminated unions and exhaustive branches for policy and evidence states. Do not encode “unknown” as zero, false, or an empty list.
 - Keep I/O, clocks, randomness, CLI formatting, and lab state outside the domain. Supply the observation instant and seed explicitly where relevant. Do not add a dependency or abstraction without a concrete use. Use maintained protocol libraries; do not implement cryptography.
-- Use two spaces, UTF-8, LF, a final newline, and the project formatter. Do not hand-align prose tables. Phase 2 must pin the runtime, package manager, formatter, and type-aware linter. Its `pnpm check` must fail on format drift, lint errors, type errors, forbidden imports, and failed fast tests. Do not add a placeholder command or claim CI coverage before it exists.
+- Use two spaces, UTF-8, LF, and a final newline. Use the pinned formatter for code and configuration. Markdown uses compact tables and Markdownlint. Keep the runtime, package manager, and development tools pinned.
 - Use strict type checking. Prefer narrowing over casts. Avoid `any`, non-null assertions, blanket lint exceptions, or ignored compiler errors. If an exception is necessary, limit it to one site and document the invariant that makes it safe.
 - Test observable results with independently derived expectations. Cover boundaries, partial evidence, rejected operations, and affected callers. Never generate a fixture's expected answer from the classifier under test. Keep the first failing case and seed; a retry cannot turn a failed gate into a pass.
 - Review behavior and expectation changes together. Record the exact tested revision and limitations in [the ledger](docs/progress.md).
 - Block the change for unauthorized acceptance, re-enabling distrusted authority, premature retirement, cross-account effects, successful replay, private-data leaks, silent truncation, false evidence claims, corrupt artifacts, or wrong material counts. Add a regression before closing the defect.
 - Keep commits small. Use a public-safe Git identity and no coauthor trailer. Do not commit either external brief, credentials, generated reports, or lab state. A local commit or configured remote is not approval to push or publish.
 
-## Check Markdown now
+## Run local checks
 
-With Node.js 22 or newer, run the pinned linter from the repository root. Add `--fix` after the package name to apply its formatting fixes. Installing the development tool can require network access; linting does not.
+Use the versions and commands in the [development instructions](README.md#development). Run `pnpm check` before submitting. It must fail on format drift, lint errors, type errors, forbidden imports, or failed fast tests. Add a new check only when it exercises working code.
 
-```sh
-npx --yes --ignore-scripts markdownlint-cli2@0.24.2 README.md AGENTS.md 'docs/**/*.md'
-```
+Build test fixtures from synthetic values. Keep the fixture workspace private and out of product imports. Only the future CLI distribution may become public. The workspace root and every other workspace remain private.
