@@ -4,7 +4,10 @@ import { makeSyntheticInput } from "../src/synthetic-input.js";
 test("the input contains only its tag and two reserved account IDs", () => {
   expect(makeSyntheticInput()).toStrictEqual({
     kind: "synthetic",
-    accountIds: ["latchmap:synthetic:account:1", "latchmap:synthetic:account:2"],
+    accountIds: [
+      "latchmap:synthetic:account:1",
+      "latchmap:synthetic:account:2",
+    ],
   });
 });
 

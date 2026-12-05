@@ -1,5 +1,5 @@
 {
   // Keep a paragraph or table row on one line so edits stay local.
   "MD013": false,
-  "MD060": { "style": "compact" }
+  "MD060": { "style": "compact" },
 }
