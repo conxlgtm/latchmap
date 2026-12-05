@@ -5,6 +5,7 @@
 - Use synthetic accounts and fixtures you can distribute. Test only systems you own or have explicit permission to use in isolation. Keep production credentials, customer records, raw provider exports, remote targets, and third-party accounts out of development, CI, demos, issues, and commits.
 - An assessment reads local files, writes only requested outputs and private scratch, and sends nothing. Do not fetch remote references, load plugins from input, follow links to providers, or change source files. Never implement credential extraction, remote probing, recovery bypass, or enforcement against real accounts.
 - Keep the reference relying party (RP), browser profiles, and test controls outside the CLI execution path. Use disposable local state. Never export a private key from its test authenticator. Do not log secrets or raw credential identifiers. Do not attach browser traces or private reports to a public issue.
+- In the lab, get the account holder's explicit consent before opening a device creation prompt. “Do this later” must not open the prompt, save a replacement, or retire a credential. Consent to create is not consent to retire.
 - A policy preference, saved registration, session, simulation, or passing test does not authorize retirement. Decide with current scoped policy and evidence. Missing authority denies execution; material missing evidence stays unknown in analysis. Recovery eligibility is not completed recovery.
 
 ## Write and check changes
@@ -23,5 +24,5 @@
 With Node.js 22 or newer, run the pinned linter from the repository root. Add `--fix` after the package name to apply its formatting fixes. Installing the development tool can require network access; linting does not.
 
 ```sh
-npx --yes --ignore-scripts markdownlint-cli2@0.24.2 README.md AGENTS.md 'docs/*.md'
+npx --yes --ignore-scripts markdownlint-cli2@0.24.2 README.md AGENTS.md 'docs/**/*.md'
 ```

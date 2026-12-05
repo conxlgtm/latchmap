@@ -20,6 +20,7 @@
 
 | Owner | Decision the tool cannot make |
 | --- | --- |
+| Account holder | Opt in to creating a replacement before the lab opens the device prompt, or choose “Do this later” without changing either credential. Sign-in and organizational policy cannot supply this consent. Retiring the selected old passkey requires a separate choice after proof and continuity checks. |
 | Organization's identity owner | Choose RP scope, assurance, sources, targets, cutoff, independent paths, and retirement criteria. Authorize policy changes separately from assessment. |
 | Incident lead and recovery owner | Set the incident window and trusted history anchor. Decide what to quarantine. Require fresh independent proof, or recovery with sufficient assurance outside the affected trust domain. An email on file is not approval. |
 | Data owner and privacy reviewer | Authorize collection, retention, scratch disposal, recipients, and disclosure across releases. Keep identifying records inside the organization's boundary. |
@@ -34,4 +35,4 @@
 | CLI package name | Candidate: `latchmap` on npm. Not reserved or approved. | Release maintainer must check registry ownership, confusingly similar names, trademarks, repository rights, and publish access. If occupied, record a new or scoped name before publishing. |
 | Distribution | One public CLI package is intended. The reference RP and harness are source-only. | Release maintainer approves the actual allowlist and verified bytes. Configuring a Git remote grants no publication authority. |
 | Typography | Newsreader Medium for headings, Public Sans for body text, IBM Plex Mono for terminal text and tabular digits. | All three use SIL OFL 1.1. No font files ship in Phase 1. If bundled later, use local assets and retain the upstream notices: [Newsreader](https://github.com/google/fonts/blob/main/ofl/newsreader/OFL.txt), [Public Sans](https://github.com/google/fonts/blob/main/ofl/publicsans/OFL.txt), [IBM Plex Mono](https://github.com/google/fonts/blob/main/ofl/ibmplexmono/OFL.txt). |
-| Design baseline | Approved for implementation: LM-D1. | [Review record and limits](design.md). Re-review affected surfaces when the design changes. |
+| Design baseline | LM-D1 passed technical review. The separate human reading decision applies to the frozen CR-1 packet. | [Review record and limits](design.md). Re-review affected surfaces when the design changes. |

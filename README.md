@@ -26,4 +26,4 @@ Assessment reads local files. It must not call providers, open a listener, chang
 
 The organization owns the cutoff, acceptable assurance, recovery, incident response, and any decision to share results. The project maintainer owns the release, not those decisions.
 
-[Glossary and decision owners](docs/decisions.md) · [Trust boundaries](docs/boundaries.md) · [Phase 1 walkthroughs](docs/phase-1-review.md) · [Approved design](docs/design.md) · [Progress](docs/progress.md) · [Development rules](AGENTS.md)
+[Glossary and decision owners](docs/decisions.md) · [Trust boundaries](docs/boundaries.md) · [Phase 1 walkthroughs](docs/phase-1-review.md) · [Design review](docs/design.md) · [Progress](docs/progress.md) · [Development rules](AGENTS.md)

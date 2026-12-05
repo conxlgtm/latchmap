@@ -1,27 +1,29 @@
 # Phase 1 review: three cutoff questions
 
-This is a tabletop review of the [charter](../README.md) and [trust boundaries](boundaries.md). The planned and emergency cases use the synthetic F1 accounts. The provider case uses a separate illustrative export with no known account population. None of the answers comes from a running classifier.
+This is a tabletop review of the [charter](../README.md) and [trust boundaries](boundaries.md). The [input facts](phase-1-inputs.md) describe F1 and a separate provider export. The account labels below are independently reviewed expectations, not inputs or classifier output.
 
 ## 1. Planned retirement
 
-**Question:** At the cutoff, who can still sign in if the RP stops accepting the source? Hold account facts fixed. Compare the current policy (r1) and refusal policy (r2), not the start and end of a campaign. The records are dated `2027-01-31T23:59:59Z`; r2 takes effect at `2027-02-01T00:00:00Z`. ES256 (−7) and RS256 (−257) illustrate source and target; neither is a security recommendation.
+**Question:** Which accounts would retain direct sign-in if the RP refused the source? Evaluate both sides at `2027-01-31T23:59:59Z`, under the same r1 policy, account facts, evidence ages, and session state. On the second side only, refuse ES256 (−7) for authentication. The revision scheduled for `2027-02-01T00:00:00Z` identifies the source to refuse. Do not advance time or apply the rest of that revision. RS256 (−257) is the illustrative target.
+
+For example, an otherwise eligible independent proof that expires at midnight is still valid on **both** sides. Losing that proof at midnight is a time effect, not a loss caused by source refusal. This counterexample does not add an account to F1.
 
 T = verified target; O = other direct path (including the accepted source under r1); R = recovery only; N = no eligible method in complete records; U = unknown. Each row is one RP account.
 
-| Account | r1 | r2 | Reason |
-| --- | --- | --- | --- |
-| A | T | T | The verified target predates the campaign. |
-| B | T | T | The new target has qualifying proof. Routine policy accepts its authority. |
-| C | T | T | The new target is proved. Two source credentials still belong to one account. |
-| D | O | O | An independent direct method survives refusal. |
-| E | O | O | An independent direct method works; the account has no source. |
-| F | O | O | The independent method works even though target accessibility is unknown. |
-| G | O | R | The source was the only direct path. An approved recovery route remains. |
-| H | O | R | The target is saved but unproved. Only recovery qualifies after refusal. |
-| I | O | N | The source was the only path. The dormant account stays in the denominator. |
-| J | N | N | Complete, empty records. The access problem predates refusal. |
-| K | O | U | Direct loss is certain, but the records do not establish recovery status. |
-| L | U | U | Credential and method coverage is missing. Direct and recovery status remain unknown. |
+| Account | Current | Planned refusal | Emergency distrust | Reason |
+| --- | --- | --- | --- | --- |
+| A | T | T | T | The pre-existing target has independent authority. |
+| B | T | T | N | The new target has qualifying proof. Only the incident variant makes its sole enrollment authority suspect. |
+| C | T | T | T | The new target is proved and independent. Two source credentials still belong to one account. |
+| D | O | O | O | An independent direct method survives refusal. |
+| E | O | O | O | An independent direct method works; the account has no source. |
+| F | O | O | O | The independent method works even though target accessibility is unknown. |
+| G | O | R | R | The source was the only direct path. An approved recovery route remains. |
+| H | O | R | R | The target is saved but unproved. Only recovery qualifies after refusal. |
+| I | O | N | N | The source was the only path. The dormant account stays in the denominator. |
+| J | N | N | N | Complete, empty records. The access problem predates refusal. |
+| K | O | U | U | Direct loss is certain, but the records do not establish recovery status. |
+| L | U | U | U | Credential and method coverage is missing. Direct and recovery status remain unknown. |
 
 | Same 12 accounts | T | O | R | N | U | Confirmed direct |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -35,7 +37,7 @@ G, H, I, and K lose direct access. Including J, five definitely lack direct acce
 
 ## 2. Emergency loss of trust
 
-**Question:** At the same boundary, which sign-in paths survive distrust of both the source and authority derived solely from it? Start from the same pre-incident facts. In this variant B's replacement was enrolled solely under suspect authority during the incident window. It has no independent path or recovery. Quarantine the replacement: B changes from T to N. A and C have independently established authority. No source path revives; five accounts retain confirmed direct access.
+**Question:** At the same pre-cutoff instant, which sign-in paths survive distrust of the source and authority derived solely from it? Use the same facts and clock as the planned pair, plus the incident assumptions in F1. B's replacement was enrolled solely under suspect authority during the incident window. It has no independent path or recovery. Quarantine the replacement in this preview: B changes from T to N. A and C retain independently established authority. No source path revives; five accounts retain confirmed direct access.
 
 **Forbidden:** Do not clear known distrust with an older policy or restored snapshot. Do not authorize enrollment, proof, or sensitive actions from a suspect session. Assessment never executes a production quarantine. **Unknown when:** Without a trusted external history anchor, continuity is unverified: withhold a positive safety verdict even if all other facts are known. Also withhold that verdict if incident timing, enrollment lineage, or independence is unknown and could change the answer. **Owner:** The incident lead verifies the anchor and scope. The identity owner requires fresh independent proof before relying on a suspect replacement.
 
@@ -49,9 +51,25 @@ G, H, I, and K lose direct access. Including J, five definitely lack direct acce
 
 The charter answers all three questions without granting production authority. Each trust boundary has a misuse, a mitigation, a test owner, and a remaining risk. The Phase 1 evidence is the reviewed reasoning and account arithmetic. Parser, classifier, browser, database, and release behavior remain untested.
 
-To recount the planned transitions from the reviewed account rows, run this from the repository root. Each output row gives the number of accounts, the current bucket, and the refusal bucket.
+## Reproduce the counts
+
+From the repository root, tally the hand-reviewed account rows for all three views. These counts check the expected outcomes; they do not run a classifier.
 
 ```sh
-awk -F ' *[|] *' '$2 ~ /^[A-L]$/ {print $3, $4}' docs/phase-1-review.md |
-  LC_ALL=C sort | uniq -c
+awk -F ' *[|] *' '
+  $2 ~ /^[A-L]$/ { for (i=3; i<=5; i++) n[i,$i]++ }
+  END {
+    split("current planned emergency", view, " ")
+    for (i=3; i<=5; i++)
+      printf "%s: T=%d O=%d R=%d N=%d U=%d direct=%d\n", view[i-2],
+        n[i,"T"], n[i,"O"], n[i,"R"], n[i,"N"], n[i,"U"], n[i,"T"]+n[i,"O"]
+  }' docs/phase-1-review.md
+```
+
+Identify the inputs and the oracle separately. The first command hashes the exact input document bytes. The second hashes 12 sorted `account:current:planned:emergency` lines, each ending in LF. Changing C's source-row count changes the input digest even if all four fields in every oracle line stay the same.
+
+```sh
+sha256sum docs/phase-1-inputs.md
+awk -F ' *[|] *' '$2 ~ /^[A-L]$/ {print $2 ":" $3 ":" $4 ":" $5}' docs/phase-1-review.md |
+  LC_ALL=C sort | sha256sum
 ```
