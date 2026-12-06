@@ -113,6 +113,32 @@ assert.partialDeepStrictEqual(JSON.parse(sample), {
     gate: "not-requested",
   },
 });
+copyFileSync(
+  join(consumer, "node_modules", manifest.name, "dist/registry.json"),
+  join(consumer, "registry.json"),
+);
+const checkedRegistry = execFileSync(
+  process.execPath,
+  [
+    ...restricted,
+    installed,
+    "validate",
+    "--input",
+    "registry.json",
+    "--format",
+    "json",
+  ],
+  cwd,
+);
+assert.partialDeepStrictEqual(JSON.parse(checkedRegistry), {
+  inputKind: "registry",
+  disposition: {
+    execution: "complete",
+    evidence: "not-applicable",
+    decision: "unevaluated",
+    gate: "not-requested",
+  },
+});
 writeFileSync(
   join(consumer, "gate.json"),
   JSON.stringify({

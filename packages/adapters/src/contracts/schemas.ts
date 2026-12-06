@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { capabilities, registry } from "./capabilities.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
@@ -21,6 +22,8 @@ export const contracts = {
   limits,
   validation,
   inventory,
+  capabilities,
+  registry,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

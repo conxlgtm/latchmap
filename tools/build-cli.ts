@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
 
@@ -21,12 +21,15 @@ try {
 } finally {
   await bundle.close();
 }
+copyFileSync(
+  new URL("../data/registry/initial.json", import.meta.url),
+  join(out, "registry.json"),
+);
 
 // Keep the upstream copyright and permission notices with the bundled code.
-const adapters = createRequire(
-  new URL("../packages/adapters/package.json", import.meta.url),
-);
+const adapters = new URL("../packages/adapters/package.json", import.meta.url);
 const notices = [
+  ["canonicalize", "LICENSE"],
   ["zod", "LICENSE"],
   ["jsonc-parser", "LICENSE.md"],
 ] as const;
@@ -34,8 +37,9 @@ writeFileSync(
   join(out, "THIRD-PARTY-NOTICES.txt"),
   notices
     .map(([pkg, file]) => {
-      const dir = dirname(adapters.resolve(`${pkg}/package.json`));
-      return `${pkg}\n${readFileSync(join(dir, file), "utf8").trimEnd()}\n`;
+      const manifest = findPackageJSON(pkg, adapters);
+      if (!manifest) throw new Error(`Missing bundled package: ${pkg}`);
+      return `${pkg}\n${readFileSync(join(dirname(manifest), file), "utf8").trimEnd()}\n`;
     })
     .join("\n"),
 );

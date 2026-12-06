@@ -539,7 +539,10 @@
             }
           ]
         },
-        "inputKind": { "type": "string", "enum": ["limits", "validation"] },
+        "inputKind": {
+          "type": "string",
+          "enum": ["limits", "validation", "registry", "capabilities"]
+        },
         "summary": {
           "type": "object",
           "properties": {

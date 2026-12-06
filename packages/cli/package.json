@@ -15,6 +15,7 @@
   },
   "files": [
     "dist/main.js",
+    "dist/registry.json",
     "dist/THIRD-PARTY-NOTICES.txt"
   ]
 }

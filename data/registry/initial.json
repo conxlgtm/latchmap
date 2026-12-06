@@ -1,0 +1,344 @@
+{
+  "kind": "registry",
+  "schemaVersion": "1.0",
+  "revision": "registry-20261206-1",
+  "sources": [
+    {
+      "id": "compat-20261206",
+      "reference": "project:compat-20261206"
+    },
+    {
+      "id": "iana-cose",
+      "reference": "https://www.iana.org/assignments/cose/algorithms.csv"
+    },
+    {
+      "id": "rfc8812",
+      "reference": "https://www.rfc-editor.org/rfc/rfc8812"
+    },
+    {
+      "id": "rfc9864",
+      "reference": "https://www.rfc-editor.org/rfc/rfc9864"
+    }
+  ],
+  "algorithms": [
+    {
+      "alg": -257,
+      "label": "RS256",
+      "source": "rfc8812"
+    },
+    {
+      "alg": -48,
+      "label": "ML-DSA-44",
+      "source": "iana-cose"
+    },
+    {
+      "alg": -9,
+      "label": "ESP256",
+      "source": "rfc9864"
+    },
+    {
+      "alg": -7,
+      "label": "ES256",
+      "source": "iana-cose"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "chromium-assert",
+      "alg": -7,
+      "operation": "assert",
+      "lane": "virtual-browser",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": "Chrome-for-Testing",
+        "browserBuild": "156.0.8078.4",
+        "provider": "Chrome-DevTools-Protocol",
+        "authenticator": "CDP-CTAP2",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "internal"
+      },
+      "class": "observed",
+      "subtype": "virtual-browser",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The synthetic authenticator returned a fresh assertion requiring user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["fresh-assertion"],
+      "supersedes": null
+    },
+    {
+      "id": "chromium-create",
+      "alg": -7,
+      "operation": "create",
+      "lane": "virtual-browser",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": "Chrome-for-Testing",
+        "browserBuild": "156.0.8078.4",
+        "provider": "Chrome-DevTools-Protocol",
+        "authenticator": "CDP-CTAP2",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "internal"
+      },
+      "class": "observed",
+      "subtype": "virtual-browser",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "A new credential was created in the named synthetic context.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["created"],
+      "supersedes": null
+    },
+    {
+      "id": "chromium-verify-assertion",
+      "alg": -7,
+      "operation": "verify-assertion",
+      "lane": "virtual-browser",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": "Chrome-for-Testing",
+        "browserBuild": "156.0.8078.4",
+        "provider": "Chrome-DevTools-Protocol",
+        "authenticator": "CDP-CTAP2",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "internal"
+      },
+      "class": "observed",
+      "subtype": "virtual-browser",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The server verified the signature over a new challenge and required user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["fresh-assertion", "verified-signature"],
+      "supersedes": null
+    },
+    {
+      "id": "chromium-verify-registration",
+      "alg": -7,
+      "operation": "verify-registration",
+      "lane": "virtual-browser",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": "Chrome-for-Testing",
+        "browserBuild": "156.0.8078.4",
+        "provider": "Chrome-DevTools-Protocol",
+        "authenticator": "CDP-CTAP2",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "internal"
+      },
+      "class": "observed",
+      "subtype": "virtual-browser",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The server verified registration and recorded the actual key algorithm with user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["verified-registration"],
+      "supersedes": null
+    },
+    {
+      "id": "nid-assert",
+      "alg": -257,
+      "operation": "assert",
+      "lane": "software-protocol",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": {
+          "state": "not-applicable"
+        },
+        "browserBuild": {
+          "state": "not-applicable"
+        },
+        "provider": "nid-webauthn-emulator",
+        "authenticator": "NID-0.2.18",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "in-process"
+      },
+      "class": "observed",
+      "subtype": "software-protocol",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The synthetic authenticator returned a fresh assertion requiring user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["fresh-assertion"],
+      "supersedes": null
+    },
+    {
+      "id": "nid-create",
+      "alg": -257,
+      "operation": "create",
+      "lane": "software-protocol",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": {
+          "state": "not-applicable"
+        },
+        "browserBuild": {
+          "state": "not-applicable"
+        },
+        "provider": "nid-webauthn-emulator",
+        "authenticator": "NID-0.2.18",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "in-process"
+      },
+      "class": "observed",
+      "subtype": "software-protocol",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "A new credential was created in the named synthetic context.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["created"],
+      "supersedes": null
+    },
+    {
+      "id": "nid-verify-assertion",
+      "alg": -257,
+      "operation": "verify-assertion",
+      "lane": "software-protocol",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": {
+          "state": "not-applicable"
+        },
+        "browserBuild": {
+          "state": "not-applicable"
+        },
+        "provider": "nid-webauthn-emulator",
+        "authenticator": "NID-0.2.18",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "in-process"
+      },
+      "class": "observed",
+      "subtype": "software-protocol",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The server verified the signature over a new challenge and required user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["fresh-assertion", "verified-signature"],
+      "supersedes": null
+    },
+    {
+      "id": "nid-verify-registration",
+      "alg": -257,
+      "operation": "verify-registration",
+      "lane": "software-protocol",
+      "scope": {
+        "environment": "compat-local",
+        "os": "Linux",
+        "osBuild": "7.3.5-x64",
+        "uv": "required",
+        "discoverability": "required",
+        "backupRequirement": "not-required",
+        "verifier": "SimpleWebAuthn",
+        "verifierBuild": "14.1.0-node26.14.0",
+        "browser": {
+          "state": "not-applicable"
+        },
+        "browserBuild": {
+          "state": "not-applicable"
+        },
+        "provider": "nid-webauthn-emulator",
+        "authenticator": "NID-0.2.18",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "in-process"
+      },
+      "class": "observed",
+      "subtype": "software-protocol",
+      "source": "compat-20261206",
+      "at": "2026-12-06T01:34:13.969Z",
+      "expiresAt": null,
+      "confidence": "high",
+      "rationale": "The server verified registration and recorded the actual key algorithm with user verification.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": ["verified-registration"],
+      "supersedes": null
+    }
+  ],
+  "contentDigest": "ee605088344f8dc98715ef65e787c71c596f6b24b44d78b4b741d73a9bcc745d"
+}

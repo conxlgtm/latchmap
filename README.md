@@ -55,6 +55,8 @@ See the [file contracts](docs/file-contracts.md) for the versioned manifest, rec
 
 The [scoped account model](docs/account-model.md) shows how a missing account, an empty account, a stale assertion, and a registration without proof differ.
 
+The [capability registry](docs/capabilities.md) records the narrow cases actually tested. Checking a local registry file does not test a device.
+
 ## Scope and authority
 
 Assessment reads local files. It must not call providers, open a listener, change an account, or send telemetry. The separate reference lab is for disposable synthetic identities only. No hosted dashboard, remote discovery, credential extraction, custom cryptography, recovery service, or production enforcement. An algorithm in an example is not a claim that it is broken. A report is not permission to change a policy.

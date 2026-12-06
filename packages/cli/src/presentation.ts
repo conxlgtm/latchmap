@@ -51,6 +51,8 @@ function validation(
         conditionCount: document.conditions.length,
       });
     case "limits":
+    case "registry":
+    case "capabilities":
     case "validation":
       return withFacts(gate, document.kind, { basis: "document-structure" });
   }

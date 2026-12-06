@@ -1,0 +1,705 @@
+{
+  "$id": "urn:latchmap:schema:1.0:registry",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^(?:project:[A-Za-z0-9_-]{1,96}|https:\\/\\/(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:[/?#][A-Za-z0-9_~.!$&'()*+,;=:@/?#%-]*)?)$"
+          }
+        },
+        "required": ["id", "reference"],
+        "additionalProperties": false
+      }
+    },
+    "algorithms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "alg": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_.-]+$"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": ["alg", "label", "source"],
+        "additionalProperties": false
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "alg": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "create",
+              "verify-registration",
+              "assert",
+              "verify-assertion",
+              "coexist",
+              "sync"
+            ]
+          },
+          "lane": {
+            "type": "string",
+            "enum": [
+              "physical",
+              "virtual-browser",
+              "software-protocol",
+              "server-only",
+              "storage-only"
+            ]
+          },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "environment": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "browser": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "browserBuild": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "os": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "osBuild": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "provider": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "authenticator": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "firmware": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "transport": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "uv": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "discoverability": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "backupRequirement": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "verifier": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "verifierBuild": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "const": "not-applicable" }
+                    },
+                    "required": ["state"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "environment",
+              "browser",
+              "browserBuild",
+              "os",
+              "osBuild",
+              "provider",
+              "authenticator",
+              "firmware",
+              "transport",
+              "uv",
+              "discoverability",
+              "backupRequirement",
+              "verifier",
+              "verifierBuild"
+            ],
+            "additionalProperties": false
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "vendor-documentation",
+              "observed",
+              "experimental",
+              "assumption",
+              "imported-account-fact",
+              "modeled-outcome"
+            ]
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "physical",
+                  "virtual-browser",
+                  "software-protocol",
+                  "server-only",
+                  "storage-only"
+                ]
+              },
+              { "type": "null" }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "at": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+          "rationale": {
+            "type": "string",
+            "allOf": [{ "pattern": "\\S" }, { "pattern": "^[\\s\\S]{1,256}$" }]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["positive", "negative", "inconclusive"]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "definitive-unsupported",
+              "timeout",
+              "cancelled",
+              "incomplete-setup"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "created",
+                "verified-registration",
+                "fresh-assertion",
+                "verified-signature",
+                "old-retested",
+                "new-retested",
+                "replica-retested",
+                "source-retested"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "allOf": [
+                      { "pattern": "\\S" },
+                      { "pattern": "^[\\s\\S]{1,256}$" }
+                    ]
+                  }
+                },
+                "required": ["id", "rationale"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "alg",
+          "operation",
+          "lane",
+          "scope",
+          "class",
+          "subtype",
+          "source",
+          "at",
+          "expiresAt",
+          "confidence",
+          "rationale",
+          "outcome",
+          "reason",
+          "steps",
+          "supersedes"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "reason": { "const": "completed" },
+                  "outcome": { "const": "positive" }
+                }
+              },
+              {
+                "properties": {
+                  "reason": { "const": "definitive-unsupported" },
+                  "outcome": { "const": "negative" }
+                }
+              },
+              {
+                "properties": {
+                  "reason": { "const": "timeout" },
+                  "outcome": { "const": "inconclusive" }
+                }
+              },
+              {
+                "properties": {
+                  "reason": { "const": "cancelled" },
+                  "outcome": { "const": "inconclusive" }
+                }
+              },
+              {
+                "properties": {
+                  "reason": { "const": "incomplete-setup" },
+                  "outcome": { "const": "inconclusive" }
+                }
+              }
+            ]
+          },
+          {
+            "if": { "properties": { "class": { "const": "observed" } } },
+            "then": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "lane": { "const": "physical" },
+                    "subtype": { "const": "physical" }
+                  }
+                },
+                {
+                  "properties": {
+                    "lane": { "const": "virtual-browser" },
+                    "subtype": { "const": "virtual-browser" }
+                  }
+                },
+                {
+                  "properties": {
+                    "lane": { "const": "software-protocol" },
+                    "subtype": { "const": "software-protocol" }
+                  }
+                },
+                {
+                  "properties": {
+                    "lane": { "const": "server-only" },
+                    "subtype": { "const": "server-only" }
+                  }
+                },
+                {
+                  "properties": {
+                    "lane": { "const": "storage-only" },
+                    "subtype": { "const": "storage-only" }
+                  }
+                }
+              ]
+            },
+            "else": {
+              "properties": {
+                "subtype": { "type": "null" },
+                "steps": { "type": "array", "maxItems": 0 }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "create" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [{ "contains": { "const": "created" } }]
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "verify-registration" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [
+                    { "contains": { "const": "verified-registration" } }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "assert" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [{ "contains": { "const": "fresh-assertion" } }]
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "verify-assertion" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [
+                    { "contains": { "const": "fresh-assertion" } },
+                    { "contains": { "const": "verified-signature" } }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "coexist" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [
+                    { "contains": { "const": "fresh-assertion" } },
+                    { "contains": { "const": "verified-signature" } },
+                    { "contains": { "const": "old-retested" } },
+                    { "contains": { "const": "new-retested" } }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "properties": {
+                "class": { "const": "observed" },
+                "operation": { "const": "sync" },
+                "outcome": { "enum": ["negative", "inconclusive"] },
+                "steps": {
+                  "type": "array",
+                  "allOf": [
+                    { "contains": { "const": "fresh-assertion" } },
+                    { "contains": { "const": "verified-signature" } },
+                    { "contains": { "const": "source-retested" } },
+                    { "contains": { "const": "replica-retested" } }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "kind": { "type": "string", "const": "registry" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "contentDigest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]+$"
+    }
+  },
+  "required": [
+    "revision",
+    "sources",
+    "algorithms",
+    "capabilities",
+    "kind",
+    "schemaVersion",
+    "contentDigest"
+  ],
+  "additionalProperties": false
+}

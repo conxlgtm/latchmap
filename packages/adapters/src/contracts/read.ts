@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { defaultLimits } from "./budgets.ts";
+import { capabilities, registry } from "./capabilities.ts";
 import { documentKind, validated } from "./checked.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
@@ -32,6 +33,15 @@ export function decodeDocument(
         const field = path[0];
         if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
           note("limits", `/${field}`);
+        }
+      }
+      if (path.length === 3) {
+        const [table, index, field] = path;
+        if (typeof index === "number" && field === "alg") {
+          if (table === "entries")
+            note("capabilities", `/entries/${index}/alg`);
+          else if (table === "algorithms" || table === "capabilities")
+            note("registry", `/${table}/${index}/alg`);
         }
       }
       if (path.length !== 2) return;
@@ -71,12 +81,18 @@ export function decodeDocument(
       return validated(receipt, input);
     case "validation":
       return validated(validation, input);
+    case "registry":
+      return validated(registry, input);
+    case "capabilities":
+      return validated(capabilities, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
 }
 
 export type DecodedDocument = z.output<
+  | typeof registry
+  | typeof capabilities
   | typeof limits
   | typeof gate
   | typeof inventoryManifest

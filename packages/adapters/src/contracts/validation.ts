@@ -157,7 +157,12 @@ export const validation = z
     }),
     z.strictObject({
       ...fields,
-      inputKind: z.literal(["limits", "validation"]),
+      inputKind: z.literal([
+        "limits",
+        "validation",
+        "registry",
+        "capabilities",
+      ]),
       summary: structure,
     }),
   ])
