@@ -143,25 +143,27 @@ export const resultEnvelope = z
         message: "INVALID_CHRONOLOGY",
         path: ["receipt", "endedAt"],
       });
+    const flags = new Set<ResultRecipe["arguments"][number]["flag"]>();
+    let example: "twelve" | "supabase" | "deadline" | "emergency" | undefined;
     if (run.recipe.command !== report.command)
       reject(["receipt", "recipe", "command"]);
-    if (
-      run.recipe.arguments.filter(({ flag }) => flag === "--bundle").length !==
-      1
-    )
-      reject(["receipt", "recipe", "arguments"]);
-    let selectedRp = false;
-    let selectedTime = false;
     for (const [i, arg] of run.recipe.arguments.entries()) {
+      if (
+        flags.has(arg.flag) &&
+        arg.flag !== "--source" &&
+        arg.flag !== "--variant" &&
+        arg.flag !== "--test-evidence"
+      )
+        reject(["receipt", "recipe", "arguments", i]);
+      flags.add(arg.flag);
+      if (arg.flag === "--example") example = arg.value;
       if (arg.flag === "--rp") {
         if (
-          selectedRp ||
           report.basis !== "point-in-time-model" ||
           arg.value !== report.scope.rp ||
           !run.recipe.arguments.some(({ flag }) => flag === "--inventory")
         )
           reject(["receipt", "recipe", "arguments", i]);
-        selectedRp = true;
       } else if (arg.flag === "--reference-time") {
         const matches =
           "snapshotAgeMs" in report
@@ -169,17 +171,92 @@ export const resultEnvelope = z
               Date.parse(arg.value) - Date.parse(report.asOf)
             : report.basis === "declared-evidence" &&
               report.gateAt === arg.value;
-        if (selectedTime || !matches)
-          reject(["receipt", "recipe", "arguments", i]);
-        selectedTime = true;
+        if (!matches) reject(["receipt", "recipe", "arguments", i]);
       }
     }
     if (
-      !selectedTime &&
+      !flags.has("--reference-time") &&
       (("snapshotAgeMs" in report && report.snapshotAgeMs !== null) ||
         (report.basis === "declared-evidence" && report.gateAt !== report.asOf))
     )
       reject(["receipt", "recipe", "arguments"]);
+    const inventoryFlag = flags.has("--inventory");
+    const scenarioFlag = flags.has("--scenario");
+    const policyFlag = flags.has("--policy");
+    const totalsFlag = flags.has("--provider-totals");
+    const anchorFlag = flags.has("--history-anchor");
+    const integrated =
+      report.basis === "point-in-time-model" ? report.integration : undefined;
+    const auditSelected =
+      report.basis === "declared-evidence" ||
+      (integrated !== undefined && integrated.audit.status !== "not-requested");
+    if (
+      flags.has("--environment") !== auditSelected ||
+      (!auditSelected &&
+        (flags.has("--source") ||
+          flags.has("--rules") ||
+          flags.has("--capabilities"))) ||
+      flags.has("--test-evidence") !==
+        (integrated?.tests.samples.length ?? 0) > 0 ||
+      run.recipe.arguments.filter(({ flag }) => flag === "--variant").length !==
+        (integrated?.forecasts.length ?? 0)
+    )
+      reject(["receipt", "recipe", "arguments"]);
+    let sourceMatches = flags.has("--bundle");
+    if (report.kind === "simulation") {
+      sourceMatches &&= !policyFlag && !totalsFlag;
+      sourceMatches &&=
+        "example" in report
+          ? report.example === example &&
+            !scenarioFlag &&
+            !inventoryFlag &&
+            !anchorFlag
+          : example === undefined &&
+            scenarioFlag &&
+            inventoryFlag ===
+              (report.inputReceipt.population === "expanded-synthetic") &&
+            anchorFlag ===
+              (report.inputReceipt.historyAnchor === "verified-operator-input");
+    } else if (report.basis === "declared-evidence") {
+      sourceMatches &&=
+        example === undefined &&
+        !scenarioFlag &&
+        !totalsFlag &&
+        flags.has("--environment") &&
+        inventoryFlag === (report.inputDigests.inventory !== null) &&
+        policyFlag === (report.inputDigests.policy !== null) &&
+        anchorFlag === (report.inputDigests.historyAnchor !== null) &&
+        flags.has("--rules") === (report.inputDigests.rules !== null) &&
+        flags.has("--capabilities") ===
+          (report.inputDigests.capabilities !== null);
+    } else if (report.basis === "point-in-time-model") {
+      sourceMatches &&=
+        policyFlag &&
+        !scenarioFlag &&
+        !totalsFlag &&
+        (inventoryFlag
+          ? example === undefined
+          : example === "twelve" || example === "supabase") &&
+        (report.migration.baselineAt === null || example === "twelve") &&
+        (report.integration === undefined || inventoryFlag);
+    } else if (report.command === "assess") {
+      sourceMatches &&=
+        example === undefined &&
+        policyFlag &&
+        totalsFlag &&
+        !inventoryFlag &&
+        !scenarioFlag &&
+        !anchorFlag;
+    } else {
+      sourceMatches &&=
+        example === undefined &&
+        scenarioFlag &&
+        !inventoryFlag &&
+        !policyFlag &&
+        !totalsFlag &&
+        (report.kind !== "simulation-experiment" || !anchorFlag);
+    }
+    if (!sourceMatches) reject(["receipt", "recipe", "arguments"]);
     for (const [roles, path] of [
       [provenance.semanticInputs, ["payload", "provenance", "semanticInputs"]],
       [run.rawInputDigests, ["receipt", "rawInputDigests"]],
@@ -204,6 +281,7 @@ export const resultEnvelope = z
     function inputMatches(role: string, digest: string | null) {
       if (semantic.get(role) !== (digest ?? undefined))
         reject(["payload", "provenance", "semanticInputs"]);
+      semantic.delete(role);
     }
     const linkedAudit =
       report.basis === "declared-evidence"
@@ -215,28 +293,43 @@ export const resultEnvelope = z
     if (linkedAudit)
       for (const [role, digest] of Object.entries(linkedAudit.inputDigests))
         inputMatches(`audit-${role}`, digest);
-    const sourceHashes = new Map<string, string>();
+    const measured = new Map<string, string>();
     for (const source of linkedAudit?.sources ?? [])
       if (source.state === "inspected")
-        sourceHashes.set(`source-${source.id}`, source.sha256);
+        measured.set(`source-${source.id}`, source.sha256);
+    if (report.kind === "simulation" && "inputReceipt" in report)
+      for (const override of report.inputReceipt.overrides)
+        measured.set(override.role, override.sha256);
+    if (linkedAudit) {
+      const selected = new Set<string>();
+      for (const [i, arg] of run.recipe.arguments.entries())
+        if (arg.flag === "--source") {
+          const role = `source-${arg.id}`;
+          if (selected.has(role) || !measured.has(role))
+            reject(["receipt", "recipe", "arguments", i]);
+          selected.add(role);
+        }
+      if (selected.size !== measured.size)
+        reject(["receipt", "recipe", "arguments"]);
+    }
     for (const [i, entry] of run.rawInputDigests.entries()) {
-      if (entry.role.startsWith("source-")) {
-        if (sourceHashes.get(entry.role) !== entry.sha256)
-          reject(["receipt", "rawInputDigests", i]);
-        sourceHashes.delete(entry.role);
-      }
-    }
-    if (sourceHashes.size > 0) reject(["receipt", "rawInputDigests"]);
-    if (report.basis !== "point-in-time-model" && semantic.has("inventory"))
-      reject(["payload", "provenance", "semanticInputs"]);
-    for (const role of semantic.keys()) {
       if (
-        role.startsWith("audit-") &&
-        (!linkedAudit ||
-          !Object.hasOwn(linkedAudit.inputDigests, role.slice(6)))
+        entry.role.startsWith("source-") ||
+        entry.role === "expanded-inventory"
+      ) {
+        if (measured.get(entry.role) !== entry.sha256)
+          reject(["receipt", "rawInputDigests", i]);
+        measured.delete(entry.role);
+      }
+      if (
+        report.basis === "declared-evidence" &&
+        ((entry.role === "inventory" &&
+          report.inputDigests.inventory === null) ||
+          (entry.role === "policy" && report.inputDigests.policy === null))
       )
-        reject(["payload", "provenance", "semanticInputs"]);
+        reject(["receipt", "rawInputDigests", i]);
     }
+    if (measured.size > 0) reject(["receipt", "rawInputDigests"]);
     if (report.kind === "simulation") {
       inputMatches("scenario", report.scenarioDigest);
       inputMatches("population", report.populationDigest);
@@ -250,7 +343,9 @@ export const resultEnvelope = z
       inputMatches("policy", report.policy.current.digest);
       if (report.integration)
         inputMatches("inventory", report.integration.inventoryDigest);
-      else if (!semantic.has("inventory"))
+      else if (!semantic.delete("inventory"))
+        reject(["payload", "provenance", "semanticInputs"]);
+      if (example === "twelve" && !semantic.delete("campaign"))
         reject(["payload", "provenance", "semanticInputs"]);
     } else if (report.basis === "provider-algorithm-totals") {
       inputMatches("provider-totals", report.inputDigest);
@@ -263,6 +358,8 @@ export const resultEnvelope = z
       if (report.command === "simulate")
         inputMatches("scenario", report.scenarioDigest);
     }
+    if (semantic.size !== 0)
+      reject(["payload", "provenance", "semanticInputs"]);
     const illustrative =
       (report.kind === "simulation" && !("population" in report)) ||
       report.kind === "simulation-experiment";

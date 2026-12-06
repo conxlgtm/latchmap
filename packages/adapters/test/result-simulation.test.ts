@@ -121,7 +121,10 @@ function envelope(report: object) {
       recipe: {
         version: "1.0",
         command: "simulate",
-        arguments: [{ kind: "option", flag: "--bundle", value: null }],
+        arguments: [
+          { kind: "input", flag: "--scenario", placeholder: "scenario" },
+          { kind: "option", flag: "--bundle", value: null },
+        ],
       },
     },
   };

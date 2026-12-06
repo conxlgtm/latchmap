@@ -1268,6 +1268,8 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
                 : "not-met"),
       );
     }
+    if (enrollmentByProfile && previousWaves.size === enrollmentByProfile.size)
+      prefix(["waves"], scheduledAccounts === included);
     const failed = rep.waves.findIndex(
       ({ threshold }) => threshold.result === "not-met",
     );

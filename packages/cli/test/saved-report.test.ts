@@ -235,6 +235,35 @@ test("a saved illustrative run does not gain evidence from being bundled", async
   expect(terminal.stdout).toContain("modeled accounts per replicate");
   expect(terminal.stdout).toContain("No organizational roster was supplied.");
   expect(terminal.stdout).not.toContain("declared roster:");
+  const recipe = bundle.receipt.recipe;
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...bundle,
+      receipt: {
+        ...bundle.receipt,
+        recipe: {
+          ...recipe,
+          arguments: recipe.arguments.map((arg) =>
+            arg.flag === "--example" ? { ...arg, value: "emergency" } : arg,
+          ),
+        },
+      },
+    }),
+    { mode: 0o600 },
+  );
+  const mismatch = await run(
+    "report",
+    "--input",
+    file,
+    "--format",
+    "terminal",
+    "--detail",
+  );
+  expect(mismatch).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(mismatch.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+  });
 });
 
 test("rehashed audit provenance must agree with absent and linked artifacts", async () => {
@@ -408,25 +437,25 @@ test("an audit bundle binds the source receipt and cannot claim undeclared inven
       entry.role === role ? { ...entry, sha256: "0".repeat(64) } : entry,
     ),
   };
-  const payload = {
-    ...bundle.payload,
-    provenance: {
-      ...bundle.payload.provenance,
-      semanticInputs: [
-        ...bundle.payload.provenance.semanticInputs,
-        { role: "inventory", sha256: "0".repeat(64) },
-      ],
-    },
-  };
-  const invalid = join(temp.path, "contradiction.json");
-  for (const broken of [
-    { ...bundle, receipt },
-    {
+  const withoutInputs = ["inventory", "policy"].map((role) => {
+    const payload = {
+      ...bundle.payload,
+      provenance: {
+        ...bundle.payload.provenance,
+        semanticInputs: [
+          ...bundle.payload.provenance.semanticInputs,
+          { role, sha256: "0".repeat(64) },
+        ],
+      },
+    };
+    return {
       ...bundle,
       payload,
       payloadDigest: resultPayloadDigest(bundle.disposition, payload),
-    },
-  ]) {
+    };
+  });
+  const invalid = join(temp.path, "contradiction.json");
+  for (const broken of [{ ...bundle, receipt }, ...withoutInputs]) {
     writeFileSync(invalid, JSON.stringify(broken), { mode: 0o600 });
     const result = await run("validate", "--input", invalid);
     expect(result).toMatchObject({ exitCode: 2, stdout: "" });
@@ -436,7 +465,7 @@ test("an audit bundle binds the source receipt and cannot claim undeclared inven
   }
 });
 
-test("a phased rollout cannot admit an account at zero basis points", async () => {
+test("zero-rate admission and a fully scheduled roster agree with the saved waves", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
   for (const name of [
     "capabilities.json",
@@ -458,11 +487,19 @@ test("a phased rollout cannot admit an account at zero basis points", async () =
     path,
     JSON.stringify({
       ...scenario,
-      rollout: scenario.rollout.map((step, i) =>
-        i === 0 && step.action === "expand"
-          ? { ...step, basisPoints: 0 }
-          : step,
-      ),
+      rollout: [
+        {
+          action: "expand",
+          stratum: scenario.defaultProfile.id,
+          at: scenario.start,
+          basisPoints: 10000,
+        },
+        ...scenario.rollout.map((step, i) =>
+          i === 0 && step.action === "expand"
+            ? { ...step, basisPoints: 0 }
+            : step,
+        ),
+      ],
     }),
     { mode: 0o600 },
   );
@@ -503,4 +540,85 @@ test("a phased rollout cannot admit an account at zero basis points", async () =
     code: "INCONSISTENT_RESULT",
     path: "/payload/report/replicates/0/waves/0",
   });
+  const omittedRoster = {
+    ...payload,
+    report: {
+      ...report,
+      replicates: report.replicates.map((rep) => ({
+        ...rep,
+        waves: rep.waves.map((wave) => ({
+          ...wave,
+          stratumAccounts: 0,
+          admittedAccounts: 0,
+        })),
+      })),
+    },
+  };
+  writeFileSync(
+    forged,
+    JSON.stringify({
+      ...bundle,
+      payload: omittedRoster,
+      payloadDigest: resultPayloadDigest(bundle.disposition, omittedRoster),
+    }),
+    { mode: 0o600 },
+  );
+  const omitted = await run("report", "--input", forged);
+  expect(omitted).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(omitted.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+    path: "/payload/report/replicates/0/waves",
+  });
+});
+
+test("an expanded simulation binds the override file hash to the receipt", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const inventory = join(temp.path, "expanded.ndjson");
+  const generated = await run(
+    "generate",
+    "--population",
+    "examples/population-small.json",
+    "--out",
+    inventory,
+  );
+  expect(generated).toMatchObject({ exitCode: 0, stderr: "" });
+  const bundle = readBundle(
+    (
+      await run(
+        "simulate",
+        "--scenario",
+        "examples/scenario-small.json",
+        "--inventory",
+        inventory,
+        "--bundle",
+      )
+    ).stdout,
+  );
+  const role = "expanded-inventory";
+  const raw = bundle.receipt.rawInputDigests;
+  expect(raw).toContainEqual({
+    role,
+    sha256: createHash("sha256").update(readFileSync(inventory)).digest("hex"),
+  });
+  const file = join(temp.path, "false-override.json");
+  for (const rawInputDigests of [
+    raw.filter((entry) => entry.role !== role),
+    raw.map((entry) =>
+      entry.role === role ? { ...entry, sha256: "0".repeat(64) } : entry,
+    ),
+  ]) {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...bundle,
+        receipt: { ...bundle.receipt, rawInputDigests },
+      }),
+      { mode: 0o600 },
+    );
+    const result = await run("validate", "--input", file);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      code: "INCONSISTENT_RESULT",
+    });
+  }
 });
