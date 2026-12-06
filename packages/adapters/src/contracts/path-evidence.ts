@@ -56,7 +56,7 @@ export function supports(
 export function matchesCredential(record: Evidence, row: Credential) {
   const { alg, environment } = record.scope;
   if (
-    record.claim === "assert" &&
+    (record.claim === "assert" || record.claim === "reachable-credential") &&
     ((alg !== null && typeof alg !== "number") ||
       (environment !== null && typeof environment !== "string"))
   )

@@ -1018,6 +1018,37 @@ test("independent enrollment authority requires its own dated, scoped evidence",
   });
 });
 
+test("an unnamed environment is not an inapplicable environment for local reachability", () => {
+  const row: InventoryData["credentials"][number] = {
+    ...credential,
+    alg: null,
+    environment: null,
+    usable: "yes",
+    evidence: ["reach"],
+  };
+  const witness = { ...proof, id: "reach", claim: "reachable-credential" };
+  const na = { state: "not-applicable" } as const;
+  for (const scope of [
+    { rp, alg: null, environment: na },
+    { rp, alg: na, environment: "lab" },
+  ]) {
+    rejects(
+      { credentials: [row], evidence: [{ ...witness, scope }] },
+      "MISSING_PATH_EVIDENCE",
+      "credentials",
+      0,
+      "evidence",
+    );
+  }
+  expect(
+    inventory.parse({
+      ...base,
+      credentials: [row],
+      evidence: [{ ...witness, scope: { rp, alg: null, environment: null } }],
+    }).credentials[0]?.usable,
+  ).toBe("yes");
+});
+
 test("session windows retain separate exposure and cannot borrow another credential's authority", () => {
   const issued = { ...session, authority: "key" };
   rejects(
