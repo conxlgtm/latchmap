@@ -27,7 +27,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 19 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f99e377937b670cb21ede575995cb0687c08af7a` | [Sensitivity and paired runs](#phase-19-sensitivity-and-paired-runs) |
 | 20 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `76ce4437fd2263e77883613249485921d75fb0c6` | [Oracle, scale smoke and consumer trial](#phase-20-independent-simulator-oracle) |
 | 21 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `4a5211ac54e8c4da9898fc4e91929565be349e9e` | [Inventory import conformance](#phase-21-json-and-line-inventories) |
-| 22 | | | | |
+| 22 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6b5898a88d456fececd6b532395936428ab1f592` | [CSV import parity](#phase-22-relational-csv-import) |
 | 23 | | | | |
 | 24 | | | | |
 | 25 | | | | |
@@ -419,3 +419,15 @@ An independent matrix checked 360 valid and 1,368 invalid JSON texts across text
 The in-memory line reader caps payload at 32 MiB and records at 100,000. Normalization and re-import passed for 100,000 synthetic accounts; 100,001 failed with exit 3 and no file. The raw 100,000-account SHA-256 is `8e95e6825c5e610baeea6ce178bfdb9264bc9baddfaa07a6ef1ff9ef5444369c`. This is not the disk-backed scale check. Terminal help and validation were observed in a PTY.
 
 Exact revision `4a5211ac54e8c4da9898fc4e91929565be349e9e` passed `pnpm check` (902 tests, 61 files) and `pnpm test:compat:offline`. The package SHA-256 is `f949cc3657118961d588fad8127b8e96102349e60af2a8f12849b44164094396`. Installed import and assessment ran with sockets denied. A fresh Sol Max review approved this revision.
+
+## Phase 22 relational CSV import
+
+The CLI accepts a private CSV directory with `manifest.json` and named tables. A standalone manifest still checks declarations only. The [export guide](organization-export.md#export-csv-tables) links the schema-derived column layout, blank and omission rules, and example bundle. CSV uses the pinned `csv-parse` 7.0.3 stream parser. Normalize a synthetic CSV bundle before using it as a simulation override.
+
+An independent Python encoder used BOM, CRLF, reversed table rows, escaped quotes, multiline rationale and a leading-zero alias. The expected canonical bytes matched the CSV, JSON and NDJSON output. Each contained 12 accounts, 15 credentials, five methods, 127 evidence records and one session summary. Each assessment found 10 direct paths before refusal and six after, with four confirmed losses. Instruction-like rationale stayed data and did not appear in the aggregate. A real input split a UTF-8 character at byte offset 65,535; validation was identical in two host time zones.
+
+Canonical file SHA-256: `7598f8359f3d72510f441c1273ec17ca3aa75ada2ed7b183e3e99441c03060a6`. Semantic SHA-256: `5d4e41eab6496953fe96852c7fc46630d9f326115f5146ce90501a58ce2bec89`. The installed example preserved two accounts with no credentials. Normalization ran with sockets denied. The no-color terminal report was observed in a PTY.
+
+Conformance cases cover raw byte and row limits, missing or linked files, wrong and duplicate headers, malformed quotes and tails, orphan methods, duplicate accounts, invalid dates and unsafe integers. Invalid inputs did not publish a result. The import still uses the bounded in-memory reader. Disk-backed joins belong to Phase 23.
+
+Exact revision `6b5898a88d456fececd6b532395936428ab1f592` passed `pnpm check` (926 tests, 63 files) and `pnpm test:compat:offline`. Package SHA-256: `4e62db3bc7c62734f7cd4d0335ba52e12088f0ec3e278f1d1802cc1e25b7a468`. The first two Sol Max sessions reached their deadlines without a verdict. The fresh Sol Max reviewer approved this revision without a material finding.
