@@ -1,7 +1,5 @@
 import {
-  ContractError,
   normalizeInventory,
-  normalizeUtc,
   payloadDigest,
   type InventoryData,
 } from "@latchmap/adapters/contracts";
@@ -31,6 +29,7 @@ import {
 import {
   beginInventoryAudit,
   prepareAuditEvaluator,
+  readAuditDocuments,
   readAuditEnvironment,
   type AuditEvidenceFiles,
 } from "./audit-file.ts";
@@ -75,16 +74,9 @@ export function requireAssessmentScope(
     throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
 }
 
-function freshness(asOf: string, time: string | undefined) {
-  if (time === undefined) return { referenceTime: asOf, snapshotAgeMs: null };
-  let referenceTime: string;
-  try {
-    referenceTime = normalizeUtc(time);
-  } catch (error) {
-    if (error instanceof ContractError)
-      throw new ContractError(error.code, "/reference-time");
-    throw error;
-  }
+function freshness(asOf: string, referenceTime: string | undefined) {
+  if (referenceTime === undefined)
+    return { referenceTime: asOf, snapshotAgeMs: null };
   const snapshotAgeMs = policyInstant(referenceTime) - policyInstant(asOf);
   if (snapshotAgeMs < 0)
     throw new CliFault(2, "REFERENCE_BEFORE_SNAPSHOT", "/reference-time");
@@ -153,6 +145,7 @@ export async function runIntegratedAssessment(
     selection.environment === undefined
       ? undefined
       : await readAuditEnvironment(selection.environment, limits, signal);
+  const documents = await readAuditDocuments(selection, limits, signal);
 
   async function evaluate(
     facts: AssessmentFacts,
@@ -161,7 +154,7 @@ export async function runIntegratedAssessment(
   ) {
     const { snapshot, observedAccounts } = facts;
     requireAssessmentScope(snapshot.scope, rp, files.rp);
-    const time = freshness(snapshot.asOf, selection.referenceTime);
+    const time = freshness(snapshot.asOf, documents.referenceTime);
     const assessment = createAssessmentAccumulator({
       inventory: facts,
       policy,
@@ -185,8 +178,9 @@ export async function runIntegratedAssessment(
         };
       } else {
         auditReport = await prepareAuditEvaluator(
-          selection,
+          selection.sources,
           { environment, policy, historyAnchor },
+          documents,
           limits,
           signal,
         );

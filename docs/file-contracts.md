@@ -316,7 +316,7 @@ Preserve snapshot and verification age, policy history, and material evidence ga
 
 ### Combine linked evidence
 
-Use `assess --inventory` with `--environment` to run an audit over the same normalized records, policy and proposed refusal. Supply the same RP and `asOf` time. A valid but mismatched manifest stays separate, and its audit inputs are not inspected. The [environment audit](#environment-audit) describes the optional capabilities, source files, rule settings and history anchor.
+Use `assess --inventory` with `--environment` to run an audit over the same normalized records, policy and proposed refusal. Supply the same RP and `asOf` time. The command validates explicit rules and capabilities even if the manifest does not match. A valid but mismatched manifest stays separate, and its source files are not opened. The [environment audit](#environment-audit) describes the optional capabilities, source files, rule settings and history anchor.
 
 Use `--variant` for up to four frozen-inventory scenarios. The declared inventory digest, policy digest, RP, snapshot and start time must match. If the audit supplies capabilities, the initial capabilities digest must also match. Each linked scenario uses one replicate, at most 62,500,000 events, and at most 900 seconds. The scenario's actual local inputs must match their declared digests. A forecast stays modeled and cannot establish access in the current snapshot.
 

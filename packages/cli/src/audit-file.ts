@@ -181,17 +181,11 @@ export async function readPolicyHistoryAnchor(
   return historyAnchor;
 }
 
-export async function prepareAuditEvaluator(
+export async function readAuditDocuments(
   files: AuditEvidenceFiles,
-  binding: {
-    readonly environment: AuditEnvironment;
-    readonly policy: CompiledPolicy | undefined;
-    readonly historyAnchor: HistoryAnchor | undefined;
-  },
   limits: InventoryLimits,
   signal: AbortSignal,
 ) {
-  const { environment, policy, historyAnchor } = binding;
   const configuration =
     files.rules === undefined
       ? undefined
@@ -203,22 +197,16 @@ export async function prepareAuditEvaluator(
     throw new CliFault(2, "EXPECTED_RULE_CONFIGURATION", "/rules/kind");
   if (files.referenceTime === undefined && configuration?.waivers.length)
     throw new CliFault(2, "AUDIT_REFERENCE_TIME_REQUIRED", "/reference-time");
-  let gateAt = environment.asOf;
+  let referenceTime: string | undefined;
   if (files.referenceTime !== undefined) {
     try {
-      gateAt = normalizeUtc(files.referenceTime);
+      referenceTime = normalizeUtc(files.referenceTime);
     } catch (error) {
       if (error instanceof ContractError)
         throw new ContractError(error.code, "/reference-time");
       throw error;
     }
   }
-  if (gateAt < environment.asOf)
-    throw new CliFault(
-      2,
-      "AUDIT_REFERENCE_BEFORE_ENVIRONMENT",
-      "/reference-time",
-    );
 
   const capabilityDocument =
     files.capabilities === undefined
@@ -235,13 +223,39 @@ export async function prepareAuditEvaluator(
     capabilityDocument.kind !== "registry"
   )
     throw new CliFault(2, "EXPECTED_AUDIT_CAPABILITIES", "/capabilities/kind");
+  return { configuration, capabilityDocument, referenceTime };
+}
+
+export async function prepareAuditEvaluator(
+  selectedSources: readonly SelectedAuditSource[],
+  binding: {
+    readonly environment: AuditEnvironment;
+    readonly policy: CompiledPolicy | undefined;
+    readonly historyAnchor: HistoryAnchor | undefined;
+  },
+  {
+    configuration,
+    capabilityDocument,
+    referenceTime,
+  }: Awaited<ReturnType<typeof readAuditDocuments>>,
+  limits: InventoryLimits,
+  signal: AbortSignal,
+) {
+  const { environment, policy, historyAnchor } = binding;
+  const gateAt = referenceTime ?? environment.asOf;
+  if (gateAt < environment.asOf)
+    throw new CliFault(
+      2,
+      "AUDIT_REFERENCE_BEFORE_ENVIRONMENT",
+      "/reference-time",
+    );
   const capabilities =
     capabilityDocument?.kind === "registry"
       ? capabilityDocument.capabilities
       : capabilityDocument?.entries;
   const sources = await inspectAuditSources(
     environment,
-    files.sources,
+    selectedSources,
     limits.maxInputBytes,
     signal,
   );
@@ -317,9 +331,11 @@ export async function runAuditFile(
     policyDocument === undefined
       ? undefined
       : compilePolicy(policyDocument, policyDigests, historyAnchor);
+  const documents = await readAuditDocuments(files, limits, signal);
   const evaluate = await prepareAuditEvaluator(
-    files,
+    files.sources,
     { environment, policy, historyAnchor },
+    documents,
     limits,
     signal,
   );

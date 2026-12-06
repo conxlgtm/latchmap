@@ -273,6 +273,36 @@ test("a different RP or instant is labeled and does not open audit sources", asy
   expect(report.loss.certain).toBe(1);
 });
 
+test.each(["rules", "capabilities"])(
+  "a mismatched environment cannot hide malformed --%s",
+  async (option) => {
+    using input = fixture();
+    const foreign = input.document("foreign-environment.json", {
+      ...environment,
+      rp: "other",
+    });
+    const invalid = join(input.path, "broken-evidence.json");
+    writeFileSync(invalid, "{", { mode: 0o600 });
+    const output = join(input.path, "not-an-assessment.json");
+    const result = await run(
+      "assess",
+      "--inventory",
+      input.input,
+      "--policy",
+      input.policy,
+      "--environment",
+      foreign,
+      `--${option}`,
+      invalid,
+      "--out",
+      output,
+    );
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({ path: `/${option}` });
+    expect(existsSync(output)).toBe(false);
+  },
+);
+
 test("an unrun suite remains untested and malformed evidence cannot publish a report", async () => {
   using input = fixture();
   const path = input.document("unrun.json", {

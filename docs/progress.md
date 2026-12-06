@@ -575,3 +575,21 @@ Exact revision `f5cd050343e25886b8c0cef7a1da730f0f75e5be` passed `pnpm check` (1
 The seventh review held for one remaining blocker: [PostgreSQL can alter descendant tables without an explicit `*`](https://www.postgresql.org/docs/current/sql-altertable.html#SQL-ALTERTABLE-PARAMETERS). The repair keeps competing same-column limits unresolved within a selected file and across selected files in the same component. Distinct columns and disjoint `ONLY` targets retain their evidence. The scanner does not infer ancestry or execution.
 
 Exact revision `95af9f3d514eff215fae55250ac21c79c7de4c99` passed `pnpm check` (1,231 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 231 tests in six files. Tarball SHA-256: `293aa99693ea46977d1422e648f5c1f0043d002b9c423b98087348e1af9b4a3b`. All 57 labeled CLI cases agreed: 13 matches, two negatives and 42 gaps. Private output, unchanged inputs, link/size/depth refusal, no sockets, no source execution and the no-color PTY were checked again. The fresh independent Sol Max reviewer approved the exact revision.
+
+## Phase 29 integrated evidence
+
+The [integrated assessment](file-contracts.md#combine-linked-evidence) uses one inventory snapshot and one effective policy. The example has one included account, which loses confirmed direct access under the proposed refusal. The labeled forecast is modeled. The separate synthetic sample is not a lab observation and does not authorize the cutoff.
+
+| Private CLI run | Expected and observed |
+| --- | --- |
+| Matching inventory, policy, audit, forecast and sample | One confirmed loss of one included account; 13 of 51 audit checks evaluated; sample passed, observed tests untested |
+| Signature text limit increased from 2,048 to 4,096 characters | The inert capacity check passed. The old sample became unmatched. The access counts did not change. |
+| Matching pass and fail plus stale and foreign samples | The target stayed conflicted. The stale and foreign samples remained separate. |
+| Unrun sample | The test stayed untested. |
+| Manifest at a different RP and instant | Both mismatches were reported. The declared source selection was not opened. |
+
+The first private report SHA-256 is `b621ca961f56b130b69ccd29d1268432171184ffaeda8dd4ca05d421860e45bf`. The five CLI executions denied sockets and left source hashes unchanged. Each new output had mode `0600`. A no-color PTY showed the included denominator, missing observed tests, synthetic conflict and direct-loss blocker. Actual lab evidence is scheduled for Phase 42.
+
+The initial gate found an unbound method. Exact repaired revision `9447f9547bef3096ab8513152fe5e368e70b613c` passed `pnpm check` (1,274 tests, 79 files) and `pnpm test:compat:offline`. The offline tarball SHA-256 is `ddefee1d6a6d39e2c036559e8a7c8a34cc3ca4c610a3ff1e20b087cfbeb757cf`.
+
+The first independent Sol Max review held that revision: a foreign manifest skipped validation of explicitly supplied rule and capability files. The repair validates both before joining. Unmatched source selections remain unopened.
