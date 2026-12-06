@@ -333,6 +333,8 @@ export function createTransition(
       if (stage.kind === "closed") return decline(state, "ATTEMPT_CLOSED");
       if (stage.kind === "proof-writing" || stage.kind === "proof-unresolved")
         return decline(state, "PROOF_STORAGE_IN_FLIGHT");
+      if (stage.kind === "proof-committed")
+        return decline(state, "PROOF_COMMITTED_STATE_UNCONFIRMED");
       if (
         stage.kind === "retirement-writing" ||
         stage.kind === "retirement-unresolved"

@@ -353,7 +353,9 @@ function finishProofStorage(
 ): DraftTransition {
   const { stage } = attempt;
   if (
-    (stage.kind !== "proof-writing" && stage.kind !== "proof-unresolved") ||
+    (stage.kind !== "proof-writing" &&
+      stage.kind !== "proof-unresolved" &&
+      stage.kind !== "proof-committed") ||
     event.transaction !== stage.transaction ||
     stage.keyIdentity !== row.enrollment?.keyIdentity ||
     row.persistedAt === null ||
@@ -361,15 +363,24 @@ function finishProofStorage(
     !grantMatchesReceipt(stage.grant, event)
   )
     return decline(state, "PROOF_TRANSACTION_MISMATCH");
-  if (event.outcome === "unknown") {
-    if (stage.kind === "proof-unresolved")
-      return outcome(state, "PROOF_STORAGE_UNKNOWN", [], "unknown");
+  if (stage.kind === "proof-committed" && event.outcome !== "confirmed")
+    return decline(state, "PROOF_COMMIT_ALREADY_CONFIRMED");
+  const stateUnconfirmed =
+    event.outcome === "confirmed" &&
+    (row.lifecycle === "unknown" ||
+      (stage.kind === "proof-committed" && row.lifecycle === "pendingProof"));
+  if (event.outcome === "unknown" || stateUnconfirmed) {
+    const kind = stateUnconfirmed ? "proof-committed" : "proof-unresolved";
+    const reason = stateUnconfirmed
+      ? "PROOF_COMMITTED_STATE_UNCONFIRMED"
+      : "PROOF_STORAGE_UNKNOWN";
+    if (stage.kind === kind) return outcome(state, reason, [], "unknown");
     return outcome(
       updateAttempt(state, {
         ...attempt,
-        stage: { ...stage, kind: "proof-unresolved" },
+        stage: { ...stage, kind },
       }),
-      "PROOF_STORAGE_UNKNOWN",
+      reason,
       [
         {
           kind: "reconcile-proof",

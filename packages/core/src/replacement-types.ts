@@ -103,7 +103,7 @@ export type AttemptStage =
     }
   | ({ readonly kind: "proof-verified" } & CheckedProof)
   | ({
-      readonly kind: "proof-writing" | "proof-unresolved";
+      readonly kind: "proof-writing" | "proof-unresolved" | "proof-committed";
       readonly grant: StorageGrant;
     } & CheckedProof)
   | { readonly kind: "proved" }

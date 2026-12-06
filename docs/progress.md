@@ -12,7 +12,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
-| 9 | Independent re-review held; corrections in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `0b45bd6ad3da5736e88a7ece269c0c2129fc1e0f` | [Transition checks](#phase-9-guarded-replacement) |
+| 9 | Independent re-review held; correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `513580500a1f3e7857b59bc187f5cd1641620d00` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | | | | |
 | 11 | | | | |
 | 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
@@ -181,3 +181,5 @@ A separate source consumer ran with network access denied. An offer did not open
 Sol Max held this revision. It found six gaps: delayed storage receipts could lose durable facts; proof did not bind the exact enrollment and key; emergency proof did not require independent authority; recovery could rely on a possibly retired credential; challenge checks used the wrong verifier or assurance; and device facts could be lost before storage. The fixes need independent review before Phase 10.
 
 At `0b45bd6ad3da5736e88a7ece269c0c2129fc1e0f`, a frozen checkout passed `pnpm check` (463 tests in 32 files), offline packed installation, and 10,000 generated histories. A network-denied consumer checked write authorization before storage, a delayed commit after a policy change, and refusal of a new stale write. Sol Max confirmed the earlier fixes but held three cases: required challenge verification, settlement of an already active proof, and attribution of loss to an earlier device copy.
+
+At `513580500a1f3e7857b59bc187f5cd1641620d00`, the frozen checkout passed the same checks with 468 fast tests. Sol Max closed the three earlier findings. It held one more case: a confirmed proof receipt did not prove that an unknown credential lifecycle was inactive. Settlement must retain that gap so a later read can resolve it.

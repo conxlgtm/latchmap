@@ -596,6 +596,91 @@ it.each([
   },
 );
 
+it("keeps a confirmed proof when current lifecycle is unknown and settles on a later active reread", () => {
+  const { events, context, verified } = preparedProof();
+  const authorized = apply(verified, context, events.authorizeProof(), 9);
+  const pending = credential(authorized.state, candidate);
+  if (!pending) throw new Error("Fixture has no stored target.");
+  const unknown: ReplacementCredential = {
+    ...pending,
+    lifecycle: "unknown",
+    usable: "unknown",
+  };
+  const receipt = events.proofStorage("confirmed", "", 9);
+  const confirmed = apply(
+    replaceCredential(authorized.state, unknown),
+    context,
+    receipt,
+    10,
+  );
+  expect(confirmed).toMatchObject({
+    result: "unknown",
+    reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
+    effects: [
+      {
+        kind: "reconcile-proof",
+        subject: candidate,
+        transaction: receipt.transaction,
+      },
+    ],
+    state: {
+      attempts: [
+        {
+          stage: {
+            kind: "proof-committed",
+            grant: { decidedAt: replacementAt(9) },
+          },
+        },
+      ],
+    },
+  });
+  expect(credential(confirmed.state, candidate)).toEqual(unknown);
+  for (const operation of [
+    events.proofStorage("failed"),
+    events.proofStorage("unknown"),
+    events.cancel,
+    events.retire(),
+  ]) {
+    expect(apply(confirmed.state, context, operation, 11)).toMatchObject({
+      result: "declined",
+      effects: [],
+      state: confirmed.state,
+    });
+  }
+  const stillPending = apply(
+    replaceCredential(confirmed.state, pending),
+    context,
+    receipt,
+    11,
+  );
+  expect(stillPending).toMatchObject({
+    result: "unknown",
+    reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
+    effects: [],
+  });
+  expect(credential(stillPending.state, candidate)).toEqual(pending);
+  const active: ReplacementCredential = {
+    ...pending,
+    lifecycle: "active",
+    assurance: replacementAssurance(candidate, 8),
+    usable: "yes",
+    contexts: ["fixture"],
+  };
+  const settled = apply(
+    replaceCredential(stillPending.state, active),
+    context,
+    receipt,
+    12,
+  );
+  expect(settled).toMatchObject({
+    result: "applied",
+    reason: "PROOF_ALREADY_RECORDED",
+    effects: [],
+    state: { attempts: [{ stage: { kind: "proved" } }] },
+  });
+  expect(credential(settled.state, candidate)).toEqual(active);
+});
+
 it("rechecks live authority at authorization and preserves device loss at receipt", () => {
   const { events, context, issued, verified } = preparedProof();
   const lostAuthority = {
