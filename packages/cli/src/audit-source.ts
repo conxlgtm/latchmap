@@ -95,6 +95,7 @@ async function inspect(
     text,
     language: declaration.language,
     jsx: extension === ".tsx" || extension === ".jsx",
+    strictModule: extension === ".mjs" || extension === ".mts",
     patterns,
     fields: declaration.fields ?? [],
   };

@@ -39,11 +39,15 @@ const compiler = ts as Omit<typeof ts, "createSourceFile"> & {
     ...args: Parameters<typeof ts.createSourceFile>
   ): ParsedSource;
   bindSourceFile(file: ParsedSource, options: ts.CompilerOptions): void;
+  getSetExternalModuleIndicator(
+    options: ts.CompilerOptions,
+  ): NonNullable<ts.CreateSourceFileOptions["setExternalModuleIndicator"]>;
 };
 
 interface Binding {
   readonly kind: "local" | "import" | "alias" | "namespace" | "ambiguous";
   readonly pattern?: ConfigPattern | undefined;
+  readonly lexical?: true | undefined;
 }
 
 interface Scope {
@@ -54,6 +58,7 @@ interface Scope {
 }
 
 const local = { kind: "local" } as const;
+const lexical = { kind: "local", lexical: true } as const;
 
 function configPattern(name: string): ConfigPattern | undefined {
   if (name === "generateRegistrationOptions") return "webauthn-offers";
@@ -95,7 +100,7 @@ function bind(
   if (!ts.isIdentifier(name)) {
     for (const element of name.elements) {
       if (ts.isBindingElement(element))
-        bind(scope, element.name, local, depth + 1);
+        bind(scope, element.name, binding, depth + 1);
     }
     return;
   }
@@ -103,8 +108,51 @@ function bind(
   scope.names.set(
     name.text,
     previous
-      ? { kind: "ambiguous", pattern: previous.pattern ?? binding.pattern }
+      ? {
+          kind: "ambiguous",
+          pattern: previous.pattern ?? binding.pattern,
+          lexical: previous.lexical || binding.lexical,
+        }
       : { ...binding },
+  );
+}
+
+function varConflict(
+  scope: Scope,
+  name: ts.BindingName,
+): ts.Identifier | undefined {
+  if (ts.isIdentifier(name)) {
+    for (;;) {
+      if (scope.names.get(name.text)?.lexical) return name;
+      if (scope.variable || !scope.parent) return undefined;
+      scope = scope.parent;
+    }
+  }
+  for (const element of name.elements) {
+    if (!ts.isBindingElement(element)) continue;
+    const conflict = varConflict(scope, element.name);
+    if (conflict) return conflict;
+  }
+  return undefined;
+}
+
+function validImportContext(
+  node: ts.ImportDeclaration | ts.ImportEqualsDeclaration,
+  parent: ts.Node | undefined,
+  grandparent: ts.Node | undefined,
+): boolean {
+  if (parent && ts.isSourceFile(parent)) return true;
+  if (
+    !parent ||
+    !ts.isModuleBlock(parent) ||
+    !grandparent ||
+    !ts.isModuleDeclaration(grandparent)
+  )
+    return false;
+  return (
+    ts.isStringLiteral(grandparent.name) ||
+    (ts.isImportEqualsDeclaration(node) &&
+      !ts.isExternalModuleReference(node.moduleReference))
   );
 }
 
@@ -148,12 +196,12 @@ function bindImport(scope: Scope, node: ts.ImportDeclaration): void {
 function enclosingScope(node: ts.Node, scope: Scope, sloppy: boolean): Scope {
   if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
     if (node.name) {
-      bind(scope, node.name);
+      bind(scope, node.name, ts.isClassDeclaration(node) ? lexical : local);
       const outer = variableScope(scope);
       if (sloppy && ts.isFunctionDeclaration(node) && outer !== scope)
         bind(outer, node.name);
     }
-  } else if (ts.isEnumDeclaration(node) || ts.isImportEqualsDeclaration(node)) {
+  } else if (ts.isEnumDeclaration(node)) {
     bind(scope, node.name);
   } else if (ts.isModuleDeclaration(node) && ts.isIdentifier(node.name)) {
     bind(scope, node.name);
@@ -205,12 +253,10 @@ function member(
   if (ts.isPropertyAccessExpression(node))
     return { base: node.expression, name: node.name.text };
   if (ts.isElementAccessExpression(node)) {
-    const { argumentExpression } = node;
+    const key = unwrap(node.argumentExpression);
     return {
       base: node.expression,
-      name: ts.isStringLiteral(argumentExpression)
-        ? argumentExpression.text
-        : undefined,
+      name: ts.isStringLiteralLike(key) ? key.text : undefined,
     };
   }
   return undefined;
@@ -538,7 +584,14 @@ function parse(input: SourceScanInput): ParsedSource {
           ? "source.tsx"
           : "source.ts",
       input.text,
-      ts.ScriptTarget.Latest,
+      input.strictModule
+        ? {
+            languageVersion: ts.ScriptTarget.Latest,
+            setExternalModuleIndicator: compiler.getSetExternalModuleIndicator({
+              moduleDetection: ts.ModuleDetectionKind.Force,
+            }),
+          }
+        : ts.ScriptTarget.Latest,
       false,
       js
         ? input.jsx
@@ -611,10 +664,12 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
         readonly scope: Scope;
       }
   )[] = [];
+  const varLists: { node: ts.VariableDeclarationList; scope: Scope }[] = [];
   const root = createScope(undefined, true);
   const sloppy = !ts.isExternalModule(file);
   let count = 0;
-  let misplacedImport: ts.ImportDeclaration | undefined;
+  let misplacedImport:
+    ts.ImportDeclaration | ts.ImportEqualsDeclaration | undefined;
   function charge(): void {
     if (++count > maxNodes) throw new SourceScanLimit();
   }
@@ -623,6 +678,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     outer: Scope,
     depth: number,
     parent?: ts.Node,
+    grandparent?: ts.Node,
   ): void {
     if (misplacedImport) return;
     charge();
@@ -632,19 +688,21 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       ts.isBlock(node) && parent && ts.isFunctionLike(parent)
         ? createScope(outer, true)
         : enclosingScope(node, outer, sloppy);
-    if (ts.isImportDeclaration(node)) {
-      if (parent !== file && !(parent && ts.isModuleBlock(parent))) {
+    if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node)) {
+      if (!validImportContext(node, parent, grandparent)) {
         misplacedImport = node;
         return;
       }
-      bindImport(scope, node);
+      if (ts.isImportDeclaration(node)) bindImport(scope, node);
+      else bind(scope, node.name);
     } else if (ts.isCatchClause(node) && node.variableDeclaration) {
       bind(scope, node.variableDeclaration.name);
     } else if (ts.isVariableDeclarationList(node)) {
-      const owner =
-        node.flags & ts.NodeFlags.BlockScoped ? scope : variableScope(scope);
+      const blockScoped = (node.flags & ts.NodeFlags.BlockScoped) !== 0;
+      const owner = blockScoped ? scope : variableScope(scope);
+      if (!blockScoped) varLists.push({ node, scope });
       for (const declaration of node.declarations)
-        bind(owner, declaration.name);
+        bind(owner, declaration.name, blockScoped ? lexical : local);
     }
     if (ts.isCallExpression(node)) {
       const callee = unwrap(node.expression);
@@ -668,19 +726,37 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       if (expression)
         candidates.push({ kind: "alias", node: expression, scope });
     }
+    // Method keys and decorators cannot see the method's parameters.
+    const keyScope = ts.isFunctionLike(node) ? outer : undefined;
+    const decoratorScope =
+      keyScope ??
+      (ts.isParameter(node) && parent && ts.isFunctionLike(parent)
+        ? outer.parent
+        : undefined);
     ts.forEachChild(node, (child) => {
-      // A computed method key evaluates outside its parameter scope.
-      const enclosing =
-        ts.isComputedPropertyName(child) && ts.isFunctionLike(node)
-          ? outer
-          : scope;
-      visit(child, enclosing, depth + 1, node);
+      const enclosing = ts.isComputedPropertyName(child)
+        ? keyScope
+        : ts.isDecorator(child)
+          ? decoratorScope
+          : undefined;
+      visit(child, enclosing ?? scope, depth + 1, node, parent);
     });
   }
   visit(file, root, 0);
   if (misplacedImport) return invalidSource(nodeSpan(misplacedImport));
+  // Check each var's hoisting path after all bindings are known.
+  for (const { node, scope } of varLists) {
+    for (const { name } of node.declarations) {
+      const conflict = varConflict(scope, name);
+      if (conflict) return invalidSource(nodeSpan(conflict));
+    }
+  }
   try {
-    compiler.bindSourceFile(file, { target: ts.ScriptTarget.Latest });
+    // The pinned compiler defaults to strict mode even for scripts.
+    compiler.bindSourceFile(file, {
+      target: ts.ScriptTarget.Latest,
+      alwaysStrict: false,
+    });
   } catch (error) {
     if (error instanceof RangeError) throw new SourceScanLimit();
     throw error;

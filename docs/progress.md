@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | In re-review | Implementing assistant; independent approval pending | `73cf0224004eb92d9f62743b43cfb268c911ec9d` | [Selected source inspection](#phase-28-selected-source-inspection) |
+| 28 | In re-review | Implementing assistant; independent approval pending | `909c4af4cb971fc3e3ac1c7ac0c461768f8c9146` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -542,10 +542,16 @@ The [source inspection](file-contracts.md#selected-source-inspection) parses onl
 
 All 15 labels agreed. Three extra runs rejected a symbolic link, an oversized file and an over-deep path without publication. The traced runs used private `0600` outputs, left input digests unchanged and made no network calls. The no-color PTY displayed the scope and coverage denominator. This worksheet measures only the named examples, not general parser accuracy. Aliases, dynamic expressions, search paths, migration order and deployed limits need separate evidence.
 
-Exact revision `558aa3e2b1608c925e4781d20c14fad1212c6c85` passed `pnpm check` (1,157 tests, 76 files) and `pnpm test:compat:offline`. Tarball SHA-256: `6bdb03ada6b2a4bba3f03bfcb33f5e39b982ebe821d036b1acfb9e7857391a33`. The first candidate gate caught a format error; the corrected revision passed both checks. Independent Sol Max review is pending.
+Exact revision `558aa3e2b1608c925e4781d20c14fad1212c6c85` passed `pnpm check` (1,157 tests, 76 files) and `pnpm test:compat:offline`. Tarball SHA-256: `6bdb03ada6b2a4bba3f03bfcb33f5e39b982ebe821d036b1acfb9e7857391a33`. The first candidate gate caught a format error; the corrected revision passed both checks.
 
 The first Sol Max review held that revision for seven findings. The repairs reject misplaced imports, keep merged namespaces and comma-wrapped calls uncovered, separate parameter and body bindings, reject misleading sibling SQL modifiers, correlate selected migrations without a selector in every file, and separate file-wide from pattern-specific check IDs. Each finding has a regression.
 
 The original worksheet still agrees. Five extra private CLI cases for the syntax fixes all stayed uncovered, for 20 labeled cases in total. The link, size and depth refusals still published nothing. Input digests, output permissions, no-color PTY and empty socket traces were verified again.
 
-Exact repaired revision `73cf0224004eb92d9f62743b43cfb268c911ec9d` passed `pnpm check` (1,165 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 165 tests in six files. Tarball SHA-256: `0f5d951cca8b29ee947be6efe6910e3148c2e7e1cf2a8623f09f626f4bb9150e`. The repair gate first caught an untyped map constructor; the corrected revision passed. Fresh Sol Max approval is pending.
+Exact repaired revision `73cf0224004eb92d9f62743b43cfb268c911ec9d` passed `pnpm check` (1,165 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 165 tests in six files. Tarball SHA-256: `0f5d951cca8b29ee947be6efe6910e3148c2e7e1cf2a8623f09f626f4bb9150e`. The repair gate first caught an untyped map constructor; the corrected revision passed.
+
+The second Sol Max review held for six more findings. The fixes add compiler binding diagnostics, separate computed method keys from their parameters, treat conditional callees as uncovered, track rename and move destinations with `IF EXISTS`, withhold limits after unscoped schema changes, and reject duplicate SQL defaults. The original and added cases agreed: seven matches, two negatives and 18 gaps. The three rejection controls and privacy checks passed again. The no-color PTY showed nine of 55 checks evaluated.
+
+Exact revision `909c4af4cb971fc3e3ac1c7ac0c461768f8c9146` passed `pnpm check` (1,173 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 173 tests in six files. Tarball SHA-256: `0ca0f7971b86f360902c8ca9699da3629f844c7357d7b7d091d1c723622cdb01`. A separate bare JavaScript selection matched a browser offer with no network grant.
+
+The third Sol Max review held for seven issues in import placement and lexical collisions, strict module suffixes, method decorators, wrapped member keys, database-qualified SQL targets, unscoped ownership drops, and multiple inline primary keys.

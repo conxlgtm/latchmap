@@ -9,6 +9,7 @@ export interface SourceScanInput {
   readonly text: string;
   readonly language: AuditSourceSelection["language"];
   readonly jsx: boolean;
+  readonly strictModule?: boolean;
   readonly patterns: readonly AuditSourcePattern[];
   readonly fields: readonly AuditSourceField[];
 }

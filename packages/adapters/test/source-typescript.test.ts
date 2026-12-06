@@ -4,6 +4,8 @@ import { inspectTypescript } from "../src/source/typescript.ts";
 
 const serverImport = `import { generateRegistrationOptions, verifyRegistrationResponse } from '@simplewebauthn/server';`;
 const options = `{ supportedAlgorithmIDs: [-7] }`;
+const browserOptions = `{ publicKey: { pubKeyCredParams: [{ type: "public-key", alg: -7 }] } }`;
+const browserCall = `navigator.credentials.create(${browserOptions})`;
 const credential = {
   kind: "identifier",
   name: "credential",
@@ -235,6 +237,43 @@ if (enabled) {
   ).toEqual(Array.from({ length: 3 }, () => ["parse-error", 4]));
 });
 
+test.each([
+  "if (enabled) { import Hidden = require('other'); }",
+  "namespace Box { import { Hidden } from 'other'; }",
+  "namespace Box { import Hidden = require('other'); }",
+])("misplaced imports invalidate earlier configuration: %s", (statement) => {
+  const result = scan(
+    `${serverImport}
+generateRegistrationOptions(${options});
+${statement}`,
+    { patterns: ["webauthn-offers"] },
+  );
+  expect(result).toMatchObject({
+    observations: [],
+    gaps: [
+      {
+        pattern: "webauthn-offers",
+        reason: "parse-error",
+        span: { startLine: 3 },
+      },
+    ],
+  });
+});
+
+test("allows namespace aliases and imports in ambient external modules", () => {
+  const result = scan(`namespace Box {
+  export namespace Inner { export const value = 1; }
+  export import Alias = Inner;
+}
+declare module "virtual" {
+  import type { Input } from "other";
+  export type Value = Input;
+}
+${browserCall};`);
+  expect(result.gaps).toEqual([]);
+  expect(result.observations).toMatchObject([{ value: [-7] }]);
+});
+
 test("duplicate lexical declarations invalidate JS configuration evidence", () => {
   const result = scan(
     `${serverImport}
@@ -249,6 +288,73 @@ generateRegistrationOptions(${options});`,
     "parse-error",
     "parse-error",
   ]);
+});
+
+test.each([
+  "{ let label; var label; }",
+  "{ var label; let label; }",
+  "{ let label; if (enabled) { var { value: label } = fallback; } }",
+  "{ if (enabled) { var label; } let label; }",
+])("rejects var names that cross lexical declarations: %s", (statement) => {
+  const result = scan(
+    `${serverImport}
+generateRegistrationOptions(${options});
+${statement}`,
+    { language: "javascript", patterns: ["webauthn-offers"] },
+  );
+  expect(result).toMatchObject({
+    observations: [],
+    gaps: [
+      {
+        pattern: "webauthn-offers",
+        reason: "parse-error",
+        span: { startLine: 3 },
+      },
+    ],
+  });
+});
+
+test("allows lexical names outside the var hoisting path", () => {
+  const result = scan(
+    `{
+  let label;
+  function nested() { var label; }
+}
+{ var label; }
+${browserCall};`,
+    { language: "javascript" },
+  );
+  expect(result.gaps).toEqual([]);
+  expect(result.observations).toMatchObject([{ value: [-7] }]);
+});
+
+test.each(["javascript", "typescript"] as const)(
+  "implicit modules reject with in %s",
+  (language) => {
+    const source = `${browserCall};\nwith (context) {}`;
+    const settings = { language, patterns: ["webauthn-offers"] as const };
+    expect(scan(source, settings)).toMatchObject({
+      observations: [{ value: [-7] }],
+      gaps: [],
+    });
+    expect(scan(source, { ...settings, strictModule: true })).toMatchObject({
+      observations: [],
+      gaps: [{ reason: "parse-error", span: { startLine: 2 } }],
+    });
+  },
+);
+
+test("implicit modules do not let eval add local bindings", () => {
+  const source = `eval("0");\n${browserCall};`;
+  const settings = { language: "javascript" as const };
+  expect(scan(source, settings)).toMatchObject({
+    observations: [],
+    gaps: [{ pattern: "webauthn-offers", reason: "unsupported-syntax" }],
+  });
+  expect(scan(source, { ...settings, strictModule: true })).toMatchObject({
+    observations: [{ value: [-7] }],
+    gaps: [],
+  });
 });
 
 test("does not resolve the browser global inside a merged namespace", () => {
@@ -296,6 +402,38 @@ const methods = {
     ["unbound-field", 3],
     ["unbound-field", 4],
   ]);
+});
+
+test("method keys and decorators see the enclosing bindings", () => {
+  const result = scan(`class Box {
+  @decorate(${browserCall})
+  [getName(${browserCall})](
+    @decorate(${browserCall}) navigator: Navigator,
+  ) {
+    ${browserCall};
+  }
+}`);
+  expect(result.observations.map(({ span }) => span.startLine)).toEqual([
+    2, 3, 4,
+  ]);
+  expect(result.gaps).toMatchObject([
+    {
+      pattern: "webauthn-offers",
+      reason: "unsupported-syntax",
+      span: { startLine: 6 },
+    },
+  ]);
+});
+
+test.each([
+  `navigator.credentials[("create")]`,
+  `navigator[("credentials")][("create")]`,
+])("reports wrapped literal member calls as uncovered: %s", (callee) => {
+  const result = scan(`${callee}(${browserOptions});`);
+  expect(result).toMatchObject({
+    observations: [],
+    gaps: [{ pattern: "webauthn-offers", reason: "unsupported-syntax" }],
+  });
 });
 
 test("a comma-wrapped verifier call is uncovered", () => {

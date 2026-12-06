@@ -291,12 +291,18 @@ interface Relation {
   readonly schema?: string;
 }
 
-function relation(cursor: Cursor): Relation | undefined {
+function relation(
+  cursor: Cursor,
+): Relation | { readonly physical: Relation } | undefined {
   const first = cursor.takeName();
   if (first === undefined) return undefined;
   if (!cursor.takeSymbol(".")) return { table: first };
+  const second = cursor.takeName();
+  if (second === undefined) return undefined;
+  if (!cursor.takeSymbol(".")) return { schema: first, table: second };
   const table = cursor.takeName();
-  return table === undefined ? undefined : { schema: first, table };
+  if (table === undefined || cursor.takeSymbol(".")) return undefined;
+  return { physical: { schema: second, table } };
 }
 
 type Width =
@@ -399,13 +405,16 @@ const createTableSuffixes = [
 
 function simpleConstraints(
   cursor: Cursor,
+  constraints: { hasPrimaryKey: boolean },
 ): "parse-error" | "unsupported-syntax" | undefined {
   let hasDefault = false;
   while (cursor.token) {
     if (cursor.takeWord("not")) {
       if (!cursor.takeWord("null")) return "parse-error";
     } else if (cursor.takeWord("primary")) {
-      if (!cursor.takeWord("key")) return "parse-error";
+      if (!cursor.takeWord("key") || constraints.hasPrimaryKey)
+        return "parse-error";
+      constraints.hasPrimaryKey = true;
     } else if (cursor.takeWord("null") || cursor.takeWord("unique")) {
       continue;
     } else if (cursor.takeWord("default")) {
@@ -451,6 +460,7 @@ function parseStatement(
   last: Token,
 ): {
   readonly changes: readonly Change[];
+  readonly createsTable?: true;
   readonly reason?: Reason;
 } {
   const cursor = new Cursor(tokens, 1, tokens.length);
@@ -467,7 +477,8 @@ function parseStatement(
       cursor.takeWord("unlogged") ||
       cursor.takeWord("foreign"));
   if (word(cursor.token, "schema")) return { changes: [], ...unsupported };
-  if (!cursor.takeWord("table")) return { changes: [] };
+  if (!cursor.takeWord("table"))
+    return drop ? { changes: [], ...unsupported } : { changes: [] };
   if (cursor.takeWord("if")) {
     if ((create && !cursor.takeWord("not")) || !cursor.takeWord("exists")) {
       return { changes: [], ...malformed };
@@ -475,8 +486,10 @@ function parseStatement(
     special = true;
   }
   if (!create && cursor.takeWord("only")) special = true;
-  const target = relation(cursor);
-  if (!target) return { changes: [], ...malformed };
+  const parsed = relation(cursor);
+  if (!parsed) return { changes: [], ...malformed };
+  const databaseQualified = "physical" in parsed;
+  const target = databaseQualified ? parsed.physical : parsed;
   const range = { start: first.start, end: last.end };
   const blocker = (rel: Relation, column: string | null = null): Change => ({
     relation: rel,
@@ -494,11 +507,11 @@ function parseStatement(
     const changes = [blocker(target)];
     while (cursor.takeSymbol(",")) {
       const next = relation(cursor);
-      if (!next) return uncertain("parse-error");
-      changes.push(blocker(next));
+      if (!next) return { changes: [], ...malformed };
+      changes.push(blocker("physical" in next ? next.physical : next));
     }
     if (!cursor.takeWord("cascade")) cursor.takeWord("restrict");
-    if (cursor.token) return uncertain("parse-error");
+    if (cursor.token) return { changes: [], ...malformed };
     return { changes, ...unsupported };
   }
   if (alter && cursor.takeWord("rename")) {
@@ -561,16 +574,23 @@ function parseStatement(
           : "parse-error",
       );
     }
-    if (start === end) return { changes: [] };
+    if (start === end) {
+      return databaseQualified
+        ? uncertain("unsupported-syntax")
+        : { changes: [blocker(target)], createsTable: true };
+    }
     cursor.i = start;
     depth = 1;
   } else if (!cursor.token) {
     return uncertain("parse-error");
   }
 
-  const changes: Change[] = [];
-  let unsupportedAction = false;
-  const seen = new Set<string>();
+  const changes: Change[] = create ? [blocker(target)] : [];
+  // The source does not establish the current database.
+  let unsupportedAction = databaseQualified;
+  const definition = create
+    ? { columns: new Set<string>(), hasPrimaryKey: false }
+    : undefined;
   for (let i = cursor.i, start = i; i <= end; i++) {
     const token = tokens[i];
     if (i < end && symbol(token, ";")) return uncertain("parse-error");
@@ -608,8 +628,8 @@ function parseStatement(
     }
     const column = item.takeName();
     if (column === undefined) return uncertain("parse-error");
-    if (create && seen.has(column)) return uncertain("parse-error");
-    if (create) seen.add(column);
+    if (definition?.columns.has(column)) return uncertain("parse-error");
+    definition?.columns.add(column);
     if (alter) {
       const set = item.takeWord("set");
       const data = set && item.takeWord("data");
@@ -630,8 +650,8 @@ function parseStatement(
     const type = columnType(item);
     if (!type) return uncertain("parse-error");
     if ("reason" in type && type.unknownModifier) return uncertain(type.reason);
-    const reason = create
-      ? simpleConstraints(item)
+    const reason = definition
+      ? simpleConstraints(item, definition)
       : item.token
         ? word(item.token, "collate") || word(item.token, "using")
           ? "unsupported-syntax"
@@ -647,9 +667,12 @@ function parseStatement(
       end: type.end,
     });
   }
-  if (unsupportedAction) {
-    return { changes, ...unsupported };
+  if (create) {
+    return unsupportedAction
+      ? uncertain("unsupported-syntax")
+      : { changes, createsTable: true };
   }
+  if (unsupportedAction) return { changes, ...unsupported };
   return { changes };
 }
 
@@ -697,7 +720,9 @@ export function inspectPostgres(
         onMutation?.(null, null);
       }
       for (const change of result.changes) {
-        onMutation?.(change.relation, change.column);
+        // A CREATE changes the table once, not once per column.
+        const mutates = !result.createsTable || change.column === null;
+        if (mutates) onMutation?.(change.relation, change.column);
         let bound = false;
         const { schema, table } = change.relation;
         const candidates = byTable.get(table);
@@ -711,7 +736,7 @@ export function inspectPostgres(
             schema !== field.schema
           )
             continue;
-          binding.matches++;
+          if (mutates) binding.matches++;
           if (
             result.reason ||
             schema !== field.schema ||

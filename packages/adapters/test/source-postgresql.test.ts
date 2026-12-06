@@ -14,14 +14,21 @@ const column = {
   unit: "characters",
 } satisfies Column;
 
-function inspect(text: string, fields: SourceScanInput["fields"] = [column]) {
-  return inspectPostgres({
-    text,
-    fields,
-    language: "postgresql",
-    jsx: false,
-    patterns: ["postgres-column"],
-  });
+function inspect(
+  text: string,
+  fields: SourceScanInput["fields"] = [column],
+  onMutation?: Parameters<typeof inspectPostgres>[1],
+) {
+  return inspectPostgres(
+    {
+      text,
+      fields,
+      language: "postgresql",
+      jsx: false,
+      patterns: ["postgres-column"],
+    },
+    onMutation,
+  );
 }
 
 test("finds a character maximum and the type span", () => {
@@ -194,6 +201,131 @@ test.each([
   },
 );
 
+test.each(["(metadata text)", "()"])(
+  "treats CREATE TABLE %s as a change to every column in that table",
+  (definition) => {
+    const mutations: unknown[] = [];
+    const fields = [
+      { ...column, schema: "app" },
+      { ...column, schema: "alt", field: "fixture-other-schema" },
+    ];
+    const result = inspect(
+      `CREATE TABLE app.records (payload varchar(64));
+       CREATE TABLE alt.records (payload varchar(16));
+       CREATE TABLE app.records ${definition};`,
+      fields,
+      (relation, name) => {
+        mutations.push([relation, name]);
+      },
+    );
+    expect(mutations).toEqual([
+      [{ schema: "app", table: "records" }, null],
+      [{ schema: "alt", table: "records" }, null],
+      [{ schema: "app", table: "records" }, null],
+    ]);
+    expect(result.observations).toMatchObject([
+      { field: "fixture-other-schema", limit: 16 },
+    ]);
+    expect(result.gaps).toMatchObject([{ reason: "ambiguous-order" }]);
+  },
+);
+
+test.each([
+  [
+    "CREATE TABLE catalog.app.records (payload varchar(32));",
+    [["app", "records", null]],
+  ],
+  [
+    "ALTER TABLE catalog.app.records ALTER payload TYPE varchar(32);",
+    [["app", "records", "payload"]],
+  ],
+  [
+    "DROP TABLE other, catalog.app.records;",
+    [
+      [undefined, "other", null],
+      ["app", "records", null],
+    ],
+  ],
+  [
+    "ALTER TABLE IF EXISTS catalog.app.previous RENAME TO records;",
+    [
+      ["app", "previous", null],
+      ["app", "records", null],
+    ],
+  ],
+  [
+    "ALTER TABLE IF EXISTS catalog.previous.records SET SCHEMA app;",
+    [
+      ["previous", "records", null],
+      ["app", "records", null],
+    ],
+  ],
+] as const)(
+  "correlates database-qualified mutations with physical tables: %s",
+  (statement, expected) => {
+    const mutations: unknown[] = [];
+    const scoped = inspect(
+      statement,
+      [{ ...column, schema: "app" }],
+      (relation, name) => {
+        mutations.push(relation && [relation.schema, relation.table, name]);
+      },
+    );
+    expect(mutations).toEqual(expected);
+    expect(scoped.observations).toEqual([]);
+    expect(scoped.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+
+    const result = inspect(
+      `CREATE TABLE app.records (payload varchar(64));
+       CREATE TABLE alt.records (payload varchar(16));
+       CREATE TABLE app.control (payload varchar(8));
+       ${statement}`,
+      [
+        { ...column, schema: "app" },
+        { ...column, schema: "alt", field: "fixture-other-schema" },
+        {
+          ...column,
+          schema: "app",
+          table: "control",
+          field: "fixture-other-table",
+        },
+      ],
+    );
+    expect(result.observations).toMatchObject([
+      { field: "fixture-other-schema", limit: 16 },
+      { field: "fixture-other-table", limit: 8 },
+    ]);
+    expect(result.gaps).toMatchObject([
+      { reason: "unsupported-syntax" },
+      { reason: "ambiguous-order" },
+    ]);
+  },
+);
+
+test.each([
+  ["DROP OWNED BY fixture_role;", "unsupported-syntax"],
+  ["DROP TYPE app.fixture_type CASCADE;", "unsupported-syntax"],
+  ["DROP TABLE known, catalog.app.records.extra;", "parse-error"],
+])(
+  "withholds limits when a DROP has unknown table scope: %s",
+  (statement, reason) => {
+    const mutations: unknown[] = [];
+    const result = inspect(
+      `CREATE TABLE app.records (payload varchar(64)); ${statement}`,
+      [{ ...column, schema: "app" }],
+      (relation, name) => {
+        mutations.push([relation, name]);
+      },
+    );
+    expect(mutations).toContainEqual([null, null]);
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([
+      { reason },
+      { reason: "ambiguous-order" },
+    ]);
+  },
+);
+
 test("does not use either width when one ALTER statement changes the same column twice", () => {
   const result = inspect(
     "ALTER TABLE records ALTER payload TYPE varchar(64), ALTER payload TYPE varchar(32);",
@@ -204,7 +336,7 @@ test("does not use either width when one ALTER statement changes the same column
 
 test("tracks binding order without conflating distinct columns or explicit schemas", () => {
   const text = `
-CREATE TABLE app.records (payload varchar(64));
+ALTER TABLE app.records ALTER payload TYPE varchar(64);
 ALTER TABLE app.records ALTER metadata TYPE varchar(12);
 ALTER TABLE alt.records ALTER payload TYPE varchar(8);`;
   const bindings = [
@@ -239,6 +371,8 @@ test.each([
   "CREATE TABLE broken (x varchar(32) DEFAULT 'a' DEFAULT 'b');",
   "CREATE TABLE broken (x varchar(), y text);",
   "CREATE TABLE broken (x varchar(32) y text);",
+  "CREATE TABLE broken (x varchar(32) PRIMARY KEY, y integer PRIMARY KEY);",
+  "CREATE TABLE broken (x varchar(32) PRIMARY KEY PRIMARY KEY);",
 ])("discards the entire malformed statement %s", (broken) => {
   const result = inspect(
     `${broken}\nCREATE TABLE records (payload varchar(3));`,
@@ -246,6 +380,14 @@ test.each([
   );
   expect(result.observations).toMatchObject([{ limit: 3 }]);
   expect(result.gaps).toMatchObject([{ reason: "parse-error" }]);
+});
+
+test("finds a width with one inline primary key", () => {
+  const result = inspect(
+    "CREATE TABLE records (payload varchar(32) PRIMARY KEY, metadata text);",
+  );
+  expect(result.observations).toMatchObject([{ limit: 32 }]);
+  expect(result.gaps).toEqual([]);
 });
 
 test.each([

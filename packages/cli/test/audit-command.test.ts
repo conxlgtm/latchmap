@@ -159,6 +159,54 @@ test("audit binds inventory, policy and capability evidence while malformed sour
   ).toEqual(response);
 });
 
+test.each([
+  [".mjs", "javascript"],
+  [".mts", "typescript"],
+] as const)(
+  "a selected %s without import or export retains strict module syntax",
+  async (suffix, language) => {
+    using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+    const manifest = join(temp.path, "environment.json");
+    const source = join(temp.path, `selected${suffix}`);
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        ...environment,
+        sources: [{ id: "example-code", component: "rp-service", language }],
+      }),
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      source,
+      `with ({}) {}
+navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: "public-key", alg: -7}]}});
+`,
+      { mode: 0o600 },
+    );
+    const result = report(
+      await audit(
+        "--environment",
+        manifest,
+        "--source",
+        `example-code=${source}`,
+      ),
+    );
+    expect(result.sources).toMatchObject([
+      {
+        patterns: [
+          {
+            pattern: "webauthn-offers",
+            status: "uncovered",
+            matches: 0,
+            gaps: [{ reason: "parse-error" }],
+          },
+          { pattern: "verifier-allowlist", status: "uncovered", matches: 0 },
+        ],
+      },
+    ]);
+  },
+);
+
 test("selected literal sources produce scoped spans without executing code or SQL", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
   const source = join(temp.path, "selected.ts");
@@ -322,6 +370,20 @@ test("competing mapped SQL declarations do not establish migration order across 
   );
   const withoutSelector = await assessPair();
   expect(withoutSelector.sources[0]).toMatchObject({
+    patterns: [
+      {
+        status: "uncovered",
+        matches: 0,
+        gaps: [{ reason: "ambiguous-order" }],
+      },
+    ],
+  });
+  writeFileSync(
+    second,
+    "ALTER TABLE fixture_db.public.synthetic_credentials DROP COLUMN signature_wire;\n",
+  );
+  const qualified = await assessPair();
+  expect(qualified.sources[0]).toMatchObject({
     patterns: [
       {
         status: "uncovered",
