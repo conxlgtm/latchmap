@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 import type { Client } from "pg";
 import {
   reconcileMigration,
@@ -11,6 +10,7 @@ import {
   postgresControl,
   type StorageAccess,
 } from "../src/transaction.ts";
+import { overlapBeforeCommit } from "./overlap.ts";
 
 export const rp = "localhost";
 export const at = new Date("2027-02-03T12:00:00Z");
@@ -95,77 +95,24 @@ async function effect(owner: Client, account: string) {
   return rows;
 }
 
-async function pid(client: Client) {
-  const { rows } = await client.query<{ pid: number }>(
-    "SELECT pg_backend_pid() AS pid",
-  );
-  assert(rows[0]);
-  return rows[0].pid;
-}
-
-async function waitForBlock(owner: Client, locker: number, waiter: number) {
-  const end = performance.now() + 1800;
-  do {
-    const { rows } = await owner.query<{ waiting: boolean }>(
-      "SELECT $1 = ANY(pg_blocking_pids($2)) AS waiting",
-      [locker, waiter],
-    );
-    if (rows[0]?.waiting === true) return;
-    await delay(10);
-  } while (performance.now() < end);
-  assert.fail("A second reservation did not wait for the first account lock");
-}
-
 async function checkConcurrentReservation(
   owner: Client,
   access: StorageAccess,
   input: MigrationRequest,
 ) {
-  const ready = Promise.withResolvers<number>();
-  const release = Promise.withResolvers<void>();
-  const second = Promise.withResolvers<number>();
-  const holdCommit: StorageAccess = (action) =>
-    access(async (client, control) => {
-      const locker = await pid(client);
-      return action(client, async (statement) => {
-        if (statement === "COMMIT") {
-          ready.resolve(locker);
-          await release.promise;
-        }
-        return control(statement);
-      });
-    });
-  const captureSecond: StorageAccess = (action) =>
-    access(async (client, control) => {
-      second.resolve(await pid(client));
-      return action(client, control);
-    });
-  const firstResult = reserveMigration(holdCommit, input, now);
-  const locker = await Promise.race([
-    ready.promise,
-    firstResult.then(() => assert.fail("First write did not reach commit")),
-  ]);
-  const secondResult = reserveMigration(captureSecond, input, now);
-  try {
-    const waiter = await Promise.race([
-      second.promise,
-      secondResult.then(() =>
-        assert.fail("Second storage connection never opened"),
-      ),
-    ]);
-    await waitForBlock(owner, locker, waiter);
-    assert.deepEqual(
-      await effect(owner, input.account),
-      [],
-      "Uncommitted effects became visible",
-    );
-  } finally {
-    release.resolve();
-    await Promise.allSettled([firstResult, secondResult]);
-  }
-  const first = await firstResult;
+  const [first, secondResult] = await overlapBeforeCommit(
+    access,
+    (connection) => reserveMigration(connection, input, now),
+    async () => {
+      assert.deepEqual(
+        await effect(owner, input.account),
+        [],
+        "Uncommitted effects became visible",
+      );
+    },
+  );
   assert(first.kind === "created");
-  assert.deepEqual(await secondResult, {
+  assert.deepEqual(secondResult, {
     kind: "found",
     operation: first.operation,
     state: "open",

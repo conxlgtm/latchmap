@@ -1,0 +1,205 @@
+import { randomUUID } from "node:crypto";
+import type { Client } from "pg";
+import {
+  decideAuthority,
+  lockAccount,
+  type AccountScope,
+  type AuthorityStorageFailure,
+} from "./authority-scope.ts";
+import { newToken, tokenDigest } from "./authority-token.ts";
+import { rpId } from "./lab-boundary.ts";
+import type { StorageAccess } from "./transaction.ts";
+
+export interface ActiveSession extends AccountScope {
+  readonly session_id: string;
+  readonly authenticated_at: Date;
+  readonly idle_expires_at: Date;
+  readonly expires_at: Date;
+  readonly authority: "bootstrap" | "credential";
+  readonly authority_operation: string | null;
+  readonly authenticating_credential: string | null;
+  readonly assurance: "none" | "uv";
+}
+
+type ActiveRow = Omit<ActiveSession, keyof AccountScope>;
+type Denied = { readonly kind: "denied" };
+const denied: Denied = { kind: "denied" };
+
+type SessionDelivery =
+  | {
+      readonly kind: "granted";
+      readonly token: string;
+      readonly csrf: string;
+      readonly maxAge: number;
+    }
+  | Denied
+  | AuthorityStorageFailure;
+
+type SessionStatus =
+  | { readonly kind: "active"; readonly authority: ActiveSession["authority"] }
+  | Denied
+  | AuthorityStorageFailure;
+
+export async function lockSession(
+  client: Client,
+  token: string,
+  now: () => Date,
+  csrf?: string,
+): Promise<ActiveSession | undefined> {
+  const digest = tokenDigest(token);
+  const owner = (
+    await client.query<{ account_id: string }>(
+      `
+    SELECT account_id FROM latchmap_rp.sessions WHERE rp_id = $1 AND token_digest = $2`,
+      [rpId, digest],
+    )
+  ).rows[0];
+  if (owner === undefined) return undefined;
+  const scope = await lockAccount(client, owner.account_id, now);
+  if (scope === undefined) return undefined;
+  const active = (
+    await client.query<ActiveRow>(
+      `
+    SELECT s.session_id, s.authenticated_at, s.idle_expires_at, s.expires_at, s.authority_operation,
+           s.authenticating_credential, s.assurance,
+           CASE WHEN s.authority_operation IS NOT NULL THEN 'bootstrap' ELSE 'credential' END AS authority
+    FROM latchmap_rp.sessions s
+    WHERE s.rp_id = $1 AND s.token_digest = $2 AND s.account_id = $3 AND s.policy_epoch = $4
+      AND s.invalidated_at IS NULL AND s.last_seen_at <= $5 AND s.idle_expires_at > $5 AND s.expires_at > $5
+      AND ($6::bytea IS NULL OR s.csrf_digest = $6)
+      AND (
+        EXISTS (SELECT FROM latchmap_rp.operations o
+          WHERE (o.rp_id, o.account_id, o.operation_id) = (s.rp_id, s.account_id, s.authority_operation)
+            AND o.policy_epoch = s.policy_epoch AND o.purpose = 'first_enrollment'
+            AND o.state = 'open' AND o.expires_at > $5)
+        OR EXISTS (SELECT FROM latchmap_rp.credentials c
+          WHERE (c.rp_id, c.account_id, c.credential_ref) = (s.rp_id, s.account_id, s.authenticating_credential)
+            AND c.lifecycle = 'active')
+      )`,
+      [
+        rpId,
+        digest,
+        scope.account,
+        scope.epoch,
+        scope.at,
+        csrf === undefined ? null : tokenDigest(csrf),
+      ],
+    )
+  ).rows[0];
+  return active === undefined ? undefined : { ...scope, ...active };
+}
+
+async function redeem(client: Client, code: string, now: () => Date) {
+  const digest = tokenDigest(code);
+  const grant = (
+    await client.query<{ account_id: string }>(
+      `
+    SELECT account_id FROM latchmap_rp.bootstrap_grants WHERE rp_id = $1 AND grant_digest = $2`,
+      [rpId, digest],
+    )
+  ).rows[0];
+  if (grant === undefined) return denied;
+  const scope = await lockAccount(client, grant.account_id, now);
+  if (scope === undefined) return denied;
+  const { account, epoch, at } = scope;
+  const used = (
+    await client.query<{ expires_at: Date }>(
+      `
+    UPDATE latchmap_rp.bootstrap_grants g SET consumed_at = $4
+    WHERE rp_id = $1 AND account_id = $2 AND grant_digest = $3 AND policy_epoch = $5
+      AND g.consumed_at IS NULL AND g.issued_at <= $4 AND g.expires_at > $4
+      AND NOT EXISTS (SELECT FROM latchmap_rp.credentials c WHERE (c.rp_id, c.account_id) = (g.rp_id, g.account_id))
+    RETURNING expires_at`,
+      [rpId, account, digest, at, epoch],
+    )
+  ).rows[0];
+  if (used === undefined) return denied;
+
+  const operation = randomUUID();
+  await client.query(
+    `
+    WITH saved AS (
+      INSERT INTO latchmap_rp.operations
+        (rp_id, account_id, operation_id, purpose, request_digest, idempotency_key,
+         policy_epoch, created_at, updated_at, expires_at)
+      VALUES ($1,$2,$3,'first_enrollment',$4,gen_random_uuid(),$5,$6,$6,$7)
+      RETURNING operation_id
+    )
+    INSERT INTO latchmap_rp.events (rp_id,account_id,operation_id,policy_epoch,at,next_state,reason)
+    SELECT $1,$2,operation_id,$5,$6,'open','OPERATION_OPENED' FROM saved`,
+    [rpId, account, operation, digest, epoch, at, used.expires_at],
+  );
+  const token = newToken();
+  const csrf = newToken();
+  await client.query(
+    `
+    INSERT INTO latchmap_rp.sessions
+      (rp_id, account_id, session_id, token_digest, csrf_digest, authority_operation, assurance,
+       policy_epoch, authenticated_at, last_seen_at, idle_expires_at, expires_at)
+    VALUES ($1,$2,gen_random_uuid(),$3,$4,$5,'none',$6,$7,$7,$8,$8)`,
+    [
+      rpId,
+      account,
+      tokenDigest(token),
+      tokenDigest(csrf),
+      operation,
+      epoch,
+      at,
+      used.expires_at,
+    ],
+  );
+  return {
+    kind: "committed",
+    token,
+    csrf,
+    expiresAt: used.expires_at,
+  } as const;
+}
+
+export function authoritySessions(access: StorageAccess, now: () => Date) {
+  function status(token: string): Promise<SessionStatus> {
+    return decideAuthority(access, async (client) => {
+      const session = await lockSession(client, token, now);
+      return session === undefined
+        ? denied
+        : { kind: "active", authority: session.authority };
+    });
+  }
+  return {
+    async redeem(code: string): Promise<SessionDelivery> {
+      const delivery = await decideAuthority(access, (client) =>
+        redeem(client, code, now),
+      );
+      if (delivery.kind !== "committed") return delivery;
+      const current = await status(delivery.token);
+      if (current.kind !== "active") return current;
+      const maxAge = Math.floor(
+        (delivery.expiresAt.getTime() - now().getTime()) / 1000,
+      );
+      if (maxAge < 1) return denied;
+      return {
+        kind: "granted",
+        token: delivery.token,
+        csrf: delivery.csrf,
+        maxAge,
+      };
+    },
+    status,
+    logout(
+      token: string,
+      csrf: string,
+    ): Promise<{ readonly kind: "done" } | Denied | AuthorityStorageFailure> {
+      return decideAuthority(access, async (client) => {
+        const session = await lockSession(client, token, now, csrf);
+        if (session === undefined) return denied;
+        const changed = await client.query(
+          `
+          UPDATE latchmap_rp.sessions SET invalidated_at = $4
+          WHERE rp_id = $1 AND account_id = $2 AND session_id = $3 AND invalidated_at IS NULL`,
+          [rpId, session.account, session.session_id, session.at],
+        );
+        return changed.rowCount === 1 ? { kind: "done" } : denied;
+      });
+    },
+  };
+}

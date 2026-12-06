@@ -7,6 +7,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { Client } from "pg";
+import { installInitialPolicy } from "./initial-policy.ts";
 import {
   LabFault,
   requireLabEnvironment,
@@ -435,6 +436,7 @@ async function verifiedStop(lab: LabMetadata, password: string): Promise<void> {
 
 async function installCurrentSchema(owner: Client): Promise<void> {
   await applyLabMigrations(owner, await labMigrations());
+  await installInitialPolicy(owner);
 }
 
 export async function createLab(

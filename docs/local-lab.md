@@ -18,6 +18,16 @@ Open the printed `http://localhost:PORT` address in a new disposable browser pro
 
 The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks the active database and reports its availability, not account or device readiness. The Modern Web Guidance passkey guide and [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/) describe the origin and RP ID boundary. The lab does not use conditional creation without consent.
 
+## First-enrollment authority
+
+`pnpm --silent lab bootstrap "$run"` creates a new empty synthetic account. It prints the path of an owner-only code file, not the code. The code expires at five minutes and works once. Do not paste it in chat, put it in a URL, or use it with a personal profile. Reset removes the file with the named run.
+
+The lab client redeems the code with a same-origin JSON request. Redemption gives the browser first-enrollment authority, not a verified sign-in, recovery, or permission to change an existing credential. It does not open a passkey prompt. The opening page remains a status page.
+
+The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. The lab uses Chromium's localhost exception to accept this cookie on `http://localhost`. Use a separate profile per run: cookie scope does not include the port. State-changing session requests require the exact origin and the corresponding CSRF token. Logout invalidates the session in PostgreSQL before it clears the cookie.
+
+A challenge is valid for at most two minutes. It is bound to the active policy epoch, account, operation, session, purpose, origin and permitted options. An expired or spent challenge cannot be claimed again. Credential sessions have 15 minutes of idle time and one hour absolute. The lab limits challenge issue and claim attempts to six per session and 12 per account in a one-minute window.
+
 ## Stop or reset the run
 
 1. Press Ctrl-C in the terminal running `serve`. This closes the HTTP port.
@@ -46,3 +56,5 @@ An exclusive expiry ends an open reservation. A stored pending credential still 
 Run `pnpm test:lab:isolation` from the workspace root. It creates its own disposable run. It checks HTTP origin and Host rules, database permissions and marker checks, and the stop, restart, and reset commands. It does not test a passkey or use your browser profile.
 
 Run `pnpm test:lab:storage` for migration, constraints, binary round-trips, concurrent reservations and commit reconciliation on the same PostgreSQL version. It uses only synthetic rows in disposable runs.
+
+Run `pnpm test:lab:authority` for bootstrap, session and challenge checks on PostgreSQL and the live loopback HTTP boundary. The injected clock changes only for this test. The test does not verify a passkey signature.

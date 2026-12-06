@@ -1,0 +1,313 @@
+import { randomUUID } from "node:crypto";
+import type { Client } from "pg";
+import { admitAuthorityAttempt } from "./authority-attempts.ts";
+import { decideAuthority } from "./authority-scope.ts";
+import { lockSession, type ActiveSession } from "./authority-sessions.ts";
+import {
+  authorityLifetime,
+  isToken,
+  newToken,
+  tokenDigest,
+} from "./authority-token.ts";
+import { rpId } from "./lab-boundary.ts";
+import type { StorageAccess } from "./transaction.ts";
+
+type Purpose = "registration" | "login" | "proof";
+export type ChallengeOptions =
+  | { readonly purpose: "registration"; readonly algorithms: readonly number[] }
+  | { readonly purpose: "login"; readonly credentials: readonly string[] }
+  | { readonly purpose: "proof" };
+
+export interface CeremonyBinding {
+  readonly token: string;
+  readonly csrf: string;
+  readonly operation: string;
+}
+
+export type ClaimInput = CeremonyBinding & { readonly nonce: string } & (
+    | { readonly purpose: "registration" }
+    | { readonly purpose: "login" | "proof"; readonly credential: string }
+  );
+
+export type VerifiedClaimInput = ClaimInput &
+  (
+    | { readonly purpose: "registration"; readonly algorithm: number }
+    | { readonly purpose: "login" | "proof" }
+  );
+
+export interface CheckedClaim {
+  readonly claim: string;
+  readonly id: string;
+  readonly allowedAlgorithms: readonly number[] | null;
+  readonly policyEpoch: number;
+}
+
+const denied = { kind: "denied" } as const;
+const limited = { kind: "limited" } as const;
+const alreadyIssued = { kind: "already-issued" } as const;
+
+async function lockCeremony(
+  client: Client,
+  binding: CeremonyBinding,
+  purpose: Purpose,
+  now: () => Date,
+): Promise<
+  | { session: ActiveSession; target: string | null; deadline: Date | null }
+  | undefined
+> {
+  if (!isToken(binding.token) || !isToken(binding.csrf)) return undefined;
+  const session = await lockSession(client, binding.token, now, binding.csrf);
+  if (session === undefined) return undefined;
+  if (purpose === "login" && session.authority !== "credential")
+    return undefined;
+  const fresh =
+    session.assurance === "uv" &&
+    session.at.getTime() - session.authenticated_at.getTime() <
+      authorityLifetime.stepUp;
+  const operation = (
+    await client.query<{ target_credential: string | null; expires_at: Date }>(
+      `
+    SELECT target_credential, expires_at FROM latchmap_rp.operations
+    WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND policy_epoch = $4 AND created_at <= $5
+      AND (
+        ($6 = 'registration' AND state = 'open' AND expires_at > $5 AND (
+          (purpose = 'first_enrollment' AND operation_id = $8)
+          OR (purpose = 'migration' AND authority_session = $7 AND $9)
+        ))
+        OR ($6 = 'login' AND purpose = 'login' AND state = 'open' AND expires_at > $5 AND authority_session = $7)
+        OR ($6 = 'proof' AND purpose = 'migration' AND state = 'pending_proof' AND authority_session = $7 AND $9)
+      )
+    FOR UPDATE`,
+      [
+        rpId,
+        session.account,
+        binding.operation,
+        session.epoch,
+        session.at,
+        purpose,
+        session.session_id,
+        session.authority_operation,
+        fresh,
+      ],
+    )
+  ).rows[0];
+  return operation === undefined
+    ? undefined
+    : {
+        session,
+        target: operation.target_credential,
+        deadline: purpose === "proof" ? null : operation.expires_at,
+      };
+}
+
+async function permittedCredentials(
+  client: Client,
+  account: string,
+  options: ChallengeOptions,
+  target: string | null,
+): Promise<readonly string[] | undefined> {
+  if (options.purpose === "registration") return [];
+  const wanted =
+    options.purpose === "proof"
+      ? target === null
+        ? []
+        : [target]
+      : options.credentials;
+  if (wanted.length === 0 || wanted.length > 32) return undefined;
+  const { rows } = await client.query<{ credential_ref: string }>(
+    `
+    SELECT credential_ref FROM latchmap_rp.credentials
+    WHERE rp_id = $1 AND account_id = $2 AND credential_ref = ANY($3::uuid[]) AND lifecycle = $4
+    ORDER BY credential_ref`,
+    [rpId, account, wanted, options.purpose === "proof" ? "pending" : "active"],
+  );
+  return rows.length === wanted.length
+    ? rows.map((row) => row.credential_ref)
+    : undefined;
+}
+
+// The caller supplies configured origin and policy-approved options, never request headers or a raw UI preference.
+export function authorityChallenges(
+  access: StorageAccess,
+  origin: string,
+  now: () => Date,
+) {
+  return {
+    issue(binding: CeremonyBinding, options: ChallengeOptions) {
+      return decideAuthority(access, async (client) => {
+        const ceremony = await lockCeremony(
+          client,
+          binding,
+          options.purpose,
+          now,
+        );
+        if (ceremony === undefined) return denied;
+        const { session, target, deadline } = ceremony;
+        if (!(await admitAuthorityAttempt(client, session))) return limited;
+        const algorithms =
+          options.purpose === "registration" ? options.algorithms : null;
+        if (
+          algorithms !== null &&
+          (algorithms.length === 0 || algorithms.length > 32)
+        )
+          return denied;
+        const credentials = await permittedCredentials(
+          client,
+          session.account,
+          options,
+          target,
+        );
+        if (credentials === undefined) return denied;
+        const { account, session_id, at } = session;
+        await client.query(
+          `
+          UPDATE latchmap_rp.challenges SET state = 'expired'
+          WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND purpose = $4
+            AND state IN ('issued','claimed') AND expires_at <= $5`,
+          [rpId, account, binding.operation, options.purpose, at],
+        );
+        const existing = await client.query(
+          `
+          SELECT challenge_id FROM latchmap_rp.challenges
+          WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND purpose = $4
+            AND state IN ('issued','claimed')`,
+          [rpId, account, binding.operation, options.purpose],
+        );
+        if (existing.rows.length > 0) return alreadyIssued;
+        const nonce = newToken();
+        const challenge = randomUUID();
+        const expiresAt = new Date(
+          Math.min(
+            at.getTime() + authorityLifetime.challenge,
+            session.idle_expires_at.getTime(),
+            session.expires_at.getTime(),
+            deadline?.getTime() ?? Infinity,
+          ),
+        );
+        await client.query(
+          `
+          INSERT INTO latchmap_rp.challenges
+            (rp_id,account_id,challenge_id,operation_id,session_id,challenge_digest,purpose,
+             allowed_algorithms,issued_at,expires_at,origin)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            rpId,
+            account,
+            challenge,
+            binding.operation,
+            session_id,
+            tokenDigest(nonce),
+            options.purpose,
+            algorithms,
+            at,
+            expiresAt,
+            origin,
+          ],
+        );
+        if (credentials.length > 0)
+          await client.query(
+            `
+          INSERT INTO latchmap_rp.challenge_credentials (rp_id,account_id,challenge_id,credential_ref)
+          SELECT $1,$2,$3, ref FROM unnest($4::uuid[]) AS ref`,
+            [rpId, account, challenge, credentials],
+          );
+        return { kind: "issued", nonce, expiresAt } as const;
+      });
+    },
+    claim(input: ClaimInput) {
+      return decideAuthority(access, async (client) => {
+        const ceremony = await lockCeremony(client, input, input.purpose, now);
+        if (ceremony === undefined || !isToken(input.nonce)) return denied;
+        const { session } = ceremony;
+        if (!(await admitAuthorityAttempt(client, session))) return limited;
+        const claim = randomUUID();
+        const row = (
+          await client.query<{
+            challenge_id: string;
+            allowed_algorithms: number[] | null;
+          }>(
+            `
+          UPDATE latchmap_rp.challenges c SET state = 'claimed', claimed_at = $7, claim_id = $8, claimed_credential = $10
+          WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND session_id = $4 AND purpose = $5
+            AND challenge_digest = $6 AND origin = $9 AND state = 'issued' AND issued_at <= $7 AND expires_at > $7
+            AND ($5 = 'registration' OR EXISTS (
+              SELECT FROM latchmap_rp.challenge_credentials a
+              JOIN latchmap_rp.credentials k USING (rp_id, account_id, credential_ref)
+              WHERE (a.rp_id,a.account_id,a.challenge_id) = (c.rp_id,c.account_id,c.challenge_id)
+                AND a.credential_ref = $10 AND k.lifecycle = CASE $5 WHEN 'proof' THEN 'pending' ELSE 'active' END
+            ))
+          RETURNING challenge_id, allowed_algorithms`,
+            [
+              rpId,
+              session.account,
+              input.operation,
+              session.session_id,
+              input.purpose,
+              tokenDigest(input.nonce),
+              session.at,
+              claim,
+              origin,
+              input.purpose === "registration" ? null : input.credential,
+            ],
+          )
+        ).rows[0];
+        return row === undefined
+          ? denied
+          : ({
+              kind: "claimed",
+              claim,
+              id: row.challenge_id,
+              allowedAlgorithms: row.allowed_algorithms,
+              policyEpoch: session.epoch,
+            } as const);
+      });
+    },
+  };
+}
+
+// Call only in the same transaction as a verified protocol effect. This function grants no credential or session.
+export async function consumeVerifiedClaim(
+  client: Client,
+  input: VerifiedClaimInput,
+  checked: CheckedClaim,
+  origin: string,
+  now: () => Date,
+): Promise<boolean> {
+  const ceremony = await lockCeremony(client, input, input.purpose, now);
+  if (
+    ceremony === undefined ||
+    ceremony.session.epoch !== checked.policyEpoch ||
+    !isToken(input.nonce)
+  )
+    return false;
+  const { session } = ceremony;
+  const result = await client.query(
+    `
+    UPDATE latchmap_rp.challenges c SET state = 'consumed', consumed_at = $7
+    WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND session_id = $4 AND purpose = $5
+      AND challenge_digest = $6 AND claimed_at <= $7 AND expires_at > $7 AND claim_id = $8
+      AND origin = $9 AND challenge_id = $10 AND state = 'claimed'
+      AND claimed_credential IS NOT DISTINCT FROM $11
+      AND (($5 = 'registration' AND $12 = ANY(allowed_algorithms)) OR EXISTS (
+        SELECT FROM latchmap_rp.challenge_credentials a
+        JOIN latchmap_rp.credentials k USING (rp_id, account_id, credential_ref)
+        WHERE (a.rp_id,a.account_id,a.challenge_id) = (c.rp_id,c.account_id,c.challenge_id)
+          AND a.credential_ref = $11 AND k.lifecycle = CASE $5 WHEN 'proof' THEN 'pending' ELSE 'active' END
+      ))`,
+    [
+      rpId,
+      session.account,
+      input.operation,
+      session.session_id,
+      input.purpose,
+      tokenDigest(input.nonce),
+      session.at,
+      checked.claim,
+      origin,
+      checked.id,
+      input.purpose === "registration" ? null : input.credential,
+      input.purpose === "registration" ? input.algorithm : null,
+    ],
+  );
+  return result.rowCount === 1;
+}

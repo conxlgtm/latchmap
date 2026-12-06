@@ -3,6 +3,10 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import {
+  type AuthorityEndpoints,
+  handleAuthorityHttp,
+} from "./authority-http.ts";
 import { bindAddress, LabFault, labOrigin, rpId } from "./lab-boundary.ts";
 import { labPageCsp } from "./lab-page.ts";
 
@@ -27,8 +31,10 @@ function send(
   response.setHeader("Cache-Control", "no-store");
   response.setHeader("Connection", "close");
   response.setHeader("Content-Security-Policy", labPageCsp);
-  response.setHeader("Content-Type", contentType);
-  response.setHeader("Content-Length", body.length);
+  if (status !== 204) {
+    response.setHeader("Content-Type", contentType);
+    response.setHeader("Content-Length", body.length);
+  }
   response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.statusCode = status;
@@ -39,10 +45,12 @@ export async function startLabHttp({
   port,
   page,
   verifyDatabase,
+  authority,
 }: {
   readonly port: number;
   readonly page: string;
   readonly verifyDatabase: () => Promise<void>;
+  readonly authority: AuthorityEndpoints;
 }): Promise<{ readonly origin: string; close(): Promise<void> }> {
   await verifyDatabase();
 
@@ -85,6 +93,10 @@ export async function startLabHttp({
         send(response, head, 403, forbidden);
         return;
       }
+      if (
+        handleAuthorityHttp(request, response, headers, origin, authority, send)
+      )
+        return;
       if (!head && request.method !== "GET") {
         response.setHeader("Allow", "GET, HEAD");
         send(response, false, 405, methodNotAllowed);
@@ -124,6 +136,7 @@ export async function startLabHttp({
   // Check all headers within the byte limit for duplicates.
   server.maxHeadersCount = 0;
   server.maxConnections = 32;
+  server.maxRequestsPerSocket = 1;
   server.timeout = 5_000;
   server.on("connection", (socket) => {
     if (socket.remoteAddress !== bindAddress) socket.destroy();

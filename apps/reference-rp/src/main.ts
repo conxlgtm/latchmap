@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { authoritySessions } from "./authority-sessions.ts";
 import {
   defaultPort,
   LabFault,
@@ -11,6 +15,7 @@ const help = `Usage: pnpm --silent lab COMMAND
   start-db DIR                   Restart the named local database.
   inspect DIR                    Check the named run and its database marker.
   migrate DIR                    Upgrade the named running database if needed.
+  bootstrap DIR                  Write one private first-enrollment code for a new synthetic account.
   serve DIR [--port PORT]        Serve the lab at http://localhost:${defaultPort} by default.
   stop-db DIR                    Stop the named local database.
   reset DIR --confirm            Remove the named disposable run.
@@ -24,7 +29,8 @@ Use --port 0 to let the OS select a free local port.
 type Command =
   | { readonly kind: "init" | "help" }
   | {
-      readonly kind: "start-db" | "inspect" | "migrate" | "stop-db" | "reset";
+      readonly kind:
+        "start-db" | "inspect" | "migrate" | "bootstrap" | "stop-db" | "reset";
       readonly directory: string;
     }
   | {
@@ -44,6 +50,7 @@ function argumentsFor(args: readonly string[]): Command {
     (command === "start-db" ||
       command === "inspect" ||
       command === "migrate" ||
+      command === "bootstrap" ||
       command === "stop-db")
   )
     return { kind: command, directory };
@@ -69,7 +76,7 @@ function argumentsFor(args: readonly string[]): Command {
 }
 
 async function serve(directory: string, port: number) {
-  const { openLabDatabase } = await import("./database.ts");
+  const { labStorage, openLabDatabase } = await import("./database.ts");
   const { startLabHttp } = await import("./server.ts");
   const stop = new AbortController();
   const interrupt = () => stop.abort();
@@ -79,10 +86,15 @@ async function serve(directory: string, port: number) {
     const database = await openLabDatabase(directory);
     try {
       if (stop.signal.aborted) return;
+      const authority = authoritySessions(
+        await labStorage(directory),
+        () => new Date(),
+      );
       const server = await startLabHttp({
         port,
         page: labPage,
         verifyDatabase: () => database.verify(),
+        authority,
       });
       try {
         if (stop.signal.aborted) return;
@@ -131,6 +143,21 @@ async function main() {
     case "migrate":
       await database.migrateLab(command.directory);
       break;
+    case "bootstrap": {
+      const { issueBootstrapGrant } = await import("./bootstrap-grant.ts");
+      const code = await issueBootstrapGrant(
+        await database.labStorage(command.directory),
+        () => new Date(),
+      );
+      const path = join(command.directory, `bootstrap-${randomUUID()}.code`);
+      try {
+        await writeFile(path, `${code}\n`, { mode: 0o600, flag: "wx" });
+      } catch {
+        throw new LabFault("LAB_BOOTSTRAP_CODE_NOT_WRITTEN", 3);
+      }
+      process.stdout.write(`${path}\n`);
+      break;
+    }
     case "stop-db":
       await database.stopLab(command.directory);
       break;

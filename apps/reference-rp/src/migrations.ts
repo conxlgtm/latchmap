@@ -5,7 +5,11 @@ import { LabFault } from "./lab-boundary.ts";
 import { hasCode } from "./lab-directory.ts";
 import { inTransaction, postgresControl } from "./transaction.ts";
 
-const files = ["0001-identities.sql", "0002-operations.sql"] as const;
+const files = [
+  "0001-identities.sql",
+  "0002-operations.sql",
+  "0003-authority.sql",
+] as const;
 const journal = "latchmap_lab_meta.schema_migrations";
 
 export interface LabMigration {
