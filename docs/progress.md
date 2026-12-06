@@ -43,7 +43,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 35 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `750971a6f307426004de46d6164a280cba01b461` | [Lab authority](#phase-35-lab-authority) |
 | 36 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `253af9a2aa99b625e93e2e4d89d2a316f65bf55f` | [Conventional WebAuthn](#phase-36-conventional-webauthn) |
 | 37 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e97a33e42516b4c5b7aaa84664c8db05c5ca8898` | [Ordinary replacement](#phase-37-ordinary-replacement) |
-| 38 | | | | |
+| 38 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `02e8bbf9d26b14ca37382cdb686765919be4da43` | [Emergency distrust](#phase-38-emergency-distrust) |
 | 39 | | | | |
 | 40 | | | | |
 | 41 | | | | |
@@ -739,3 +739,16 @@ A fresh independent Sol Max reviewer approved the phase. The reviewer noted that
 The first Sol Max review held `d908b8a7e5704abfad6469a4b80cfe5092d5167f`. A delayed or failed observation could leave usable coexistence evidence. The UI could also mistake an older proof for a new result. The second review closed the coexistence finding on `e2d41400786a63e419dafbedf38688fa9b889468`. It found that timestamp comparison still credited unrelated proof on a stale screen. The repair requires the saved receipt for the exact submitted test. The third independent Sol Max reviewer approved it.
 
 On `e97a33e42516b4c5b7aaa84664c8db05c5ca8898`, `pnpm check` (1,316 tests in 86 files), `pnpm test:lab:replacement`, `pnpm test:lab:replacement-ui`, `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The CLI tarball matched Phase 32. The browser check removes only its disposable, unregistered preflight key before discovery. Recovery checks the current receipt, not proof history. These observations establish no physical-device capability or production authority.
+
+## Phase 38 emergency distrust
+
+| Check | Observed result |
+| --- | --- |
+| Boundary at the incident instant | A sole ES256 path had one active credential before the incident. The lab refused an outstanding creation and sign-in at the incident instant. It refused the old session and the original key one millisecond later. It quarantined the original, with no pending or active key left. Recovery eligibility remained unresolved. |
+| Proof and independent access | A second account had an independently enrolled RS256 key and a proved RS256 key derived from ES256 authority. Three active rows became one active and two quarantined. The old session, dependent login, retest and retirement were refused. A fresh independent sign-in worked. The incident kept enrollment frozen. |
+| Restore and rollback | Ordinary rollback and restart did not restore access. A real `pg_dump` and `pg_restore` returned the application database to its pre-incident state. The separate retained anchor blocked startup. Reconciliation reapplied the verified incident, and the restarted lab still allowed only the independent path. |
+| Model and browser scope | Six focused recovery model cases passed separately. The lab did not perform support recovery. On `2259773f2d391fa6da0d9a0dbe41b16576d81cc8`, Chromium 158.0.8127.36 showed refusal, independent sign-in and the enrollment freeze at 390 px. No page request left loopback. |
+
+The first Sol Max review held the phase because a matching ordinary head could hide a divergent earlier document. The shared-lock check now requires the complete sealed ordinary history. A regression uses the genuine ordinary head with a different baseline document. Startup and grants both fail closed. The storage upgrade fixture uses the genuine baseline and still tests a serialization retry. A fresh independent Sol Max reviewer approved `02e8bbf9d26b14ca37382cdb686765919be4da43`.
+
+On the approved revision, `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:incident`, `pnpm test:lab:replacement`, `pnpm test:lab:replacement-ui`, `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The CLI tarball matched Phase 32. The PostgreSQL 17.12 drill restored only its disposable application database. It did not replace the operator anchor or establish physical-device or production capability.
