@@ -258,20 +258,55 @@ export async function readLocalFile(
   );
 }
 
+// Positional reads leave the descriptor at the start for the validated read.
+async function* probeFile(
+  file: FileHandle,
+  size: number,
+  signal: AbortSignal,
+): AsyncIterableIterator<Uint8Array> {
+  const chunk = Buffer.allocUnsafe(Math.min(readChunkBytes, size));
+  for (let offset = 0; offset < size;) {
+    checkAbort(signal);
+    const { bytesRead } = await file.read(
+      chunk,
+      0,
+      Math.min(chunk.length, size - offset),
+      offset,
+    );
+    checkAbort(signal);
+    if (bytesRead === 0) throw new LocalFileFault(3, "input-changed");
+    offset += bytesRead;
+    yield chunk.subarray(0, bytesRead);
+  }
+}
+
 /** Return permissions from the same pinned observation used for the bytes. */
 export function readLocalFileWithPrivacy(
   name: string,
-  limits: { readonly publicBytes: number; readonly privateBytes: number },
+  limits: {
+    readonly documentBytes: number;
+    readonly inventoryBytes: number;
+    readonly isInventory: (
+      chunks: AsyncIterable<Uint8Array>,
+    ) => Promise<boolean>;
+  },
   signal: AbortSignal,
 ) {
   return withPinnedFile(name, signal, {}, async (file, info) => {
     const ownerOnly = isOwnerOnly(info);
-    const bytes = await readObservedFile(
-      file,
-      info,
-      ownerOnly ? limits.privateBytes : limits.publicBytes,
-      signal,
-    );
+    const { documentBytes, inventoryBytes } = limits;
+    const ceiling = Math.max(documentBytes, inventoryBytes);
+    if (info.size > ceiling) throw new LocalFileFault(3, "input-byte-limit");
+    let budget = Math.min(documentBytes, inventoryBytes);
+    if (info.size > budget) {
+      const inventory = await limits.isInventory(
+        probeFile(file, Number(info.size), signal),
+      );
+      if (inventory && !ownerOnly)
+        throw new LocalFileFault(2, "non-private-input");
+      budget = inventory ? inventoryBytes : documentBytes;
+    }
+    const bytes = await readObservedFile(file, info, budget, signal);
     return { bytes, ownerOnly };
   });
 }

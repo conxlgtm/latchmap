@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { expect, test } from "vitest";
 import { ContractError } from "../src/contracts/error.ts";
-import { parseStrictJson } from "../src/contracts/json.ts";
+import { hasInventoryKind, parseStrictJson } from "../src/contracts/json.ts";
 
 const encode = (text: string) => Buffer.from(text, "utf8");
 const specimens = new URL("../../../fixtures/contracts/json/", import.meta.url);
@@ -169,3 +169,17 @@ test("does not expose input names or values in diagnostics", () => {
   expect(diagnostic).not.toMatch(/synthetic-private|extra line|trailing-data/u);
   expect(diagnostic).not.toContain("\u001b");
 });
+
+test.each([
+  ['{"kind":"policy","extra":{"kind":"inventory"}}', false],
+  ['{"extra":{"kind":"inventory"},"kind":"policy"}', false],
+  ['{"extra":"\\\"kind\\\":\\\"inventory\\\"","kind":"policy"}', false],
+  ['{"kind":["inventory"]}', false],
+  ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
+] as const)(
+  "probes only the root kind across byte boundaries: %s",
+  async (source, expected) => {
+    const chunks = Array.from(encode(source), (byte) => Uint8Array.of(byte));
+    expect(await hasInventoryKind(chunks)).toBe(expected);
+  },
+);

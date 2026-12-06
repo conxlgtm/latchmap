@@ -2,7 +2,7 @@ import {
   decodeAccountInventory,
   inventoryLineDecoder,
 } from "@latchmap/adapters/account-model";
-import { ContractError, decodeDocument } from "@latchmap/adapters/contracts";
+import { decodeDocument, hasInventoryKind } from "@latchmap/adapters/contracts";
 import {
   forEachLocalLine,
   LocalFileFault,
@@ -77,27 +77,21 @@ export async function readValidationInput(
   const { bytes, ownerOnly } = await readLocalFileWithPrivacy(
     name,
     {
-      publicBytes: limits.maxInputBytes,
-      privateBytes: Math.max(limits.maxInputBytes, limits.maxInventoryBytes),
+      documentBytes: limits.maxInputBytes,
+      inventoryBytes: limits.maxInventoryBytes,
+      isInventory: hasInventoryKind,
     },
     signal,
   );
   signal.throwIfAborted();
-  try {
-    return decodeDocument(bytes, {
-      maxBytes: limits.maxInputBytes,
-      maxDepth: limits.maxDepth,
-      maxInventoryBytes: limits.maxInventoryBytes,
-      maxRows: limits.maxRows,
-      maxAccounts: limits.maxAccounts,
-      beforeInventory() {
-        if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
-      },
-    });
-  } catch (error) {
-    // Mixed document validation selects the byte ceiling after reading the kind.
-    if (error instanceof ContractError && error.code === "INPUT_TOO_LARGE")
-      throw new LocalFileFault(3, "input-byte-limit");
-    throw error;
-  }
+  return decodeDocument(bytes, {
+    maxBytes: limits.maxInputBytes,
+    maxDepth: limits.maxDepth,
+    maxInventoryBytes: limits.maxInventoryBytes,
+    maxRows: limits.maxRows,
+    maxAccounts: limits.maxAccounts,
+    beforeInventory() {
+      if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
+    },
+  });
 }

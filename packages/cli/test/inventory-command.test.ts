@@ -384,3 +384,45 @@ test("validation requires owner-only inventories in both encodings, not public c
     expect(existsSync(output)).toBe(false);
   }
 });
+
+test("a late escaped inventory kind still requires owner-only permissions above the configuration cap", async () => {
+  using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-import-"));
+  const json = join(tmp.path, "late-header.json");
+  const lines = join(tmp.path, "same-inventory.ndjson");
+  const limits = join(tmp.path, "limits.json");
+  const output = join(tmp.path, "never.json");
+  const { kind, ...body } = example;
+  const prefix = `${JSON.stringify(body).slice(0, -1)},`;
+  const padding = " ".repeat(64 * 1024 - 3 - Buffer.byteLength(prefix));
+  write(json, `${prefix}${padding}"ki\\u006ed":${JSON.stringify(kind)}}\n`);
+  write(lines, base);
+  write(
+    limits,
+    JSON.stringify({
+      kind: "limits",
+      schemaVersion: "1.0",
+      maxInputBytes: 256,
+    }),
+  );
+  const owned = await run("validate", "--input", json, "--limits", limits);
+  expect(owned).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(parse(owned.stdout)).toMatchObject({
+    inputKind: "inventory",
+    summary: { rows: { accounts: 2 } },
+  });
+  for (const input of [json, lines]) {
+    chmodSync(input, 0o644);
+    const result = await run(
+      "validate",
+      "--input",
+      input,
+      "--limits",
+      limits,
+      "--out",
+      output,
+    );
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(parse(result.stderr)).toMatchObject({ code: "non-private-input" });
+    expect(existsSync(output)).toBe(false);
+  }
+});

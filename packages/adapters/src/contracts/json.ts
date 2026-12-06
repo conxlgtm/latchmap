@@ -123,6 +123,80 @@ export function peekJsonHeader(text: string) {
   return { kind, schemaVersion };
 }
 
+/** Select a byte budget without allocating or accepting the document body. */
+export async function hasInventoryKind(
+  chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+): Promise<boolean> {
+  // Only "kind" and "inventory" can match; even \\u escapes fit in 64 bytes.
+  const token = new Uint8Array(64);
+  let length = 0;
+  let escaped = false;
+  let quoted: "member" | "value" | "ignore" | undefined;
+  let depth = 0;
+  let member = false;
+  let kind = false;
+
+  function isToken(value: string) {
+    if (length > token.length) return false;
+    let text: string;
+    try {
+      text = utf8.decode(token.subarray(0, length));
+    } catch {
+      return false;
+    }
+    const scanner = createScanner(text);
+    scanner.scan();
+    return !scanner.getTokenError() && scanner.getTokenValue() === value;
+  }
+
+  for await (const chunk of chunks) {
+    for (const byte of chunk) {
+      if (quoted !== undefined) {
+        if (quoted !== "ignore") {
+          if (length < token.length) token[length] = byte;
+          length++;
+        }
+        if (escaped) escaped = false;
+        else if (byte === 92)
+          escaped = true; // backslash
+        else if (byte === 34) {
+          if (quoted === "value") return isToken("inventory");
+          if (quoted === "member") {
+            kind = isToken("kind");
+            member = false;
+          }
+          quoted = undefined;
+        }
+        continue;
+      }
+      if (byte === 32 || byte === 9 || byte === 10 || byte === 13) continue;
+      if (depth === 0) {
+        if (byte !== 123) return false;
+        depth = 1;
+        member = true;
+      } else if (byte === 34) {
+        quoted =
+          depth === 1 && member
+            ? "member"
+            : depth === 1 && kind
+              ? "value"
+              : "ignore";
+        token[0] = byte;
+        length = 1;
+      } else if (depth === 1 && kind && byte !== 58) {
+        return false;
+      } else if (byte === 123 || byte === 91) {
+        depth++;
+      } else if (byte === 125 || byte === 93) {
+        if (--depth === 0) return false;
+      } else if (byte === 44 && depth === 1) {
+        member = true;
+      }
+    }
+  }
+  return false;
+}
+
 export function parseStrictJsonText(
   text: string,
   limits: JsonOptions = {},
