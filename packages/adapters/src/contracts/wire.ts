@@ -1,9 +1,11 @@
 import {
+  aliasPattern,
   confidenceLevels,
   coverageLevels,
   documentKinds,
   evidenceClasses,
   evidenceReasons,
+  maxAliasLength,
   observationTypes,
   schemaRevision,
   supportStates,
@@ -16,11 +18,7 @@ export const documentHeader = z.strictObject({
   kind: z.enum(documentKinds),
   schemaVersion,
 });
-export const alias = z
-  .string()
-  .min(1)
-  .max(96)
-  .regex(/^[A-Za-z0-9_-]+$/);
+export const alias = z.string().min(1).max(maxAliasLength).regex(aliasPattern);
 export const coverage = z.enum(coverageLevels);
 export const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const algId = z.number().int().min(-2147483648).max(2147483647);

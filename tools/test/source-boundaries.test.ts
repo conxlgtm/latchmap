@@ -68,6 +68,12 @@ const probes: Probe[] = [
   [harness, lab, "load"],
   [harness, result, "inline", "harness-imports-only-types-from-result-peers"],
   ["packages/simulator/src", "node:fs", "load", "simulator-workspace-imports"],
+  [
+    "packages/simulator/src",
+    "node:crypto",
+    "load",
+    "simulator-workspace-imports",
+  ],
   ["packages/auditor/src", `${policy}/local.ts`, "load"],
   [
     "packages/adapters/src",
@@ -174,6 +180,16 @@ test("source owners can import only their permitted code and interfaces", () => 
     );
     return { source, specifier, rule };
   });
+  const draw = "packages/simulator/src/draw.ts";
+  write(draw, 'import "node:crypto";\nimport "node:fs";\n');
+  cases.push(
+    { source: draw, specifier: "node:crypto", rule: undefined },
+    {
+      source: draw,
+      specifier: "node:fs",
+      rule: "simulator-draw-workspace-imports",
+    },
+  );
 
   const stdout = execFileSync(
     process.execPath,
@@ -189,8 +205,12 @@ test("source owners can import only their permitted code and interfaces", () => 
   );
   const graph = JSON.parse(stdout) as ICruiseResult;
   for (const { source, specifier, rule } of cases) {
-    const edge = graph.modules.find((module) => module.source === source)
-      ?.dependencies[0];
+    const moduleId = specifier.replace(/^node:/u, "");
+    const edge = graph.modules
+      .find((module) => module.source === source)
+      ?.dependencies.find(
+        (dependency) => dependency.module.replace(/^node:/u, "") === moduleId,
+      );
     const label = `${source} -> ${specifier}`;
     expect(edge, label).toMatchObject({ couldNotResolve: false });
     const rules = graph.summary.violations

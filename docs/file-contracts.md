@@ -22,6 +22,32 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 
 [Digest vectors](../fixtures/contracts/digest-vectors.json) pin the exact bytes and hashes. The [independent Python checker](../tools/reference-contract-digests.py) uses `rfc8785` 0.1.4 and `hashlib`. It checks the vectors without updating them. Independent Ajv tests run the exported draft 2020-12 schemas. Cross-field checks, such as a reversed receipt interval, still require the runtime reader.
 
+## Indexed simulation draws
+
+Version `1` hashes this UTF-8 canonical JSON array with SHA-256. Do not add whitespace or a final LF.
+
+```text
+["pml-draw-v1",seed,replicate,rp,account,subject,eventKind,opportunityIndex,attemptIndex]
+```
+
+Use the first eight digest bytes as an unsigned big-endian integer `x`. At `b` basis points, succeed only when `x * 10000 < b * 2^64`. Indices start at zero. Use `":"` for an unknown subject. This marker cannot be an alias.
+
+| Event kind | Subject | Opportunity index | Attempt index |
+| --- | --- | --- | --- |
+| `return` | `account` | Scheduled slot, including skipped slots | `0` |
+| `alternative` | `account` | `0` | `0` |
+| `compatible` | Device profile alias | `0` | `0` |
+| `rollout` | Campaign alias | `0` | `0` |
+| `consent`, `create`, `commit`, `prove` | Device profile alias | Scheduled slot | Attempt in the slot |
+| `recovery-eligible` | Method alias | `0` | `0` |
+| `recovery-contact`, `recovery-complete` | Method alias | Scheduled recovery slot | Attempt in the slot |
+
+The rollout event kind reserves a separate namespace. Expanding a campaign compares the same draw with a larger threshold. Policy decisions change which attempts run, not the keys for return slots or stable traits. Never use these draws for authentication. Reports may record the nonsecret scenario seed and draw version, not per-account draws.
+
+At the same instant, order events by phase, then by RP, account, subject, and ordinal. Compare aliases by byte order. An absent account or subject sorts first. The phases are before-boundary observation, boundary changes, after-boundary observation, opportunity, authority, consent, creation, commit, proof, retirement, and normal observation.
+
+[Independent draw vectors](../examples/draw-v1-vectors.json) pin encoding, selected draw values, thresholds, and a small replay. The replay checks the draw protocol, not the event engine or real behavior.
+
 ## Command-line files
 
 `validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.

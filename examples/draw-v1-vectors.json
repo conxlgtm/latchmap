@@ -1,0 +1,262 @@
+{
+  "vectors": [
+    {
+      "id": "brief",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "A",
+        "subject": "device1",
+        "eventKind": "return",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "aefaca69db847da61e5f23ebfcff62a0c0f58c32c6c175c3923e23d7c19cdf8d",
+      "leading": "12608612662780394918"
+    },
+    {
+      "id": "later-return",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "account",
+        "eventKind": "return",
+        "opportunityIndex": 2,
+        "attemptIndex": 0
+      },
+      "sha256": "bfde5e8d02c24fea0e93db93c4dccf2b076db17ee99b2678aa724b334d772be1",
+      "leading": "13825591865803689962"
+    },
+    {
+      "id": "baseline-alternative",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "account",
+        "eventKind": "alternative",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "5f715523cb6433c651ecec550ae13f47d71633a538e7cf1022b14f7df3490874",
+      "leading": "6877371718196016070"
+    },
+    {
+      "id": "device-compatible",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "device1",
+        "eventKind": "compatible",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "5d3537b77226cca379735caf9c611f7c019ec50421aa46fddcde1526b8c97123",
+      "leading": "6716335680326651043"
+    },
+    {
+      "id": "create-first",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "device1",
+        "eventKind": "create",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "aa50d4dd062b05b3227912d58c567cbfb44bbd257c2154fb658b35d6670d8df0",
+      "leading": "12272543030340945331"
+    },
+    {
+      "id": "create-retry",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "device1",
+        "eventKind": "create",
+        "opportunityIndex": 0,
+        "attemptIndex": 1
+      },
+      "sha256": "ebd96777221f426757c17d39094965b3b31373dd6dcf422cc4bb129854869ab2",
+      "leading": "16994728430230520423"
+    },
+    {
+      "id": "missing-device",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": null,
+        "eventKind": "compatible",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "b9c87326542d9ca33c6e1fe2a7b6b4b8b4e7e7757dfc043d15c4ac8b134ae7bb",
+      "leading": "13387076500817026211"
+    },
+    {
+      "id": "campaign-a",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "campaign-a",
+        "eventKind": "rollout",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "bb768600c4db596d5c5ae6f2bfafe0ed94cb34a47ea3f91f28c5a668126ec530",
+      "leading": "13508131470205213037"
+    },
+    {
+      "id": "campaign-b",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "campaign-b",
+        "eventKind": "rollout",
+        "opportunityIndex": 0,
+        "attemptIndex": 0
+      },
+      "sha256": "946e3904bfb1f0a1b45f0b202322fd2839eab8ebe648eb28371b3cb117051915",
+      "leading": "10695548857610268833"
+    },
+    {
+      "id": "recovery-retry",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "method-a",
+        "eventKind": "recovery-contact",
+        "opportunityIndex": 2,
+        "attemptIndex": 1
+      },
+      "sha256": "0bae6fb42cb413199e68509807f727900903d6e940d8b7bcb691abaf6d337685",
+      "leading": "841732999999656729"
+    },
+    {
+      "id": "other-replicate",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 1,
+        "rp": "demo",
+        "account": "0",
+        "subject": "account",
+        "eventKind": "return",
+        "opportunityIndex": 2,
+        "attemptIndex": 0
+      },
+      "sha256": "16767a55fd9cd0cdbe15677b427728878122f9ce346d5ab17ef9a3271cfe99b0",
+      "leading": "1618615625831993549"
+    },
+    {
+      "id": "other-rp",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "other",
+        "account": "0",
+        "subject": "account",
+        "eventKind": "return",
+        "opportunityIndex": 2,
+        "attemptIndex": 0
+      },
+      "sha256": "216c42abf884d9a1cfc059cf5577b2e5f60fe74db1a4701c584c29cd17af6684",
+      "leading": "2408373207112669601"
+    },
+    {
+      "id": "large-index",
+      "key": {
+        "seed": "pml-control-1",
+        "replicate": 0,
+        "rp": "demo",
+        "account": "0",
+        "subject": "account",
+        "eventKind": "return",
+        "opportunityIndex": 9007199254740991,
+        "attemptIndex": 0
+      },
+      "sha256": "e7fee44f2395cbb6d46427902eefe1451a4699ae054cfa46bb6e56342e35e37d",
+      "leading": "16717049895396428726"
+    }
+  ],
+  "thresholds": [
+    {
+      "draw": "0",
+      "basisPoints": 0,
+      "wins": false
+    },
+    {
+      "draw": "18446744073709551615",
+      "basisPoints": 0,
+      "wins": false
+    },
+    {
+      "draw": "0",
+      "basisPoints": 10000,
+      "wins": true
+    },
+    {
+      "draw": "18446744073709551615",
+      "basisPoints": 10000,
+      "wins": true
+    },
+    {
+      "draw": "9223372036854775807",
+      "basisPoints": 5000,
+      "wins": true
+    },
+    {
+      "draw": "9223372036854775808",
+      "basisPoints": 5000,
+      "wins": false
+    },
+    {
+      "draw": "9223372036854775809",
+      "basisPoints": 5000,
+      "wins": false
+    },
+    {
+      "draw": "1844674407370955",
+      "basisPoints": 1,
+      "wins": true
+    },
+    {
+      "draw": "1844674407370956",
+      "basisPoints": 1,
+      "wins": false
+    }
+  ],
+  "replay": {
+    "drawVersion": "1",
+    "seed": "pml-control-1",
+    "accounts": 128,
+    "assignmentSha256": "eaf6294a75c915b18ebb78d6e190fd06c8f3ed365973afc19d1a36958fe1e3fc",
+    "planned": {
+      "T": 78,
+      "O": 31,
+      "N": 19
+    },
+    "emergency": {
+      "T": 0,
+      "O": 71,
+      "N": 57
+    }
+  }
+}

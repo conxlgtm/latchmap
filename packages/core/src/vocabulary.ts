@@ -1,4 +1,7 @@
 export const schemaRevision = "1.0";
+export const drawRevision = "1";
+export const maxAliasLength = 96;
+export const aliasPattern = /^[A-Za-z0-9_-]+$/;
 
 export const documentKinds = [
   "inventory",

@@ -1,3 +1,4 @@
+import { drawRevision } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { compareAliases } from "./canonical.ts";
 import { documentKind, validated } from "./checked.ts";
@@ -22,7 +23,6 @@ const maxGroups = 256;
 const maxInstants = 4096;
 const basisPoints = count.max(10_000);
 const delay = count.min(1).max(horizonDays * 86_400);
-const version = z.literal("1");
 const artifactFields = {
   file: z
     .string()
@@ -186,8 +186,8 @@ const scenarioWire = z.strictObject({
     )
     .max(maxGroups),
   seed: alias,
-  drawVersion: version,
-  modelVersion: version,
+  drawVersion: z.literal(drawRevision),
+  modelVersion: z.literal("1"),
   scope: z.array(alias).min(1).max(maxGroups),
   snapshot: utc,
   start: utc,

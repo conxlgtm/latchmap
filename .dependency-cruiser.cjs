@@ -73,6 +73,8 @@ function workspaceRule(owner, peers, external = false) {
   };
 }
 
+const simulatorDraw = "^packages/simulator/src/draw\\.ts$";
+
 module.exports = {
   forbidden: [
     {
@@ -118,7 +120,21 @@ module.exports = {
       to: { pathNot: policyCode },
     },
     workspaceRule("adapters", ["core"], true),
-    workspaceRule("simulator", ["core", "policy"]),
+    {
+      ...workspaceRule("simulator", ["core", "policy"]),
+      from: { path: "^packages/simulator/src/", pathNot: simulatorDraw },
+    },
+    {
+      name: "simulator-draw-workspace-imports",
+      severity: "error",
+      from: { path: simulatorDraw },
+      to: {
+        pathNot: [
+          packageCode("simulator", "core", "policy"),
+          "^(?:node:)?crypto$",
+        ],
+      },
+    },
     workspaceRule("auditor", ["core", "policy"]),
     {
       name: "reporting-imports-only-public-results",
