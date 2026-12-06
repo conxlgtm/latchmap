@@ -7,6 +7,7 @@ import { authoritySessions } from "../src/authority-sessions.ts";
 import { isToken, newToken } from "../src/authority-token.ts";
 import { issueBootstrapGrant } from "../src/bootstrap-grant.ts";
 import {
+  activateRoutineLab,
   createLab,
   labStorage,
   openLabDatabase,
@@ -14,6 +15,7 @@ import {
 } from "../src/database.ts";
 import { LabFault, requireLabEnvironment, rpId } from "../src/lab-boundary.ts";
 import { labAuthority } from "../src/lab-authority.ts";
+import { applyLabMigrations, labMigrations } from "../src/migrations.ts";
 import { startLabHttp } from "../src/server.ts";
 import type { StorageAccess } from "../src/transaction.ts";
 import {
@@ -122,11 +124,80 @@ async function checkUnscannedPolicy(
   } finally {
     await owner.end();
   }
-  assert.equal((await sessions.status(active.token)).kind, "denied");
-  assert.equal((await sessions.redeem(waiting)).kind, "denied");
+  assert.equal((await sessions.status(active.token)).kind, "unavailable");
+  assert.equal((await sessions.redeem(waiting)).kind, "unavailable");
   await assert.rejects(issueBootstrapGrant(access, clock.now), {
-    code: "LAB_BOOTSTRAP_DENIED",
+    code: "LAB_BOOTSTRAP_UNAVAILABLE",
   });
+}
+
+async function checkDivergentOrdinaryPrefix() {
+  const original = await createLab();
+  try {
+    await activateRoutineLab(original, clock.now);
+    const sealed = await openLabDatabase(original);
+    await sealed.close();
+    const owner = await localController(original);
+    const history = await owner
+      .query<{
+        epoch: number;
+        revision: string;
+        digest: Buffer;
+        prior_digest: Buffer | null;
+        effective_at: Date;
+        kind: "ordinary";
+        document: unknown;
+      }>(
+        `SELECT epoch, revision, digest, prior_digest, effective_at, kind, document
+       FROM latchmap_rp.policy_history WHERE rp_id = $1 ORDER BY epoch`,
+        [rpId],
+      )
+      .finally(() => owner.end());
+    const [baseline, routine] = history.rows;
+    assert(baseline?.epoch === 1 && routine?.epoch === 2);
+
+    // Construct the bad history in a new run. Leave the append-only rows in the original untouched.
+    const divergent = await createLab(async (fixture) => {
+      await applyLabMigrations(fixture, await labMigrations());
+      await fixture.query("BEGIN");
+      await fixture.query(
+        `INSERT INTO latchmap_rp.policy_state (rp_id, epoch, head_revision, head_digest, restore_state)
+         VALUES ($1,$2,$3,$4,'verified')`,
+        [rpId, routine.epoch, routine.revision, routine.digest],
+      );
+      for (const row of [baseline, routine]) {
+        await fixture.query(
+          `INSERT INTO latchmap_rp.policy_history
+            (rp_id, epoch, revision, digest, prior_digest, effective_at, kind, document)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
+          [
+            rpId,
+            row.epoch,
+            row.revision,
+            row.digest,
+            row.prior_digest,
+            row.effective_at,
+            row.kind,
+            row === baseline ? {} : row.document,
+          ],
+        );
+      }
+      await fixture.query("COMMIT");
+    });
+    try {
+      await assert.rejects(openLabDatabase(divergent), {
+        code: "LAB_DISTRUST_HISTORY_MISMATCH",
+      });
+      await assert.rejects(
+        issueBootstrapGrant(await labStorage(divergent), clock.now),
+        { code: "LAB_BOOTSTRAP_UNAVAILABLE" },
+      );
+    } finally {
+      await resetLab(divergent);
+    }
+  } finally {
+    await resetLab(original);
+  }
 }
 
 requireLabEnvironment(process.env);
@@ -322,11 +393,13 @@ try {
   } finally {
     await db.close();
   }
+  await checkDivergentOrdinaryPrefix();
   console.log(
     JSON.stringify({
       probe: "local-lab-authority",
       bootstrap:
-        "one scoped session, no credential, distinct and same-code races, unchecked policy denied",
+        "one scoped session, no credential, distinct and same-code races, unchecked policy unavailable",
+      history: "valid ordinary head refused with a divergent baseline",
       transport:
         "exact origin including port, body, required CSRF, scoped protected cookie, server logout",
       challenge:

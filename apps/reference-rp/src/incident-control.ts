@@ -197,13 +197,11 @@ export async function checkIncidentAnchor(
     )
       mismatch();
   } else {
-    if (state.epoch !== initialEpoch && state.epoch !== routineEpoch)
+    if (
+      (state.epoch !== initialEpoch && state.epoch !== routineEpoch) ||
+      !(await matchesOrdinaryPrefix(client, state.epoch))
+    )
       mismatch();
-    const { rows } = await client.query(
-      "SELECT 1 FROM latchmap_rp.policy_history WHERE rp_id = $1 AND (epoch >= $2 OR kind = 'incident') LIMIT 1",
-      [rpId, incidentEpoch],
-    );
-    if (rows.length !== 0) mismatch();
   }
 }
 
