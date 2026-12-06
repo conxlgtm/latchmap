@@ -19,6 +19,8 @@ export interface DeviceContext {
 }
 
 export interface ReplacementCredential extends PolicyPath {
+  /** Opaque verifier reference, never a raw credential ID or key bytes. */
+  readonly keyIdentity: string | null;
   readonly persistedAt: string | null;
   readonly usable: Availability;
   readonly contexts: readonly string[] | null;
@@ -32,11 +34,10 @@ export interface Candidate extends PolicySubject {
   readonly device: DeviceContext;
 }
 
-/** Synthetic identity from a verifier. This never contains a credential ID or key bytes. */
+/** Provenance for a replacement enrolled by this reducer. */
 export interface Enrollment {
   readonly op: string;
   readonly transaction: string;
-  readonly keyIdentity: string;
 }
 
 /** The atomic writer must enforce this decision before it can report a commit. */
@@ -83,10 +84,13 @@ type StopReason = "deferred" | "cancelled" | "superseded";
 
 export type CredentialIdentity = Pick<
   ReplacementCredential,
-  "key" | "enrollment" | "persistedAt"
+  "keyIdentity" | "key" | "enrollment" | "persistedAt"
 >;
 
-type RetirementIdentity = CredentialIdentity & { readonly persistedAt: string };
+type RetirementIdentity = CredentialIdentity & {
+  readonly keyIdentity: string;
+  readonly persistedAt: string;
+};
 export type CredentialRecoveryPath = PolicyPath & CredentialIdentity;
 
 type ClosedAttempt = {
@@ -148,7 +152,10 @@ export interface ReplacementAttempt {
   readonly authorizer: string;
   readonly candidate: Candidate;
   readonly stage: AttemptStage;
-  readonly enrollment?: Enrollment & { readonly authority: PolicyLineage };
+  readonly enrollment?: Enrollment & {
+    readonly keyIdentity: string;
+    readonly authority: PolicyLineage;
+  };
   readonly deviceLoss?: {
     readonly at: string;
     readonly usable: "no" | "unknown";

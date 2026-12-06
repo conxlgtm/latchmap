@@ -156,8 +156,7 @@ export function sameEnrollmentIdentity(
     (left !== undefined &&
       right !== undefined &&
       left.op === right.op &&
-      left.transaction === right.transaction &&
-      left.keyIdentity === right.keyIdentity)
+      left.transaction === right.transaction)
   );
 }
 
@@ -172,6 +171,7 @@ export function sameEnrollment(
     actual !== undefined &&
     expected.op === attempt.id &&
     sameSubject(row, attempt.candidate) &&
+    row.keyIdentity === expected.keyIdentity &&
     sameEnrollmentIdentity(actual, expected) &&
     sameLineage(row.authority, expected.authority)
   );
@@ -191,6 +191,9 @@ export function credentialIdentity(
     (Number.isFinite(current) &&
       Number.isFinite(priorTime) &&
       current !== priorTime) ||
+    (row.keyIdentity !== null &&
+      expected.keyIdentity !== null &&
+      row.keyIdentity !== expected.keyIdentity) ||
     (row.enrollment !== undefined &&
       !sameEnrollmentIdentity(row.enrollment, expected.enrollment))
   )
@@ -205,6 +208,8 @@ export function credentialIdentity(
     return "different";
   return Number.isFinite(current) &&
     Number.isFinite(priorTime) &&
+    row.keyIdentity !== null &&
+    row.keyIdentity === expected.keyIdentity &&
     sameKey(row.key, expected.key) &&
     sameEnrollmentIdentity(row.enrollment, expected.enrollment)
     ? "same"
@@ -245,6 +250,7 @@ export function credentialView(
       attempt.deviceLoss &&
       candidate.subject === row.subject &&
       row.enrollment?.op === attempt.id &&
+      row.keyIdentity === attempt.enrollment?.keyIdentity &&
       sameEnrollmentIdentity(row.enrollment, attempt.enrollment)
     )
       current = withDeviceLoss(current, attempt.deviceLoss);
@@ -430,6 +436,7 @@ export function registrationDecision(
 function proved(row: ReplacementCredential): boolean {
   return (
     row.lifecycle === "active" &&
+    row.keyIdentity !== null &&
     row.usable === "yes" &&
     row.persistedAt !== null &&
     row.assurance.at !== null &&

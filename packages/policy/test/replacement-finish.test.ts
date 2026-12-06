@@ -231,7 +231,7 @@ it("rejects a proof with a different enrollment, lineage, key, or assertion scop
   for (const replacement of [
     { ...row, enrollment: { ...row.enrollment, op: "different-operation" } },
     { ...row, enrollment: { ...row.enrollment, transaction: "other-write" } },
-    { ...row, enrollment: { ...row.enrollment, keyIdentity: "different-key" } },
+    { ...row, keyIdentity: "different-key" },
     { ...row, authority: { ...row.authority, links: [] } },
     { ...row, authority: { ...row.authority, complete: false } },
   ]) {
@@ -313,7 +313,7 @@ it("rejects a proof with a different enrollment, lineage, key, or assertion scop
     },
     {
       ...row,
-      enrollment: { ...row.enrollment, keyIdentity: rewrittenIdentity },
+      keyIdentity: rewrittenIdentity,
     },
   );
   expect(apply(rewritten, context, events.authorizeProof(), 9)).toMatchObject({
@@ -948,6 +948,32 @@ it("retires the exact source only after proof, separate consent, and known stora
       lifecycle: "active",
     });
   }
+  const baselineSource = credential(state, source);
+  if (!baselineSource) throw new Error("Fixture has no source row.");
+  const unknownSource = replaceCredential(state, {
+    ...baselineSource,
+    keyIdentity: null,
+  });
+  expect(apply(unknownSource, context, retire, 11)).toMatchObject({
+    result: "declined",
+    reason: "RETIREMENT_SOURCE_UNAVAILABLE",
+    effects: [],
+  });
+  const identityUnknown = apply(
+    unknownSource,
+    context,
+    {
+      kind: "review-recovery",
+      method: "credential",
+      path: { ...baselineSource, keyIdentity: null },
+    },
+    11,
+  );
+  expect(identityUnknown).toMatchObject({
+    result: "unknown",
+    reason: "RECOVERY_CREDENTIAL_UNRESOLVED",
+    effects: [{ kind: "recovery-reviewed", eligibility: "unknown" }],
+  });
   const remote = {
     ...state,
     requiredContexts: [...state.requiredContexts, "remote"],
@@ -1103,12 +1129,12 @@ it.each(["missing", "different enrollment"] as const)(
     if (!original) throw new Error("Fixture has no authorized source.");
     const laterEnrollment: ReplacementCredential = {
       ...original,
+      keyIdentity: "other-key",
       persistedAt: replacementAt(12),
       assurance: replacementAssurance(source, 13),
       enrollment: {
         op: "later-source",
         transaction: "later-registration",
-        keyIdentity: "other-key",
       },
     };
     const different = variant === "missing" ? undefined : laterEnrollment;
@@ -1148,6 +1174,8 @@ it.each(["missing", "different enrollment"] as const)(
     for (const [row, eligibility, mode] of [
       [original, "no", "execute"],
       [incomplete, "unknown", "model"],
+      [{ ...original, keyIdentity: null }, "unknown", "model"],
+      [{ ...original, keyIdentity: "other-initial-key" }, "yes", "execute"],
       [laterEnrollment, "yes", "execute"],
     ] as const) {
       const reread = replaceCredential({ ...resumed.state, mode }, row);

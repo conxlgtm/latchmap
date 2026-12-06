@@ -74,6 +74,7 @@ function canActAsAuthorizer(
 ): boolean {
   return (
     row.usable === "yes" &&
+    row.keyIdentity !== null &&
     row.persistedAt !== null &&
     row.assurance.at !== null &&
     policyInstant(row.persistedAt) < policyInstant(row.assurance.at) &&
@@ -231,7 +232,7 @@ function verifyProof(
     event.challenge !== stage.ceremony.challenge ||
     !inCeremony(stage.ceremony, event.at) ||
     !sameKey(row.key, event.key) ||
-    event.keyIdentity !== row.enrollment?.keyIdentity ||
+    event.keyIdentity !== row.keyIdentity ||
     !sameDevice(attempt.candidate.device, event.device) ||
     !sameSubject(row, event.assurance)
   )
@@ -303,7 +304,7 @@ function authorizeProofStorage(
   )
     return decline(state, "PROOF_TRANSACTION_MISMATCH");
   if (
-    stage.keyIdentity !== row.enrollment?.keyIdentity ||
+    stage.keyIdentity !== row.keyIdentity ||
     deviceEnvironment(
       attempt.candidate.device,
       state.mode,
@@ -370,7 +371,7 @@ function finishProofStorage(
     event.outcome === "unknown" ? undefined : ownedTarget(state, attempt);
   const row =
     current &&
-    current.enrollment?.keyIdentity === stage.keyIdentity &&
+    current.keyIdentity === stage.keyIdentity &&
     current.persistedAt !== null &&
     policyInstant(current.persistedAt) < policyInstant(stage.assurance.at)
       ? credentialView(state, current)
@@ -479,6 +480,7 @@ function retire(
   const authorizer = findCredential(state, event.authorizer);
   if (
     !source ||
+    source.keyIdentity === null ||
     source.persistedAt === null ||
     !(policyInstant(source.persistedAt) <= policyInstant(event.at))
   )
@@ -512,6 +514,7 @@ function retire(
         source: event.source,
         sourceIdentity: {
           key: source.key,
+          keyIdentity: source.keyIdentity,
           persistedAt: source.persistedAt,
           ...(source.enrollment === undefined
             ? {}
@@ -720,6 +723,7 @@ function recordLoss(
   const recorded = updateAttempt(state, { ...attempt, deviceLoss });
   const next =
     row?.enrollment &&
+    row.keyIdentity === attempt.enrollment?.keyIdentity &&
     sameEnrollmentIdentity(row.enrollment, attempt.enrollment)
       ? updateCredential(recorded, {
           ...row,

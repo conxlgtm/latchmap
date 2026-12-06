@@ -581,7 +581,8 @@ test("confirmation stores only pending proof with the current authorizer and eve
     persistedAt: replacementAt(5),
     usable: "unknown",
     contexts: null,
-    enrollment: { op, transaction, keyIdentity },
+    keyIdentity,
+    enrollment: { op, transaction },
     authority: {
       ...replacementScope,
       subject: fixture.candidate.subject,
@@ -754,11 +755,8 @@ test.each([
       lifecycle: "pendingProof",
       persistedAt: replacementAt(5),
       usable: "unknown",
-      enrollment: {
-        op,
-        transaction,
-        keyIdentity: events.registration(4).keyIdentity,
-      },
+      keyIdentity: events.registration(4).keyIdentity,
+      enrollment: { op, transaction },
     });
     expect(send(receipt, 1_002)).toMatchObject({
       result: "declined",
@@ -848,13 +846,13 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
   const enrollment = {
     op: retry.op,
     transaction: retry.transaction,
-    keyIdentity: events.registration(4).keyIdentity,
   };
   const { rp, account, subject, key } = fixture.fallback;
   const link = { rp, account, subject, key, at: replacementAt(5) };
   const pending: ReplacementCredential = {
     ...owner,
     key: fixture.candidate.key,
+    keyIdentity: events.registration(4).keyIdentity,
     device: fixture.candidate.device,
     contexts: null,
     usable: "unknown",
@@ -889,7 +887,7 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
     { ...pending, enrollment: { ...enrollment, op: "other-operation" } },
     {
       ...pending,
-      enrollment: { ...enrollment, keyIdentity: "other-identity" },
+      keyIdentity: "other-identity",
     },
     { ...pending, authority: { ...pending.authority, links: [link] } },
     { ...pending, authority: { ...pending.authority, complete: false } },
@@ -1118,11 +1116,7 @@ test("the conditional grant refuses a key identity stored for another enrollment
       {
         ...fixture.source,
         subject: "another-enrollment",
-        enrollment: {
-          op: "another-op",
-          transaction: "another-tx",
-          keyIdentity: events.registration(4).keyIdentity,
-        },
+        keyIdentity: events.registration(4).keyIdentity,
       },
     ],
   };

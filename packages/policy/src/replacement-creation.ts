@@ -129,7 +129,7 @@ function authorizeRegistration(
   if (
     findCredential(state, candidate.subject) ||
     state.credentials.some(
-      (row) => row.enrollment?.keyIdentity === registration.keyIdentity,
+      (row) => row.keyIdentity === registration.keyIdentity,
     )
   )
     return decline(state, "REGISTRATION_ROW_CONFLICT");
@@ -247,7 +247,7 @@ function confirmRegistration(
     findStoredCredential(state, candidate.subject) ??
     state.credentials.find(
       (row) =>
-        row.enrollment?.keyIdentity === enrollment.keyIdentity ||
+        row.keyIdentity === enrollment.keyIdentity ||
         (row.enrollment?.op === enrollment.op &&
           row.enrollment.transaction === enrollment.transaction),
     );
@@ -282,13 +282,14 @@ function confirmRegistration(
         account: candidate.account,
         subject: candidate.subject,
         key: stage.registration.key,
+        keyIdentity,
         device: candidate.device,
         lifecycle: "pendingProof",
         persistedAt: committedAt,
         usable: deviceLoss?.usable ?? "unknown",
         ...(deviceLoss === undefined ? {} : { lossAt: deviceLoss.at }),
         contexts: null,
-        enrollment: { op, transaction, keyIdentity },
+        enrollment: { op, transaction },
         assurance: stage.registration.assurance,
         authority,
       });

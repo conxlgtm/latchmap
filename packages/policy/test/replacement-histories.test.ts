@@ -70,13 +70,17 @@ type Facts = {
     lifecycle: "pendingProof" | "active";
     persistedAt: string;
     assuranceAt: string;
+    keyIdentity: string;
     enrollment: Enrollment;
     authority: PolicyLineage;
     usable: "unknown" | "no" | "yes";
     lossAt?: string;
   };
   source: "active" | "retired";
-  enrollments: Record<string, Enrollment & { authority: PolicyLineage }>;
+  enrollments: Record<
+    string,
+    Enrollment & { keyIdentity: string; authority: PolicyLineage }
+  >;
   deviceLoss: Record<string, { at: string; usable: "no" | "unknown" }>;
   usable: "yes" | "no";
   lossAt?: string;
@@ -282,11 +286,12 @@ function persistRegistration(
         const loss = facts.deviceLoss[op];
         const enrolled = facts.enrollments[op];
         assert.ok(enrolled);
-        const { authority, ...enrollment } = enrolled;
+        const { authority, keyIdentity, ...enrollment } = enrolled;
         facts.target = {
           lifecycle: "pendingProof",
           persistedAt: committedAt,
           assuranceAt,
+          keyIdentity,
           enrollment,
           authority,
           usable: loss?.usable ?? "unknown",
@@ -922,6 +927,7 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
         assert.equal(row.assurance.at, facts.target.assuranceAt);
         assert.equal(row.usable, facts.target.usable);
         assert.equal(row.lossAt, facts.target.lossAt);
+        assert.equal(row.keyIdentity, facts.target.keyIdentity);
         assert.deepEqual(row.enrollment, facts.target.enrollment);
         assert.deepEqual(row.authority, facts.target.authority);
         assert.deepEqual(

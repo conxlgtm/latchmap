@@ -219,6 +219,7 @@ export function makeReplacementFixture({
     return {
       ...identity,
       key,
+      keyIdentity: `initial-${subject}-key`,
       lifecycle: "active",
       assurance: replacementAssurance(subject, 0),
       authority: { ...identity, complete: true, links: [] },
