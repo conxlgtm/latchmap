@@ -52,7 +52,8 @@ function close(
     stage.kind === "device-created" ||
     stage.kind === "registration-verified" ||
     stage.kind === "registration-writing" ||
-    stage.kind === "registration-unresolved"
+    stage.kind === "registration-unresolved" ||
+    stage.kind === "registration-committed"
       ? stage.ceremony
       : undefined;
   return withStage(state, attempt, {
@@ -212,7 +213,8 @@ function confirmRegistration(
   const { stage, candidate, enrollment, deviceLoss } = attempt;
   if (
     (stage.kind !== "registration-writing" &&
-      stage.kind !== "registration-unresolved") ||
+      stage.kind !== "registration-unresolved" &&
+      stage.kind !== "registration-committed") ||
     !enrollment
   )
     return decline(state, "REGISTRATION_STORAGE_NOT_PENDING");
@@ -220,6 +222,11 @@ function confirmRegistration(
     return decline(state, "REGISTRATION_TRANSACTION_MISMATCH");
   if (!grantMatchesReceipt(stage.grant, event))
     return decline(state, "REGISTRATION_RECEIPT_TIME_MISMATCH");
+  if (
+    stage.kind === "registration-committed" &&
+    (event.outcome !== "confirmed" || event.ownership === "other-owner")
+  )
+    return decline(state, "REGISTRATION_COMMIT_ALREADY_CONFIRMED");
   if (event.outcome === "failed" || event.ownership === "other-owner") {
     return outcome(
       close(state, attempt, stage.stopped ?? "failed", "recorded"),
@@ -228,13 +235,16 @@ function confirmRegistration(
         : "REGISTRATION_OWNERSHIP_UNSAFE",
     );
   }
-  const unresolved = (reason: string) =>
+  const unresolved = (
+    reason: string,
+    kind: "registration-unresolved" | "registration-committed",
+  ) =>
     outcome(
-      stage.kind === "registration-unresolved"
+      stage.kind === kind
         ? state
         : withStage(state, attempt, {
             ...stage,
-            kind: "registration-unresolved",
+            kind,
           }),
       reason,
       stage.kind === "registration-writing" && !stage.stopped
@@ -248,7 +258,12 @@ function confirmRegistration(
     (stage.kind === "registration-unresolved" &&
       event.ownership !== "same-operation")
   )
-    return unresolved("REGISTRATION_STORAGE_UNRESOLVED");
+    return unresolved(
+      "REGISTRATION_STORAGE_UNRESOLVED",
+      stage.kind === "registration-committed"
+        ? stage.kind
+        : "registration-unresolved",
+    );
   const { committedAt } = event;
   const committed = policyInstant(committedAt);
   const existing =
@@ -270,7 +285,15 @@ function confirmRegistration(
       existing.persistedAt === null ||
       policyInstant(existing.persistedAt) !== committed)
   )
-    return unresolved("REGISTRATION_ROW_CONFLICT");
+    return unresolved("REGISTRATION_ROW_CONFLICT", "registration-committed");
+  if (
+    existing?.lifecycle === "unknown" ||
+    (!existing && stage.kind === "registration-committed")
+  )
+    return unresolved(
+      "REGISTRATION_CURRENT_ROW_UNCONFIRMED",
+      "registration-committed",
+    );
   const { op, transaction, keyIdentity, authority } = enrollment;
   const stored = existing
     ? applyEarlierDeviceLoss(state, existing, deviceLoss, committed)
@@ -348,7 +371,8 @@ export function createTransition(
             : "superseded";
       if (
         stage.kind === "registration-writing" ||
-        stage.kind === "registration-unresolved"
+        stage.kind === "registration-unresolved" ||
+        stage.kind === "registration-committed"
       ) {
         if (stage.stopped) return decline(state, "ATTEMPT_ALREADY_STOPPED");
         return outcome(

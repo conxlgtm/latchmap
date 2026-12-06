@@ -91,7 +91,10 @@ export type AttemptStage =
     }
   | ({ readonly kind: "registration-verified" } & CheckedRegistration)
   | ({
-      readonly kind: "registration-writing" | "registration-unresolved";
+      readonly kind:
+        | "registration-writing"
+        | "registration-unresolved"
+        | "registration-committed";
       readonly grant: StorageGrant;
       readonly stopped?: StopReason;
     } & CheckedRegistration)
@@ -110,6 +113,12 @@ export type AttemptStage =
   | {
       readonly kind: "retirement-writing" | "retirement-unresolved";
       readonly source: string;
+      readonly sourceIdentity: Pick<
+        ReplacementCredential,
+        "key" | "enrollment"
+      > & {
+        readonly persistedAt: string;
+      };
       readonly authorizer: string;
       readonly transaction: string;
       readonly grant: StorageGrant;

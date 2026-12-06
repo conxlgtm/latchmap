@@ -326,11 +326,15 @@ function replaceCredential(
   state: ReplacementState,
   replacement: ReplacementCredential,
 ): ReplacementState {
+  const index = state.credentials.findIndex(
+    (row) => row.subject === replacement.subject,
+  );
   return {
     ...state,
-    credentials: state.credentials.map((row) =>
-      row.subject === replacement.subject ? replacement : row,
-    ),
+    credentials:
+      index === -1
+        ? [...state.credentials, replacement]
+        : state.credentials.with(index, replacement),
   };
 }
 
@@ -596,90 +600,110 @@ it.each([
   },
 );
 
-it("keeps a confirmed proof when current lifecycle is unknown and settles on a later active reread", () => {
-  const { events, context, verified } = preparedProof();
-  const authorized = apply(verified, context, events.authorizeProof(), 9);
-  const pending = credential(authorized.state, candidate);
-  if (!pending) throw new Error("Fixture has no stored target.");
-  const unknown: ReplacementCredential = {
-    ...pending,
-    lifecycle: "unknown",
-    usable: "unknown",
-  };
-  const receipt = events.proofStorage("confirmed", "", 9);
-  const confirmed = apply(
-    replaceCredential(authorized.state, unknown),
-    context,
-    receipt,
-    10,
-  );
-  expect(confirmed).toMatchObject({
-    result: "unknown",
-    reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
-    effects: [
-      {
-        kind: "reconcile-proof",
-        subject: candidate,
-        transaction: receipt.transaction,
-      },
-    ],
-    state: {
-      attempts: [
+it.each(["lifecycle", "persistence date", "row", "enrollment"] as const)(
+  "preserves a confirmed proof when the current %s cannot settle it",
+  (missing) => {
+    const { events, context, verified } = preparedProof();
+    const authorized = apply(verified, context, events.authorizeProof(), 9);
+    const pending = credential(authorized.state, candidate);
+    if (!pending?.enrollment) throw new Error("Fixture has no stored target.");
+    const partial: ReplacementCredential | undefined =
+      missing === "row"
+        ? undefined
+        : missing === "enrollment"
+          ? {
+              ...pending,
+              lifecycle: "active",
+              enrollment: {
+                ...pending.enrollment,
+                transaction: "other-registration",
+              },
+            }
+          : {
+              ...pending,
+              lifecycle: "unknown",
+              usable: "unknown",
+              persistedAt:
+                missing === "persistence date" ? null : pending.persistedAt,
+            };
+    const reread = partial
+      ? replaceCredential(authorized.state, partial)
+      : {
+          ...authorized.state,
+          credentials: authorized.state.credentials.filter(
+            (row) => row.subject !== candidate,
+          ),
+        };
+    const receipt = events.proofStorage("confirmed", "", 9);
+    const confirmed = apply(reread, context, receipt, 10);
+    expect(confirmed).toMatchObject({
+      result: "unknown",
+      reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
+      effects: [
         {
-          stage: {
-            kind: "proof-committed",
-            grant: { decidedAt: replacementAt(9) },
-          },
+          kind: "reconcile-proof",
+          subject: candidate,
+          transaction: receipt.transaction,
         },
       ],
-    },
-  });
-  expect(credential(confirmed.state, candidate)).toEqual(unknown);
-  for (const operation of [
-    events.proofStorage("failed"),
-    events.proofStorage("unknown"),
-    events.cancel,
-    events.retire(),
-  ]) {
-    expect(apply(confirmed.state, context, operation, 11)).toMatchObject({
-      result: "declined",
-      effects: [],
-      state: confirmed.state,
+      state: {
+        attempts: [
+          {
+            stage: {
+              kind: "proof-committed",
+              grant: { decidedAt: replacementAt(9) },
+            },
+          },
+        ],
+      },
     });
-  }
-  const stillPending = apply(
-    replaceCredential(confirmed.state, pending),
-    context,
-    receipt,
-    11,
-  );
-  expect(stillPending).toMatchObject({
-    result: "unknown",
-    reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
-    effects: [],
-  });
-  expect(credential(stillPending.state, candidate)).toEqual(pending);
-  const active: ReplacementCredential = {
-    ...pending,
-    lifecycle: "active",
-    assurance: replacementAssurance(candidate, 8),
-    usable: "yes",
-    contexts: ["fixture"],
-  };
-  const settled = apply(
-    replaceCredential(stillPending.state, active),
-    context,
-    receipt,
-    12,
-  );
-  expect(settled).toMatchObject({
-    result: "applied",
-    reason: "PROOF_ALREADY_RECORDED",
-    effects: [],
-    state: { attempts: [{ stage: { kind: "proved" } }] },
-  });
-  expect(credential(settled.state, candidate)).toEqual(active);
-});
+    expect(credential(confirmed.state, candidate)).toEqual(partial);
+    for (const operation of [
+      events.proofStorage("failed"),
+      events.proofStorage("unknown"),
+      events.cancel,
+      events.retire(),
+    ]) {
+      expect(apply(confirmed.state, context, operation, 11)).toMatchObject({
+        result: "declined",
+        effects: [],
+        state: confirmed.state,
+      });
+    }
+    const stillPending = apply(
+      replaceCredential(confirmed.state, pending),
+      context,
+      receipt,
+      11,
+    );
+    expect(stillPending).toMatchObject({
+      result: "unknown",
+      reason: "PROOF_COMMITTED_STATE_UNCONFIRMED",
+      effects: [],
+    });
+    expect(credential(stillPending.state, candidate)).toEqual(pending);
+    const active: ReplacementCredential = {
+      ...pending,
+      lifecycle: "active",
+      assurance: replacementAssurance(candidate, 8),
+      usable: "yes",
+      contexts: ["fixture"],
+    };
+    const settled = apply(
+      replaceCredential(stillPending.state, active),
+      context,
+      receipt,
+      12,
+    );
+    expect(settled).toMatchObject({
+      result: "applied",
+      reason: "PROOF_ALREADY_RECORDED",
+      effects: [],
+      state: { attempts: [{ stage: { kind: "proved" } }] },
+    });
+    expect(credential(settled.state, candidate)).toEqual(active);
+  },
+);
 
 it("rechecks live authority at authorization and preserves device loss at receipt", () => {
   const { events, context, issued, verified } = preparedProof();
@@ -1038,6 +1062,57 @@ it("records a delayed retirement receipt even if policy and authorizer changed",
   expect(credential(retired.state, source)?.lifecycle).toBe("retired");
   expect(credential(retired.state, fallback)?.usable).toBe("no");
 });
+
+it.each(["missing", "different enrollment"] as const)(
+  "records the confirmed retirement without rewriting a %s source",
+  (variant) => {
+    const { events, context, state } = proved();
+    const authorized = apply(state, context, events.retire(), 11);
+    const original = credential(authorized.state, source);
+    if (!original) throw new Error("Fixture has no authorized source.");
+    const different: ReplacementCredential | undefined =
+      variant === "missing"
+        ? undefined
+        : {
+            ...original,
+            persistedAt: replacementAt(12),
+            enrollment: {
+              op: "later-source",
+              transaction: "later-registration",
+              keyIdentity: "other-key",
+            },
+          };
+    const current = different
+      ? replaceCredential(authorized.state, different)
+      : {
+          ...authorized.state,
+          credentials: authorized.state.credentials.filter(
+            (row) => row.subject !== source,
+          ),
+        };
+    const resumed = apply(
+      current,
+      context,
+      events.retirementStorage("confirmed", "", 11),
+      13,
+    );
+    expect(resumed).toMatchObject({
+      result: "applied",
+      effects: [
+        { kind: "retired", subject: source, committedAt: replacementAt(11) },
+      ],
+      state: { attempts: [{ stage: { kind: "closed", cause: "retired" } }] },
+    });
+    expect(credential(resumed.state, source)).toEqual(different);
+    expect(
+      apply(resumed.state, context, events.retirementStorage("failed"), 14),
+    ).toMatchObject({
+      result: "declined",
+      effects: [],
+      state: resumed.state,
+    });
+  },
+);
 
 it("allows a fresh retirement only after the original write rolls back", () => {
   const initial = initialPolicyRevision();

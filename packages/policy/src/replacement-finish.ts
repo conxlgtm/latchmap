@@ -24,6 +24,7 @@ import {
   requestedUV,
   sameDevice,
   sameEnrollment,
+  sameEnrollmentIdentity,
   sameKey,
   sameSubject,
   updateAttempt,
@@ -349,7 +350,6 @@ function finishProofStorage(
   state: ReplacementState,
   event: EventOf<"proof-storage">,
   attempt: ReplacementAttempt,
-  row: ReplacementCredential,
 ): DraftTransition {
   const { stage } = attempt;
   if (
@@ -357,23 +357,43 @@ function finishProofStorage(
       stage.kind !== "proof-unresolved" &&
       stage.kind !== "proof-committed") ||
     event.transaction !== stage.transaction ||
-    stage.keyIdentity !== row.enrollment?.keyIdentity ||
-    row.persistedAt === null ||
-    !(policyInstant(row.persistedAt) < policyInstant(stage.assurance.at)) ||
     !grantMatchesReceipt(stage.grant, event)
   )
     return decline(state, "PROOF_TRANSACTION_MISMATCH");
   if (stage.kind === "proof-committed" && event.outcome !== "confirmed")
     return decline(state, "PROOF_COMMIT_ALREADY_CONFIRMED");
-  const stateUnconfirmed =
-    event.outcome === "confirmed" &&
-    (row.lifecycle === "unknown" ||
-      (stage.kind === "proof-committed" && row.lifecycle === "pendingProof"));
-  if (event.outcome === "unknown" || stateUnconfirmed) {
-    const kind = stateUnconfirmed ? "proof-committed" : "proof-unresolved";
-    const reason = stateUnconfirmed
-      ? "PROOF_COMMITTED_STATE_UNCONFIRMED"
-      : "PROOF_STORAGE_UNKNOWN";
+  // The receipt answers what was written. Only a matched current row can answer what still exists.
+  const current =
+    event.outcome === "unknown" ? undefined : ownedTarget(state, attempt);
+  const row =
+    current &&
+    current.enrollment?.keyIdentity === stage.keyIdentity &&
+    current.persistedAt !== null &&
+    policyInstant(current.persistedAt) < policyInstant(stage.assurance.at)
+      ? current
+      : undefined;
+  if (event.outcome === "failed") {
+    const settled: AttemptStage =
+      !row || row.lifecycle === "pendingProof" || row.lifecycle === "unknown"
+        ? { kind: "pending-proof" }
+        : { kind: "closed", cause: "superseded", deviceCopy: "recorded" };
+    return outcome(
+      updateAttempt(state, { ...attempt, stage: settled }),
+      "PROOF_STORAGE_FAILED",
+    );
+  }
+  if (
+    event.outcome === "unknown" ||
+    !row ||
+    row.lifecycle === "unknown" ||
+    (stage.kind === "proof-committed" && row.lifecycle === "pendingProof")
+  ) {
+    const kind =
+      event.outcome === "confirmed" ? "proof-committed" : "proof-unresolved";
+    const reason =
+      kind === "proof-committed"
+        ? "PROOF_COMMITTED_STATE_UNCONFIRMED"
+        : "PROOF_STORAGE_UNKNOWN";
     if (stage.kind === kind) return outcome(state, reason, [], "unknown");
     return outcome(
       updateAttempt(state, {
@@ -385,29 +405,23 @@ function finishProofStorage(
         {
           kind: "reconcile-proof",
           op: attempt.id,
-          subject: row.subject,
+          subject: attempt.candidate.subject,
           transaction: stage.transaction,
         },
       ],
       "unknown",
     );
   }
-  if (event.outcome === "failed" || row.lifecycle !== "pendingProof") {
-    // An authoritative reread may already have a later proof or revocation.
-    const alreadyActive =
-      event.outcome === "confirmed" && row.lifecycle === "active";
-    const settled: AttemptStage = alreadyActive
-      ? { kind: "proved" }
-      : row.lifecycle === "pendingProof"
-        ? { kind: "pending-proof" }
+  if (row.lifecycle !== "pendingProof") {
+    const settled: AttemptStage =
+      row.lifecycle === "active"
+        ? { kind: "proved" }
         : { kind: "closed", cause: "superseded", deviceCopy: "recorded" };
     return outcome(
       updateAttempt(state, { ...attempt, stage: settled }),
-      event.outcome === "failed"
-        ? "PROOF_STORAGE_FAILED"
-        : alreadyActive
-          ? "PROOF_ALREADY_RECORDED"
-          : "PROOF_STORED_TARGET_INACTIVE",
+      row.lifecycle === "active"
+        ? "PROOF_ALREADY_RECORDED"
+        : "PROOF_STORED_TARGET_INACTIVE",
     );
   }
   const { assurance, environment } = stage;
@@ -454,7 +468,12 @@ function retire(
     return decline(state, "RETIREMENT_REPLACEMENT_UNRESOLVED");
   const source = findCredential(state, event.source);
   const authorizer = findCredential(state, event.authorizer);
-  if (!source) return decline(state, "RETIREMENT_SOURCE_UNAVAILABLE");
+  if (
+    !source ||
+    source.persistedAt === null ||
+    !(policyInstant(source.persistedAt) <= policyInstant(event.at))
+  )
+    return decline(state, "RETIREMENT_SOURCE_UNAVAILABLE");
   if (
     !authorizer ||
     authorizer.subject === source.subject ||
@@ -482,6 +501,13 @@ function retire(
       stage: {
         kind: "retirement-writing",
         source: event.source,
+        sourceIdentity: {
+          key: source.key,
+          persistedAt: source.persistedAt,
+          ...(source.enrollment === undefined
+            ? {}
+            : { enrollment: source.enrollment }),
+        },
         authorizer: event.authorizer,
         transaction: event.transaction,
         grant,
@@ -539,8 +565,15 @@ function finishRetirementStorage(
     );
   }
   const source = findCredential(state, stage.source);
-  if (!source) return decline(state, "RETIREMENT_SOURCE_UNAVAILABLE");
-  const retired = updateCredential(state, { ...source, lifecycle: "retired" });
+  const identity = stage.sourceIdentity;
+  const retired =
+    source?.lifecycle === "active" &&
+    source.persistedAt !== null &&
+    policyInstant(source.persistedAt) === policyInstant(identity.persistedAt) &&
+    sameKey(source.key, identity.key) &&
+    sameEnrollmentIdentity(source.enrollment, identity.enrollment)
+      ? updateCredential(state, { ...source, lifecycle: "retired" })
+      : state;
   return outcome(
     updateAttempt(retired, {
       ...attempt,
@@ -551,7 +584,7 @@ function finishRetirementStorage(
       {
         kind: "retired",
         op: attempt.id,
-        subject: source.subject,
+        subject: stage.source,
         committedAt: event.committedAt,
       },
     ],
@@ -667,6 +700,7 @@ function recordLoss(
     stage.kind !== "registration-verified" &&
     stage.kind !== "registration-writing" &&
     stage.kind !== "registration-unresolved" &&
+    stage.kind !== "registration-committed" &&
     !(stage.kind === "closed" && stage.deviceCopy === "recorded")
   )
     return decline(state, "LOSS_DEVICE_NOT_RECORDED");
@@ -690,14 +724,19 @@ export function finishTransition(
   if (event.kind === "record-loss") return recordLoss(state, event);
   const attempt = state.attempts.find((item) => item.id === event.op);
   if (!attempt) return decline(state, "UNKNOWN_OPERATION");
+  if (
+    attempt.candidate.rp !== state.rp ||
+    attempt.candidate.account !== state.account
+  )
+    return decline(state, "CANDIDATE_SCOPE_MISMATCH");
   if (event.kind === "retire") return retire(state, event, context, attempt);
   if (event.kind === "retirement-storage")
     return finishRetirementStorage(state, event, attempt);
 
+  if (event.kind === "proof-storage")
+    return finishProofStorage(state, event, attempt);
   const row = ownedTarget(state, attempt);
   if (!row) return decline(state, "PERSISTED_PENDING_TARGET_REQUIRED");
-  if (event.kind === "proof-storage")
-    return finishProofStorage(state, event, attempt, row);
   if (
     row.lifecycle !== "pendingProof" ||
     row.persistedAt === null ||

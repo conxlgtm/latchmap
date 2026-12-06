@@ -19,6 +19,7 @@ import type {
   Ceremony,
   DeviceContext,
   Effect,
+  Enrollment,
   ReplacementAttempt,
   ReplacementContext,
   ReplacementCredential,
@@ -140,6 +141,20 @@ export function sameLineage(
   );
 }
 
+export function sameEnrollmentIdentity(
+  left: Enrollment | undefined,
+  right: Enrollment | undefined,
+): boolean {
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.op === right.op &&
+      left.transaction === right.transaction &&
+      left.keyIdentity === right.keyIdentity)
+  );
+}
+
 export function sameEnrollment(
   row: ReplacementCredential,
   attempt: ReplacementAttempt,
@@ -151,9 +166,7 @@ export function sameEnrollment(
     actual !== undefined &&
     expected.op === attempt.id &&
     sameSubject(row, attempt.candidate) &&
-    actual.op === expected.op &&
-    actual.transaction === expected.transaction &&
-    actual.keyIdentity === expected.keyIdentity &&
+    sameEnrollmentIdentity(actual, expected) &&
     sameLineage(row.authority, expected.authority)
   );
 }

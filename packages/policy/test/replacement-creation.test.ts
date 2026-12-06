@@ -911,9 +911,14 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
   for (const [row, reason, kind] of [
     [pending, "REGISTRATION_ALREADY_RECORDED", "pending-proof"],
     [active, "REGISTRATION_ALREADY_RECORDED", "closed"],
+    [
+      { ...pending, lifecycle: "unknown" },
+      "REGISTRATION_CURRENT_ROW_UNCONFIRMED",
+      "registration-committed",
+    ],
     ...conflicts.map(
       (row) =>
-        [row, "REGISTRATION_ROW_CONFLICT", "registration-unresolved"] as const,
+        [row, "REGISTRATION_ROW_CONFLICT", "registration-committed"] as const,
     ),
   ] as const) {
     const state = {
@@ -927,11 +932,42 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
     );
     expect(result.state.credentials).toBe(state.credentials);
     expect(result).toMatchObject({
-      result: reason === "REGISTRATION_ROW_CONFLICT" ? "unknown" : "applied",
+      result: kind === "registration-committed" ? "unknown" : "applied",
       reason,
       effects: [],
       state: { attempts: [{ stage: { kind } }] },
     });
+    if (kind === "registration-committed") {
+      const failed = events.registrationStorage("failed");
+      expect(
+        transitionReplacement(
+          result.state,
+          replacementEvent(result.state, failed, 8),
+          fixture.context,
+        ),
+      ).toMatchObject({
+        result: "declined",
+        reason: "REGISTRATION_COMMIT_ALREADY_CONFIRMED",
+        effects: [],
+        state: result.state,
+      });
+      const resolved = {
+        ...result.state,
+        credentials: [...unknown.state.credentials, pending],
+      };
+      expect(
+        transitionReplacement(
+          resolved,
+          replacementEvent(resolved, retry, 9),
+          fixture.context,
+        ),
+      ).toMatchObject({
+        result: "applied",
+        reason: "REGISTRATION_ALREADY_RECORDED",
+        effects: [],
+        state: { attempts: [{ stage: { kind: "pending-proof" } }] },
+      });
+    }
   }
   const loss = send(
     { kind: "record-loss", op: retry.op, subject: owner.subject, usable: "no" },
