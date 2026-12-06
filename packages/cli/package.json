@@ -20,6 +20,10 @@
   "files": [
     "dist/main.js",
     "dist/registry.json",
-    "dist/THIRD-PARTY-NOTICES.txt"
+    "dist/THIRD-PARTY-NOTICES.txt",
+    "dist/file-contracts.md",
+    "dist/skills/latchmap/SKILL.md",
+    "dist/examples/cutoff.json",
+    "dist/examples/population-small.json"
   ]
 }

@@ -25,6 +25,22 @@ copyFileSync(
   new URL("../data/registry/initial.json", import.meta.url),
   join(out, "registry.json"),
 );
+mkdirSync(join(out, "examples"), { recursive: true });
+mkdirSync(join(out, "skills/latchmap"), { recursive: true });
+for (const sample of ["cutoff.json", "population-small.json"]) {
+  copyFileSync(
+    new URL(`../examples/${sample}`, import.meta.url),
+    join(out, "examples", sample),
+  );
+}
+copyFileSync(
+  new URL("../docs/file-contracts.md", import.meta.url),
+  join(out, "file-contracts.md"),
+);
+copyFileSync(
+  new URL("../skills/latchmap/SKILL.md", import.meta.url),
+  join(out, "skills/latchmap/SKILL.md"),
+);
 
 // Keep the upstream copyright and permission notices with the bundled code.
 const adapters = new URL("../packages/adapters/package.json", import.meta.url);

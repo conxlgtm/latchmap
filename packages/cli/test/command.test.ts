@@ -62,6 +62,8 @@ describe("CLI arguments and diagnostics", () => {
     ["--help", "--version"],
     ["--version", "--no-color"],
     ["assess", "--input", "secret"],
+    ["simulate", "--example", "deadline", "--scenario", "secret"],
+    ["simulate", "--example", "emergency", "--policy", "secret"],
     ["validate", "--input"],
     ["validate", "--input", "--format", "json"],
     ["validate", "--out", "secret"],
@@ -82,6 +84,24 @@ describe("CLI arguments and diagnostics", () => {
         path: "",
       });
       expect(result.stderr).not.toContain("secret");
+    },
+  );
+
+  test.each([
+    [["simulate"], "SIMULATION_EXAMPLE_REQUIRED"],
+    [
+      ["simulate", "--example", "deadline", "--format", "terminal"],
+      "SIMULATION_JSON_REQUIRED",
+    ],
+  ] as const)(
+    "rejects unsupported simulation invocation %s",
+    async (args, code) => {
+      const result = await run(...args);
+      expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+      expect(JSON.parse(result.stderr)).toMatchObject({
+        source: "arguments",
+        code,
+      });
     },
   );
 

@@ -117,7 +117,7 @@ assert.partialDeepStrictEqual(JSON.parse(sample), {
 });
 
 copyFileSync(
-  new URL("../examples/cutoff.json", import.meta.url),
+  join(consumer, "node_modules", manifest.name, "dist/examples/cutoff.json"),
   join(consumer, "cutoff.json"),
 );
 const assessArgs = [
@@ -205,6 +205,53 @@ assert.partialDeepStrictEqual(JSON.parse(scenario), {
   inputKind: "scenario",
   disposition: { execution: "complete", decision: "unevaluated" },
 });
+
+for (const packagedFile of [
+  "file-contracts.md",
+  "skills/latchmap/SKILL.md",
+  "examples/population-small.json",
+]) {
+  assert.ok(
+    existsSync(
+      join(consumer, "node_modules", manifest.name, "dist", packagedFile),
+    ),
+  );
+}
+for (const [example, strategy, at] of [
+  ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
+  ["emergency", "emergency", "2027-01-01T00:00:00.000Z"],
+] as const) {
+  const stdout = execFileSync(
+    process.execPath,
+    [
+      ...restricted,
+      installed,
+      "simulate",
+      "--example",
+      example,
+      "--format",
+      "json",
+    ],
+    cwd,
+  );
+  assert.partialDeepStrictEqual(JSON.parse(stdout), {
+    kind: "simulation",
+    schemaVersion: "1.0",
+    command: "simulate",
+    example,
+    strategy,
+    sourceClass: "synthetic",
+    basis: "modeled",
+    accounts: 8,
+    boundary: { at },
+    disposition: {
+      execution: "complete",
+      evidence: "not-applicable",
+      decision: "unevaluated",
+      gate: "not-requested",
+    },
+  });
+}
 
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
@@ -450,6 +497,8 @@ console.log(
       "partial manifest ungated: 0; required missing universe with artifact: 1; source-only lab: 2; no network grant",
     assessment:
       "12 accounts: direct 10 to 6, two identical runs; seven-account pilot: direct 6 to 2, bundled and private file agree; no network grant",
+    simulation:
+      "deadline and emergency synthetic examples from the installed CLI with no network grant",
     generation:
       "equivalent JSON and YAML scenarios; byte-identical synthetic lines with network denied",
   }),

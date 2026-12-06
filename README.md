@@ -42,7 +42,11 @@ pnpm --silent latchmap generate --population examples/population-small.json --ou
 
 Generation writes a new private file. It does not forecast sign-in outcomes.
 
-The [strategy examples](examples/strategies) and [model rules](docs/file-contracts.md#strategy-simulation) compare five strategies on one synthetic population. Strategy runs currently use the simulator workspace, not a general CLI command.
+Run `latchmap simulate --example deadline` or `latchmap simulate --example emergency` for a built-in synthetic comparison in JSON. See the [model rules](docs/file-contracts.md#strategy-simulation) for scope and limits.
+
+## Use LatchMap with a coding agent
+
+Point your agent at the [LatchMap skill](skills/latchmap/SKILL.md). No plugin or skill installation is needed. In an npm install, point it at `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md` instead. Use an existing `latchmap` executable and tell the agent which local files it may read.
 
 ## Who uses it
 

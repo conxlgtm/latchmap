@@ -19,8 +19,8 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 12 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `66852bc2b88b115e6f248489e1db95cf6fe74d5e` | [Scenario and generation checks](#phase-12-scenario-files-and-synthetic-generation) |
 | 13 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276` | [Draw and replay checks](#phase-13-indexed-draws) |
 | 14 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `090eb29ac5af03481a839a714e3113a340094bcf` | [Virtual-time checks](#phase-14-ordinary-replacement-in-virtual-time) |
-| 15 | In progress: strategy and incident comparisons | Implementing assistant | | |
-| 15A | Planned after Phase 15: coding-agent use in a clean consumer project | | | |
+| 15 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `1eea1098c116363b3d4b36979a4975f9510deedd` | [Strategy comparisons](#phase-15-strategy-and-incident-comparisons) |
+| 15A | In progress: coding-agent use in a clean consumer project | Implementing assistant | | |
 | 16 | | | | |
 | 17 | | | | |
 | 18 | | | | |
@@ -269,3 +269,14 @@ Emergency refusal blocked seven modeled sessions. Two need review because their 
 The independent input review held one resource defect: a long enrollment chain could expand into millions of in-memory ancestry links without crossing the inventory row cap.
 
 The independent strategy review found two more defects: a capability change could hide a usable second authorizer, and a changed scenario could reuse its old fingerprint.
+
+Correction revision `1eea1098c116363b3d4b36979a4975f9510deedd` passed `pnpm check` (697 tests in 48 files) and packed offline installation. The five network-denied comparisons reproduced the same bytes. Independent Sol Max re-review closed all three findings.
+
+## Phase 15A coding-agent use
+
+Baseline: packed `latchmap` 0.0.0 from `1eea1098c116363b3d4b36979a4975f9510deedd` in clean consumer directories. Fresh GPT-6.2 Sol Max sessions had user-facing contracts, synthetic files, and a shell with no network or host workspace. No optional recipe or scoring key was present.
+
+- The installed assessment inferred no all-clear from zero confirmed losses. It reached the right conclusion but inspected bundled JavaScript. A fresh executable-only repeat gave the right answer, checked both input hashes, and used eight shell calls. It still explored files and ran both terminal and JSON output.
+- The installed CLI did not run a strategy. The agent derived a comparison from the fixture instead. This failed the run-and-interpret requirement even though it disclosed the limitation.
+
+The fixes must make machine-readable interpretation possible from help and reports alone. They must expose only the two existing synthetic strategy runs.

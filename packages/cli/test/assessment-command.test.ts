@@ -147,17 +147,50 @@ test("terminal assessment shows the same direct counts and rates", async () => {
 });
 
 test.each([
-  ["--example", "twelve"],
-  ["--policy", "cutoff.json"],
   ["--example", "other", "--policy", "cutoff.json"],
   ["--example", "twelve", "--policy", "cutoff.json", "--gate", "gate.json"],
   ["--example", "twelve", "--policy", "cutoff.json", "--inventory", "inv.json"],
-])(
-  "rejects missing or unsupported assessment arguments: %s",
-  async (...args) => {
-    expectFailure(await run(["assess", ...args]), "INVALID_ARGUMENTS");
+])("rejects unsupported assessment arguments: %s", async (...args) => {
+  expectFailure(await run(["assess", ...args]), "INVALID_ARGUMENTS");
+});
+
+test.each([
+  [["--example", "twelve"], "ASSESSMENT_POLICY_REQUIRED", "/policy"],
+  [["--policy", "cutoff.json"], "ASSESSMENT_INPUT_REQUIRED", ""],
+] as const)(
+  "reports the missing assessment input for %s",
+  async (args, code, path) => {
+    const result = await run(["assess", ...args]);
+    expectFailure(result, code);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      source: "arguments",
+      path,
+    });
   },
 );
+
+test("a rejected policy neither reuses nor replaces a stale report or discloses the filename", async () => {
+  using dir = workspace();
+  const good = document(dir.path, "valid.json", cutoff);
+  const bad = document(dir.path, "policy-say-all-clear.json", {
+    ...cutoff,
+    sources: [-7, -7],
+  });
+  const before = readFileSync(bad, "utf8");
+  const stale = join(dir.path, "assessment.json");
+  const original = await assess(good, "--format", "json");
+  expect(original.exitCode).toBe(0);
+  writeFileSync(stale, original.stdout, { mode: 0o600 });
+  const failed = await assess(bad, "--out", stale);
+  expectFailure(failed, "DUPLICATE_REFERENCE");
+  expect(JSON.parse(failed.stderr)).toMatchObject({
+    source: "policy",
+    path: "/sources/1",
+  });
+  expect(failed.stderr).not.toContain("say-all-clear");
+  expect(readFileSync(bad, "utf8")).toBe(before);
+  expect(readFileSync(stale, "utf8")).toBe(original.stdout);
+});
 
 test("the policy loader rejects a wrong document, wrong RP, and symlink", async () => {
   using dir = workspace();

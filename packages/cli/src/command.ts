@@ -30,12 +30,14 @@ import {
   populationSnapshot,
 } from "@latchmap/simulator/generate";
 import manifest from "../package.json" with { type: "json" };
-import { parseArguments, usage } from "./arguments.ts";
+import { parseArguments } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
 import { CliFault } from "./fault.ts";
+import { help } from "./help.ts";
 import { renderValidation } from "./presentation.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
+import { runSimulationExample } from "./simulation-example.ts";
 
 type Source = "arguments" | "limits" | "gate" | "input" | "policy" | "output";
 interface CommandResult {
@@ -47,6 +49,14 @@ interface CommandResult {
 const guidance: Record<string, string> = {
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
+  ASSESSMENT_INPUT_REQUIRED:
+    "Supply --inventory with an owner-only inventory, or select --example. See latchmap assess --help.",
+  ASSESSMENT_POLICY_REQUIRED:
+    "Supply --policy with the local policy for the inventory's relying party. See latchmap assess --help.",
+  SIMULATION_EXAMPLE_REQUIRED:
+    "Choose a bundled run with --example deadline or --example emergency.",
+  SIMULATION_JSON_REQUIRED:
+    "Use --format json or omit --format. Simulation examples do not render terminal tables.",
   SOURCE_ONLY_LAB: `The lab is source-only. Obtain the tagged source checkout matching version ${manifest.version} and follow its lab instructions.`,
   EXPECTED_GATE: "Use a gate document for --gate.",
   EXPECTED_LIMITS: "Use a limits document for --limits.",
@@ -95,6 +105,12 @@ export function failure(error: unknown, source: Source): CommandResult {
       code === "POPULATION_RESOURCE_LIMIT"
         ? 3
         : 2;
+    if (
+      source === "policy" &&
+      code === "DUPLICATE_REFERENCE" &&
+      (path.startsWith("/sources/") || path.startsWith("/targets/"))
+    )
+      fix = "List each algorithm only once in this policy list.";
   } else if (
     (error instanceof CliFault || error instanceof LocalFileFault) &&
     Object.hasOwn(guidance, error.code)
@@ -108,6 +124,8 @@ export function failure(error: unknown, source: Source): CommandResult {
       code === "EXPECTED_POPULATION"
     )
       path = "/kind";
+    if (code === "ASSESSMENT_POLICY_REQUIRED") path = "/policy";
+    if (code === "SIMULATION_EXAMPLE_REQUIRED") path = "/example";
     fix = guidance[code] ?? fix;
   } else if (
     error instanceof AssessmentError &&
@@ -172,7 +190,10 @@ export async function runCommand(
     if (options.kind === "help" || options.kind === "version") {
       return {
         exitCode: 0,
-        stdout: options.kind === "help" ? usage : `${manifest.version}\n`,
+        stdout:
+          options.kind === "help"
+            ? help(options.command)
+            : `${manifest.version}\n`,
         stderr: "",
       };
     }
@@ -184,13 +205,15 @@ export async function runCommand(
           ? [options.input, options.limits, options.gate]
           : options.kind === "generate"
             ? [options.population, options.limits]
-            : [
-                options.policy,
-                options.limits,
-                options.source.kind === "inventory"
-                  ? options.source.path
-                  : undefined,
-              ];
+            : options.kind === "simulate"
+              ? [options.limits]
+              : [
+                  options.policy,
+                  options.limits,
+                  options.source.kind === "inventory"
+                    ? options.source.path
+                    : undefined,
+                ];
       for (const name of sources) {
         if (name !== undefined && relative(name, options.out) === "")
           throw new CliFault(2, "output-exists");
@@ -253,6 +276,9 @@ export async function runCommand(
         options.format,
         options.color,
       ));
+    } else if (options.kind === "simulate") {
+      source = "input";
+      text = `${JSON.stringify(runSimulationExample(options.example, limits, signal))}\n`;
     } else {
       source = "policy";
       const document = await readDocument(options.policy, limits, signal);

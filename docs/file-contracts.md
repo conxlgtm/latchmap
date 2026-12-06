@@ -52,6 +52,8 @@ At the same instant, order events by phase, then by RP, account, subject, and or
 
 The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The [five strategy examples](../examples/strategies) use one population. They are illustrative, not forecasts for real accounts.
 
+`latchmap simulate --example deadline|emergency` runs one built-in synthetic strategy. It accepts `--format json`, `--out NEW_PATH`, and `--limits PATH`. JSON goes to stdout unless `--out` writes it to a new private file. The command accepts no custom scenario, external policy, or exported data. It is not a forecast for real users. A general simulation CLI remains scheduled.
+
 | Strategy | Modeled enrollment opportunities |
 | --- | --- |
 | Opportunistic | Returning accounts with qualifying source authority. Policy can still cut off sign-in. |
@@ -93,3 +95,24 @@ The JSON output is a [validation summary](../fixtures/contracts/documents/valid-
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
 
 The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS, Btrfs, tmpfs, or overlayfs with trusted local backing. Supply a finished export, not a file another process is writing. Use explicit paths, not URLs, environment substitutions or paths through symlinks. For output, use a directory you own that others cannot write. The CLI writes a private sibling file and publishes it without replacing an existing file. Unsupported filesystems fail closed. These protections do not cover shell redirects, privileged users, backups or snapshots. Cleanup is not secure erasure.
+
+## Assessment JSON
+
+An aggregate assessment has `kind: "result"`, `schemaVersion: "1.0"`, `command: "assess"`, and `basis: "point-in-time-model"`. Check these fields before reading the counts. A private account explanation is a different result.
+
+| Field | Meaning |
+| --- | --- |
+| `.current` | Access under the supplied current policy at `.asOf`. |
+| `.retireNow` | Access if the proposed refusal applies at that same snapshot. No new activity, proof, or recovery occurs between views. |
+| `.transitions[from][to]` | Number of included accounts in bucket `from` in `.current` and bucket `to` in `.retireNow`. Rows are current, columns are after refusal. |
+| `.loss.certain` | Included accounts with confirmed direct access now and confirmed absence of direct access after refusal. Recovery can still be eligible. |
+| `.loss.possible` | Additional included accounts that may newly lose direct access. Neither confirmed prior absence nor confirmed access after refusal qualifies. A case needs confirmed access before, confirmed absence after, or a path exposed to refusal. The count excludes `.loss.certain`. |
+| `.loss.alreadyWithoutDirect` | Included accounts with confirmed absence of direct access now. They are not new losses. |
+| `.loss.retireNowWithoutDirect` | `min` counts confirmed absence after refusal. `max` adds unknown direct outcomes after refusal. Neither field measures new losses. |
+| `.disposition` | `execution: "complete"` means the command produced the report. `evidence` can still be `"partial"`. `decision: "unevaluated"` and `gate: "not-requested"` mean the report does not approve the refusal or evaluate a gate. |
+
+The buckets are `T` (verified target), `O` (other direct), `R` (recovery only), `N` (no eligible method), and `U` (not enough evidence). Use each view's `.direct`, `.recovery`, and `.uncertainty` to distinguish unknown direct access from unknown recovery. Recovery eligibility does not mean recovery completed. A stored credential does not prove sign-in, and refusing sign-in is not the same as stopping new registrations.
+
+Use `.population.included` as the denominator for these counts. Retain declared, omitted, excluded, and coverage values. `null` means unavailable, not zero. Use each rate's own numerator, denominator, and unknown outcomes. For example, if `.loss.certain` is zero and `.loss.possible` is positive, report no confirmed new direct losses. Do not report no losses.
+
+Preserve snapshot and verification age, policy history, and material evidence gaps when summarizing. A fresh output file can describe an old snapshot. Even complete evidence for this model does not establish live readiness or authorize a policy change.
