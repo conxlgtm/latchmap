@@ -8,9 +8,12 @@
     "pnpm": "10.34.9"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p packages/cli/tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --reporter=default --reporter=./tools/required-fixture-reporter.ts",
+    "test:compat:offline": "pnpm build && node packages/adapters/test/compat/offline.ts && node tools/check-cli-install.ts",
+    "test:db": "node apps/reference-rp/test/compat/postgres.ts",
+    "test:browser": "node packages/test-harness/test/compat/webauthn.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",
     "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",

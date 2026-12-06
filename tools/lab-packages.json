@@ -1,4 +1,10 @@
 {
-  "names": ["pg", "playwright", "playwright-core", "postgres"],
+  "names": [
+    "nid-webauthn-emulator",
+    "pg",
+    "playwright",
+    "playwright-core",
+    "postgres"
+  ],
   "scopes": ["@playwright", "@simplewebauthn"]
 }

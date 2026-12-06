@@ -30,7 +30,9 @@ pnpm build
 pnpm check
 ```
 
-The build compiles synthetic fixture code. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. To run one test file during development, use `pnpm exec vitest run <file>`. No browser, database, or identity provider is needed.
+The build compiles the synthetic fixture and private CLI. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. Run one test file with `pnpm exec vitest run <file>`. The fast checks need no browser, server database, or identity provider.
+
+Run `pnpm test:compat:offline` to check SQLite, schema export, and a fresh offline installation of `latchmap --version`. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
 ## Scope and authority
 

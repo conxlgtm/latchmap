@@ -1,0 +1,12 @@
+{
+  "name": "@latchmap/test-harness",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
+    "nid-webauthn-emulator": "0.2.18",
+    "playwright": "1.64.1"
+  }
+}
