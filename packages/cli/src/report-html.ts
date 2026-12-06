@@ -53,8 +53,8 @@ const outcomes = [
   },
 ] as const;
 
-function link([id, label]: Link) {
-  return `<a href="#${escape(id)}">${escape(label)}</a>`;
+function link([id, label]: Link, from?: string) {
+  return `<a${from === undefined ? "" : ` id="${escape(from)}"`} href="#${escape(id)}">${escape(label)}</a>`;
 }
 
 function navigation(links: readonly Link[]) {
@@ -67,6 +67,14 @@ function heading(eyebrow: string, title: string) {
 
 function evidenceDate(at: string | null) {
   return at === null ? "Not dated" : utcLabel(at);
+}
+
+function accountCount(count: number) {
+  return `${count} ${count === 1 ? "account" : "accounts"}`;
+}
+
+function backToOutcome(id: string, label: string) {
+  return `<p class="section-return">${link([`outcome-${id}`, label])}</p>`;
 }
 
 function policyFacts(
@@ -115,7 +123,7 @@ function displayDisposition({
 function assessmentCards({ retireNow }: Assessment) {
   let out = '<ul class="outcomes" role="list">';
   for (const { label, count, description, more } of outcomes)
-    out += `<li class="outcome"><span class="outcome-count">${count(retireNow)}</span><div><p><strong>${label}</strong></p><p class="support">${escape(description(retireNow))}</p>${link(more)}</div></li>`;
+    out += `<li class="outcome"><span class="outcome-count">${count(retireNow)}</span><div><p><strong>${label}</strong></p><p class="support">${escape(description(retireNow))}</p>${link(more, `outcome-${more[0]}`)}</div></li>`;
   return `${out}</ul>`;
 }
 
@@ -141,7 +149,7 @@ function assessmentNext(report: Assessment) {
       (report.nextActions.length
         ? list(
             report.nextActions.map(
-              ({ accounts, action }) => `${accounts} accounts: ${action}`,
+              ({ accounts, action }) => `${accountCount(accounts)}: ${action}`,
             ),
           )
         : ""),
@@ -157,8 +165,7 @@ function assessmentDetails(report: Assessment) {
   ]);
   rows.push(["Accounts included", population.included, population.included]);
   const { T, O, R, U } = retireNow.buckets;
-  const newNoMethod =
-    transitions.T.N + transitions.O.N + transitions.R.N + transitions.U.N;
+  const newNoMethod = transitions.T.N + transitions.O.N + transitions.R.N;
   return (
     section(
       "outcomes",
@@ -170,7 +177,7 @@ function assessmentDetails(report: Assessment) {
         [1, 2],
       ) +
         paragraph(
-          `${loss.certain} accounts lose confirmed direct access. Up to ${loss.possible} additional accounts could lose it. ${loss.alreadyWithoutDirect} already lack confirmed direct sign-in because no direct method qualifies.`,
+          `Confirmed direct access lost: ${accountCount(loss.certain)}. Possible additional loss: up to ${accountCount(loss.possible)}. No eligible direct sign-in before refusal: ${accountCount(loss.alreadyWithoutDirect)}.`,
         ),
     ) +
     section(
@@ -188,27 +195,30 @@ function assessmentDetails(report: Assessment) {
                 report.migration.newlyQualified,
               ],
               ["Previously qualified and retained", report.migration.retained],
-            ])),
+            ])) +
+        backToOutcome("direct", "Back to the direct sign-in outcome"),
     ) +
     section(
       "recovery",
       "Why recovery is needed",
       paragraph(
-        `${R} accounts have an approved recovery path but no eligible direct method in the refusal preview. This does not show successful recovery.`,
-      ),
+        `Approved recovery without an eligible direct method: ${accountCount(R)}. Eligibility does not show completed recovery.`,
+      ) + backToOutcome("recovery", "Back to the recovery outcome"),
     ) +
     section(
       "no-method",
       "Why no method qualifies",
-      paragraph(
-        `${newNoMethod} accounts newly have no eligible direct or recovery method in scope. ${transitions.N.N} already had no eligible method.`,
-      ),
+      facts([
+        ["Previously had an eligible method", newNoMethod],
+        ["Already had no eligible method", transitions.N.N],
+        ["Earlier outcome unresolved", transitions.U.N],
+      ]) + backToOutcome("no-method", "Back to the no eligible method outcome"),
     ) +
     section(
       "unknown",
       "What is still unknown?",
       paragraph(
-        `${U} accounts have unresolved outcomes. Unknown direct sign-in: ${current.direct.unknown} before refusal and ${retireNow.direct.unknown} after. Unknown recovery after refusal: ${retireNow.recovery.unknown}. These groups can overlap.`,
+        `Unresolved outcomes: ${accountCount(U)}. Unknown direct sign-in: ${current.direct.unknown} before refusal and ${retireNow.direct.unknown} after. Unknown recovery after refusal: ${retireNow.recovery.unknown}. These groups can overlap.`,
       ) +
         (report.scopeBounds === undefined
           ? ""
@@ -221,7 +231,8 @@ function assessmentDetails(report: Assessment) {
                 "Possible new direct losses across declared scope, upper bound",
                 report.scopeBounds.newDirectLoss.max,
               ],
-            ])),
+            ])) +
+        backToOutcome("unknown", "Back to the unresolved outcome"),
     )
   );
 }

@@ -42,15 +42,17 @@ const bucketLabels = [
   ["U", "Not enough evidence"],
 ] as const;
 
-const observationMetrics = [
+const signInMetrics = [
   ["Direct sign-in", (v: View) => v.direct.yes],
   ["No direct sign-in", (v: View) => v.direct.no],
   ["Direct sign-in unknown", (v: View) => v.direct.unknown],
-  ["Verified target", (v: View) => v.buckets.T],
-  ["Other direct", (v: View) => v.buckets.O],
-  ["Recovery only", (v: View) => v.buckets.R],
-  ["No eligible method", (v: View) => v.buckets.N],
-  ["Not enough evidence", (v: View) => v.buckets.U],
+] as const;
+
+const outcomeMetrics = bucketLabels.map(
+  ([key, label]) => [label, (view: View) => view.buckets[key]] as const,
+);
+
+const remainingMetrics = [
   ["Pending passkey proof", (v: View) => v.pendingProof],
   ["Solely source-dependent", (v: View) => v.metrics.sources.solelyDependent],
   [
@@ -104,68 +106,82 @@ function simulationTimeline(report: Simulation, reference: Replicate): string {
   const elapsed = Math.max(1, Date.parse(report.endExclusive) - 1 - start);
   const scale = Math.max(1, report.accounts);
   const y = (accounts: number) => Math.round(148 - (128 * accounts) / scale);
-  const spans = observationMetrics.map(([, read]) => ({
-    read,
-    min: 0,
-    max: 0,
-  }));
+  type Metric = readonly [string, (view: View) => number];
   let bands = "";
   let marks = "";
 
-  function* observations(): Iterable<Row> {
-    for (const [index, point] of reference.views.entries()) {
-      // The saved result guarantees the same timestamp and phase grid in every replicate.
-      for (const span of spans) span.min = span.max = span.read(point);
-      for (const run of report.replicates) {
-        if (run === reference) continue;
-        const sample = at(run.views, index);
-        for (const span of spans) {
-          const value = span.read(sample);
-          span.min = Math.min(span.min, value);
-          span.max = Math.max(span.max, value);
+  function observations(
+    title: string,
+    metrics: readonly Metric[],
+    overview = false,
+  ) {
+    const spans = metrics.map(([, read]) => ({ read, min: 0, max: 0 }));
+    function* rows(): Iterable<Row> {
+      for (const [index, point] of reference.views.entries()) {
+        // The saved result guarantees the same timestamp and phase grid in every replicate.
+        for (const span of spans) span.min = span.max = span.read(point);
+        for (const run of report.replicates) {
+          if (run === reference) continue;
+          const sample = at(run.views, index);
+          for (const span of spans) {
+            const value = span.read(sample);
+            span.min = Math.min(span.min, value);
+            span.max = Math.max(span.max, value);
+          }
         }
+        if (overview) {
+          const x = Math.round(
+            84 + (552 * (Date.parse(point.at) - start)) / elapsed,
+          );
+          const direct = at(spans, 0);
+          const hi = y(direct.max);
+          const lo = y(direct.min);
+          if (hi !== lo) bands += `M${x - 3} ${hi}h6V${lo}h-6Z`;
+          marks += `M${x - 2} ${hi}h4`;
+          if (hi !== lo) marks += `M${x} ${hi}V${lo}M${x - 2} ${lo}h4`;
+        }
+        yield [
+          utcLabel(point.at),
+          phases[point.phase],
+          ...(overview
+            ? [
+                point.labels
+                  .map((label) =>
+                    label !== "policy-cutoff"
+                      ? observationLabels[label]
+                      : point.at === incident
+                        ? "Incident"
+                        : point.at === cutoff
+                          ? "Planned cutoff"
+                          : observationLabels[label],
+                  )
+                  .join(", "),
+                point.metrics.included,
+              ]
+            : []),
+          ...spans.map(({ min, max }) => range(min, max)),
+        ];
       }
-      const x = Math.round(
-        84 + (552 * (Date.parse(point.at) - start)) / elapsed,
-      );
-      const direct = at(spans, 0);
-      const hi = y(direct.max);
-      const lo = y(direct.min);
-      if (hi !== lo) bands += `M${x - 3} ${hi}h6V${lo}h-6Z`;
-      marks += `M${x - 2} ${hi}h4`;
-      if (hi !== lo) marks += `M${x} ${hi}V${lo}M${x - 2} ${lo}h4`;
-      yield [
-        utcLabel(point.at),
-        phases[point.phase],
-        point.labels
-          .map((label) =>
-            label !== "policy-cutoff"
-              ? observationLabels[label]
-              : point.at === incident
-                ? "Incident"
-                : point.at === cutoff
-                  ? "Planned cutoff"
-                  : observationLabels[label],
-          )
-          .join(", "),
-        point.metrics.included,
-        ...spans.map(({ min, max }) => range(min, max)),
-      ];
     }
+    const columns = [
+      "Time (UTC)",
+      "Phase",
+      ...(overview ? ["Milestones", "Included accounts"] : []),
+      ...metrics.map(([label]) => label),
+    ];
+    const numericStart = overview ? 3 : 2;
+    return table(
+      title,
+      columns,
+      rows(),
+      columns.slice(numericStart).map((_, i) => i + numericStart),
+    );
   }
 
-  const columns = [
-    "Time (UTC)",
-    "Phase",
-    "Milestones",
-    "Included accounts",
-    ...observationMetrics.map(([label]) => label),
-  ];
-  const exact = table(
+  const exact = observations(
     "Modeled access counts by observation",
-    columns,
-    observations(),
-    columns.slice(3).map((_, index) => index + 3),
+    signInMetrics,
+    true,
   );
   const caption =
     repeats === 1
@@ -182,7 +198,7 @@ function simulationTimeline(report: Simulation, reference: Replicate): string {
 <path class="chart-axis" d="M80 20V148H640" fill="none"/>
 <g fill="currentColor" font-size="16">${upperLabel}<text x="74" y="153" text-anchor="end">0</text></g>
 <path class="chart-range" d="${bands}"/><path class="chart-line" d="${marks}"/>
-</svg><figcaption>${escape(reading)}</figcaption></figure>${exact}`;
+</svg><figcaption>${escape(reading)}</figcaption></figure>${exact}${observations("Modeled paths for the same observations", outcomeMetrics)}${observations("Proof and source dependence for the same observations", remainingMetrics)}`;
 }
 
 function simulationGoals(
@@ -308,25 +324,29 @@ function simulationRecovery(
   type Workload = NonNullable<Replicate["recoveryWorkload"]>;
   const peakLabel = (peak: Workload["peaks"]["attempts"], unit: string) =>
     peak ? `${peak.count} ${unit} on ${peak.day} UTC` : "None";
-  function* rows(): Iterable<Row> {
+  function* rows(totalsOnly: boolean): Iterable<Row> {
     for (const run of report.replicates) {
       if (!run.recoveryWorkload)
         throw new TypeError("Missing validated recovery workload");
       const { totals, peaks, accountsWithRecoveryModel, capacity } =
         run.recoveryWorkload;
-      yield [
-        run.replicate,
-        accountsWithRecoveryModel,
-        totals.firstNeeds,
-        totals.firstContacts,
-        totals.repeatContacts,
-        totals.attempts,
-        totals.completed,
-        totals.unresolvedAtHorizon,
-        peakLabel(peaks.firstContacts, "first contacts"),
-        peakLabel(peaks.attempts, "attempts"),
-        capacity?.days.at(-1)?.carryover ?? "Not modeled",
-      ];
+      yield totalsOnly
+        ? [
+            run.replicate,
+            accountsWithRecoveryModel,
+            totals.firstNeeds,
+            totals.firstContacts,
+            totals.repeatContacts,
+            totals.attempts,
+            totals.completed,
+            totals.unresolvedAtHorizon,
+          ]
+        : [
+            run.replicate,
+            peakLabel(peaks.firstContacts, "first contacts"),
+            peakLabel(peaks.attempts, "attempts"),
+            capacity?.days.at(-1)?.carryover ?? "Not modeled",
+          ];
     }
   }
   const capacity = workload.capacity;
@@ -346,7 +366,7 @@ function simulationRecovery(
         )
       : "") +
       table(
-        "Recovery demand, arrivals, and peaks by replicate",
+        "Recovery demand and results by replicate",
         [
           "Replicate",
           "Accounts with recovery model",
@@ -356,12 +376,20 @@ function simulationRecovery(
           "Attempts",
           "Completions",
           "Unresolved accounts at forecast end",
+        ],
+        rows(true),
+        [1, 2, 3, 4, 5, 6, 7],
+      ) +
+      table(
+        "Recovery peaks and queue by replicate",
+        [
+          "Replicate",
           "Peak first contacts",
           "Peak attempts",
           "Queue at forecast end (cases)",
         ],
-        rows(),
-        [1, 2, 3, 4, 5, 6, 7, 10],
+        rows(false),
+        [3],
       ),
     "h3",
   );

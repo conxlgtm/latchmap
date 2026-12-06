@@ -153,6 +153,45 @@ test("a forecast chart has exact observations on both sides of the boundary", as
   ]);
 });
 
+test("earlier unknown access does not become a confirmed loss in HTML", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-html-"));
+  const file = join(temp.path, "unproved-inventory.json");
+  const saved = join(temp.path, "unproved.json");
+  const inventory = decodeDocument(
+    readFileSync("examples/provider-inventory.json"),
+  );
+  if (inventory.kind !== "inventory") throw new Error("Expected an inventory");
+  const evidence = inventory.evidence.filter(({ claim }) => claim !== "assert");
+  const kept = new Set(evidence.map(({ id }) => id));
+  save(file, {
+    ...inventory,
+    evidence,
+    credentials: inventory.credentials.map((credential) => ({
+      ...credential,
+      lastAssertion: null,
+      usable: "unknown",
+      evidence: credential.evidence.filter((id) => kept.has(id)),
+    })),
+  });
+  const result = await bundle(
+    saved,
+    "assess",
+    "--inventory",
+    file,
+    "--policy",
+    policy,
+  );
+  expect(result.payload.report).toMatchObject({
+    transitions: { U: { N: 1 } },
+    loss: { certain: 0, possible: 1 },
+  });
+  const letter = await html(saved);
+  expect(letter).toContain(
+    "<dt>Previously had an eligible method</dt><dd>0</dd>",
+  );
+  expect(letter).toContain("<dt>Earlier outcome unresolved</dt><dd>1</dd>");
+});
+
 test("a withheld share copy cannot expose a neighboring count or a private field", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-html-"));
   const inventory = decodeDocument(

@@ -129,11 +129,13 @@ footer{color:var(--secondary);border-block-start:1px solid var(--rule);margin-bl
   @page{margin:14mm}
   body{background:#fff;color:#000;font-size:11pt}
   .letter{width:100%;max-inline-size:none;padding:0}
-  .skip,nav{display:none}
+  .skip,nav,.section-return{display:none}
   h1{font-size:23pt}h2{font-size:16pt}h3{font-size:12pt}
   h1,h2,h3,caption,dt{break-after:avoid}
   .outcome,.callout,figure,tr{break-inside:avoid}
   .table-scroll{overflow:visible}
+  table{font-size:9.5pt}
+  th,td{padding:.25rem .375rem}
   thead{display:table-header-group}
   a,.classification,.support,.eyebrow,.outcome-count,.headline strong,footer{color:#000}
 }
