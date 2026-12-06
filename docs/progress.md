@@ -13,7 +13,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
-| 10 | In progress: paired cutoff classification | Implementing assistant | | |
+| 10 | Independent review held; corrections in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `0c5294e5181a36be33e9516507db61750173a4a5` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | | | | |
 | 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
@@ -193,3 +193,9 @@ At `15c2a9ba6d0cc843fc1d57ebcda8cfd81d567520`, the frozen checks passed with 474
 At `9ae50179a93f0392d570836bc6031f6fbfdacd04`, the frozen checks passed with 474 fast tests. Sol Max confirmed that recovery no longer borrows a previous enrollment's evidence. It held cases where both records lack a verified key identity. Equal key parameters and persistence dates cannot prove identity, including for legacy rows.
 
 Sol Max approved `03434e503d7af2350e981affbb12ac1ff11c7aba`. Legacy and replacement credentials now need a verified opaque key identity. Missing identity leaves recovery unknown and denies a retirement write. The frozen checkout passed `pnpm check` (474 tests in 32 files), offline packed installation, all 10,000 histories at the original seed, and the network-denied transition consumer. The approval covers the transition model, not a live writer or browser.
+
+## Phase 10 cutoff classification
+
+The [hand-labeled oracle](phase-1-review.md) identifies all 12 accounts in each view. At `0c5294e5181a36be33e9516507db61750173a4a5`, `pnpm check` passed 502 tests in 33 files. The offline install and network-denied consumer passed. The consumer matched all 36 labels, four certain planned losses, five certain emergency losses, and the planned range of five to six accounts without direct access.
+
+Sol Max held that revision. Recovery dependencies must use recovery restrictions. Incomplete credential lists must not override a known cohort denial. Unchanged uncertainty must not inflate possible losses. Campaign gains must stay separate from the refusal preview, and campaign joins must check the alias namespace.

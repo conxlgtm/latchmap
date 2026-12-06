@@ -25,4 +25,4 @@ An assertion must follow evidence of persistence. `user-verification` and `phish
 
 An approved recovery path is not a completed recovery. The assessment counts distinct RP accounts, including accounts without credentials. It reports credential rows separately. It does not copy account or path aliases into the aggregate. A separate bounded explanation can show them for one account.
 
-The [twelve-account walkthrough](phase-1-review.md) is the hand-labeled oracle. Its campaign baseline is separate from the cutoff snapshot. A missing baseline does not imply that a target was absent.
+The [twelve-account walkthrough](phase-1-review.md) is the hand-labeled oracle. Its campaign baseline uses the same alias namespace as the cutoff snapshot. A missing baseline does not imply that a target was absent. Campaign gains describe the current view. Gains retained under refusal are a separate projection.

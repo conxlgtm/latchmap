@@ -89,9 +89,9 @@ export function revisionAt(
 }
 
 // For one algorithm and action, each complete predicate is an alternative.
-function restrictionMatch(
+export function restrictionMatch(
   revision: PolicyRevision,
-  ctx: PolicyContext,
+  scope: Pick<PolicyContext, "action" | "cohort">,
   alg: number,
   now: number,
   uv: PolicyAssurance["uv"],
@@ -99,19 +99,19 @@ function restrictionMatch(
   let restricted = false;
   let unknown = false;
   for (const rule of revision.restrictions) {
-    if (rule.alg !== alg || !rule.actions.includes(ctx.action)) continue;
+    if (rule.alg !== alg || !rule.actions.includes(scope.action)) continue;
     restricted = true;
     if (
       (rule.from !== null && now < policyInstant(rule.from)) ||
       (rule.until !== null && now >= policyInstant(rule.until)) ||
       (rule.cohorts !== null &&
-        ctx.cohort !== null &&
-        !rule.cohorts.includes(ctx.cohort)) ||
+        scope.cohort !== null &&
+        !rule.cohorts.includes(scope.cohort)) ||
       (rule.requireUV && uv === false)
     )
       continue;
     if (
-      (rule.cohorts !== null && ctx.cohort === null) ||
+      (rule.cohorts !== null && scope.cohort === null) ||
       (rule.requireUV && uv !== true)
     )
       unknown = true;

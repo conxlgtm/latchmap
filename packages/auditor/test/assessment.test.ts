@@ -34,6 +34,7 @@ const input: AssessmentInput = {
   }),
   campaign: {
     asOf: campaign.asOf,
+    aliasNamespace: campaign.aliasNamespace,
     accounts: campaign.accounts.map((row) => {
       const { sourceBearing, target } = row;
       assert(sourceBearing === "yes" || sourceBearing === "no");
@@ -155,6 +156,7 @@ test("planned refusal counts accounts, credentials and campaign rates separately
       basis: "known-initially-eligible-source-accounts",
       reason: null,
     },
+    campaignGainsRetainedUnderRefusal: { numerator: 2, denominator: 8 },
     allInitiallySourceBearing: {
       numerator: 2,
       denominator: 9,
@@ -195,6 +197,14 @@ test("incident distrust removes only B in addition to planned refusal", () => {
     possible: 1,
     alreadyWithoutDirect: 1,
     retireNowWithoutDirect: { min: 6, max: 7 },
+  });
+  expect(result.migration).toMatchObject({
+    newlyQualified: 2,
+    retained: 1,
+    lost: 0,
+    campaignSuccess: { numerator: 2, denominator: 8 },
+    campaignGainsRetainedUnderRefusal: { numerator: 1, denominator: 8 },
+    refusalDelta: -1,
   });
 });
 
@@ -443,6 +453,127 @@ test("known refused and unknown method dependencies have different outcomes", ()
   }
 });
 
+function restrictTarget(action: "authenticate" | "recover") {
+  return compilePolicy(
+    {
+      ...planned,
+      revisions: planned.revisions.map((revision) => ({
+        ...revision,
+        restrictions: [
+          {
+            alg: -257,
+            actions: [action],
+            cohorts: ["staff"],
+            from: null,
+            until: null,
+            requireUV: true,
+          },
+        ],
+      })),
+    },
+    policyDigests,
+  );
+}
+
+test("a recovery dependency uses its recovery restriction, not the sign-in restriction", () => {
+  for (const [cohort, recovery, bucket] of [
+    ["external", "no", "N"],
+    [null, "unknown", "U"],
+    ["staff", "yes", "R"],
+  ] as const) {
+    const request = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "G");
+      const method = graph.methods.find((row) => row.method === "G-recovery");
+      assert(account && method);
+      account.cohort = cohort;
+      method.algorithms = [-257];
+    });
+    expect(
+      explanation({ ...request, policy: restrictTarget("recover") }, "G")
+        .retireNow,
+    ).toMatchObject({ bucket, direct: "no", recovery });
+    expect(
+      explanation({ ...request, policy: restrictTarget("authenticate") }, "G")
+        .retireNow,
+    ).toMatchObject({ bucket: "R", recovery: "yes" });
+  }
+});
+
+test("a partial credential list cannot hide a known cohort denial", () => {
+  for (const [cohort, after, certain] of [
+    ["external", "no", 4],
+    [null, "unknown", 3],
+  ] as const) {
+    const evidence = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "I");
+      assert(account && account.coverage !== "inherit");
+      account.cohort = cohort;
+      account.coverage.credentials = "partial";
+    });
+    const request = { ...evidence, policy: restrictTarget("authenticate") };
+    expect(explanation(request, "I")).toMatchObject({
+      current: { direct: "yes" },
+      retireNow: { direct: after, bucket: after === "no" ? "N" : "U" },
+    });
+    expect(assess(request).loss.certain).toBe(certain);
+  }
+});
+
+test("unknown direct access counts as possible incident loss only with relevant exposure", () => {
+  const uncertainTarget = (affected: boolean) =>
+    mutation((graph) => {
+      graph.credentials = graph.credentials.filter(
+        (row) => row.account !== "F" || row.alg === -257,
+      );
+      graph.methods = graph.methods.filter((row) => row.account !== "F");
+      graph.evidence = graph.evidence.filter(
+        (record) => record.account !== "F" || record.subject === "F-target",
+      );
+      if (affected) {
+        const source = graph.credentials.find(
+          (row) => row.credential === "B-source-1",
+        );
+        const target = graph.credentials.find(
+          (row) => row.credential === "B-target",
+        );
+        assert(source && target);
+        graph.methods.push({
+          rp: "demo",
+          account: "B",
+          method: "B-unresolved-direct",
+          kind: "direct",
+          status: "unknown",
+          assurance: null,
+          independent: "unknown",
+          available: "unknown",
+          algorithms: [],
+          factors: [],
+          evidence: [],
+        });
+        source.state = "retired";
+        target.usable = "unknown";
+      }
+    });
+  const unaffected = {
+    ...emergencyInput,
+    inventory: uncertainTarget(false).inventory,
+  };
+  expect(explanation(unaffected, "F")).toMatchObject({
+    current: { direct: "unknown" },
+    retireNow: { direct: "unknown" },
+  });
+  expect(assess(unaffected).loss.possible).toBe(1);
+  const affected = {
+    ...emergencyInput,
+    inventory: uncertainTarget(true).inventory,
+  };
+  expect(explanation(affected, "B")).toMatchObject({
+    current: { direct: "unknown", target: "unknown" },
+    retireNow: { direct: "unknown", target: "no" },
+  });
+  expect(assess(affected).loss.possible).toBe(2);
+});
+
 test("K gains recovery without regaining direct access", () => {
   const request = mutation((graph) => {
     const record = witness(
@@ -645,4 +776,15 @@ test("an omitted snapshot account does not shrink the fixed campaign denominator
       campaignSuccess: { numerator: 2, denominator: 8, unknownOutcomes: 2 },
     },
   });
+});
+
+test("matching RP and account aliases cannot join a different campaign namespace", () => {
+  const baseline = input.campaign;
+  assert(baseline);
+  expect(() =>
+    assess({
+      ...input,
+      campaign: { ...baseline, aliasNamespace: "separate-namespace" },
+    }),
+  ).toThrow("INVALID_CAMPAIGN_BASELINE");
 });

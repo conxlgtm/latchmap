@@ -56,6 +56,7 @@ interface Tables extends InventoryTables {
   readonly snapshot: InventoryTables["snapshot"] & {
     readonly asOf: string;
     readonly scope: readonly string[];
+    readonly aliasNamespace: string;
     readonly sourceClass: "synthetic" | "authorized-export";
     readonly coverage: InventoryTables["snapshot"]["coverage"] & {
       readonly accounts: Coverage;

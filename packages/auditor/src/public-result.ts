@@ -84,6 +84,7 @@ export interface AssessmentResult {
     readonly lost: number | null;
     readonly unknownEligibility: number | null;
     readonly campaignSuccess: ExactRate;
+    readonly campaignGainsRetainedUnderRefusal: ExactRate;
     readonly allInitiallySourceBearing: ExactRate;
     readonly refusalDelta: number;
   };

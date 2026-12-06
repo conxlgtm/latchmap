@@ -1,5 +1,6 @@
 {
   "asOf": "2027-01-24T00:00:00Z",
+  "aliasNamespace": "paper-mill",
   "accounts": [
     { "rp": "demo", "account": "A", "sourceBearing": "yes", "target": "yes" },
     { "rp": "demo", "account": "B", "sourceBearing": "yes", "target": "no" },

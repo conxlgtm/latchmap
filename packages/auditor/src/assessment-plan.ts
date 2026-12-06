@@ -1,13 +1,14 @@
 import { policyInstant } from "@latchmap/core/policy-history";
 import type {
   CompiledPolicy,
+  PolicyIncident,
   PolicyRevision,
   Restriction,
 } from "@latchmap/core/policy-types";
 import { revisionAt } from "@latchmap/policy/actions";
 import { isCompiledPolicy } from "@latchmap/policy/compile";
 import type { AssessmentInventory } from "./inventory-input.ts";
-import type { AssessmentContext } from "./path-status.ts";
+import type { AssessmentContext, RefusalChange } from "./path-status.ts";
 import type { AssessmentResult, Status } from "./public-result.ts";
 
 export interface AssessmentInput {
@@ -23,6 +24,7 @@ export interface AssessmentInput {
   /** Baseline facts supplied separately for the same RP and alias namespace. */
   readonly campaign?: {
     readonly asOf: string;
+    readonly aliasNamespace: string;
     readonly accounts: readonly {
       readonly rp: string;
       readonly account: string;
@@ -57,9 +59,11 @@ export interface AssessmentPlan {
   readonly retireNow: AssessmentContext;
   readonly cutoff: AssessmentResult["cutoff"];
   readonly sources: ReadonlySet<number>;
+  readonly change: RefusalChange;
 }
 
 const noneRefused: ReadonlySet<number> = new Set();
+const noIncidents: readonly PolicyIncident[] = [];
 const readActions = ["authenticate", "recover"] as const;
 
 function sameSet<T>(left: readonly T[], right: readonly T[]): boolean {
@@ -142,11 +146,11 @@ function inferRefusals(
   );
 }
 
-function emergencyStart(
+function emergencyBoundary(
   baseline: CompiledPolicy,
   preview: CompiledPolicy,
   now: number,
-): string {
+): { at: string; firstNewIncident: number } {
   const current = baseline.document.incidents;
   const known = current.findIndex(
     (incident) => policyInstant(incident.effective) > now,
@@ -165,7 +169,7 @@ function emergencyStart(
     )
   )
     throw new AssessmentError("INCOMPATIBLE_EMERGENCY_POLICY");
-  return added.effective;
+  return { at: added.effective, firstNewIncident: count };
 }
 
 export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
@@ -177,11 +181,17 @@ export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
     throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
   const now = policyInstant(asOf);
   const revision = revisionAt(policy, now);
+  const incidentsAt = (compiled: CompiledPolicy) =>
+    compiled.document.incidents.filter(
+      (incident) => policyInstant(incident.effective) <= now,
+    );
   const current: AssessmentContext = {
     policy,
     revision,
     asOf,
     refused: noneRefused,
+    now,
+    incidents: incidentsAt(policy),
   };
   const kind = retirement?.kind ?? "planned";
   const next = revisions.find((entry) => policyInstant(entry.effective) > now);
@@ -206,8 +216,13 @@ export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
   )
     throw new AssessmentError("INVALID_RETIREMENT_SET");
   let at: string | null = null;
+  let previewIncidents = current.incidents;
+  let newIncidents = noIncidents;
   if (kind === "emergency") {
-    at = emergencyStart(policy, preview, now);
+    const boundary = emergencyBoundary(policy, preview, now);
+    at = boundary.at;
+    previewIncidents = incidentsAt(preview);
+    newIncidents = previewIncidents.slice(boundary.firstNewIncident);
     if (
       !revision ||
       !previewRevision ||
@@ -234,8 +249,16 @@ export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
   return {
     rp,
     current,
-    retireNow: { policy: preview, revision: previewRevision, asOf, refused },
+    retireNow: {
+      policy: preview,
+      revision: previewRevision,
+      asOf,
+      refused,
+      now,
+      incidents: previewIncidents,
+    },
     cutoff: { kind, at, refused: [...refused].sort((a, b) => a - b) },
     sources: sourceSet,
+    change: { refused, incidents: newIncidents },
   };
 }
