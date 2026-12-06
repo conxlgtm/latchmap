@@ -81,6 +81,27 @@ type CheckedProof = {
 };
 type StopReason = "deferred" | "cancelled" | "superseded";
 
+export type RetirementIdentity = Pick<
+  ReplacementCredential,
+  "key" | "enrollment"
+> & {
+  readonly persistedAt: string;
+};
+
+type ClosedAttempt = {
+  readonly kind: "closed";
+  readonly deviceCopy: "none" | "possible" | "recorded";
+  readonly ceremony?: Ceremony;
+} & (
+  | { readonly cause: StopReason | "failed" }
+  | {
+      readonly cause: "retired";
+      readonly deviceCopy: "recorded";
+      readonly sourceIdentity: RetirementIdentity;
+      readonly committedAt: string;
+    }
+);
+
 export type AttemptStage =
   | { readonly kind: "offered" }
   | { readonly kind: "create-issued"; readonly ceremony: Ceremony }
@@ -113,22 +134,12 @@ export type AttemptStage =
   | {
       readonly kind: "retirement-writing" | "retirement-unresolved";
       readonly source: string;
-      readonly sourceIdentity: Pick<
-        ReplacementCredential,
-        "key" | "enrollment"
-      > & {
-        readonly persistedAt: string;
-      };
+      readonly sourceIdentity: RetirementIdentity;
       readonly authorizer: string;
       readonly transaction: string;
       readonly grant: StorageGrant;
     }
-  | {
-      readonly kind: "closed";
-      readonly cause: StopReason | "failed" | "retired";
-      readonly deviceCopy: "none" | "possible" | "recorded";
-      readonly ceremony?: Ceremony;
-    };
+  | ClosedAttempt;
 
 export interface ReplacementAttempt {
   readonly id: string;

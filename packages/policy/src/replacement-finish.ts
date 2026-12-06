@@ -13,15 +13,18 @@ import type {
 } from "@latchmap/core/replacement-types";
 import {
   continuesWithout,
+  credentialView,
   decidePath,
   decline,
   deviceEnvironment,
   findCredential,
+  findStoredCredential,
   grantMatchesReceipt,
   inCeremony,
   mayBeRetired,
   outcome,
   requestedUV,
+  retirementIdentity,
   sameDevice,
   sameEnrollment,
   sameEnrollmentIdentity,
@@ -38,7 +41,7 @@ type EventOf<K extends CompletionEvent["kind"]> = Extract<
 >;
 
 function ownedTarget(state: ReplacementState, attempt: ReplacementAttempt) {
-  const row = findCredential(state, attempt.candidate.subject);
+  const row = findStoredCredential(state, attempt.candidate.subject);
   if (
     !row ||
     !sameEnrollment(row, attempt) ||
@@ -370,7 +373,7 @@ function finishProofStorage(
     current.enrollment?.keyIdentity === stage.keyIdentity &&
     current.persistedAt !== null &&
     policyInstant(current.persistedAt) < policyInstant(stage.assurance.at)
-      ? current
+      ? credentialView(state, current)
       : undefined;
   if (event.outcome === "failed") {
     const settled: AttemptStage =
@@ -417,8 +420,12 @@ function finishProofStorage(
       row.lifecycle === "active"
         ? { kind: "proved" }
         : { kind: "closed", cause: "superseded", deviceCopy: "recorded" };
+    const observed =
+      row.lifecycle === "active" && row !== current
+        ? updateCredential(state, row)
+        : state;
     return outcome(
-      updateAttempt(state, { ...attempt, stage: settled }),
+      updateAttempt(observed, { ...attempt, stage: settled }),
       row.lifecycle === "active"
         ? "PROOF_ALREADY_RECORDED"
         : "PROOF_STORED_TARGET_INACTIVE",
@@ -463,7 +470,9 @@ function retire(
   if (mayBeRetired(state, event.source))
     return decline(state, "RETIREMENT_ALREADY_UNRESOLVED");
 
-  const replacement = ownedTarget(state, attempt);
+  const storedReplacement = ownedTarget(state, attempt);
+  const replacement =
+    storedReplacement && credentialView(state, storedReplacement);
   if (replacement && mayBeRetired(state, replacement.subject))
     return decline(state, "RETIREMENT_REPLACEMENT_UNRESOLVED");
   const source = findCredential(state, event.source);
@@ -564,20 +573,22 @@ function finishRetirementStorage(
       "unknown",
     );
   }
-  const source = findCredential(state, stage.source);
-  const identity = stage.sourceIdentity;
+  const source = findStoredCredential(state, stage.source);
   const retired =
     source?.lifecycle === "active" &&
-    source.persistedAt !== null &&
-    policyInstant(source.persistedAt) === policyInstant(identity.persistedAt) &&
-    sameKey(source.key, identity.key) &&
-    sameEnrollmentIdentity(source.enrollment, identity.enrollment)
+    retirementIdentity(source, stage.sourceIdentity) === "same"
       ? updateCredential(state, { ...source, lifecycle: "retired" })
       : state;
   return outcome(
     updateAttempt(retired, {
       ...attempt,
-      stage: { kind: "closed", cause: "retired", deviceCopy: "recorded" },
+      stage: {
+        kind: "closed",
+        cause: "retired",
+        deviceCopy: "recorded",
+        sourceIdentity: stage.sourceIdentity,
+        committedAt: event.committedAt,
+      },
     }),
     "RETIREMENT_STORED",
     [
@@ -666,52 +677,52 @@ function recordLoss(
   state: ReplacementState,
   event: EventOf<"record-loss">,
 ): DraftTransition {
-  const row = findCredential(state, event.subject);
-  if (row && event.op === row.enrollment?.op) {
+  const row = findStoredCredential(state, event.subject);
+  const deviceLoss = { at: event.at, usable: event.usable };
+  if (event.op === undefined) {
+    if (!row || row.enrollment)
+      return decline(
+        state,
+        row ? "LOSS_OPERATION_MISMATCH" : "LOSS_CREDENTIAL_UNKNOWN",
+      );
     return outcome(
       updateCredential(state, {
         ...row,
         usable: event.usable,
-        lossAt: event.at,
+        lossAt: deviceLoss.at,
       }),
       "LOSS_RECORDED",
-      [
-        {
-          kind: "loss-recorded",
-          subject: event.subject,
-          ...(event.op === undefined ? {} : { op: event.op }),
-        },
-      ],
+      [{ kind: "loss-recorded", subject: event.subject }],
     );
   }
 
-  const attempt =
-    event.op === undefined
-      ? undefined
-      : state.attempts.find((item) => item.id === event.op);
+  const attempt = state.attempts.find((item) => item.id === event.op);
   if (!attempt || !sameSubject(attempt.candidate, event))
     return decline(
       state,
       row ? "LOSS_OPERATION_MISMATCH" : "LOSS_CREDENTIAL_UNKNOWN",
     );
   const { stage } = attempt;
-  if (
-    stage.kind !== "device-created" &&
-    stage.kind !== "registration-verified" &&
-    stage.kind !== "registration-writing" &&
-    stage.kind !== "registration-unresolved" &&
-    stage.kind !== "registration-committed" &&
-    !(stage.kind === "closed" && stage.deviceCopy === "recorded")
-  )
-    return decline(state, "LOSS_DEVICE_NOT_RECORDED");
-  return outcome(
-    updateAttempt(state, {
-      ...attempt,
-      deviceLoss: { at: event.at, usable: event.usable },
-    }),
-    "LOSS_RECORDED",
-    [{ kind: "loss-recorded", subject: event.subject, op: attempt.id }],
-  );
+  const hasCopy =
+    stage.kind === "closed"
+      ? stage.deviceCopy === "recorded"
+      : stage.kind === "device-created" ||
+        stage.kind === "registration-verified" ||
+        attempt.enrollment !== undefined;
+  if (!hasCopy) return decline(state, "LOSS_DEVICE_NOT_RECORDED");
+  const recorded = updateAttempt(state, { ...attempt, deviceLoss });
+  const next =
+    row?.enrollment &&
+    sameEnrollmentIdentity(row.enrollment, attempt.enrollment)
+      ? updateCredential(recorded, {
+          ...row,
+          usable: deviceLoss.usable,
+          lossAt: deviceLoss.at,
+        })
+      : recorded;
+  return outcome(next, "LOSS_RECORDED", [
+    { kind: "loss-recorded", subject: event.subject, op: attempt.id },
+  ]);
 }
 
 export function finishTransition(
@@ -735,8 +746,9 @@ export function finishTransition(
 
   if (event.kind === "proof-storage")
     return finishProofStorage(state, event, attempt);
-  const row = ownedTarget(state, attempt);
-  if (!row) return decline(state, "PERSISTED_PENDING_TARGET_REQUIRED");
+  const stored = ownedTarget(state, attempt);
+  if (!stored) return decline(state, "PERSISTED_PENDING_TARGET_REQUIRED");
+  const row = credentialView(state, stored);
   if (
     row.lifecycle !== "pendingProof" ||
     row.persistedAt === null ||

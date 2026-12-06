@@ -6,7 +6,6 @@ import type {
   Effect,
   ReplacementAttempt,
   ReplacementContext,
-  ReplacementCredential,
   ReplacementEvent,
   ReplacementState,
 } from "@latchmap/core/replacement-types";
@@ -14,6 +13,7 @@ import {
   canOpenCreation,
   decline,
   findCredential,
+  findStoredCredential,
   grantMatchesReceipt,
   inCeremony,
   mayBeRetired,
@@ -26,6 +26,7 @@ import {
   sameSubject,
   updateAttempt,
   updateCredential,
+  withDeviceLoss,
   type DraftTransition,
 } from "./replacement-support.ts";
 
@@ -43,7 +44,7 @@ function withStage(
 function close(
   state: ReplacementState,
   attempt: ReplacementAttempt,
-  cause: Closed["cause"],
+  cause: Exclude<Closed["cause"], "retired">,
   deviceCopy: Closed["deviceCopy"],
 ): ReplacementState {
   const { stage } = attempt;
@@ -181,30 +182,6 @@ function authorizeRegistration(
   );
 }
 
-function applyEarlierDeviceLoss(
-  state: ReplacementState,
-  row: ReplacementCredential,
-  loss: ReplacementAttempt["deviceLoss"],
-  committed: number,
-): ReplacementState {
-  if (!loss) return state;
-  const observed = policyInstant(loss.at);
-  if (row.lossAt !== undefined && policyInstant(row.lossAt) >= observed)
-    return state;
-  if (
-    row.lifecycle === "active" &&
-    row.usable === "yes" &&
-    row.assurance.at !== null &&
-    policyInstant(row.assurance.at) > Math.max(committed, observed)
-  )
-    return state;
-  return updateCredential(state, {
-    ...row,
-    usable: loss.usable,
-    lossAt: loss.at,
-  });
-}
-
 function confirmRegistration(
   state: ReplacementState,
   event: Extract<Event, { kind: "registration-storage" }>,
@@ -267,7 +244,7 @@ function confirmRegistration(
   const { committedAt } = event;
   const committed = policyInstant(committedAt);
   const existing =
-    findCredential(state, candidate.subject) ??
+    findStoredCredential(state, candidate.subject) ??
     state.credentials.find(
       (row) =>
         row.enrollment?.keyIdentity === enrollment.keyIdentity ||
@@ -295,8 +272,11 @@ function confirmRegistration(
       "registration-committed",
     );
   const { op, transaction, keyIdentity, authority } = enrollment;
-  const stored = existing
-    ? applyEarlierDeviceLoss(state, existing, deviceLoss, committed)
+  const observed = existing && withDeviceLoss(existing, deviceLoss);
+  const stored = observed
+    ? observed === existing
+      ? state
+      : updateCredential(state, observed)
     : updateCredential(state, {
         rp: candidate.rp,
         account: candidate.account,

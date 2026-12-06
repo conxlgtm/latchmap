@@ -670,11 +670,31 @@ it.each(["lifecycle", "persistence date", "row", "enrollment"] as const)(
         state: confirmed.state,
       });
     }
+    const lost = apply(
+      confirmed.state,
+      context,
+      {
+        kind: "record-loss",
+        op: events.offer.op,
+        subject: candidate,
+        usable: "no",
+      },
+      11,
+    );
+    expect(lost).toMatchObject({
+      result: "applied",
+      effects: [
+        { kind: "loss-recorded", op: events.offer.op, subject: candidate },
+      ],
+      state: {
+        attempts: [{ deviceLoss: { at: replacementAt(11), usable: "no" } }],
+      },
+    });
     const stillPending = apply(
-      replaceCredential(confirmed.state, pending),
+      replaceCredential(lost.state, pending),
       context,
       receipt,
-      11,
+      12,
     );
     expect(stillPending).toMatchObject({
       result: "unknown",
@@ -693,7 +713,7 @@ it.each(["lifecycle", "persistence date", "row", "enrollment"] as const)(
       replaceCredential(stillPending.state, active),
       context,
       receipt,
-      12,
+      13,
     );
     expect(settled).toMatchObject({
       result: "applied",
@@ -701,7 +721,17 @@ it.each(["lifecycle", "persistence date", "row", "enrollment"] as const)(
       effects: [],
       state: { attempts: [{ stage: { kind: "proved" } }] },
     });
-    expect(credential(settled.state, candidate)).toEqual(active);
+    expect(credential(settled.state, candidate)).toEqual({
+      ...active,
+      usable: "no",
+      lossAt: replacementAt(11),
+    });
+    const olderRead = replaceCredential(settled.state, active);
+    expect(apply(olderRead, context, events.retire(), 14)).toMatchObject({
+      result: "declined",
+      effects: [],
+      state: olderRead,
+    });
   },
 );
 
@@ -1070,18 +1100,17 @@ it.each(["missing", "different enrollment"] as const)(
     const authorized = apply(state, context, events.retire(), 11);
     const original = credential(authorized.state, source);
     if (!original) throw new Error("Fixture has no authorized source.");
-    const different: ReplacementCredential | undefined =
-      variant === "missing"
-        ? undefined
-        : {
-            ...original,
-            persistedAt: replacementAt(12),
-            enrollment: {
-              op: "later-source",
-              transaction: "later-registration",
-              keyIdentity: "other-key",
-            },
-          };
+    const laterEnrollment: ReplacementCredential = {
+      ...original,
+      persistedAt: replacementAt(12),
+      assurance: replacementAssurance(source, 13),
+      enrollment: {
+        op: "later-source",
+        transaction: "later-registration",
+        keyIdentity: "other-key",
+      },
+    };
+    const different = variant === "missing" ? undefined : laterEnrollment;
     const current = different
       ? replaceCredential(authorized.state, different)
       : {
@@ -1111,6 +1140,27 @@ it.each(["missing", "different enrollment"] as const)(
       effects: [],
       state: resumed.state,
     });
+    for (const [row, eligibility] of [
+      [original, "no"],
+      [{ ...original, persistedAt: null }, "unknown"],
+      [laterEnrollment, "yes"],
+    ] as const) {
+      const reread = replaceCredential(resumed.state, row);
+      expect(
+        apply(
+          reread,
+          context,
+          {
+            kind: "review-recovery",
+            method: "credential",
+            path: row,
+          },
+          14,
+        ),
+      ).toMatchObject({
+        effects: [{ kind: "recovery-reviewed", subject: source, eligibility }],
+      });
+    }
   },
 );
 

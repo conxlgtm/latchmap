@@ -24,6 +24,7 @@ import type {
   ReplacementContext,
   ReplacementCredential,
   ReplacementState,
+  RetirementIdentity,
   StorageGrant,
   StorageReceipt,
   TransitionResult,
@@ -78,13 +79,18 @@ export function updateCredential(
   };
 }
 
-export function findCredential(state: ReplacementState, subject: string) {
+export function findStoredCredential(state: ReplacementState, subject: string) {
   return state.credentials.find(
     (row) =>
       row.rp === state.rp &&
       row.account === state.account &&
       row.subject === subject,
   );
+}
+
+export function findCredential(state: ReplacementState, subject: string) {
+  const row = findStoredCredential(state, subject);
+  return row && credentialView(state, row);
 }
 
 export function sameSubject(
@@ -169,6 +175,90 @@ export function sameEnrollment(
     sameEnrollmentIdentity(actual, expected) &&
     sameLineage(row.authority, expected.authority)
   );
+}
+
+const keyFields = ["alg", "type", "curve", "modulusBits", "exponent"] as const;
+
+export function retirementIdentity(
+  row: ReplacementCredential,
+  expected: RetirementIdentity,
+): "same" | "different" | "unknown" {
+  const current =
+    row.persistedAt === null ? NaN : policyInstant(row.persistedAt);
+  if (
+    (Number.isFinite(current) &&
+      current !== policyInstant(expected.persistedAt)) ||
+    (row.enrollment !== undefined &&
+      !sameEnrollmentIdentity(row.enrollment, expected.enrollment))
+  )
+    return "different";
+  if (
+    keyFields.some((field) => {
+      const actual = row.key?.[field];
+      const prior = expected.key?.[field];
+      return actual != null && prior != null && actual !== prior;
+    })
+  )
+    return "different";
+  return Number.isFinite(current) &&
+    sameKey(row.key, expected.key) &&
+    sameEnrollmentIdentity(row.enrollment, expected.enrollment)
+    ? "same"
+    : "unknown";
+}
+
+export function withDeviceLoss(
+  row: ReplacementCredential,
+  loss: ReplacementAttempt["deviceLoss"],
+): ReplacementCredential {
+  if (!loss) return row;
+  const observed = policyInstant(loss.at);
+  if (row.lossAt !== undefined && policyInstant(row.lossAt) >= observed)
+    return row;
+  if (
+    row.lifecycle === "active" &&
+    row.usable === "yes" &&
+    row.assurance.at !== null &&
+    row.persistedAt !== null &&
+    policyInstant(row.assurance.at) >
+      Math.max(policyInstant(row.persistedAt), observed)
+  )
+    return row;
+  return { ...row, usable: loss.usable, lossAt: loss.at };
+}
+
+/** Keep durable retirement and local loss visible when a read returns older row facts. */
+export function credentialView(
+  state: ReplacementState,
+  row: ReplacementCredential,
+): ReplacementCredential {
+  if (row.rp !== state.rp || row.account !== state.account) return row;
+  let current = row;
+  for (const attempt of state.attempts) {
+    const { candidate, stage } = attempt;
+    if (candidate.rp !== row.rp || candidate.account !== row.account) continue;
+    if (
+      attempt.deviceLoss &&
+      candidate.subject === row.subject &&
+      row.enrollment?.op === attempt.id &&
+      sameEnrollmentIdentity(row.enrollment, attempt.enrollment)
+    )
+      current = withDeviceLoss(current, attempt.deviceLoss);
+    if (
+      stage.kind !== "closed" ||
+      stage.cause !== "retired" ||
+      attempt.source !== row.subject ||
+      current.lifecycle === "retired" ||
+      current.lifecycle === "revoked" ||
+      current.lifecycle === "lost"
+    )
+      continue;
+    const match = retirementIdentity(row, stage.sourceIdentity);
+    if (match === "same") current = { ...current, lifecycle: "retired" };
+    else if (match === "unknown" && current.lifecycle !== "unknown")
+      current = { ...current, lifecycle: "unknown" };
+  }
+  return current;
 }
 
 export function grantMatchesReceipt(
@@ -346,10 +436,11 @@ function proved(row: ReplacementCredential): boolean {
 function usableIn(
   state: ReplacementState,
   context: ReplacementContext,
-  row: ReplacementCredential,
+  recorded: ReplacementCredential,
   environment: string,
   at: string,
 ): boolean {
+  const row = credentialView(state, recorded);
   return (
     proved(row) &&
     !mayBeRetired(state, row.subject) &&
