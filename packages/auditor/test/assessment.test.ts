@@ -612,12 +612,12 @@ test("reapplying an existing source denial does not place an opaque method at ri
   expect(result.loss).toMatchObject({ certain: 0, possible: 0 });
 });
 
-test("possible loss uses each exact method witness, including a known UV denial", () => {
+function requireSourceUv() {
   const original = planned.profiles.find(
     (profile) => profile.id === "standard",
   );
   assert(original);
-  const policy = compilePolicy(
+  return compilePolicy(
     {
       ...planned,
       profiles: [
@@ -654,6 +654,10 @@ test("possible loss uses each exact method witness, including a known UV denial"
     },
     policyDigests,
   );
+}
+
+test("possible loss uses each exact method witness, including a known UV denial", () => {
+  const policy = requireSourceUv();
   for (const [outcome, secondProof, possible] of [
     ["negative", false, 1],
     ["inconclusive", false, 2],
@@ -701,6 +705,43 @@ test("possible loss uses each exact method witness, including a known UV denial"
   }
 });
 
+test("an exact credential witness can rule out its algorithm without supplying the missing row field", () => {
+  const policy = requireSourceUv();
+  for (const [uvOutcome, keyKnown, current, target, other, after, possible] of [
+    ["negative", true, "no", "no", "no", "no", 1],
+    ["positive", true, "unknown", "no", "unknown", "no", 2],
+    ["negative", false, "unknown", "unknown", "no", "unknown", 1],
+  ] as const) {
+    const snapshot = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "I");
+      const credential = graph.credentials.find(
+        (row) => row.credential === "I-source-1",
+      );
+      const uv = graph.evidence.find(
+        (row) => row.id === "I-source-1-user-verification",
+      );
+      assert(account && credential && uv);
+      account.assurance = "no-uv-required";
+      credential.alg = null;
+      if (!keyKnown) {
+        credential.keyType = null;
+        credential.curve = null;
+      }
+      uv.outcome = uvOutcome;
+    });
+    const request = { ...snapshot, policy };
+    expect(explanation(request, "I")).toMatchObject({
+      current: { direct: current, target, other },
+      retireNow: { direct: after, other: "no" },
+    });
+    expect(assess(request).loss).toMatchObject({
+      certain: 3,
+      possible,
+      alreadyWithoutDirect: current === "no" ? 2 : 1,
+    });
+  }
+});
+
 function leaveOnlyUnprovenTarget(graph: Graph) {
   graph.credentials = graph.credentials.filter(
     (row) => row.account !== "F" || row.alg === -257,
@@ -724,6 +765,7 @@ test("recorded RSA metadata excludes possible loss from ES256 even without an al
       assert(row);
       row.alg = null;
       row.keyType = keyType;
+      if (keyType === null) row.curve = null;
       for (const record of graph.evidence)
         if (record.subject === row.credential) record.scope.alg = null;
     });

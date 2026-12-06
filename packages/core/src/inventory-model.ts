@@ -158,6 +158,34 @@ export function takeAccountBundles<T extends InventoryTables>(
 }
 
 type KeyParameter = number | null | { readonly state: "not-applicable" };
+/** Match the recorded dimensions without filling in unrecorded row metadata. */
+export function matchesCredential(
+  record: {
+    readonly claim: string;
+    readonly scope: {
+      readonly alg: KeyParameter;
+      readonly environment:
+        string | null | { readonly state: "not-applicable" };
+    };
+  },
+  row: {
+    readonly alg: number | null;
+    readonly environment?: string | null | undefined;
+  },
+): boolean {
+  const { alg, environment } = record.scope;
+  if (
+    (record.claim === "assert" || record.claim === "reachable-credential") &&
+    ((alg !== null && typeof alg !== "number") ||
+      (environment !== null && typeof environment !== "string"))
+  )
+    return false;
+  return (
+    (row.alg === null || row.alg === alg) &&
+    (row.environment == null || row.environment === environment)
+  );
+}
+
 export interface CredentialFactInput {
   readonly alg: number | null;
   readonly keyType?: KeyParameter | undefined;

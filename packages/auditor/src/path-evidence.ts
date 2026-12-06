@@ -1,3 +1,4 @@
+import { matchesCredential } from "@latchmap/core/inventory-model";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { Credential, Evidence, Method } from "./inventory-input.ts";
 
@@ -30,9 +31,18 @@ export function credentialScope(row: Credential, record: Evidence) {
     // This subject names exactly one credential owner within the RP.
     (record.account === undefined || record.account === row.account) &&
     typeof record.scope.environment === "string" &&
-    (row.environment == null || record.scope.environment === row.environment) &&
-    record.scope.alg === row.alg
+    matchesCredential(record, row)
   );
+}
+
+/** An unrecorded dimension is not an assertion of a different algorithm. */
+export function evidenceForAlgorithm(
+  evidence: readonly Evidence[],
+  alg: number | null,
+): readonly Evidence[] {
+  const matches = (record: Evidence) =>
+    record.scope.alg === null || record.scope.alg === alg;
+  return evidence.every(matches) ? evidence : evidence.filter(matches);
 }
 
 export function methodScope(row: Method, record: Evidence) {

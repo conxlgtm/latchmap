@@ -1,6 +1,5 @@
 import type { InventoryData } from "./inventory-rows.ts";
 
-type Credential = InventoryData["credentials"][number];
 type Evidence = InventoryData["evidence"][number];
 
 const credentialClaims = [
@@ -51,18 +50,4 @@ export function supports(
     );
   }
   return true;
-}
-
-export function matchesCredential(record: Evidence, row: Credential) {
-  const { alg, environment } = record.scope;
-  if (
-    (record.claim === "assert" || record.claim === "reachable-credential") &&
-    ((alg !== null && typeof alg !== "number") ||
-      (environment !== null && typeof environment !== "string"))
-  )
-    return false;
-  return (
-    (row.alg === null || row.alg === alg) &&
-    (row.environment == null || row.environment === environment)
-  );
 }

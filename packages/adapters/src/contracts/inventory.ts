@@ -1,11 +1,7 @@
+import { matchesCredential } from "@latchmap/core/inventory-model";
 import type { ContractCode } from "./error.ts";
 import { inventoryRows, type InventoryData } from "./inventory-rows.ts";
-import {
-  isCredentialClaim,
-  localRecord,
-  matchesCredential,
-  supports,
-} from "./path-evidence.ts";
+import { isCredentialClaim, localRecord, supports } from "./path-evidence.ts";
 
 export type { InventoryData } from "./inventory-rows.ts";
 

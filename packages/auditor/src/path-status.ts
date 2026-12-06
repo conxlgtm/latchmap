@@ -26,6 +26,7 @@ import {
   credentialScope,
   currentWitness,
   environmentMatches,
+  evidenceForAlgorithm,
   latestFact,
   linkedEvidence,
   methodScope,
@@ -244,21 +245,18 @@ export function credentialPossibilities(
   context: AssessmentContext,
   cohort: string | null,
   key?: PolicyKey,
-  uv: Uv = null,
 ): CredentialCandidates {
   const { targets } = context.policy.document;
   const authenticate = context.revision?.authenticate;
   if (!authenticate)
     return {
-      target: targets.some((alg) =>
-        mayAuthenticate(alg, context, cohort, key, uv),
-      ),
+      target: targets.some((alg) => mayAuthenticate(alg, context, cohort, key)),
       other: true,
     };
   let target = false;
   let other = false;
   for (const alg of authenticate) {
-    if (!mayAuthenticate(alg, context, cohort, key, uv)) continue;
+    if (!mayAuthenticate(alg, context, cohort, key)) continue;
     if (targets.includes(alg)) target = true;
     else other = true;
     if (target && other) break;
@@ -315,20 +313,9 @@ function proofIssue(fact: Outcome): Outcome {
 function combineUncertainProofs(left: Outcome, right: Outcome): Outcome {
   const first = left.reason <= right.reason ? left : right;
   const second = first === left ? right : left;
-  const a = first.candidates;
-  const b = second.candidates;
-  const candidates =
-    a && b && ((!a.target && b.target) || (!a.other && b.other))
-      ? { target: a.target || b.target, other: a.other || b.other }
-      : (a ?? b);
-  const refusalExposure = first.refusalExposure ?? second.refusalExposure;
-  if (candidates === a && refusalExposure === first.refusalExposure)
-    return first;
-  return {
-    ...first,
-    ...(candidates && { candidates }),
-    ...(refusalExposure && { refusalExposure }),
-  };
+  return !first.refusalExposure && second.refusalExposure
+    ? { ...first, refusalExposure: true }
+    : first;
 }
 
 function withProof(
@@ -442,115 +429,134 @@ function credentialOutcome(
     return { status: "no", reason: "PENDING_PROOF" };
   if (row.state !== "active" || row.persisted === false || row.usable === "no")
     return { status: "no", reason: "CREDENTIAL_UNAVAILABLE" };
-  const key = keyFor(row);
-  const request: Request = {
-    rp: row.rp,
-    account: row.account,
-    subject: row.credential,
-    key,
-    action: "authenticate",
-  };
-  const authority: PolicyLineage = state.incidents.length
-    ? credentialLineage(row, find, evidence, state.now)
-    : { ...request, complete: true, links: [] };
-  if (state.incidents.length) {
-    const incident = modelPath(bundle, request, authority, state);
-    if (incident.status === "no") return incident;
-  }
-  if (contradictoryPolicyKey(key))
+  const recordedKey = keyFor(row);
+  if (contradictoryPolicyKey(recordedKey))
     return { status: "no", reason: "CONTRADICTORY_KEY" };
   const linked = linkedEvidence(row, evidence, credentialScope);
   const created =
     row.createdAt ??
     (row.authority?.kind !== "unknown" ? row.authority?.at : null);
   const from = created == null ? -Infinity : policyInstant(created);
-  const negative = scopedNegative(
-    linked,
-    "assert",
-    ["persist-credential", "reachable-credential"],
-    state.now,
-    from,
-  );
-  if (negative) return negative;
-  const candidates =
-    row.alg === null
-      ? credentialPossibilities(state, bundle.account.cohort ?? null, key)
-      : undefined;
-  if (candidates && !candidates.target && !candidates.other)
-    return { status: "no", reason: "NO_COMPATIBLE_ALLOWED_ALGORITHM" };
-  const missingKeyFact = keyGap(row, key);
-  return withProof(
-    linked,
-    "assert",
-    row.lastAssertion,
-    state.now,
-    (proof) => {
-      const witness = proof.record;
-      const environment = environmentMatches(witness.scope.environment);
-      const policy = modelPath(bundle, request, authority, state, proof);
-      if (policy.status === "no") return policy;
-      const assertionAt = policyInstant(witness.at);
-      const currentPersistence = latestFact(
-        linked,
-        "persist-credential",
-        state.now,
-        environment,
-        from,
-      );
-      const beforeAssertion = latestFact(
-        linked,
-        "persist-credential",
-        state.now,
-        environment,
-        from,
-        assertionAt,
-      );
-      const reachable = latestFact(
-        linked,
-        "reachable-credential",
-        state.now,
-        environment,
-        from,
-      );
-      const factGap = firstGap([currentPersistence, reachable]);
-      if (factGap?.status === "no") return factGap;
-      if (row.alg === null) return policy;
-      if (missingKeyFact) return { status: "unknown", reason: missingKeyFact };
-      if (row.persisted !== true)
-        return { status: "unknown", reason: "UNKNOWN_PERSISTENCE" };
-      if (row.usable !== "yes")
-        return { status: "unknown", reason: "UNKNOWN_REACHABILITY" };
-      if (beforeAssertion.status !== "yes")
-        return {
-          status: "unknown",
-          reason: "PERSISTENCE_BEFORE_PROOF_UNVERIFIED",
-        };
-      return factGap ?? policy;
-    },
-    candidates || exposure
-      ? (outcome, uv) => {
-          const narrowed =
-            candidates && uv === false && state.revision?.restrictions.length
-              ? credentialPossibilities(
-                  state,
-                  bundle.account.cohort ?? null,
-                  key,
-                  uv,
-                )
-              : candidates;
-          if (narrowed && !narrowed.target && !narrowed.other)
-            return { status: "no", reason: "NO_COMPATIBLE_ALLOWED_ALGORITHM" };
-          const exposed =
-            exposure &&
-            credentialExposed(row, exposure, state, evidence, find, key, uv);
+  const identity = {
+    rp: row.rp,
+    account: row.account,
+    subject: row.credential,
+  };
+  const authority: PolicyLineage = state.incidents.length
+    ? credentialLineage(row, find, evidence, state.now)
+    : { ...identity, complete: true, links: [] };
+
+  function assessKey(key: PolicyKey, records: readonly Evidence[]): Outcome {
+    const request: Request = { ...identity, key, action: "authenticate" };
+    if (state.incidents.length) {
+      const incident = modelPath(bundle, request, authority, state);
+      if (incident.status === "no") return incident;
+    }
+    const negative = scopedNegative(
+      records,
+      "assert",
+      ["persist-credential", "reachable-credential"],
+      state.now,
+      from,
+    );
+    if (negative) return negative;
+    const missingKeyFact = keyGap(row, key);
+    return withProof(
+      records,
+      "assert",
+      row.lastAssertion,
+      state.now,
+      (proof) => {
+        const policy = modelPath(bundle, request, authority, state, proof);
+        if (policy.status === "no") return policy;
+        const environment = environmentMatches(proof.record.scope.environment);
+        const assertionAt = policyInstant(proof.record.at);
+        const currentPersistence = latestFact(
+          records,
+          "persist-credential",
+          state.now,
+          environment,
+          from,
+        );
+        const reachable = latestFact(
+          records,
+          "reachable-credential",
+          state.now,
+          environment,
+          from,
+        );
+        const factGap = firstGap([currentPersistence, reachable]);
+        if (factGap?.status === "no") return factGap;
+        if (row.alg === null)
+          return policy.status === "unknown"
+            ? policy
+            : { status: "unknown", reason: "MISSING_ALGORITHM" };
+        if (missingKeyFact)
+          return { status: "unknown", reason: missingKeyFact };
+        if (row.persisted !== true)
+          return { status: "unknown", reason: "UNKNOWN_PERSISTENCE" };
+        if (row.usable !== "yes")
+          return { status: "unknown", reason: "UNKNOWN_REACHABILITY" };
+        const beforeAssertion = latestFact(
+          records,
+          "persist-credential",
+          state.now,
+          environment,
+          from,
+          assertionAt,
+        );
+        if (beforeAssertion.status !== "yes")
           return {
-            ...outcome,
-            ...(narrowed && { candidates: narrowed }),
-            ...(exposed && { refusalExposure: true }),
+            status: "unknown",
+            reason: "PERSISTENCE_BEFORE_PROOF_UNVERIFIED",
           };
+        return factGap ?? policy;
+      },
+      exposure
+        ? (outcome, uv) =>
+            credentialExposed(row, exposure, state, evidence, find, key, uv)
+              ? { ...outcome, refusalExposure: true }
+              : outcome
+        : undefined,
+    );
+  }
+
+  if (row.alg !== null) return assessKey(recordedKey, linked);
+  const cohort = bundle.account.cohort ?? null;
+  if (!state.revision) {
+    const outcome = assessKey(recordedKey, evidenceForAlgorithm(linked, null));
+    return outcome.status === "unknown"
+      ? {
+          ...outcome,
+          candidates: credentialPossibilities(state, cohort, recordedKey),
         }
-      : undefined,
-  );
+      : outcome;
+  }
+
+  // A scoped assertion can rule out one interpretation. It cannot fill the row's algorithm field.
+  let unresolved: Outcome | undefined;
+  let denied: Outcome | undefined;
+  let target = false;
+  let other = false;
+  for (const alg of state.revision.authenticate) {
+    if (!mayAuthenticate(alg, state, cohort, recordedKey)) continue;
+    const outcome = assessKey(
+      { ...recordedKey, alg },
+      evidenceForAlgorithm(linked, alg),
+    );
+    if (outcome.status === "no") {
+      denied ??= outcome;
+      continue;
+    }
+    if (state.policy.document.targets.includes(alg)) target = true;
+    else other = true;
+    unresolved = unresolved
+      ? combineUncertainProofs(unresolved, outcome)
+      : outcome;
+  }
+  return unresolved
+    ? { ...unresolved, candidates: { target, other } }
+    : (denied ?? { status: "no", reason: "NO_COMPATIBLE_ALLOWED_ALGORITHM" });
 }
 
 function opaqueDependencies(row: Method): boolean {
@@ -707,11 +713,11 @@ function credentialExposed(
   uv: Uv,
 ): boolean {
   const { change, couldUseRefused, cohort } = exposure;
-  if (row.alg !== null && change.refused.has(row.alg)) return true;
-  if (!change.incidents.length && !(row.alg === null && couldUseRefused))
+  if (key.alg !== null && change.refused.has(key.alg)) return true;
+  if (!change.incidents.length && !(key.alg === null && couldUseRefused))
     return false;
   if (
-    row.alg === null &&
+    key.alg === null &&
     couldUseRefused &&
     aRefusedAlgorithmMayWork(change, context, cohort, key, uv)
   )

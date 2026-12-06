@@ -1,9 +1,9 @@
+import { matchesCredential } from "@latchmap/core/inventory-model";
 import { expect, test } from "vitest";
 import type { InventoryData } from "../src/contracts/inventory-rows.ts";
 import {
   isCredentialClaim,
   localRecord,
-  matchesCredential,
   supports,
 } from "../src/contracts/path-evidence.ts";
 
@@ -150,7 +150,7 @@ test("assertion scope never treats an unknown or inapplicable value as a known m
   }
   expect(
     matchesCredential(
-      { ...record, scope: { rp: "r", environment: null, alg: null } },
+      { ...record, scope: { ...record.scope, environment: null, alg: null } },
       unknown,
     ),
   ).toBe(true);
