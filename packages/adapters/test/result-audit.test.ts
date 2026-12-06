@@ -109,7 +109,9 @@ test("recounts audit checks and bounds overlapping impacts", () => {
     }),
   );
   value.coverage.byRule.REC.evaluated = 1;
-  value.outcomes[0]!.impact.denominator = 2;
+  const [outcome] = value.outcomes;
+  if (!outcome) throw new Error("Expected a synthetic audit outcome");
+  outcome.impact.denominator = 2;
   expect(auditPayload.safeParse(value).error?.issues).toContainEqual(
     expect.objectContaining({
       path: ["outcomes", 0, "impact"],
@@ -131,7 +133,8 @@ test("requires a finding's expired waiver to match the scoped record", () => {
 
 test("rejects private evidence fields and terminal controls", () => {
   const value = report();
-  const first = value.outcomes[0]!;
+  const [first] = value.outcomes;
+  if (!first) throw new Error("Expected a synthetic audit outcome");
   expect(
     auditPayload.safeParse({
       ...value,
@@ -167,8 +170,7 @@ test("exports a JSON schema and checks integrated evidence status", () => {
   expect(z.toJSONSchema(auditPayload)).toMatchObject({
     additionalProperties: false,
   });
-  expect(z.toJSONSchema(auditReport)).toMatchObject({
-    additionalProperties: false,
-    required: expect.arrayContaining(["disposition"]),
-  });
+  const schema = z.toJSONSchema(auditReport);
+  expect(schema.additionalProperties).toBe(false);
+  expect(schema.required).toContain("disposition");
 });

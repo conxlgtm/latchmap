@@ -2884,21 +2884,18 @@
         "secondaryDeviceUnavailable": { "$ref": "#/$defs/__schema16" },
         "stageOutages": {
           "type": "object",
-          "propertyNames": {
-            "type": "string",
-            "enum": [
-              "opportunity",
-              "offer",
-              "consent",
-              "create",
-              "commit",
-              "proof",
-              "retirement",
-              "recovery-contact",
-              "recovery-complete"
-            ]
+          "properties": {
+            "opportunity": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "offer": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "consent": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "create": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "commit": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "proof": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "retirement": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "recovery-contact": { "minimum": 1, "$ref": "#/$defs/__schema16" },
+            "recovery-complete": { "minimum": 1, "$ref": "#/$defs/__schema16" }
           },
-          "additionalProperties": { "minimum": 1, "$ref": "#/$defs/__schema16" }
+          "additionalProperties": false
         }
       },
       "required": [

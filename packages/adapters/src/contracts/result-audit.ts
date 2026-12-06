@@ -539,7 +539,7 @@ function checkAudit(report: AuditFields, ctx: z.RefinementCtx) {
   }
 
   const global = emptyCounts();
-  const byRule = new Map(auditRuleIds.map((id) => [id, emptyCounts()]));
+  const byRule = new Map<Outcome["rule"], Counts>();
   const seenScopes = new Set<string>();
   const activeIds = new Set<string>();
   const denominators = new Map<string, number>();
@@ -549,7 +549,12 @@ function checkAudit(report: AuditFields, ctx: z.RefinementCtx) {
     if (item.rp !== rp || seenScopes.has(key)) reject(path);
     seenScopes.add(key);
     tally(global, item.disposition);
-    tally(byRule.get(item.rule)!, item.disposition);
+    let ruleCounts = byRule.get(item.rule);
+    if (!ruleCounts) {
+      ruleCounts = emptyCounts();
+      byRule.set(item.rule, ruleCounts);
+    }
+    tally(ruleCounts, item.disposition);
 
     if (
       (item.disposition === "excluded" &&
@@ -688,8 +693,9 @@ function checkAudit(report: AuditFields, ctx: z.RefinementCtx) {
     reject(["sources", index, "patterns", j]);
   if (!sameCounts(report.coverage.global, global))
     reject(["coverage", "global"]);
-  for (const [id, totals] of byRule) {
-    if (!sameCounts(report.coverage.byRule[id], totals))
+  const empty = emptyCounts();
+  for (const id of auditRuleIds) {
+    if (!sameCounts(report.coverage.byRule[id], byRule.get(id) ?? empty))
       reject(["coverage", "byRule", id]);
   }
 }

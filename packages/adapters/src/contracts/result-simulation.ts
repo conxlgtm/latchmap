@@ -128,20 +128,19 @@ export const simulationFaults = z.strictObject({
   uncommittedDeviceCreations: count,
   visibilityWaits: count,
   secondaryDeviceUnavailable: count,
-  stageOutages: z.partialRecord(
-    z.enum([
-      "opportunity",
-      "offer",
-      "consent",
-      "create",
-      "commit",
-      "proof",
-      "retirement",
-      "recovery-contact",
-      "recovery-complete",
-    ]),
-    count.min(1),
-  ),
+  stageOutages: z
+    .strictObject({
+      opportunity: count.min(1),
+      offer: count.min(1),
+      consent: count.min(1),
+      create: count.min(1),
+      commit: count.min(1),
+      proof: count.min(1),
+      retirement: count.min(1),
+      "recovery-contact": count.min(1),
+      "recovery-complete": count.min(1),
+    })
+    .partial(),
 });
 const outcome = z.discriminatedUnion("status", [
   z.strictObject({
