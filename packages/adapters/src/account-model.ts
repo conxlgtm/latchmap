@@ -22,7 +22,11 @@ import {
   inventoryPointer,
   isInventoryTable,
 } from "./contracts/inventory-rows.ts";
-import { jsonLimit, peekJsonHeader, readJsonText } from "./contracts/json.ts";
+import {
+  jsonLimit,
+  peekSchemaVersion,
+  readJsonText,
+} from "./contracts/json.ts";
 
 export { inventoryLineMemoryLimits } from "./contracts/budgets.ts";
 export { InventoryLimitError } from "./contracts/error.ts";
@@ -41,7 +45,7 @@ export function decodeAccountInventory(
   if (bytes.byteLength > cap)
     throw new InventoryLimitError("INPUT_TOO_LARGE", "");
   const text = readJsonText(bytes, cap);
-  return decodeInventoryText(text, peekJsonHeader(text).schemaVersion, limits);
+  return decodeInventoryText(text, peekSchemaVersion(text), limits);
 }
 
 type InventoryLineLimits = InventoryCountLimits & {

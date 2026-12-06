@@ -3,7 +3,9 @@ import { defaultLimits } from "./budgets.ts";
 import { ContractError } from "./error.ts";
 
 // Keep a leading BOM in the text so the JSON parser rejects it.
-const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const jsonUtf8 = () =>
+  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const utf8 = jsonUtf8();
 
 type Container = Record<string, unknown> | unknown[];
 
@@ -89,79 +91,71 @@ export function readJsonText(bytes: Uint8Array, maxBytes: number): string {
   }
 }
 
-// Inspect only root member names and string values. The strict reader still
-// checks syntax and duplicates. Root member order is not fixed.
-export function peekJsonHeader(text: string) {
+// Version is an early rejection hint. Strict decoding still validates the header.
+export function peekSchemaVersion(text: string): string | undefined {
   const scanner = createScanner(text, true);
   function token() {
     scanner.scan();
     return text[scanner.getTokenOffset()];
   }
-  let kind: string | undefined;
-  let schemaVersion: string | undefined;
-  if (token() === "{") {
-    let depth = 1;
-    let member = true;
-    for (let next = token(); next !== undefined && depth > 0; next = token()) {
-      if (depth === 1 && member && next === '"') {
-        const name = scanner.getTokenValue();
-        if (name === "kind" || name === "schemaVersion") {
-          if (token() !== ":") break;
-          next = token();
-          if (next === '"' && !scanner.getTokenError()) {
-            if (name === "kind") kind ??= scanner.getTokenValue();
-            else schemaVersion ??= scanner.getTokenValue();
-            if (kind !== undefined && schemaVersion !== undefined) break;
-          }
-        }
-      }
-      member = depth === 1 && next === ",";
-      if (next === "{" || next === "[") depth++;
-      else if (next === "}" || next === "]") depth--;
-    }
+  if (token() !== "{") return undefined;
+  let depth = 1;
+  let member = true;
+  for (let next = token(); next !== undefined && depth > 0; next = token()) {
+    if (
+      depth === 1 &&
+      member &&
+      next === '"' &&
+      scanner.getTokenValue() === "schemaVersion"
+    )
+      return token() === ":" && token() === '"' && !scanner.getTokenError()
+        ? scanner.getTokenValue()
+        : undefined;
+    member = depth === 1 && next === ",";
+    if (next === "{" || next === "[") depth++;
+    else if (next === "}" || next === "]") depth--;
   }
-  return { kind, schemaVersion };
+  return undefined;
 }
 
-/** Select a byte budget without allocating or accepting the document body. */
-export async function hasInventoryKind(
-  chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
-): Promise<boolean> {
-  // Only "kind" and "inventory" can match; even \\u escapes fit in 64 bytes.
-  const token = new Uint8Array(64);
-  let length = 0;
+// Both preflight and decoding use the same declaration. A declaration selects
+// an input budget, not a successful parse. No body values are retained.
+function inventoryKindProbe() {
+  let token = "";
   let escaped = false;
+  let hex = 0;
   let quoted: "member" | "value" | "ignore" | undefined;
   let depth = 0;
   let member = false;
-  let pending: "none" | "member-colon" | "kind-colon" | "kind-value" = "none";
+  let pending:
+    "none" | "member-colon" | "kind-colon" | "kind-value" | "kind-end" = "none";
 
-  function isToken(value: string) {
-    if (length > token.length) return false;
-    let text: string;
-    try {
-      text = utf8.decode(token.subarray(0, length));
-    } catch {
-      return false;
-    }
-    const scanner = createScanner(text);
+  function isToken(value: string): boolean {
+    if (token.length > 64) return false;
+    const scanner = createScanner(token);
     scanner.scan();
     return !scanner.getTokenError() && scanner.getTokenValue() === value;
   }
 
-  for await (const chunk of chunks) {
-    for (const byte of chunk) {
+  return function probe(text: string): boolean | undefined {
+    for (const char of text) {
       if (quoted !== undefined) {
-        if (quoted !== "ignore") {
-          if (length < token.length) token[length] = byte;
-          length++;
-        }
-        if (escaped) escaped = false;
-        else if (byte === 92)
-          escaped = true; // backslash
-        else if (byte === 34) {
-          if (quoted === "value") return isToken("inventory");
-          if (quoted === "member") {
+        if (char.charCodeAt(0) < 32) return false;
+        // Even escaped "inventory" fits; longer string tokens cannot match.
+        if (quoted !== "ignore" && token.length <= 64) token += char;
+        if (hex > 0) {
+          if (!/[0-9a-f]/iu.test(char)) return false;
+          hex--;
+        } else if (escaped) {
+          escaped = false;
+          if (char === "u") hex = 4;
+          else if (!'"\\/bfnrt'.includes(char)) return false;
+        } else if (char === "\\") escaped = true;
+        else if (char === '"') {
+          if (quoted === "value") {
+            if (!isToken("inventory")) return false;
+            pending = "kind-end";
+          } else if (quoted === "member") {
             pending = isToken("kind") ? "kind-colon" : "member-colon";
             member = false;
           }
@@ -169,35 +163,57 @@ export async function hasInventoryKind(
         }
         continue;
       }
-      if (byte === 32 || byte === 9 || byte === 10 || byte === 13) continue;
-      if (byte === 47 || (depth === 1 && member && byte !== 34)) return false;
+      if (" \t\r\n".includes(char)) continue;
+      if (char === "/" || (depth === 1 && member && char !== '"')) return false;
+      if (pending === "kind-end") return char === "," || char === "}";
       if (pending === "kind-colon" || pending === "member-colon") {
-        if (byte !== 58) return false;
+        if (char !== ":") return false;
         pending = pending === "kind-colon" ? "kind-value" : "none";
         continue;
       }
-      if (pending === "kind-value" && byte !== 34) return false;
+      if (pending === "kind-value" && char !== '"') return false;
       if (depth === 0) {
-        if (byte !== 123) return false;
+        if (char !== "{") return false;
         depth = 1;
         member = true;
-      } else if (byte === 34) {
+      } else if (char === '"') {
         quoted =
           depth === 1 && member
             ? "member"
             : pending === "kind-value"
               ? "value"
               : "ignore";
-        token[0] = byte;
-        length = 1;
-      } else if (byte === 123 || byte === 91) {
+        token = char;
+      } else if (char === "{" || char === "[") {
         depth++;
-      } else if (byte === 125 || byte === 93) {
+      } else if (char === "}" || char === "]") {
         if (--depth === 0) return false;
-      } else if (byte === 44 && depth === 1) {
+      } else if (char === "," && depth === 1) {
         member = true;
       }
     }
+    return undefined;
+  };
+}
+
+export function declaresInventory(text: string): boolean {
+  return inventoryKindProbe()(text) === true;
+}
+
+export async function hasInventoryKind(
+  chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+): Promise<boolean> {
+  const decoder = jsonUtf8();
+  const probe = inventoryKindProbe();
+  for await (const chunk of chunks) {
+    let text: string;
+    try {
+      text = decoder.decode(chunk, { stream: true });
+    } catch {
+      return false;
+    }
+    const inventory = probe(text);
+    if (inventory !== undefined) return inventory;
   }
   return false;
 }

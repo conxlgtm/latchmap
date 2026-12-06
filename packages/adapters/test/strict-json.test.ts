@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { expect, test } from "vitest";
 import { ContractError } from "../src/contracts/error.ts";
-import { hasInventoryKind, parseStrictJson } from "../src/contracts/json.ts";
+import {
+  declaresInventory,
+  hasInventoryKind,
+  parseStrictJson,
+} from "../src/contracts/json.ts";
 
 const encode = (text: string) => Buffer.from(text, "utf8");
 const specimens = new URL("../../../fixtures/contracts/json/", import.meta.url);
@@ -181,11 +185,17 @@ test.each([
   ['{"other":0, : "kind":"inventory"}', false],
   ['{"other":0,// "kind":"inventory"\n "kind":"policy"}', false],
   ['{"other":0,/*"kind":"inventory"*/"kind":"policy"}', false],
+  ['{"other":"raw\nline","kind":"inventory"}', false],
+  ['{"ki\\qnd":"policy","kind":"inventory"}', false],
+  ['{"other":"\\u00q0","kind":"inventory"}', false],
+  ['{"kind":"inventory" "schemaVersion":"1.0"}', false],
+  ['{"other":"é\\\\u0000","kind":"inventory"}', true],
   ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
 ] as const)(
   "probes only the root kind across byte boundaries: %s",
   async (source, expected) => {
     const chunks = Array.from(encode(source), (byte) => Uint8Array.of(byte));
     expect(await hasInventoryKind(chunks)).toBe(expected);
+    expect(declaresInventory(source)).toBe(expected);
   },
 );

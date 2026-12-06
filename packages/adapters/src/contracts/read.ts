@@ -10,9 +10,10 @@ import { ContractError, InventoryLimitError } from "./error.ts";
 import { decodeInventoryText } from "./inventory.ts";
 import { type InventoryData, isInventoryTable } from "./inventory-rows.ts";
 import {
+  declaresInventory,
   jsonLimit,
   parseStrictJsonText,
-  peekJsonHeader,
+  peekSchemaVersion,
   readJsonText,
 } from "./json.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
@@ -83,12 +84,11 @@ export function decodeDocument(
     defaultLimits.maxInventoryBytes,
   );
   const text = readJsonText(bytes, Math.max(maxBytes, maxInventoryBytes));
-  const header = peekJsonHeader(text);
-  if (header.kind === "inventory") {
+  if (declaresInventory(text)) {
     options?.beforeInventory?.();
     if (bytes.byteLength > maxInventoryBytes)
       throw new InventoryLimitError("INPUT_TOO_LARGE", "");
-    return decodeInventoryText(text, header.schemaVersion, options);
+    return decodeInventoryText(text, peekSchemaVersion(text), options);
   }
   if (bytes.byteLength > maxBytes)
     throw new ContractError("INPUT_TOO_LARGE", "");
