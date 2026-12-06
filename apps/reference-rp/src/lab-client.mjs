@@ -216,9 +216,9 @@ function passkeyTable(passkeys) {
 }
 
 function account(data, notice) {
-  const { passkeys, canEnroll, canProve } = data;
+  const { passkeys, canEnroll, canProve, replacement } = data;
   const content = [];
-  if (notice) content.push(element("p", notice));
+  if (notice) content.push(element("p", notice, replacement ? "message" : ""));
   const controls = [];
   let description;
   if (passkeys.length === 0) {
@@ -242,17 +242,294 @@ function account(data, notice) {
       } else {
         content.push(element("p", unsupported));
       }
+    } else if (replacement) {
+      description = replacementActions(data, notice, content, controls);
     } else if (passkeys.some(({ state }) => state === "active")) {
       description = "Use your first passkey the next time you sign in.";
     } else {
       description = help;
     }
   }
+  const signInAgain =
+    replacement?.reason === "sign_in_again" ||
+    ((replacement?.kind === "open" || replacement?.kind === "pending_proof") &&
+      !replacement.canAct);
   render(
     "Passkeys",
     description,
     ...content,
-    actions(...controls, signOutButton()),
+    actions(
+      ...controls,
+      signInAgain
+        ? button("Sign out and sign in again", signOut)
+        : signOutButton(),
+    ),
+  );
+}
+
+function replacementActions(data, notice, content, controls) {
+  const replacement = data.replacement;
+  const { kind, canAct, operation } = replacement;
+
+  switch (kind) {
+    case "held":
+      if (replacement.reason === "sign_in_again") {
+        return "Sign in again before adding a passkey.";
+      }
+      return "The lab cannot confirm that both passkeys can work separately. Keep your original passkey.";
+    case "offer":
+      if (supportsCreation) {
+        controls.push(
+          button("Add a passkey", () => replacementConsent(data, notice)),
+        );
+      } else {
+        content.push(element("p", unsupported));
+      }
+      return "Add a passkey for the next sign-in rules. Your original passkey stays active.";
+    case "open":
+      if (canAct) {
+        controls.push(
+          button("Cancel setup attempt", () => cancelReplacement(operation)),
+        );
+      }
+      return canAct
+        ? "A setup attempt is open. Stop it in the lab before starting another. Your device may already have saved a passkey."
+        : "Sign in again to manage the open setup attempt.";
+    case "pending_proof":
+      if (canAct && supportsRequest) {
+        controls.push(
+          button("Test the new passkey", () => replacementProof(data, notice)),
+        );
+      } else if (canAct) {
+        content.push(element("p", unsupported));
+      }
+      return canAct
+        ? "Your new passkey still needs its own sign-in test."
+        : "Your new passkey still needs its own sign-in test. Sign in again before testing it.";
+    case "proved":
+      if (canAct) {
+        controls.push(
+          button("Review the old passkey", () =>
+            retirementReview(data, notice),
+          ),
+        );
+      } else {
+        content.push(
+          element(
+            "p",
+            replacement.canRetest
+              ? "Sign in with the new passkey to review retirement. Test it again first if needed."
+              : "Retirement needs a recent test and a fresh sign-in with the new passkey. Keep the original passkey until then.",
+            "message",
+          ),
+        );
+      }
+      if (replacement.canRetest && supportsRequest) {
+        controls.push(
+          button("Test the new passkey again", () =>
+            replacementProof(data, notice),
+          ),
+        );
+      }
+      return "Your new passkey is ready. The sign-in test did not retire the old passkey.";
+    case "completed":
+      return "Paper Mill no longer accepts the original passkey. It may still appear on your device.";
+  }
+}
+
+function replacementConsent(data, notice) {
+  const choices = element("fieldset");
+  choices.append(element("legend", "Choose a test algorithm"));
+  const start = button("Continue to browser", () => {
+    const selected = choices.querySelector("input:checked");
+    if (selected) {
+      void runPasskey("migrations", {
+        consent: true,
+        target: Number(selected.value),
+        request: window.crypto.randomUUID(),
+      });
+    }
+  });
+  start.disabled = true;
+  for (const target of data.replacement.targets) {
+    const label = element("label", "", "choice");
+    const input = element("input");
+    input.type = "radio";
+    input.name = "replacement-target";
+    input.value = String(target.id);
+    label.append(input, target.label);
+    choices.append(label);
+  }
+  choices.addEventListener("change", () => {
+    start.disabled = !choices.querySelector("input:checked");
+  });
+  render(
+    "Add a passkey",
+    "Adding a passkey for the next sign-in rules is optional.",
+    element("p", "Your original passkey stays active.", "message"),
+    element(
+      "p",
+      "Choose the option prepared separately for this lab. Cancel if your browser offers only the option you used for the original passkey.",
+    ),
+    choices,
+    element(
+      "p",
+      "Your browser will ask to create the new passkey. You will test it separately.",
+    ),
+    actions(
+      start,
+      button("Do this later", () => account(data, notice), "secondary"),
+      signOutButton(),
+    ),
+  );
+}
+
+function replacementProof(data, notice) {
+  const retest = data.replacement.kind === "proved";
+  render(
+    retest ? "Test the new passkey again" : "Test the new passkey",
+    retest
+      ? "Run a fresh test before you review retirement."
+      : "Your new passkey is saved. Test it now to make it ready for sign-in.",
+    element(
+      "p",
+      retest
+        ? "New passkey: Ready to sign in"
+        : "New passkey: Needs a sign-in test",
+      "message",
+    ),
+    element(
+      "p",
+      "Choose the new passkey when your browser asks. The original cannot pass this test.",
+    ),
+    actions(
+      button("Continue to browser", () =>
+        runPasskey("migrations/proof", {
+          operation: data.replacement.operation,
+        }),
+      ),
+      button("Back to passkeys", () => account(data, notice), "secondary"),
+      signOutButton(),
+    ),
+  );
+}
+
+function replacementReady(data) {
+  render(
+    "Your new passkey is ready",
+    "This test did not retire the old passkey.",
+    element("p", "New passkey: Ready to sign in", "message"),
+    actions(
+      button("Back to passkeys", () => account(data)),
+      ...(data.replacement.canAct
+        ? [
+            button(
+              "Review the old passkey",
+              () => retirementReview(data),
+              "secondary",
+            ),
+          ]
+        : []),
+      signOutButton(),
+    ),
+  );
+}
+
+function retirementReview(data, notice) {
+  render(
+    "Retire the original passkey?",
+    "This passkey will stop working in the lab. It may still appear on your device.",
+    element("p", "Selected passkey: Original passkey", "message"),
+    actions(
+      button("Keep old passkey", () => account(data, notice)),
+      button(
+        "Retire this passkey",
+        () => retireReplacement(data.replacement.operation),
+        "danger",
+      ),
+      signOutButton(),
+    ),
+  );
+}
+
+function retired() {
+  render(
+    "Original passkey retired",
+    "Paper Mill no longer accepts this passkey. It may still appear on your device.",
+    element(
+      "p",
+      "Sign in with the new passkey to see your passkeys.",
+      "message",
+    ),
+    button("Back to sign-in", signIn),
+  );
+}
+
+async function retireReplacement(operation) {
+  checkingReplacement();
+  let status;
+  try {
+    status = (
+      await post(
+        "/migrations/retire",
+        { operation, confirm: true },
+        csrfCookie(),
+      )
+    ).status;
+  } catch {
+    // Missing response is not evidence of retirement.
+  }
+  if (status === 200) {
+    retired();
+    return;
+  }
+  const uncertain = "The lab could not confirm retirement.";
+  await refresh({
+    privateSession: true,
+    notice: status === 403 ? "The lab refused retirement." : uncertain,
+    signedOut: () =>
+      render(
+        "Check retirement status",
+        `${uncertain} Sign in to check the saved status.`,
+        button("Back to sign-in", signIn),
+      ),
+    showAccount: (data, notice) => {
+      const current = data.replacement;
+      const sameAttempt = current?.operation === operation;
+      if (sameAttempt && current.kind === "completed") {
+        retired();
+      } else if (status === 403 && sameAttempt && current.kind === "proved") {
+        render(
+          "The original passkey stays active",
+          "The lab did not allow retirement. Keep both passkeys.",
+          element("p", "Retirement refused.", "message refusal"),
+          actions(
+            button("Back to passkeys", () => account(data), "secondary"),
+            signOutButton(),
+          ),
+        );
+      } else {
+        account(data, notice);
+      }
+    },
+  });
+}
+
+async function cancelReplacement(operation) {
+  checkingReplacement();
+  try {
+    await post("/migrations/cancel", { operation }, csrfCookie());
+  } catch {
+    // Check the saved status before offering another attempt.
+  }
+  await refresh({ notice: uncertainCreation, privateSession: true });
+}
+
+function checkingReplacement() {
+  render(
+    "Checking the last attempt",
+    "Wait while the lab reads the saved status. It will not prompt your device again.",
+    element("p", "Status: Checking with the lab", "message"),
   );
 }
 
@@ -276,6 +553,7 @@ async function refresh({
   signedOut = setup ? setupForm : signIn,
   notice = "",
   privateSession = false,
+  showAccount = account,
 } = {}) {
   try {
     const session = await read("/session");
@@ -293,7 +571,7 @@ async function refresh({
     const data = await response.json();
     if (leaving) return;
     if (location.pathname === "/setup") history.replaceState(null, "", "/");
-    account(data, notice);
+    showAccount(data, notice);
   } catch {
     render(
       "Could not check lab status",
@@ -304,7 +582,7 @@ async function refresh({
             "Checking lab status",
             "Wait while the lab checks your session.",
           );
-          void refresh({ signedOut, notice, privateSession });
+          void refresh({ signedOut, notice, privateSession, showAccount });
         }),
         ...(privateSession && csrfCookie() ? [signOutButton()] : []),
       ),
@@ -312,9 +590,13 @@ async function refresh({
   }
 }
 
-async function runPasskey(operation) {
+async function runPasskey(operation, optionsBody) {
   const login = operation === "authentication";
-  const registration = operation === "registration";
+  const replacementCreate = operation === "migrations";
+  const replacementProof = operation === "migrations/proof";
+  const replacement = replacementCreate || replacementProof;
+  const registration = operation === "registration" || replacementCreate;
+  let migration = optionsBody?.operation;
   const controller = new AbortController();
   promptController = controller;
   const { signal } = controller;
@@ -323,11 +605,13 @@ async function runPasskey(operation) {
   let askedToCreate = false;
   let sentFinish = false;
   let completed = false;
+  let creationBlocked = "";
 
   function cancel(thenSignOut = false) {
     signOutAfterCancel = thenSignOut;
     controller.abort();
-    render("Checking lab status", "Wait while the lab checks the result.");
+    if (replacement) checkingReplacement();
+    else render("Checking lab status", "Wait while the lab checks the result.");
   }
 
   render(
@@ -349,11 +633,12 @@ async function runPasskey(operation) {
     // Let options settle after cancel so an issued challenge can be cancelled.
     const response = await post(
       `/${operation}/options`,
-      registration ? { consent: true } : {},
+      optionsBody ?? (registration ? { consent: true } : {}),
       login ? undefined : csrfCookie(),
     );
     if (!response.ok) throw new Error();
-    const { options } = await response.json();
+    const { options, operation: issued } = await response.json();
+    if (replacementCreate) migration = issued;
     challenge = options.challenge;
     signal.throwIfAborted();
 
@@ -369,7 +654,9 @@ async function runPasskey(operation) {
     signal.throwIfAborted();
     if (!credential) throw new Error();
     const payload = { credential: credential.toJSON() };
-    render("Checking lab status", "Wait while the lab checks the result.");
+    if (replacement) payload.operation = migration;
+    if (replacement) checkingReplacement();
+    else render("Checking lab status", "Wait while the lab checks the result.");
     sentFinish = true;
     completed = (
       await post(
@@ -378,29 +665,73 @@ async function runPasskey(operation) {
         login ? challenge : csrfCookie(),
       )
     ).ok;
-  } catch {
-    // Do not show browser or protocol details. Read current state instead.
+  } catch (error) {
+    if (replacementCreate && error?.name === "InvalidStateError") {
+      creationBlocked =
+        "This option already has a passkey for this account. Use the separate lab option for another attempt.";
+    } else if (replacementCreate && error?.name === "NotSupportedError") {
+      creationBlocked =
+        "This option cannot create the passkey the lab requires.";
+    }
   } finally {
     promptController = undefined;
   }
 
   if (leaving) return;
   if (!sentFinish && !signal.aborted) {
-    render("Checking lab status", "Wait while the lab checks the result.");
+    if (replacement) checkingReplacement();
+    else render("Checking lab status", "Wait while the lab checks the result.");
   }
-  if (!sentFinish && challenge !== undefined) {
+  const canCancel = replacementCreate
+    ? migration !== undefined
+    : challenge !== undefined;
+  if (!sentFinish && canCancel) {
+    let body = login ? {} : { challenge };
+    if (replacementCreate) body = { operation: migration };
+    if (replacementProof) body.operation = migration;
     try {
       await post(
         `/${operation}/cancel`,
-        login ? {} : { challenge },
+        body,
         login ? challenge : csrfCookie(),
       );
     } catch {
       // Abandoned server options expire. Never reuse them.
     }
   }
-  if (signOutAfterCancel) {
+  if (signOutAfterCancel && !replacement) {
     await signOut();
+    return;
+  }
+  if (replacement) {
+    const notice = completed
+      ? ""
+      : replacementCreate
+        ? creationBlocked ||
+          (askedToCreate ? uncertainCreation : "Setup did not finish.")
+        : "The test did not confirm the new passkey.";
+    await refresh({
+      privateSession: true,
+      notice,
+      signedOut: signIn,
+      showAccount: (data, message) => {
+        if (signOutAfterCancel) {
+          void signOut();
+        } else if (
+          replacementProof &&
+          data.replacement?.operation === migration &&
+          data.replacement.kind === "proved"
+        ) {
+          replacementReady(data);
+        } else {
+          const savedNewPasskey =
+            replacementCreate &&
+            data.replacement?.kind === "pending_proof" &&
+            data.replacement.operation === migration;
+          account(data, savedNewPasskey ? "" : message);
+        }
+      },
+    });
     return;
   }
   const notice =

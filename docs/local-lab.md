@@ -40,6 +40,18 @@ Sign-in uses a discoverable passkey. The public options expose no account or pas
 
 The checked lab policy permits ES256 and RS256. Both are mechanics fixtures. The first enrollment accepts no attestation evidence beyond format `none`, and it makes no claim about hardware trust. Registration and assertion require user presence and verification. Zero-to-zero counters are valid. A non-increasing nonzero counter, a changed backup eligibility flag, or an impossible flag combination denies the attempt. These facts do not diagnose cloning or show access on another device.
 
+## Replace a passkey in a controlled run
+
+This flow needs the checked ordinary policy and evidence from the separate software authenticator setup. The default server cannot claim that two credentials will coexist. It does not grant replacement authority based on a device label or backup flag.
+
+1. Sign in with the original passkey. Select **Add a passkey** when the lab offers it.
+2. Select the permitted test algorithm and **Continue to browser**, or select **Do this later**. The lab keeps the same account and excludes credentials it already knows.
+3. Check the saved state. Canceling an open attempt does not remove a passkey from the device. If the reply did not arrive, check the list before trying to create another passkey.
+4. Test the saved new passkey separately. The original cannot pass this test. A successful test leaves the original active.
+5. Sign in with the new passkey to review retirement. **Keep old passkey** makes no change. The lab requires current policy, a recent test, a fresh sign-in and continued access. If proof expires, sign in with the original passkey to test the new one again. After you select **Retire this passkey**, sign in again with the new passkey.
+
+The software lane uses ES256 and RS256 to test mechanics. It does not recommend either algorithm as an upgrade or prove that any physical device can preserve both passkeys.
+
 ## Stop or reset the run
 
 1. Press Ctrl-C in the terminal running `serve`. This closes the HTTP port.
@@ -69,6 +81,8 @@ Run `pnpm test:lab:isolation` from the workspace root. It creates its own dispos
 
 Run `pnpm test:lab:storage` for migration, constraints, binary round-trips, concurrent reservations and commit reconciliation on the same PostgreSQL version. It uses only synthetic rows in disposable runs.
 
-Run `pnpm test:lab:authority` for bootstrap, session and challenge checks on PostgreSQL and the live loopback HTTP boundary. The injected clock changes only for this test. The test does not verify a passkey signature.
+Run `pnpm test:lab:authority` for bootstrap, session and challenge checks on PostgreSQL and the live loopback HTTP boundary. It uses an injected clock. The test does not verify a passkey signature.
 
 Run `pnpm test:lab:webauthn` with the pinned Playwright Chromium installed. The command uses fresh disposable runs for the real-browser and software-authenticator lanes. It checks consent, separate proof, restart, sign-in, sign-out and protocol refusals. It does not test a physical device.
+
+Run `pnpm test:lab:replacement` for the signed software lane. It checks the old-only hold, consent, cancel, a discarded response, wrong-key refusal, proof expiry, retest and explicit retirement on disposable PostgreSQL. The controlled preflight verifies both paths and does not save its probe key to the relying party.

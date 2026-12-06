@@ -164,7 +164,7 @@ try {
 
     accepted("migrate", directory);
     accepted("migrate", directory);
-    assert.deepEqual(await migrationVersions(owner), [1, 2, 3, 4]);
+    assert.deepEqual(await migrationVersions(owner), [1, 2, 3, 4, 5]);
     await confirmBinary(owner);
     const links = await owner.query<{ unlinked: boolean }>(
       `SELECT authority_session IS NULL AND enrollment_operation IS NULL AS unlinked
@@ -202,7 +202,7 @@ try {
   console.log(
     JSON.stringify({
       probe: "local-lab-storage",
-      migrations: [1, 2, 3, 4],
+      migrations: [1, 2, 3, 4, 5],
       failedUpgrade: "preserved version 1 and binary rows; no partial table",
       constraints:
         "scoped policy, identity, operation, session and binary checks",

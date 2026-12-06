@@ -2,12 +2,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { decideAuthority, isEffective, lockPolicy } from "./authority-scope.ts";
 import { authorityLifetime, newToken, tokenDigest } from "./authority-token.ts";
+import { initialEpoch } from "./initial-policy.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 
 async function issue(client: Client, now: () => Date) {
   const epoch = await lockPolicy(client);
-  if (epoch === undefined) return undefined;
+  if (epoch !== initialEpoch) return undefined;
 
   const issuedAt = now();
   if (!(await isEffective(client, epoch, issuedAt))) return undefined;

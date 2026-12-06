@@ -1,14 +1,21 @@
 import { createHash } from "node:crypto";
 import type { Client } from "pg";
 import { checkPolicyDocument } from "../../../packages/core/src/policy-history.ts";
-import type { PolicyDocument } from "../../../packages/core/src/policy-types.ts";
+import type {
+  PolicyDigests,
+  PolicyDocument,
+} from "../../../packages/core/src/policy-types.ts";
+import { compilePolicy } from "../../../packages/policy/src/compile.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
 import { inTransaction, postgresControl } from "./transaction.ts";
 
-const initialEpoch = 1;
+export const initialEpoch = 1;
 const revision = "lab-initial";
 const effective = "2025-01-01T00:00:00.000Z";
 const kind = "ordinary";
+export const routineEpoch = 2;
+const routineRevision = "lab-ordinary-replacement";
+const routineEffective = "2026-01-01T00:00:00.000Z";
 export const baselineRegistrationAlgorithms = [-7, -257] as const;
 export const baselineAuthenticationAlgorithms = baselineRegistrationAlgorithms;
 const fresh = {
@@ -53,6 +60,50 @@ const initial: PolicyDocument = {
   incidents: [],
 };
 
+const routine: PolicyDocument = {
+  ...initial,
+  sources: [-7],
+  targets: [-257],
+  revisions: [
+    {
+      id: routineRevision,
+      effective: routineEffective,
+      mode: kind,
+      register: [-257],
+      authenticate: baselineAuthenticationAlgorithms,
+      deprecatedForRegistration: [-7],
+      distrust: [],
+      restrictions: [],
+      eligibleCohorts: null,
+      retirement: "after-proof",
+    },
+  ],
+};
+
+function policyDigest(document: string): Buffer {
+  return createHash("sha256")
+    .update("latchmap:local-policy:v1\n")
+    .update(document)
+    .digest();
+}
+
+const digests: PolicyDigests = {
+  policy: (document) => policyDigest(JSON.stringify(document)).toString("hex"),
+  incident: unsupportedDigest,
+};
+
+const routineText = JSON.stringify(routine);
+const routineDigest = policyDigest(routineText);
+const routineAnchor = Object.freeze({
+  rp: rpId,
+  head: null,
+  policyDigest: routineDigest.toString("hex"),
+});
+export const routinePolicy = {
+  policy: compilePolicy(routine, digests, routineAnchor),
+  anchor: routineAnchor,
+} as const;
+
 let checked: { readonly document: string; readonly digest: Buffer } | undefined;
 
 function unsupportedDigest(): never {
@@ -61,30 +112,27 @@ function unsupportedDigest(): never {
 
 function checkedInitialPolicy() {
   if (checked !== undefined) return checked;
-  if (
-    checkPolicyDocument(initial, {
-      policy: unsupportedDigest,
-      incident: unsupportedDigest,
-    }) !== null
-  ) {
+  if (checkPolicyDocument(initial, digests) !== null)
     throw new LabFault("LAB_POLICY_INIT_INVALID", 3);
-  }
   const document = JSON.stringify(initial);
-  const digest = createHash("sha256")
-    .update("latchmap:local-policy:v1\n")
-    .update(document)
-    .digest();
-  checked = { document, digest };
+  checked = { document, digest: policyDigest(document) };
   return checked;
 }
 
-export async function matchesInitialPolicyHead(
+export async function matchesLabPolicyHead(
   client: Client,
   epoch: number,
   at: Date,
 ): Promise<boolean> {
-  if (epoch !== initialEpoch) return false;
-  const { document, digest } = checkedInitialPolicy();
+  if (epoch !== initialEpoch && epoch !== routineEpoch) return false;
+  const baseline = checkedInitialPolicy();
+  const entry =
+    epoch === initialEpoch
+      ? baseline
+      : { document: routineText, digest: routineDigest };
+  const selectedRevision = epoch === initialEpoch ? revision : routineRevision;
+  const selectedEffective =
+    epoch === initialEpoch ? effective : routineEffective;
   const result = await client.query(
     `
     SELECT 1
@@ -95,8 +143,18 @@ export async function matchesInitialPolicyHead(
     WHERE state.rp_id = $1 AND state.epoch = $2 AND state.restore_state = 'verified'
       AND history.revision = $3 AND history.digest = $4 AND history.effective_at = $5
       AND history.kind = $6 AND history.document = $7::jsonb
-      AND history.prior_digest IS NULL AND history.effective_at <= $8`,
-    [rpId, epoch, revision, digest, effective, kind, document, at],
+      AND history.prior_digest IS NOT DISTINCT FROM $9 AND history.effective_at <= $8`,
+    [
+      rpId,
+      epoch,
+      selectedRevision,
+      entry.digest,
+      selectedEffective,
+      kind,
+      entry.document,
+      at,
+      epoch === initialEpoch ? null : baseline.digest,
+    ],
   );
   return result.rows.length === 1;
 }
@@ -117,4 +175,45 @@ export async function installInitialPolicy(owner: Client): Promise<void> {
   );
   if (outcome.kind !== "committed")
     throw new LabFault("LAB_POLICY_INIT_UNCONFIRMED", 3);
+}
+
+// The private test controller owns this transition. The HTTP role cannot write the policy.
+export async function activateRoutinePolicy(
+  owner: Client,
+  now: () => Date,
+): Promise<void> {
+  const prior = checkedInitialPolicy().digest;
+  const outcome = await inTransaction(postgresControl(owner), async () => {
+    const state = await owner.query<{ epoch: number }>(
+      "SELECT epoch FROM latchmap_rp.policy_state WHERE rp_id = $1 FOR UPDATE",
+      [rpId],
+    );
+    const epoch = state.rows[0]?.epoch;
+    const at = now();
+    if (epoch === undefined || !(await matchesLabPolicyHead(owner, epoch, at)))
+      return false;
+    if (epoch === routineEpoch) return true;
+    if (at < new Date(routineEffective)) return false;
+    await owner.query(
+      `INSERT INTO latchmap_rp.policy_history (rp_id,epoch,revision,digest,prior_digest,effective_at,kind,document)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        rpId,
+        routineEpoch,
+        routineRevision,
+        routineDigest,
+        prior,
+        routineEffective,
+        kind,
+        routineText,
+      ],
+    );
+    await owner.query(
+      `UPDATE latchmap_rp.policy_state SET epoch = $2, head_revision = $3, head_digest = $4 WHERE rp_id = $1`,
+      [rpId, routineEpoch, routineRevision, routineDigest],
+    );
+    return true;
+  });
+  if (outcome.kind !== "committed" || !outcome.value)
+    throw new LabFault("LAB_ROUTINE_POLICY_UNAVAILABLE", 3);
 }

@@ -1,8 +1,14 @@
+import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import type { AccountScope } from "./authority-scope.ts";
+import type { ActiveSession } from "./authority-sessions.ts";
 import { baselineAuthenticationAlgorithms } from "./initial-policy.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
-import type { AssertionKey, VerifiedAssertion } from "./webauthn.ts";
+import type {
+  AssertionKey,
+  VerifiedAssertion,
+  VerifiedRegistration,
+} from "./webauthn.ts";
 
 export interface StoredKey extends AssertionKey {
   readonly account: string;
@@ -46,16 +52,15 @@ export async function recordAssertion(
   key: StoredKey,
   facts: VerifiedAssertion,
   at: Date,
-  purpose: "proof" | "login",
+  purpose: "proof" | "login" | "retest",
 ): Promise<boolean> {
-  const isProof = purpose === "proof";
   const { rowCount } = await client.query(
     `UPDATE latchmap_rp.credentials
      SET signature_counter = $5, backup_state = $6, version = version + 1,
-         proved_at = CASE WHEN $8 THEN $7 ELSE proved_at END,
-         lifecycle = CASE WHEN $8 THEN 'active' ELSE lifecycle END
+         proved_at = CASE WHEN $8 <> 'login' THEN $7 ELSE proved_at END,
+         lifecycle = CASE WHEN $8 = 'proof' THEN 'active' ELSE lifecycle END
      WHERE rp_id = $1 AND account_id = $2 AND credential_ref = $3 AND version = $4
-       AND lifecycle = CASE WHEN $8 THEN 'pending' ELSE 'active' END
+       AND lifecycle = CASE WHEN $8 = 'proof' THEN 'pending' ELSE 'active' END
        AND created_at <= $7 AND (proved_at IS NULL OR proved_at <= $7)
        AND cose_algorithm = $9 AND backup_eligible = $10 AND signature_counter = $11 AND public_key = $12
        AND credential_id = $13 AND EXISTS (SELECT FROM latchmap_rp.accounts a
@@ -69,7 +74,7 @@ export async function recordAssertion(
       facts.counter,
       facts.backupState,
       at,
-      isProof,
+      purpose,
       key.algorithm,
       key.backupEligible,
       key.counter,
@@ -81,12 +86,54 @@ export async function recordAssertion(
   return rowCount === 1;
 }
 
+export async function persistPending(
+  client: Client,
+  session: ActiveSession,
+  operation: string,
+  key: VerifiedRegistration,
+): Promise<boolean> {
+  const reference = randomUUID();
+  const { rowCount } = await client.query(
+    `INSERT INTO latchmap_rp.credentials
+        (rp_id,account_id,credential_ref,credential_id,public_key,cose_algorithm,key_parameters,signature_counter,
+         transports,backup_eligible,backup_state,lifecycle,created_at,authority_session,enrollment_operation)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending',$12,$13,$14)
+     ON CONFLICT (rp_id,credential_id) DO NOTHING`,
+    [
+      rpId,
+      session.account,
+      reference,
+      key.credentialId,
+      key.publicKey,
+      key.algorithm,
+      key.keyParameters,
+      key.counter,
+      key.transports,
+      key.backupEligible,
+      key.backupState,
+      session.at,
+      session.session_id,
+      operation,
+    ],
+  );
+  if (rowCount !== 1) return false;
+  await transitionCeremony(
+    client,
+    session,
+    operation,
+    "open",
+    "pending_proof",
+    reference,
+  );
+  return true;
+}
+
 export async function transitionCeremony(
   client: Client,
   { account, epoch, at }: AccountScope,
   operation: string,
   previous: "open" | "pending_proof" | "proved",
-  next: "pending_proof" | "proved" | "completed" | "failed",
+  next: "pending_proof" | "proved" | "completed" | "failed" | "cancelled",
   target?: string,
 ): Promise<void> {
   const { rowCount } = await client.query(

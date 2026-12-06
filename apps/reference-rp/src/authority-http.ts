@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SessionDelivery } from "./authority-sessions.ts";
-import { authorityLifetime, isToken } from "./authority-token.ts";
+import { authorityLifetime, isToken, isUuid } from "./authority-token.ts";
 import type { labAuthority } from "./lab-authority.ts";
 import { readAssertion, readRegistration } from "./webauthn.ts";
 
@@ -124,6 +124,39 @@ function member(body: string, key: string): unknown {
   return undefined;
 }
 
+function bodyObject(body: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(body);
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function exactFields(
+  body: Record<string, unknown>,
+  ...fields: readonly string[]
+): boolean {
+  return (
+    Object.keys(body).length === fields.length &&
+    fields.every((name) => Object.hasOwn(body, name))
+  );
+}
+
+// The consent frames are flat. Require unique names without discarding insignificant whitespace.
+function unambiguousConsent(
+  raw: string,
+  parsed: Record<string, unknown>,
+): boolean {
+  return (
+    raw.replace(/"(?:[^"\\]|\\.)*"|[ \t\r\n]+/gu, (token) =>
+      token.startsWith('"') ? token : "",
+    ) === JSON.stringify(parsed)
+  );
+}
+
 function cookie(
   name: string,
   value: string,
@@ -138,6 +171,8 @@ const finishPaths = new Set([
   "/authentication/finish",
   "/registration/finish",
   "/proof/finish",
+  "/migrations/finish",
+  "/migrations/proof/finish",
 ]);
 const postPaths = new Set([
   ...finishPaths,
@@ -147,6 +182,11 @@ const postPaths = new Set([
   "/registration/cancel",
   "/proof/options",
   "/proof/cancel",
+  "/migrations/options",
+  "/migrations/cancel",
+  "/migrations/proof/options",
+  "/migrations/proof/cancel",
+  "/migrations/retire",
   "/bootstrap/redeem",
   "/logout",
 ]);
@@ -302,6 +342,108 @@ export function handleAuthorityHttp(
     }
 
     if (token === undefined || !isToken(csrf)) return fail(403, "denied");
+    if (path.startsWith("/migrations/")) {
+      const input = bodyObject(body);
+      if (input === undefined) return fail(400, "bad_request");
+      if (path === "/migrations/options") {
+        if (
+          !exactFields(input, "consent", "target", "request") ||
+          input.consent !== true ||
+          typeof input.target !== "number" ||
+          !Number.isSafeInteger(input.target) ||
+          !isUuid(input.request) ||
+          !unambiguousConsent(body, input)
+        )
+          return fail(400, "bad_request");
+        const result = await authority.replacementOptions(
+          token,
+          csrf,
+          input.target,
+          input.request,
+        );
+        return result.kind === "migration_options"
+          ? reply(200, { options: result.options, operation: result.operation })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      const operation = input.operation;
+      if (!isUuid(operation)) return fail(400, "bad_request");
+      if (path === "/migrations/finish") {
+        const credential = exactFields(input, "operation", "credential")
+          ? readRegistration(input.credential)
+          : undefined;
+        if (credential === undefined) return fail(400, "bad_request");
+        const result = await authority.replacementFinish(
+          token,
+          csrf,
+          operation,
+          credential,
+        );
+        return result.kind === "pending_proof"
+          ? reply(200, { state: result.kind })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      if (path === "/migrations/proof/options") {
+        if (!exactFields(input, "operation")) return fail(400, "bad_request");
+        const result = await authority.replacementProofOptions(
+          token,
+          csrf,
+          operation,
+        );
+        return result.kind === "options"
+          ? reply(200, { options: result.options })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      if (path === "/migrations/proof/finish") {
+        const credential = exactFields(input, "operation", "credential")
+          ? readAssertion(input.credential)
+          : undefined;
+        if (credential === undefined) return fail(400, "bad_request");
+        const result = await authority.replacementProofFinish(
+          token,
+          csrf,
+          operation,
+          credential,
+        );
+        return result.kind === "proved"
+          ? reply(200, { state: result.kind })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      if (path === "/migrations/retire") {
+        if (
+          !exactFields(input, "operation", "confirm") ||
+          input.confirm !== true ||
+          !unambiguousConsent(body, input)
+        )
+          return fail(400, "bad_request");
+        const result = await authority.retireOriginal(token, csrf, operation);
+        if (result.kind !== "completed")
+          return fail(decisionErrors[result.kind], result.kind);
+        if (response.destroyed) return;
+        clear();
+        return reply(200, { state: result.kind });
+      }
+      if (path === "/migrations/proof/cancel") {
+        if (
+          !exactFields(input, "operation", "challenge") ||
+          !isToken(input.challenge)
+        )
+          return fail(400, "bad_request");
+        const result = await authority.cancelReplacementProof(
+          token,
+          csrf,
+          operation,
+          input.challenge,
+        );
+        return result.kind === "done"
+          ? send(response, false, 204, empty)
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      if (!exactFields(input, "operation")) return fail(400, "bad_request");
+      const result = await authority.cancelReplacement(token, csrf, operation);
+      return result.kind === "done"
+        ? send(response, false, 204, empty)
+        : fail(decisionErrors[result.kind], result.kind);
+    }
     switch (path) {
       case "/logout": {
         if (!emptyJson.test(body)) return fail(400, "bad_request");

@@ -78,7 +78,12 @@ async function lockCeremony(
   nonceDigest?: Buffer,
   credentialToLock?: string,
 ): Promise<
-  | { session: ActiveSession; target: string | null; deadline: Date | null }
+  | {
+      session: ActiveSession;
+      target: string | null;
+      deadline: Date | null;
+      lifecycle: "pending" | "active";
+    }
   | undefined
 > {
   if (!isUuid(operationId)) return undefined;
@@ -87,12 +92,13 @@ async function lockCeremony(
   const operation = (
     await client.query<{
       purpose: "first_enrollment" | "migration" | "login";
+      state: string;
       target_credential: string | null;
       created_at: Date;
       expires_at: Date;
     }>(
       `
-    SELECT purpose, target_credential, created_at, expires_at FROM latchmap_rp.operations
+    SELECT purpose, state, target_credential, created_at, expires_at FROM latchmap_rp.operations
     WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND policy_epoch = $4 AND origin = $5
       AND (
         ($6 = 'registration' AND state = 'open' AND (
@@ -100,9 +106,9 @@ async function lockCeremony(
           OR (purpose = 'migration' AND authority_session = $7)
         ))
         OR ($6 = 'login' AND purpose = 'login' AND state = 'open' AND authority_session = $7)
-        OR ($6 = 'proof' AND state = 'pending_proof' AND (
-          (purpose = 'first_enrollment' AND operation_id = $8)
-          OR (purpose = 'migration' AND authority_session = $7)
+        OR ($6 = 'proof' AND (
+          (purpose = 'first_enrollment' AND state = 'pending_proof' AND operation_id = $8)
+          OR (purpose = 'migration' AND state IN ('pending_proof','proved') AND source_credential = $9 AND target_algorithm IS NOT NULL)
         ))
       )
     FOR UPDATE`,
@@ -115,6 +121,7 @@ async function lockCeremony(
         purpose,
         session.session_id,
         session.authority_operation,
+        session.authenticating_credential,
       ],
     )
   ).rows[0];
@@ -167,7 +174,16 @@ async function lockCeremony(
         authorityLifetime.stepUp)
   )
     return undefined;
-  return { session: current, target: operation.target_credential, deadline };
+  const lifecycle =
+    purpose === "proof" && operation.state === "pending_proof"
+      ? "pending"
+      : "active";
+  return {
+    session: current,
+    target: operation.target_credential,
+    deadline,
+    lifecycle,
+  };
 }
 
 async function permittedCredentials(
@@ -175,6 +191,7 @@ async function permittedCredentials(
   account: string,
   options: ChallengeOptions,
   target: string | null,
+  lifecycle: "pending" | "active",
 ): Promise<readonly string[] | undefined> {
   if (options.purpose === "registration") return [];
   const wanted =
@@ -191,13 +208,7 @@ async function permittedCredentials(
     WHERE rp_id = $1 AND account_id = $2 AND credential_ref = ANY($3::uuid[]) AND lifecycle = $4
       AND cose_algorithm = ANY($5::integer[])
     ORDER BY credential_ref`,
-    [
-      rpId,
-      account,
-      wanted,
-      options.purpose === "proof" ? "pending" : "active",
-      baselineAuthenticationAlgorithms,
-    ],
+    [rpId, account, wanted, lifecycle, baselineAuthenticationAlgorithms],
   );
   return rows.length === wanted.length
     ? rows.map((row) => row.credential_ref)
@@ -211,7 +222,11 @@ export function authorityChallenges(
   now: () => Date,
 ) {
   return {
-    issue(binding: CeremonyBinding, options: ChallengeOptions) {
+    issue(
+      binding: CeremonyBinding,
+      options: ChallengeOptions,
+      authorize?: (client: Client, session: ActiveSession) => Promise<boolean>,
+    ) {
       return decideAuthority(access, async (client) => {
         const authenticated = await boundSession(client, binding, origin, now);
         if (authenticated === undefined) return denied;
@@ -227,6 +242,8 @@ export function authorityChallenges(
         );
         if (ceremony === undefined) return denied;
         const { session, target, deadline } = ceremony;
+        if (authorize !== undefined && !(await authorize(client, session)))
+          return denied;
         const algorithms =
           options.purpose === "registration" ? options.algorithms : null;
         if (
@@ -241,6 +258,7 @@ export function authorityChallenges(
           session.account,
           options,
           target,
+          ceremony.lifecycle,
         );
         if (credentials === undefined) return denied;
         const { account, session_id, at } = session;
@@ -336,7 +354,7 @@ export function authorityChallenges(
               SELECT FROM latchmap_rp.challenge_credentials a
               JOIN latchmap_rp.credentials k USING (rp_id, account_id, credential_ref)
               WHERE (a.rp_id,a.account_id,a.challenge_id) = (c.rp_id,c.account_id,c.challenge_id)
-                AND a.credential_ref = $10 AND k.lifecycle = CASE $5 WHEN 'proof' THEN 'pending' ELSE 'active' END
+                AND a.credential_ref = $10 AND k.lifecycle = $11
             ))
           RETURNING challenge_id, allowed_algorithms`,
             [
@@ -350,6 +368,7 @@ export function authorityChallenges(
               claim,
               origin,
               input.purpose === "registration" ? null : input.credential,
+              ceremony.lifecycle,
             ],
           )
         ).rows[0];
@@ -453,7 +472,7 @@ export async function consumeVerifiedClaim(
         SELECT FROM latchmap_rp.challenge_credentials a
         JOIN latchmap_rp.credentials k USING (rp_id, account_id, credential_ref)
         WHERE (a.rp_id,a.account_id,a.challenge_id) = (c.rp_id,c.account_id,c.challenge_id)
-          AND a.credential_ref = $11 AND k.lifecycle = CASE $5 WHEN 'proof' THEN 'pending' ELSE 'active' END
+          AND a.credential_ref = $11 AND k.lifecycle = $13
       ))`,
     [
       rpId,
@@ -468,6 +487,7 @@ export async function consumeVerifiedClaim(
       checked.id,
       input.purpose === "registration" ? null : input.credential,
       input.purpose === "registration" ? input.algorithm : null,
+      ceremony.lifecycle,
     ],
   );
   return result.rowCount === 1 ? session : undefined;

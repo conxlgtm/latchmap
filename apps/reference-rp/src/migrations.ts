@@ -10,6 +10,7 @@ const files = [
   "0002-operations.sql",
   "0003-authority.sql",
   "0004-webauthn.sql",
+  "0005-routine-replacement.sql",
 ] as const;
 const journal = "latchmap_lab_meta.schema_migrations";
 

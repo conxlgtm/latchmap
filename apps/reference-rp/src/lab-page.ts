@@ -27,6 +27,13 @@ button:disabled{cursor:default;background:#495a70;border-color:#495a70}
 button.secondary{background:white;color:#0d5b52}
 input{border:1px solid #6f7986;background:white;color:inherit;padding:.5rem}
 .actions,form{display:grid;gap:1rem}
+.message{background:white;border:1px solid #6f7986;border-left-width:.25rem;font-size:1rem;line-height:1.5;padding:1rem}
+.refusal{border-left-color:#943642}
+button.danger{background:#943642;border-color:#943642}
+fieldset{min-width:0;margin:0 0 1rem;padding:.5rem 1rem;border:1px solid #6f7986;background:white}
+legend{font-size:1rem;font-weight:600}
+.choice{display:flex;align-items:center;gap:.75rem;min-height:3rem;cursor:pointer}
+.choice input{flex:none;width:1.25rem;min-height:1.25rem;margin:0;accent-color:#0d5b52}
 @media(min-width:46rem){
   body{padding-block:1.5rem}
   header{display:grid;grid-template-columns:14.875rem 1fr;gap:1rem;align-items:center}

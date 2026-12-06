@@ -11,6 +11,7 @@ export interface MigrationRequest {
   readonly requestDigest: Uint8Array;
   readonly policyEpoch: number;
   readonly expiresAt: Date;
+  readonly targetAlgorithm?: number;
 }
 
 type OperationState =
@@ -95,7 +96,7 @@ async function storedStatus(
         purpose = 'migration'
         AND source_credential = $4 AND authority_session = $5
         AND policy_epoch = $6 AND expires_at = $7 AND request_digest = $8
-        AND origin = $9
+        AND origin = $9 AND target_algorithm IS NOT DISTINCT FROM $10
       ) IS TRUE AS same_request
       FROM latchmap_rp.operations WHERE rp_id = $1 AND account_id = $2 AND idempotency_key = $3`,
       [
@@ -108,6 +109,7 @@ async function storedStatus(
         request.expiresAt,
         request.requestDigest,
         request.origin,
+        request.targetAlgorithm ?? null,
       ],
     )
   ).rows[0];
@@ -116,13 +118,12 @@ async function storedStatus(
   return { kind: "found", operation: row.operation_id, state: row.state };
 }
 
-async function reserve(
+// The caller checks the policy, owner, and enrollment evidence under the account lock.
+export async function reserveMigrationAt(
   client: Client,
   request: MigrationRequest,
-  now: () => Date,
+  at: Date,
 ): Promise<Reserved> {
-  const at = await lockScope(client, request, now);
-  if (at === undefined) return { kind: "not-authorized" };
   const {
     rp,
     account,
@@ -153,8 +154,8 @@ async function reserve(
     WITH saved AS (
       INSERT INTO latchmap_rp.operations
         (rp_id, account_id, operation_id, purpose, source_credential, authority_session,
-         request_digest, idempotency_key, policy_epoch, created_at, updated_at, expires_at, origin)
-      VALUES ($1, $2, gen_random_uuid(), 'migration', $3, $4, $5, $6, $7, $8, $8, $9, $10)
+         request_digest, idempotency_key, policy_epoch, created_at, updated_at, expires_at, origin, target_algorithm)
+      VALUES ($1, $2, gen_random_uuid(), 'migration', $3, $4, $5, $6, $7, $8, $8, $9, $10, $11)
       ON CONFLICT (rp_id, account_id) WHERE purpose = 'migration' AND state IN ('open', 'pending_proof', 'proved') DO NOTHING
       RETURNING operation_id
     )
@@ -172,6 +173,7 @@ async function reserve(
       at,
       expiresAt,
       request.origin,
+      request.targetAlgorithm ?? null,
     ],
   );
   const row = created.rows[0];
@@ -187,7 +189,12 @@ export async function reserveMigration(
 ): Promise<Reserved | FailedWrite> {
   for (let attempt = 1; ; attempt++) {
     const outcome = await access((client, control) =>
-      inTransaction(control, () => reserve(client, request, now)),
+      inTransaction(control, async (): Promise<Reserved> => {
+        const at = await lockScope(client, request, now);
+        return at === undefined
+          ? { kind: "not-authorized" }
+          : reserveMigrationAt(client, request, at);
+      }),
     );
     if (outcome.kind === "committed") return outcome.value;
     if (outcome.kind === "rolled-back" && outcome.retryable && attempt < 3)

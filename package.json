@@ -20,6 +20,7 @@
     "test:lab:storage": "node apps/reference-rp/test/run-storage.ts",
     "test:lab:authority": "node apps/reference-rp/test/run-authority.ts",
     "test:lab:webauthn": "node packages/test-harness/test/run-lab-webauthn.ts",
+    "test:lab:replacement": "node packages/test-harness/test/run-lab-replacement.ts",
     "test:browser": "node packages/test-harness/test/compat/webauthn.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",

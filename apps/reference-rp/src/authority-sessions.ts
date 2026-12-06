@@ -8,7 +8,10 @@ import {
   type AuthorityStorageFailure,
 } from "./authority-scope.ts";
 import { authorityLifetime, newToken, tokenDigest } from "./authority-token.ts";
-import { baselineAuthenticationAlgorithms } from "./initial-policy.ts";
+import {
+  baselineAuthenticationAlgorithms,
+  initialEpoch,
+} from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 
@@ -171,7 +174,7 @@ async function redeem(
       "SELECT pg_advisory_xact_lock(hashtext('latchmap_rp'), hashtext('bootstrap_redemption'))",
     );
   });
-  if (scope === undefined) return denied;
+  if (scope?.epoch !== initialEpoch) return denied;
   const { account, epoch } = scope;
   const locked = await client.query(
     `

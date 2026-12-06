@@ -7,7 +7,10 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { Client } from "pg";
-import { installInitialPolicy } from "./initial-policy.ts";
+import {
+  activateRoutinePolicy,
+  installInitialPolicy,
+} from "./initial-policy.ts";
 import {
   LabFault,
   requireLabEnvironment,
@@ -559,6 +562,20 @@ export async function resetLab(directory: string): Promise<void> {
 }
 
 export async function migrateLab(directory: string): Promise<void> {
+  await withLabOwner(directory, installCurrentSchema);
+}
+
+export function activateRoutineLab(
+  directory: string,
+  now: () => Date,
+): Promise<void> {
+  return withLabOwner(directory, (owner) => activateRoutinePolicy(owner, now));
+}
+
+async function withLabOwner(
+  directory: string,
+  action: (owner: Client) => Promise<void>,
+): Promise<void> {
   await withDirectory(directory, async (lab) => {
     await checkConfig(directory);
     await verifyRuntime(lab);
@@ -566,7 +583,7 @@ export async function migrateLab(directory: string): Promise<void> {
     try {
       await checkSession(owner, admin);
       await checkMarker(owner, lab);
-      await installCurrentSchema(owner);
+      await action(owner);
     } finally {
       await owner.end();
     }

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import type { Client } from "pg";
 import {
   authorityChallenges,
   consumeVerifiedClaim,
@@ -10,9 +8,9 @@ import {
   invalidateSession,
   lockSession,
   saveCredentialSession,
-  type ActiveSession,
 } from "./authority-sessions.ts";
 import {
+  persistPending,
   readKey,
   recordAssertion,
   transitionCeremony,
@@ -27,7 +25,6 @@ import {
   verifyRegistration,
   type AssertionInput,
   type RegistrationInput,
-  type VerifiedRegistration,
 } from "./webauthn.ts";
 
 const denied = { kind: "denied" } as const;
@@ -44,48 +41,6 @@ type Enrollment = {
     readonly operation: string;
   };
 };
-
-async function savePending(
-  client: Client,
-  session: ActiveSession,
-  operation: string,
-  key: VerifiedRegistration,
-) {
-  const reference = randomUUID();
-  const { rowCount } = await client.query(
-    `INSERT INTO latchmap_rp.credentials
-        (rp_id,account_id,credential_ref,credential_id,public_key,cose_algorithm,key_parameters,signature_counter,
-         transports,backup_eligible,backup_state,lifecycle,created_at,authority_session,enrollment_operation)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending',$12,$13,$14)
-     ON CONFLICT (rp_id,credential_id) DO NOTHING`,
-    [
-      rpId,
-      session.account,
-      reference,
-      key.credentialId,
-      key.publicKey,
-      key.algorithm,
-      key.keyParameters,
-      key.counter,
-      key.transports,
-      key.backupEligible,
-      key.backupState,
-      session.at,
-      session.session_id,
-      operation,
-    ],
-  );
-  if (rowCount !== 1) return denied;
-  await transitionCeremony(
-    client,
-    session,
-    operation,
-    "open",
-    "pending_proof",
-    reference,
-  );
-  return { kind: "pending_proof" } as const;
-}
 
 export function firstEnrollment(
   access: StorageAccess,
@@ -185,9 +140,10 @@ export function firstEnrollment(
           origin,
           now,
         );
-        return current === undefined
-          ? denied
-          : savePending(client, current, check.operation, key);
+        return current !== undefined &&
+          (await persistPending(client, current, check.operation, key))
+          ? ({ kind: "pending_proof" } as const)
+          : denied;
       });
     },
     async proofOptions(token: string, csrf: string) {

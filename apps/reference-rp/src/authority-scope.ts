@@ -1,5 +1,5 @@
 import type { Client } from "pg";
-import { matchesInitialPolicyHead } from "./initial-policy.ts";
+import { matchesLabPolicyHead } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import { inTransaction, type StorageAccess } from "./transaction.ts";
 
@@ -24,7 +24,7 @@ export function isEffective(
   epoch: number,
   at: Date,
 ): Promise<boolean> {
-  return matchesInitialPolicyHead(client, epoch, at);
+  return matchesLabPolicyHead(client, epoch, at);
 }
 
 export async function lockAccount(
