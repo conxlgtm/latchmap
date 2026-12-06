@@ -23,13 +23,8 @@ type OperationState =
 
 interface OperationRow {
   readonly operation_id: string;
-  readonly purpose: string;
   readonly state: OperationState;
-  readonly source_credential: string | null;
-  readonly authority_session: string | null;
-  readonly request_digest: Buffer;
-  readonly policy_epoch: number;
-  readonly expires_at: Date;
+  readonly same_request: boolean;
 }
 
 type AuthorizedStatus =
@@ -94,21 +89,26 @@ async function storedStatus(
   const row = (
     await client.query<OperationRow>(
       `
-      SELECT operation_id, purpose, state, source_credential, authority_session, request_digest, policy_epoch, expires_at
+      SELECT operation_id, state, (
+        purpose = 'migration'
+        AND source_credential = $4 AND authority_session = $5
+        AND policy_epoch = $6 AND expires_at = $7 AND request_digest = $8
+      ) IS TRUE AS same_request
       FROM latchmap_rp.operations WHERE rp_id = $1 AND account_id = $2 AND idempotency_key = $3`,
-      [request.rp, request.account, request.idempotencyKey],
+      [
+        request.rp,
+        request.account,
+        request.idempotencyKey,
+        request.source,
+        request.authoritySession,
+        request.policyEpoch,
+        request.expiresAt,
+        request.requestDigest,
+      ],
     )
   ).rows[0];
   if (row === undefined) return { kind: "absent" };
-  if (
-    row.purpose !== "migration" ||
-    row.source_credential !== request.source ||
-    row.authority_session !== request.authoritySession ||
-    row.policy_epoch !== request.policyEpoch ||
-    row.expires_at.getTime() !== request.expiresAt.getTime() ||
-    !row.request_digest.equals(request.requestDigest)
-  )
-    return { kind: "conflict" };
+  if (!row.same_request) return { kind: "conflict" };
   return { kind: "found", operation: row.operation_id, state: row.state };
 }
 

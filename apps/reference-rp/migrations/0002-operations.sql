@@ -91,6 +91,8 @@ CREATE INDEX sessions_authority_operation_idx ON latchmap_rp.sessions (rp_id, ac
 ALTER TABLE latchmap_rp.operations ADD CONSTRAINT operations_authority_session_fk
   FOREIGN KEY (rp_id, account_id, authority_session) REFERENCES latchmap_rp.sessions (rp_id, account_id, session_id);
 ALTER TABLE latchmap_rp.credentials
+  ADD COLUMN authority_session uuid,
+  ADD COLUMN enrollment_operation uuid,
   ADD CONSTRAINT credentials_authority_session_fk
     FOREIGN KEY (rp_id, account_id, authority_session) REFERENCES latchmap_rp.sessions (rp_id, account_id, session_id),
   ADD CONSTRAINT credentials_enrollment_operation_fk

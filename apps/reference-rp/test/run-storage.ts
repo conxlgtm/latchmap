@@ -148,6 +148,16 @@ try {
   const owner = await controller(directory);
   try {
     await confirmBinary(owner);
+    const scope = [rp, uuid(1), uuid(61)];
+    for (const field of ["authority_session", "enrollment_operation"]) {
+      await assert.rejects(
+        owner.query(
+          `UPDATE latchmap_rp.credentials SET ${field} = $3 WHERE rp_id = $1 AND account_id = $2`,
+          scope,
+        ),
+        { code: "42703" },
+      );
+    }
     const sql = `CREATE TABLE latchmap_rp.migration_probe (value integer);
       ALTER TABLE latchmap_rp.accounts ADD COLUMN invalid_value integer NOT NULL DEFAULT 0 CHECK (invalid_value > 0);`;
     await assert.rejects(
@@ -172,6 +182,12 @@ try {
     accepted("migrate", directory);
     assert.deepEqual(await migrationVersions(owner), [1, 2]);
     await confirmBinary(owner);
+    const links = await owner.query<{ unlinked: boolean }>(
+      `SELECT authority_session IS NULL AND enrollment_operation IS NULL AS unlinked
+       FROM latchmap_rp.credentials WHERE rp_id = $1 AND account_id = $2`,
+      [rp, uuid(1)],
+    );
+    assert.deepEqual(links.rows, [{ unlinked: true }]);
     const setDigest =
       "UPDATE latchmap_lab_meta.schema_migrations SET digest = $1 WHERE version = 2";
     await owner.query(setDigest, [Buffer.alloc(32)]);

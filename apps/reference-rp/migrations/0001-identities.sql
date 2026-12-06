@@ -80,8 +80,6 @@ CREATE TABLE latchmap_rp.credentials (
   created_at timestamptz NOT NULL CHECK (isfinite(created_at)),
   proved_at timestamptz CHECK (isfinite(proved_at) AND proved_at >= created_at),
   retired_at timestamptz CHECK (isfinite(retired_at) AND retired_at >= COALESCE(proved_at, created_at)),
-  authority_session uuid,
-  enrollment_operation uuid,
   version integer NOT NULL DEFAULT 0 CHECK (version >= 0),
   PRIMARY KEY (rp_id, account_id, credential_ref),
   UNIQUE (rp_id, credential_id),

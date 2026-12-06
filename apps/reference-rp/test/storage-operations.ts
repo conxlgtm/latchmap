@@ -15,7 +15,7 @@ import {
 export const rp = "localhost";
 export const at = new Date("2027-02-03T12:00:00Z");
 export const uuid = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  `ab000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const instant = (seconds: number) => new Date(at.getTime() + seconds * 1000);
 const now = () => at;
 
@@ -29,6 +29,14 @@ function request(index: number): MigrationRequest {
     policyEpoch: 1,
     requestDigest: Buffer.alloc(32, index),
     expiresAt: instant(60),
+  };
+}
+
+function upperAuthority(input: MigrationRequest): MigrationRequest {
+  return {
+    ...input,
+    source: input.source.toUpperCase(),
+    authoritySession: input.authoritySession.toUpperCase(),
   };
 }
 
@@ -245,8 +253,13 @@ export async function checkOperationStorage(
 ) {
   for (const index of [2, 3, 4, 5])
     await seedOperationAccount(owner, request(index), index);
-  const initial = request(2);
+  const initial = upperAuthority(request(2));
   const prior = await checkConcurrentReservation(owner, access, initial);
+  assert.deepEqual(await reconcileMigration(access, request(2), now), {
+    kind: "found",
+    operation: prior,
+    state: "open",
+  });
   const otherKey = {
     ...initial,
     idempotencyKey: uuid(99),
@@ -308,7 +321,7 @@ export async function checkOperationStorage(
     await reconcileMigration(access, initial, () => instant(300)),
     { kind: "not-authorized" },
   );
-  await checkAcknowledgment(owner, access, request(3), true);
+  await checkAcknowledgment(owner, access, upperAuthority(request(3)), true);
   await checkAcknowledgment(owner, access, request(4), false);
   await checkRealSerializationRetry(owner, access, request(5));
 
