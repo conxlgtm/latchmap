@@ -10,6 +10,7 @@ export const documentKinds = [
   "limits",
   "gate",
   "lab-result",
+  "validation",
   "result",
   "comparison",
   "rule-configuration",

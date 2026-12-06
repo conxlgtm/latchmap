@@ -211,6 +211,66 @@ describe("declared coverage and gate results", () => {
     });
   });
 
+  test("revalidating a saved result does not reuse its manifest evidence", async () => {
+    const ws = workspace();
+    const path = ws.document("manifest", {
+      ...manifest,
+      snapshot: { ...manifest.snapshot, accountUniverse: 2 },
+    });
+    const gatePath = ws.document("gate", gate);
+    const saved = join(ws.path, "saved");
+    const original = await run(
+      "validate",
+      "--input",
+      path,
+      "--gate",
+      gatePath,
+      "--out",
+      saved,
+    );
+    expect(original).toEqual({ exitCode: 1, stdout: "", stderr: "" });
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({
+      disposition: { evidence: "partial", gate: "fail" },
+      conditions: [
+        { metric: "complete-coverage", actual: false, verdict: "fail" },
+        { metric: "known-account-universe", actual: true, verdict: "pass" },
+      ],
+    });
+
+    const checked = await run("validate", "--input", saved);
+    expect(checked).toMatchObject({ exitCode: 0, stderr: "" });
+    const report: unknown = JSON.parse(checked.stdout);
+    expect(report).toHaveProperty("summary", { basis: "document-structure" });
+    expect(report).toMatchObject({
+      inputKind: "validation",
+      disposition: {
+        execution: "complete",
+        evidence: "not-applicable",
+        decision: "unevaluated",
+        gate: "not-requested",
+      },
+      conditions: [],
+    });
+
+    const gated = await run("validate", "--input", saved, "--gate", gatePath);
+    expect(gated).toMatchObject({ exitCode: 1, stderr: "" });
+    expect(JSON.parse(gated.stdout)).toMatchObject({
+      disposition: { evidence: "not-applicable", gate: "fail" },
+      conditions: [
+        {
+          metric: "complete-coverage",
+          actual: "not-applicable",
+          verdict: "fail",
+        },
+        {
+          metric: "known-account-universe",
+          actual: "not-applicable",
+          verdict: "fail",
+        },
+      ],
+    });
+  });
+
   test("unknown table coverage stays unknown while a known universe passes", async () => {
     const ws = workspace();
     const input = {

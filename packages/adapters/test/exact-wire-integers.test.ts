@@ -63,6 +63,27 @@ test("checks original numeric tokens in receipts", () => {
   );
 });
 
+test("a validation summary cannot round a fractional declared count into a whole scope", () => {
+  const saved = readFileSync(
+    new URL("valid-validation.json", specimens),
+    "utf8",
+  );
+  expect(decodeDocument(Buffer.from(saved))).toMatchObject({
+    kind: "validation",
+    summary: { declaredScopes: 2 },
+  });
+  const fractional = saved.replace(
+    '"declaredScopes": 2',
+    '"declaredScopes": 2.0000000000000001',
+  );
+  expect(() => decodeDocument(Buffer.from(fractional))).toThrowError(
+    expect.objectContaining({
+      code: "INVALID_NUMBER",
+      path: "/summary/declaredScopes",
+    }),
+  );
+});
+
 test("applies the integer policy only to the selected contract version", () => {
   const future = Buffer.from(withUniverse("1.0000000000000001"))
     .toString()

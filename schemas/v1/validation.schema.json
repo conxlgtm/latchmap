@@ -1,0 +1,564 @@
+{
+  "$id": "urn:latchmap:schema:1.0:validation",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "const": "inventory-manifest" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "manifest-declarations" },
+            "declaredScopes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "declaredFileCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "declaredAccountUniverse": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                { "type": "null" }
+              ]
+            },
+            "declaredCoverage": {
+              "type": "object",
+              "properties": {
+                "accounts": {
+                  "type": "string",
+                  "enum": ["complete", "partial", "unknown"]
+                },
+                "credentials": {
+                  "type": "string",
+                  "enum": ["complete", "partial", "unknown"]
+                },
+                "methods": {
+                  "type": "string",
+                  "enum": ["complete", "partial", "unknown"]
+                },
+                "evidence": {
+                  "type": "string",
+                  "enum": ["complete", "partial", "unknown"]
+                },
+                "sessions": {
+                  "type": "string",
+                  "enum": ["complete", "partial", "unknown"]
+                }
+              },
+              "required": [
+                "accounts",
+                "credentials",
+                "methods",
+                "evidence",
+                "sessions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "basis",
+            "declaredScopes",
+            "declaredFileCount",
+            "declaredAccountUniverse",
+            "declaredCoverage"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "const": "receipt" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "document-structure" },
+            "inputArtifacts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "outputArtifacts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": ["basis", "inputArtifacts", "outputArtifacts"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "const": "gate" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "document-structure" },
+            "conditionCount": { "type": "integer", "minimum": 1, "maximum": 2 }
+          },
+          "required": ["basis", "conditionCount"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "enum": ["limits", "validation"] },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "document-structure" }
+          },
+          "required": ["basis"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

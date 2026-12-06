@@ -228,7 +228,13 @@ export async function writeNewFile(
         checkAbort(signal);
         await write(file);
         const info = await file.stat();
-        if (!info.isFile() || info.size !== size || (info.mode & 0o077) !== 0) {
+        const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
+        if (
+          !info.isFile() ||
+          info.size !== size ||
+          !ownerCanRead ||
+          (info.mode & 0o077) !== 0
+        ) {
           throw new CliFault(3, "file-io");
         }
         await file.sync();

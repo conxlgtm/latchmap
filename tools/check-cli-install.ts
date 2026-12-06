@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdtempDisposableSync,
   readFileSync,
+  readdirSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
@@ -193,6 +194,48 @@ assert.partialDeepStrictEqual(
   {
     disposition: { execution: "complete", gate: "fail" },
   },
+);
+
+const roundTrip = execFileSync(
+  process.execPath,
+  [
+    ...restricted,
+    installed,
+    "validate",
+    "--input",
+    "report.json",
+    "--format",
+    "json",
+  ],
+  cwd,
+);
+assert.partialDeepStrictEqual(JSON.parse(roundTrip), {
+  inputKind: "validation",
+  disposition: {
+    execution: "complete",
+    evidence: "not-applicable",
+    decision: "unevaluated",
+    gate: "not-requested",
+  },
+});
+// A writable but owner-unreadable file is not a usable report.
+const masked = spawnSync(
+  process.execPath,
+  [
+    "--import",
+    "data:text/javascript,process.umask(0o400)",
+    ...args,
+    "--out",
+    "unreadable.json",
+  ],
+  cwd,
+);
+assert.equal(masked.status, 3);
+assert.equal(masked.stdout, "");
+assert.equal(existsSync(join(consumer, "unreadable.json")), false);
+assert.equal(
+  readdirSync(consumer).some((entry) => entry.startsWith(".latchmap-")),
+  false,
 );
 
 const lab = spawnSync(process.execPath, [...restricted, installed, "lab"], cwd);

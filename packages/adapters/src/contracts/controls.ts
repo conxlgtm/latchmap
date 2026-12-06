@@ -15,20 +15,22 @@ export const limits = z.strictObject({
 });
 
 const metrics = ["complete-coverage", "known-account-universe"] as const;
-const condition = z.strictObject({
+export const condition = z.strictObject({
   metric: z.enum(metrics),
   operator: z.literal("eq"),
   expected: z.literal(true),
-  scope: z.literal("input-snapshot").default("input-snapshot"),
-  missing: z.literal("fail").default("fail"),
+  scope: z.literal("input-snapshot"),
+  missing: z.literal("fail"),
 });
 
-export const gate = z.strictObject({
-  kind: z.literal("gate"),
-  schemaVersion,
-  conditions: z
-    .array(condition)
-    .min(1)
+export type GateCondition = z.output<typeof condition>;
+
+export function metricConditions<
+  T extends z.ZodType<{ metric: GateCondition["metric"] }>,
+>(item: T, minimum: 0 | 1) {
+  return z
+    .array(item)
+    .min(minimum)
     .max(metrics.length)
     .superRefine((conditions, ctx) => {
       for (const [index, item] of conditions.entries()) {
@@ -49,5 +51,17 @@ export const gate = z.strictObject({
         minContains: 0,
         maxContains: 1,
       })),
+    });
+}
+
+export const gate = z.strictObject({
+  kind: z.literal("gate"),
+  schemaVersion,
+  conditions: metricConditions(
+    condition.extend({
+      scope: condition.shape.scope.default("input-snapshot"),
+      missing: condition.shape.missing.default("fail"),
     }),
+    1,
+  ),
 });

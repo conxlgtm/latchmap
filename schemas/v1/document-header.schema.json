@@ -15,6 +15,7 @@
         "limits",
         "gate",
         "lab-result",
+        "validation",
         "result",
         "comparison",
         "rule-configuration",

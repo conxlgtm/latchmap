@@ -1,0 +1,26 @@
+{
+  "kind": "validation",
+  "schemaVersion": "1.0",
+  "disposition": {
+    "execution": "complete",
+    "evidence": "partial",
+    "decision": "unevaluated",
+    "gate": "not-requested"
+  },
+  "inputKind": "inventory-manifest",
+  "notice": "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+  "summary": {
+    "basis": "manifest-declarations",
+    "declaredScopes": 2,
+    "declaredFileCount": 3,
+    "declaredAccountUniverse": null,
+    "declaredCoverage": {
+      "accounts": "complete",
+      "credentials": "complete",
+      "methods": "partial",
+      "evidence": "partial",
+      "sessions": "unknown"
+    }
+  },
+  "conditions": []
+}

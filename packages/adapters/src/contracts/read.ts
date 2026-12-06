@@ -5,6 +5,7 @@ import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError, isContractCode } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
+import { validation } from "./validation.ts";
 import { documentHeader } from "./wire.ts";
 
 function validated<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -22,26 +23,44 @@ function validated<T>(schema: z.ZodType<T>, value: unknown): T {
   throw new ContractError(code, path);
 }
 
+const summaryCounts = new Set([
+  "declaredScopes",
+  "declaredFileCount",
+  "declaredAccountUniverse",
+  "inputArtifacts",
+  "outputArtifacts",
+  "conditionCount",
+]);
+
 export function decodeDocument(
   bytes: Uint8Array,
   options?: { maxBytes?: number; maxDepth?: number },
 ): DecodedDocument {
-  let invalidUniverse = false;
-  let invalidResource: string | undefined;
-  let invalidBudget: string | undefined;
+  let unsafe: Map<string, string> | undefined;
+  function note(kind: string, path: string) {
+    unsafe ??= new Map();
+    if (!unsafe.has(kind)) unsafe.set(kind, path);
+  }
   const input = parseStrictJson(bytes, {
     ...options,
     onUnsafeInteger(path) {
       if (path.length === 1) {
         const field = path[0];
         if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
-          invalidBudget ??= field;
+          note("limits", `/${field}`);
         }
       }
       if (path.length !== 2) return;
       const [parent, field] = path;
       if (parent === "snapshot" && field === "accountUniverse") {
-        invalidUniverse = true;
+        note("inventory-manifest", "/snapshot/accountUniverse");
+      }
+      if (
+        parent === "summary" &&
+        typeof field === "string" &&
+        summaryCounts.has(field)
+      ) {
+        note("validation", `/summary/${field}`);
       }
       // Every resource in the 1.0 receipt is a count or null.
       if (
@@ -49,7 +68,7 @@ export function decodeDocument(
         typeof field === "string" &&
         Object.hasOwn(receipt.shape.resources.shape, field)
       ) {
-        invalidResource ??= field;
+        note("receipt", `/resources/${field}`);
       }
     },
   });
@@ -64,29 +83,29 @@ export function decodeDocument(
   if (!("kind" in input)) throw new ContractError("UNKNOWN_KIND", "/kind");
   const kind = documentHeader.shape.kind.safeParse(input.kind);
   if (!kind.success) throw new ContractError("UNKNOWN_KIND", "/kind");
+  const badCount = unsafe?.get(kind.data);
+  if (badCount !== undefined)
+    throw new ContractError("INVALID_NUMBER", badCount);
   switch (kind.data) {
     case "limits":
-      if (invalidBudget !== undefined)
-        throw new ContractError("INVALID_NUMBER", `/${invalidBudget}`);
       return validated(limits, input);
     case "gate":
       return validated(gate, input);
     case "inventory-manifest":
-      if (invalidUniverse)
-        throw new ContractError("INVALID_NUMBER", "/snapshot/accountUniverse");
       return validated(inventoryManifest, input);
     case "receipt":
-      if (invalidResource !== undefined)
-        throw new ContractError(
-          "INVALID_NUMBER",
-          `/resources/${invalidResource}`,
-        );
       return validated(receipt, input);
+    case "validation":
+      return validated(validation, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
 }
 
 export type DecodedDocument = z.output<
-  typeof limits | typeof gate | typeof inventoryManifest | typeof receipt
+  | typeof limits
+  | typeof gate
+  | typeof inventoryManifest
+  | typeof receipt
+  | typeof validation
 >;

@@ -4,7 +4,7 @@ export const usage = `Usage: latchmap --help
        latchmap --version
        latchmap validate --input PATH [--out PATH] [--format terminal|json] [--no-color] [--limits PATH] [--gate PATH]
 
-Validate an inventory manifest, receipt, gate, or limits document offline.
+Validate an inventory manifest, receipt, gate, limits document, or saved validation offline.
 Manifest validation checks declarations only. It does not open table files.
 Use a new path for --out. The default format is JSON except on a terminal.
 Use --no-color with terminal output. Use validate --help to show this usage.

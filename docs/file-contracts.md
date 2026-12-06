@@ -2,7 +2,7 @@
 
 Every top-level file has a `kind` and a string `schemaVersion`. The current reader accepts exactly `1.0`. It rejects newer major and minor revisions without guessing or rewriting the input. A future 1.x reader must either support old bytes explicitly or convert a copy losslessly. A change in interpretation needs its own policy, registry, rule, model, event-order, or draw revision. Product versions do not select file readers.
 
-The [v1 schemas](../schemas/v1/) are generated from the strict runtime decoders. Run `pnpm schemas:write` after changing one; `pnpm check:schemas` rejects stale exports. Recognizing a `kind` in the header does not validate its body. The CLI reads [inventory manifests](../fixtures/contracts/documents/valid-manifest.json), [run receipts](../fixtures/contracts/documents/valid-receipt.json), [limits](../fixtures/contracts/documents/small-limits.json) and [gates](../fixtures/contracts/documents/coverage-gate.json). Other kinds remain unsupported until their body reader exists. Standalone schemas describe evidence records, evidence reasons, and support states.
+The [v1 schemas](../schemas/v1/) are generated from the strict runtime decoders. Run `pnpm schemas:write` after changing one; `pnpm check:schemas` rejects stale exports. Recognizing a `kind` in the header does not validate its body. The CLI reads [inventory manifests](../fixtures/contracts/documents/valid-manifest.json), [run receipts](../fixtures/contracts/documents/valid-receipt.json), [limits](../fixtures/contracts/documents/small-limits.json), [gates](../fixtures/contracts/documents/coverage-gate.json), and [validation summaries](../fixtures/contracts/documents/valid-validation.json). Other kinds remain unsupported until their body reader exists. Standalone schemas describe evidence records, evidence reasons, and support states.
 
 ## Input and evidence
 
@@ -25,6 +25,8 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 ## Command-line files
 
 `validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.
+
+The JSON output is a [validation summary](../fixtures/contracts/documents/valid-validation.json). Pass a saved summary to `validate --input` to check its structure and the consistency of its counts, gate verdicts, and evidence status. This does not re-open the original input or make the saved claims independent evidence.
 
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
 
