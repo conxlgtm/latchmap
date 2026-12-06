@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | In re-review | Implementing assistant; independent approval pending | `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` | [Selected source inspection](#phase-28-selected-source-inspection) |
+| 28 | In re-review | Implementing assistant; independent approval pending | `f5cd050343e25886b8c0cef7a1da730f0f75e5be` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -566,4 +566,8 @@ Exact revision `c4ea9a593e07845ad66c13b0667808d33690c7fb` passed `pnpm check` (1
 
 The fifth Sol Max review held for five findings. The repair checks whole SQL statements for partition actions and cascades before parsing individual forms, and marks foreign imports and `SELECT INTO` uncovered. Computed browser receivers and known package namespaces stay uncovered. Intervening lexical declarations prevent legacy function hoisting.
 
-Exact revision `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` passed `pnpm check` (1,222 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 222 tests in six files. Tarball SHA-256: `846bc75b55e43a3f68165a7190947528f1d38fd520a3ce89e92d0d1862d80775`. The 46-case worksheet produced ten matches, two negatives and 34 gaps. Private publication, no-color terminal output, input preservation and safe refusal checks passed again. Fresh Sol Max approval is pending.
+Exact revision `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` passed `pnpm check` (1,222 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 222 tests in six files. Tarball SHA-256: `846bc75b55e43a3f68165a7190947528f1d38fd520a3ce89e92d0d1862d80775`. The 46-case worksheet produced ten matches, two negatives and 34 gaps. Private publication, no-color terminal output, input preservation and safe refusal checks passed again.
+
+The sixth review held for parenthesized `SELECT INTO`, explicit descendant scope, cascade keywords in identifiers, computed import-equals calls, destructured catch bindings, and invalid object-property markers. The repair distinguishes names from clauses and blocks unsupported mutations without dropping independently scoped limits. The TypeScript checks keep the marked calls uncovered and reject the malformed literals.
+
+Exact revision `f5cd050343e25886b8c0cef7a1da730f0f75e5be` passed `pnpm check` (1,229 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 229 tests in six files. Tarball SHA-256: `e75e8dfabbbe26ac0a40dc12d4ca9dadb1cb46cf0aac11f718352913e7310160`. The 53-case worksheet produced 11 matches, two negatives and 40 gaps. A valid width and a gap can coexist for separately scoped SQL clauses. All isolation and refusal checks still passed. Fresh independent approval is pending.

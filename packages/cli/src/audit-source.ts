@@ -46,6 +46,7 @@ interface SqlMutations {
     string,
     ReadonlyMap<string | null, ReadonlySet<string | undefined>>
   >;
+  readonly descendantColumns: ReadonlySet<string | null>;
   readonly unscoped: boolean;
 }
 
@@ -104,13 +105,15 @@ async function inspect(
       string,
       Map<string | null, Set<string | undefined>>
     >();
+    const descendantColumns = new Set<string | null>();
     let unscoped = false;
     let count = 0;
-    const scan = inspectPostgres(input, (relation, column) => {
+    const scan = inspectPostgres(input, (relation, column, descendants) => {
       if (!relation) {
         unscoped = true;
         return;
       }
+      if (descendants) descendantColumns.add(column);
       let columns = tables.get(relation.table);
       if (!columns) {
         columns = new Map<string | null, Set<string | undefined>>();
@@ -125,7 +128,11 @@ async function inspect(
       if (++count > maxSqlMutations) throw new SourceScanLimit();
       schemas.add(relation.schema);
     });
-    return { ...artifact, scan, sqlMutations: { tables, unscoped } };
+    return {
+      ...artifact,
+      scan,
+      sqlMutations: { tables, descendantColumns, unscoped },
+    };
   }
   // Load the compiler only for a selected JS or TS file.
   const { inspectTypescript } =
@@ -167,6 +174,8 @@ function findAmbiguousColumns(files: ReadonlyMap<string, InspectedFile>): void {
         if (
           !other.scan ||
           otherMutations?.unscoped ||
+          otherMutations?.descendantColumns.has(null) ||
+          otherMutations?.descendantColumns.has(binding.column) ||
           matchesSchema(columns?.get(null), binding.schema) ||
           matchesSchema(columns?.get(binding.column), binding.schema)
         ) {

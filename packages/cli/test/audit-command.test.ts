@@ -389,6 +389,8 @@ test("competing mapped SQL declarations do not establish migration order across 
     "SELECT signature_wire INTO TABLE public.synthetic_credentials FROM imported;",
     "(SELECT signature_wire INTO TABLE public.synthetic_credentials FROM imported);",
     "ALTER TABLE IF EXISTS aux.parent * ALTER COLUMN signature_wire TYPE text, ADD COLUMN note text;",
+    "ALTER TABLE aux.parent ALTER COLUMN signature_wire TYPE text;",
+    "ALTER TABLE IF EXISTS aux.parent ALTER COLUMN signature_wire TYPE text;",
   ]) {
     writeFileSync(second, statement);
     const changed = await assessPair();
@@ -421,7 +423,7 @@ test("competing mapped SQL declarations do not establish migration order across 
   });
   writeFileSync(
     second,
-    "ALTER TABLE other.synthetic_credentials DROP COLUMN signature_wire;\n",
+    "ALTER TABLE ONLY other.synthetic_credentials DROP COLUMN signature_wire;\n",
   );
   const separateSchema = await assessPair();
   expect(separateSchema.sources[0]).toMatchObject({

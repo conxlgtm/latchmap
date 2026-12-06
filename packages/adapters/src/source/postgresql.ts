@@ -311,10 +311,15 @@ type Width =
       readonly reason: "unsupported-syntax" | "dynamic-value";
       readonly unknownModifier?: true;
     };
-type Mutation = (relation: Relation | null, column: string | null) => void;
+type Mutation = (
+  relation: Relation | null,
+  column: string | null,
+  descendants: boolean,
+) => void;
 interface Change extends Range {
   readonly relation: Relation;
   readonly column: string | null;
+  readonly descendants: boolean;
   readonly width: Width;
 }
 
@@ -500,7 +505,8 @@ function parseStatement(
     }
     special = true;
   }
-  if (!create && cursor.takeWord("only")) special = true;
+  const only = !create && cursor.takeWord("only");
+  const descendants = alter && !only;
   const parsed = relation(cursor);
   if (!parsed) return { changes: [], ...malformed };
   const databaseQualified = "physical" in parsed;
@@ -514,9 +520,14 @@ function parseStatement(
         index >= cursor.i && token.depth === 0 && symbol(token, ","),
     );
   const range = { start: first.start, end: last.end };
-  const blocker = (rel: Relation, column: string | null = null): Change => ({
+  const blocker = (
+    rel: Relation,
+    column: string | null = null,
+    affectsDescendants = descendants,
+  ): Change => ({
     relation: rel,
     column,
+    descendants: affectsDescendants,
     width: unsupported,
     ...range,
   });
@@ -543,7 +554,10 @@ function parseStatement(
       const table = cursor.takeName();
       if (table === undefined || cursor.token) return uncertain("parse-error");
       return {
-        changes: [blocker(target), blocker({ ...target, table })],
+        changes: [
+          blocker(target, null, false),
+          blocker({ ...target, table }, null, false),
+        ],
         ...unsupported,
       };
     }
@@ -569,7 +583,10 @@ function parseStatement(
     const schema = cursor.takeName();
     if (schema === undefined || cursor.token) return uncertain("parse-error");
     return {
-      changes: [blocker(target), blocker({ ...target, schema })],
+      changes: [
+        blocker(target, null, false),
+        blocker({ ...target, schema }, null, false),
+      ],
       ...unsupported,
     };
   }
@@ -687,6 +704,7 @@ function parseStatement(
     changes.push({
       relation: target,
       column,
+      descendants,
       width: type,
       start: type.start,
       end: type.end,
@@ -742,25 +760,29 @@ export function inspectPostgres(
         addGap(result.reason, { start: first.start, end: last.end });
       if (result.reason && result.changes.length === 0) {
         unscoped = true;
-        onMutation?.(null, null);
+        onMutation?.(null, null, false);
       }
       for (const change of result.changes) {
         // A CREATE changes the table once, not once per column.
         const mutates = !result.createsTable || change.column === null;
-        if (mutates) onMutation?.(change.relation, change.column);
+        if (mutates)
+          onMutation?.(change.relation, change.column, change.descendants);
         let bound = false;
         const { schema, table } = change.relation;
-        const candidates = byTable.get(table);
+        const candidates = change.descendants ? bindings : byTable.get(table);
         for (const binding of candidates ?? []) {
           const field = binding.field;
           if (change.column !== null && change.column !== field.column)
             continue;
           if (
-            schema !== undefined &&
-            field.schema !== undefined &&
-            schema !== field.schema
-          )
+            table !== field.table ||
+            (schema !== undefined &&
+              field.schema !== undefined &&
+              schema !== field.schema)
+          ) {
+            if (change.descendants) binding.matches++;
             continue;
+          }
           if (mutates) binding.matches++;
           if (
             result.reason ||
@@ -777,7 +799,7 @@ export function inspectPostgres(
     });
   } catch (error) {
     if (!(error instanceof SqlFault)) throw error;
-    onMutation?.(null, null);
+    onMutation?.(null, null, false);
     return {
       observations: [],
       gaps: [

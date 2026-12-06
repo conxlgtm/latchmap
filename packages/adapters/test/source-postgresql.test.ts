@@ -237,7 +237,7 @@ test.each([
     [["app", "records", null]],
   ],
   [
-    "ALTER TABLE catalog.app.records ALTER payload TYPE varchar(32);",
+    "ALTER TABLE ONLY catalog.app.records ALTER payload TYPE varchar(32);",
     [["app", "records", "payload"]],
   ],
   [
@@ -403,11 +403,46 @@ test("does not use either width when one ALTER statement changes the same column
   expect(result.gaps).toMatchObject([{ reason: "ambiguous-order" }]);
 });
 
+test.each(["", "IF EXISTS "])(
+  "a star-less ALTER %scan reach descendant columns",
+  (prefix) => {
+    const source =
+      "CREATE TABLE app.records (payload varchar(64), metadata varchar(16));";
+    const fields = [
+      { ...column, schema: "app" },
+      {
+        ...column,
+        schema: "app",
+        column: "metadata",
+        field: "fixture-metadata",
+      },
+    ];
+    const recursive = inspect(
+      `${source} ALTER TABLE ${prefix}aux.parent ALTER payload TYPE text;`,
+      fields,
+    );
+    expect(recursive.observations).toMatchObject([
+      { field: "fixture-metadata", limit: 16 },
+    ]);
+    expect(recursive.gaps.map(({ reason }) => reason)).toContain(
+      "ambiguous-order",
+    );
+    const local = inspect(
+      `${source} ALTER TABLE ${prefix}ONLY aux.parent ALTER payload TYPE text;`,
+      fields,
+    );
+    expect(local.observations).toMatchObject([
+      { field: "fixture-value", limit: 64 },
+      { field: "fixture-metadata", limit: 16 },
+    ]);
+  },
+);
+
 test("tracks binding order without conflating distinct columns or explicit schemas", () => {
   const text = `
-ALTER TABLE app.records ALTER payload TYPE varchar(64);
-ALTER TABLE app.records ALTER metadata TYPE varchar(12);
-ALTER TABLE alt.records ALTER payload TYPE varchar(8);`;
+ALTER TABLE ONLY app.records ALTER payload TYPE varchar(64);
+ALTER TABLE ONLY app.records ALTER metadata TYPE varchar(12);
+ALTER TABLE ONLY alt.records ALTER payload TYPE varchar(8);`;
   const bindings = [
     { ...column, schema: "app" },
     { ...column, schema: "app", column: "metadata", field: "fixture-metadata" },
