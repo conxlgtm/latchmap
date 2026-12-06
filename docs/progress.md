@@ -36,7 +36,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 28 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `95af9f3d514eff215fae55250ac21c79c7de4c99` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` | [Integrated evidence](#phase-29-integrated-evidence) |
 | 30 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` | [Saved results](#phase-30-saved-results) |
-| 31 | | | | |
+| 31 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` | [Offline HTML](#phase-31-offline-html) |
 | 32 | | | | |
 | 33 | | | | |
 | 34 | | | | |
@@ -652,3 +652,7 @@ An early check caught a change to the legacy unsupported-format diagnostic. The 
 Exact revision `470d864a5cea15701c29e43c580e15463a5407f8` passed `pnpm check` (1,308 tests, 84 files) and `pnpm test:compat:offline`. Tarball SHA-256: `ef08afe5d4f6a229010bec384de59692e9e60322db915409e1db33d1813d5b73`. Browser and print artifacts stay private.
 
 The first independent Sol Max review held because a default print hid experiment assumptions in closed disclosures. The repair puts each control or variant's strategy and profiles beside its results in the reading and print order.
+
+Exact repaired revision `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` passed `pnpm check` (1,308 tests, 84 files) and `pnpm test:compat:offline`. Tarball SHA-256: `4cf5f3f01d66fbe59752ee8fc92c97146b1d5cc04d74969593669a32407573b9`. All 26 cases still passed. Both default print files showed the opportunistic control, deadline-driven variant, its cutoff and profile assumptions without opening a disclosure. The offline browser sent no requests.
+
+A fresh independent GPT-6.2 Sol Max reviewer approved that exact revision. The tested output covers offline viewing and limited sharing, not publication approval or deployment readiness.
