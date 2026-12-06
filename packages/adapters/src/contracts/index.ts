@@ -5,7 +5,8 @@ export {
   summarizeMarginals,
 } from "./cohort-marginals.ts";
 export { assumedCohortPopulation } from "./cohort-variant.ts";
-export { ContractError } from "./error.ts";
+export { ContractError, InventoryLimitError } from "./error.ts";
+export type { InventoryData } from "./inventory-rows.ts";
 export { policyDigests } from "./policy.ts";
 export { parseStrictJson } from "./json.ts";
 export { validatePopulationDefinition } from "./population.ts";

@@ -12,14 +12,24 @@ import {
 export class LocalFileFault extends Error {
   readonly exitCode: 2 | 3 | 130;
   readonly code: string;
+  readonly line?: number;
 
-  constructor(exitCode: 2 | 3 | 130, code: string) {
+  constructor(exitCode: 2 | 3 | 130, code: string, line?: number) {
     super(code);
     this.name = "LocalFileFault";
     this.exitCode = exitCode;
     this.code = code;
+    if (line !== undefined) this.line = line;
   }
 }
+
+class LineConsumerFault extends Error {
+  constructor(cause: unknown) {
+    super("The line consumer refused a record.", { cause });
+  }
+}
+
+const readChunkBytes = 64 * 1024;
 
 // Node does not expose Linux O_PATH. This value is for the Linux x64 ABI.
 const pathOnly = 0o10000000 | constants.O_NOFOLLOW;
@@ -141,6 +151,10 @@ async function withParent<T>(
       await Promise.allSettled([parent.close()]);
     }
   } catch (error) {
+    if (error instanceof LineConsumerFault) {
+      checkAbort(signal);
+      throw error.cause;
+    }
     throw fileFault(error, signal);
   }
 }
@@ -161,16 +175,34 @@ export async function readObservedFile(
     const { bytesRead } = await file.read(
       data,
       offset,
-      Math.min(data.length - offset, 64 * 1024),
+      Math.min(data.length - offset, readChunkBytes),
     );
     checkAbort(signal);
     offset += bytesRead;
-    if (offset > maxBytes) throw new LocalFileFault(3, "input-byte-limit");
-    if (offset > size || (bytesRead === 0 && offset !== size)) {
-      throw new LocalFileFault(3, "input-changed");
-    }
+    checkReadProgress(bytesRead, offset, size, maxBytes);
     if (!bytesRead) break;
   }
+  await checkUnchanged(file, observed, signal);
+  return data.subarray(0, offset);
+}
+
+function checkReadProgress(
+  bytesRead: number,
+  offset: number,
+  size: number,
+  maxBytes: number,
+): void {
+  if (offset > maxBytes) throw new LocalFileFault(3, "input-byte-limit");
+  if (offset > size || (bytesRead === 0 && offset !== size)) {
+    throw new LocalFileFault(3, "input-changed");
+  }
+}
+
+async function checkUnchanged(
+  file: FileHandle,
+  observed: BigIntStats,
+  signal: AbortSignal,
+): Promise<void> {
   const end = await file.stat({ bigint: true });
   checkAbort(signal);
   if (
@@ -180,15 +212,14 @@ export async function readObservedFile(
   ) {
     throw new LocalFileFault(3, "input-changed");
   }
-  return data.subarray(0, offset);
 }
 
-export async function readLocalFile(
+async function withPinnedFile<T>(
   name: string,
-  maxBytes: number,
   signal: AbortSignal,
-  options: { readonly ownerOnly?: boolean } = {},
-): Promise<Uint8Array> {
+  options: { readonly ownerOnly?: boolean },
+  use: (file: FileHandle, info: BigIntStats) => Promise<T>,
+): Promise<T> {
   return withParent(name, false, signal, async (_parent, path) => {
     // O_PATH inspects even devices and FIFOs without opening them for I/O.
     const pin = await open(path, pathOnly);
@@ -204,13 +235,89 @@ export async function readLocalFile(
       await checkFileSystem(pin);
       const file = await open(fdPath(pin), constants.O_RDONLY);
       try {
-        return await readObservedFile(file, info, maxBytes, signal);
+        return await use(file, info);
       } finally {
         await file.close();
       }
     } finally {
       await pin.close();
     }
+  });
+}
+
+export async function readLocalFile(
+  name: string,
+  maxBytes: number,
+  signal: AbortSignal,
+  options: { readonly ownerOnly?: boolean } = {},
+): Promise<Uint8Array> {
+  return withPinnedFile(name, signal, options, (file, info) =>
+    readObservedFile(file, info, maxBytes, signal),
+  );
+}
+
+// The callback must consume the payload before it returns. The reader reuses its buffers.
+export async function forEachLocalLine(
+  name: string,
+  limits: { readonly maxRecordBytes: number; readonly maxStreamBytes: number },
+  signal: AbortSignal,
+  consume: (bytes: Uint8Array, line: number, rawLine: Uint8Array) => void,
+  options: { readonly ownerOnly?: boolean } = {},
+): Promise<void> {
+  return withPinnedFile(name, signal, options, async (file, info) => {
+    const { maxRecordBytes, maxStreamBytes } = limits;
+    if (info.size > maxStreamBytes)
+      throw new LocalFileFault(3, "input-byte-limit");
+    const size = Number(info.size);
+    // Allow one extra byte to detect growth past the observed size.
+    const chunk = Buffer.allocUnsafe(Math.min(readChunkBytes, size + 1));
+    let carry: Buffer<ArrayBuffer> | undefined;
+    let pending = 0;
+    let offset = 0;
+    let line = 1;
+    for (;;) {
+      checkAbort(signal);
+      const { bytesRead } = await file.read(
+        chunk,
+        0,
+        Math.min(chunk.length, size - offset + 1),
+      );
+      checkAbort(signal);
+      offset += bytesRead;
+      checkReadProgress(bytesRead, offset, size, maxStreamBytes);
+      if (bytesRead === 0) break;
+      const data = chunk.subarray(0, bytesRead);
+      let start = 0;
+      while (start < bytesRead) {
+        const lf = data.indexOf(0x0a, start);
+        const end = lf < 0 ? bytesRead : lf + 1;
+        const length = pending + end - start;
+        if (length > maxRecordBytes)
+          throw new LocalFileFault(3, "input-record-limit", line);
+        let record = data.subarray(start, end);
+        if (pending !== 0 || lf < 0) {
+          carry ??= Buffer.allocUnsafe(Math.min(maxRecordBytes, size));
+          carry.set(record, pending);
+          record = carry.subarray(0, length);
+        }
+        if (lf < 0) {
+          pending = length;
+          break;
+        }
+        const delimiter = record[length - 2] === 0x0d ? 2 : 1;
+        try {
+          consume(record.subarray(0, length - delimiter), line, record);
+        } catch (error) {
+          throw new LineConsumerFault(error);
+        }
+        checkAbort(signal);
+        line += 1;
+        pending = 0;
+        start = end;
+      }
+    }
+    await checkUnchanged(file, info, signal);
+    if (pending !== 0) throw new LocalFileFault(2, "unterminated-record", line);
   });
 }
 

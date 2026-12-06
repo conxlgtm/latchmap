@@ -1,5 +1,6 @@
-import { hash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { dirname, join, relative } from "node:path";
+import { InventoryLimitError } from "@latchmap/adapters/account-model";
 import {
   ContractError,
   payloadDigest,
@@ -19,8 +20,9 @@ import {
   simulate,
   type SimulationInput,
 } from "@latchmap/simulator/simulate";
-import { decodeLocalDocument, type DocumentLimits } from "./document-input.ts";
+import { decodeLocalDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
+import { readInventory, type InventoryLimits } from "./inventory-input.ts";
 import type {
   SimulationFileReport,
   SimulationInputArtifact,
@@ -33,7 +35,6 @@ interface Source {
   readonly historyAnchor: string | undefined;
 }
 
-type Limits = DocumentLimits & { readonly maxInventoryBytes: number };
 type CapabilityReference = ScenarioDocument["capabilities"];
 const maxArtifacts = 1_024;
 const maxDocumentBytes = 64 * 1024 * 1024;
@@ -100,7 +101,7 @@ function checkedModel<T>(run: () => T): T {
 export async function runSimulationFile(
   source: Source,
   out: string | undefined,
-  limits: Limits,
+  limits: InventoryLimits,
   signal: AbortSignal,
 ): Promise<SimulationFileReport> {
   const root = dirname(source.path);
@@ -268,32 +269,35 @@ export async function runSimulationFile(
   let model = await bind(input, "", anchor);
   if (source.inventory !== undefined) {
     reserve(source.inventory);
-    const bytes = await readLocalFile(
-      source.inventory,
-      limits.maxInventoryBytes,
-      signal,
-      { ownerOnly: true },
-    );
+    const digest = createHash("sha256");
     try {
+      const inventory = await readInventory(
+        source.inventory,
+        limits,
+        signal,
+        (bytes) => {
+          digest.update(bytes);
+        },
+      );
       model = {
         ...model,
         materializedPopulation: checkedModel(() =>
           materializePopulation(
             model.population,
             model.populationDigest,
-            bytes,
-            { maxDepth: limits.maxDepth },
+            inventory,
           ),
         ),
       };
     } catch (error) {
+      if (error instanceof InventoryLimitError) throw error;
       if (error instanceof ContractError)
         throw new ContractError(error.code, `/inventory${error.path}`);
       throw error;
     }
     overrides.push({
       role: "expanded-inventory",
-      sha256: hash("sha256", bytes, "hex"),
+      sha256: digest.digest("hex"),
     });
   }
   const report = checkedModel(() => simulate(model, signal));

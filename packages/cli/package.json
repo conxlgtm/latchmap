@@ -29,6 +29,7 @@
     "dist/examples/emergency-policy.json",
     "dist/examples/emergency.yaml",
     "dist/examples/es256-retirement.yaml",
+    "dist/examples/inventory-small.json",
     "dist/examples/population-small.json",
     "dist/examples/retirement-control-capabilities.json",
     "dist/examples/retirement-control-emergency-anchor.json",

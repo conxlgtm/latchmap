@@ -6,6 +6,10 @@ const messages = {
   INVALID_UNICODE: "Use valid UTF-8 and Unicode scalar values.",
   INPUT_TOO_LARGE: "Use a file within the declared byte limit.",
   MAX_DEPTH: "Reduce the nesting depth.",
+  MAX_ROWS: "Use an inventory within the row limit.",
+  MAX_ACCOUNTS: "Use an inventory within the account limit.",
+  MAX_ACCOUNT_CHILDREN: "Use an inventory within the per-account record limit.",
+  INVENTORY_MEMORY_LIMIT: "Use a smaller inventory with this reader.",
   INVALID_NUMBER: "Use a finite number within the supported range.",
   INVALID_LIMIT: "Use a supported nonnegative integer limit.",
   NON_JSON_VALUE: "Use only values from the JSON data model.",
@@ -24,6 +28,7 @@ const messages = {
     "Give each credential one owner and one row per relying party.",
   DUPLICATE_METHOD: "Give each method one row per scoped account.",
   DUPLICATE_EVIDENCE: "Give each evidence record a distinct local identifier.",
+  DUPLICATE_SESSION: "Give each session summary one row.",
   DUPLICATE_REFERENCE: "List each evidence reference or dependency only once.",
   ACCOUNT_UNIVERSE_TOO_SMALL:
     "The declared universe cannot be smaller than the observed accounts.",
@@ -84,5 +89,22 @@ export class ContractError extends Error {
     this.name = "ContractError";
     this.code = code;
     this.path = path;
+  }
+}
+
+export type InventoryLimitCode =
+  | "INPUT_TOO_LARGE"
+  | "MAX_DEPTH"
+  | "MAX_ROWS"
+  | "MAX_ACCOUNTS"
+  | "MAX_ACCOUNT_CHILDREN"
+  | "INVENTORY_MEMORY_LIMIT";
+
+export class InventoryLimitError extends ContractError {
+  declare readonly code: InventoryLimitCode;
+
+  constructor(code: InventoryLimitCode, path: string) {
+    super(code, path);
+    this.name = "InventoryLimitError";
   }
 }

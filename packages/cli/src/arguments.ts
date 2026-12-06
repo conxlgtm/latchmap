@@ -52,7 +52,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       throw new CliFault(2, "INVALID_ARGUMENTS");
     switch (flag) {
       case "--input":
-        if (kind !== "validate") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "validate" && kind !== "normalize")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         input = value;
         break;
       case "--population":
@@ -116,6 +117,15 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       default:
         throw new CliFault(2, "INVALID_ARGUMENTS");
     }
+  }
+  if (kind === "normalize") {
+    if (input === undefined)
+      throw new CliFault(2, "NORMALIZE_INPUT_REQUIRED", "/input");
+    if (out === undefined)
+      throw new CliFault(2, "NORMALIZE_OUTPUT_REQUIRED", "/out");
+    if (format !== undefined || noColor)
+      throw new CliFault(2, "INVALID_ARGUMENTS");
+    return { kind, input, out, limits } as const;
   }
   if (kind === "generate") {
     if (

@@ -1,13 +1,20 @@
 import { policyActions } from "@latchmap/core/policy-types";
 import type { z } from "zod";
-import { defaultLimits } from "./budgets.ts";
+import { defaultLimits, type InventoryCountLimits } from "./budgets.ts";
 import { capabilities, registry } from "./capabilities.ts";
 import { documentKind, validated } from "./checked.ts";
 import { cohortMarginals } from "./cohort-marginals.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
-import { ContractError } from "./error.ts";
-import { parseStrictJson } from "./json.ts";
+import { ContractError, InventoryLimitError } from "./error.ts";
+import { decodeInventoryText } from "./inventory.ts";
+import { type InventoryData, isInventoryTable } from "./inventory-rows.ts";
+import {
+  jsonLimit,
+  parseStrictJsonText,
+  peekJsonHeader,
+  readJsonText,
+} from "./json.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
@@ -63,15 +70,33 @@ function isPolicyInteger(path: readonly (string | number)[]) {
 
 export function decodeDocument(
   bytes: Uint8Array,
-  options?: { maxBytes?: number; maxDepth?: number },
+  options?: InventoryCountLimits & {
+    maxBytes?: number;
+    maxDepth?: number;
+    maxInventoryBytes?: number;
+  },
 ): DecodedDocument {
+  const maxBytes = jsonLimit(options?.maxBytes, defaultLimits.maxInputBytes);
+  const maxInventoryBytes = jsonLimit(
+    options?.maxInventoryBytes,
+    defaultLimits.maxInventoryBytes,
+  );
+  const text = readJsonText(bytes, Math.max(maxBytes, maxInventoryBytes));
+  const header = peekJsonHeader(text);
+  if (header.kind === "inventory") {
+    if (bytes.byteLength > maxInventoryBytes)
+      throw new InventoryLimitError("INPUT_TOO_LARGE", "");
+    return decodeInventoryText(text, header.schemaVersion, options);
+  }
+  if (bytes.byteLength > maxBytes)
+    throw new ContractError("INPUT_TOO_LARGE", "");
   let unsafe: Map<string, string> | undefined;
   function note(kind: string, path: string) {
     unsafe ??= new Map();
     if (!unsafe.has(kind)) unsafe.set(kind, path);
   }
-  const input = parseStrictJson(bytes, {
-    ...options,
+  const input = parseStrictJsonText(text, {
+    maxDepth: options?.maxDepth,
     onUnsafeInteger(path) {
       if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
       const scenarioPath = scenarioIntegerPath(path);
@@ -92,6 +117,8 @@ export function decodeDocument(
         note("cohort-marginals", `/marginals/${scope}/accounts`);
       }
       if (root === "summary") {
+        if (scope === "rows" && path.length === 3 && isInventoryTable(table))
+          note("validation", `/summary/rows/${table}`);
         if (scope === "input") {
           if (path.length === 3 && table === "population") {
             note("validation:cohort-marginals", "/summary/input/population");
@@ -217,18 +244,20 @@ export function decodeDocument(
   }
 }
 
-export type DecodedDocument = z.output<
-  | typeof registry
-  | typeof capabilities
-  | typeof policy
-  | typeof policyHistoryAnchor
-  | typeof limits
-  | typeof gate
-  | typeof inventoryManifest
-  | typeof receipt
-  | typeof validation
-  | typeof scenario
-  | typeof scenarioGrid
-  | typeof population
-  | typeof cohortMarginals
->;
+export type DecodedDocument =
+  | InventoryData
+  | z.output<
+      | typeof registry
+      | typeof capabilities
+      | typeof policy
+      | typeof policyHistoryAnchor
+      | typeof limits
+      | typeof gate
+      | typeof inventoryManifest
+      | typeof receipt
+      | typeof validation
+      | typeof scenario
+      | typeof scenarioGrid
+      | typeof population
+      | typeof cohortMarginals
+    >;

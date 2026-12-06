@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { loadAccountModel } from "@latchmap/adapters/account-model";
+import { InventoryLimitError } from "@latchmap/adapters/account-model";
 import {
   canonicalInventoryLines,
   ContractError,
@@ -13,14 +13,15 @@ import {
   LocalFileFault,
   publishFile,
   publishLines,
-  readLocalFile,
 } from "@latchmap/adapters/local-files";
+import { normalizeInventory } from "@latchmap/adapters/normalized-inventory";
 import {
   assess,
   AssessmentError,
   explainAccount,
   type AssessmentInput,
 } from "@latchmap/auditor/assess";
+import { takeAccountBundles } from "@latchmap/core/inventory-model";
 import { policyInstant } from "@latchmap/core/policy-history";
 import { compilePolicy } from "@latchmap/policy/compile";
 import {
@@ -34,6 +35,7 @@ import { renderAssessment } from "./assessment-presentation.ts";
 import { readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
+import { readInventory, readValidationInput } from "./inventory-input.ts";
 import { renderValidation } from "./presentation.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
 import { runSimulationExample } from "./simulation-example.ts";
@@ -49,6 +51,8 @@ interface CommandResult {
 const guidance: Record<string, string> = {
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
+  NORMALIZE_INPUT_REQUIRED: "Supply --input with a private inventory file.",
+  NORMALIZE_OUTPUT_REQUIRED: "Supply --out with a new .ndjson or .jsonl path.",
   ASSESSMENT_INPUT_REQUIRED:
     "Supply --inventory with an owner-only inventory, or select --example. See latchmap assess --help.",
   ASSESSMENT_POLICY_REQUIRED:
@@ -127,6 +131,10 @@ const guidance: Record<string, string> = {
   "unsafe-directory": "Use a private directory owned by the current user.",
   "output-exists": "Choose a new unused output path.",
   "input-byte-limit": "Reduce the file size or use a supported input limit.",
+  "input-record-limit":
+    "Reduce the bytes on this line or use a supported record limit.",
+  "unterminated-record":
+    "Supply a complete finished inventory ending with a newline.",
   "output-byte-limit":
     "Use a supported output limit large enough for the full result.",
   "output-record-limit":
@@ -149,6 +157,7 @@ export function failure(error: unknown, source: Source): CommandResult {
   if (error instanceof ContractError) {
     ({ code, path, message: fix } = error);
     exitCode =
+      error instanceof InventoryLimitError ||
       code === "MAX_DEPTH" ||
       code === "INPUT_TOO_LARGE" ||
       code === "POPULATION_RESOURCE_LIMIT"
@@ -167,6 +176,7 @@ export function failure(error: unknown, source: Source): CommandResult {
     code = error.code;
     exitCode = error.exitCode;
     if (error instanceof CliFault) path = error.path;
+    else if (error.line !== undefined) path = `/lines/${error.line}`;
     if (
       path === "" &&
       (code === "EXPECTED_GATE" ||
@@ -233,20 +243,26 @@ export async function runCommand(
     if (options.out !== undefined) {
       source = "output";
       // Keep the input names reserved even if another process removes a file.
-      const sources =
-        options.kind === "validate"
-          ? [options.input, options.limits, options.gate]
-          : options.kind === "generate"
-            ? [options.population, options.limits]
-            : options.kind === "simulate"
-              ? [options.limits]
-              : [
-                  options.policy,
-                  options.limits,
-                  options.source.kind === "inventory"
-                    ? options.source.path
-                    : undefined,
-                ];
+      const sources = [options.limits];
+      switch (options.kind) {
+        case "validate":
+          sources.push(options.input, options.gate);
+          break;
+        case "normalize":
+          sources.push(options.input);
+          break;
+        case "generate":
+          sources.push(options.population);
+          break;
+        case "assess":
+          sources.push(options.policy);
+          if (options.source.kind === "inventory")
+            sources.push(options.source.path);
+          break;
+        case "simulate":
+          // The scenario reader also reserves the files named by the scenario.
+          break;
+      }
       for (const name of sources) {
         if (name !== undefined && relative(name, options.out) === "")
           throw new CliFault(2, "output-exists");
@@ -254,6 +270,16 @@ export async function runCommand(
     }
     source = "limits";
     const limits = await readLimits(options.limits, signal);
+    if (options.kind === "normalize") {
+      source = "input";
+      const input = await readInventory(options.input, limits, signal);
+      const normalized = normalizeInventory(input);
+      source = "output";
+      await setImmediate();
+      checkSignal(signal);
+      await publishLines(options.out, normalized.lines(), limits, signal);
+      return { exitCode: 0, stdout: "", stderr: "" };
+    }
     if (options.kind === "generate") {
       source = "input";
       const population = await readDocument(options.population, limits, signal);
@@ -296,7 +322,7 @@ export async function runCommand(
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
       source = "input";
-      const document = await readDocument(options.input, limits, signal, true);
+      const document = await readValidationInput(options.input, limits, signal);
       source = "output";
       ({ text, failedGate } = renderValidation(
         document,
@@ -330,17 +356,9 @@ export async function runCommand(
       if (options.source.kind === "example") {
         input = exampleAssessment(options.source.name, policy, limits);
       } else {
-        const bytes = await readLocalFile(
-          options.source.path,
-          limits.maxInventoryBytes,
-          signal,
-          { ownerOnly: true },
+        const inventory = takeAccountBundles(
+          await readInventory(options.source.path, limits, signal),
         );
-        checkSignal(signal);
-        const inventory = loadAccountModel(bytes, {
-          maxBytes: limits.maxInventoryBytes,
-          maxDepth: limits.maxDepth,
-        });
         const scopes = inventory.snapshot.scope;
         if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");
         if (

@@ -14,6 +14,8 @@ export const limits = z.strictObject({
   maxRecordBytes: budget(defaultLimits.maxRecordBytes),
   maxStreamBytes: budget(defaultLimits.maxStreamBytes),
   maxDepth: budget(defaultLimits.maxDepth),
+  maxRows: budget(defaultLimits.maxRows),
+  maxAccounts: budget(defaultLimits.maxAccounts),
   maxOutputBytes: budget(defaultLimits.maxOutputBytes),
 });
 

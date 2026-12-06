@@ -21,6 +21,8 @@ const ceilings = {
   maxRecordBytes: 1048576,
   maxStreamBytes: 4294967296,
   maxDepth: 32,
+  maxRows: 10000000,
+  maxAccounts: 2000000,
   maxOutputBytes: 33554432,
 };
 

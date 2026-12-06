@@ -85,7 +85,7 @@ function compareIds(a: readonly string[], b: readonly string[]): number {
   return a.length - b.length;
 }
 
-function compareSessions(a: Session, b: Session): number {
+export function compareSessions(a: Session, b: Session): number {
   return (
     compare(a.authority, b.authority) ||
     compare(a.since, b.since) ||

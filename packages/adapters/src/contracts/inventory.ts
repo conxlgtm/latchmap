@@ -1,6 +1,23 @@
 import { matchesCredential } from "@latchmap/core/inventory-model";
-import type { ContractCode } from "./error.ts";
-import { inventoryRows, type InventoryData } from "./inventory-rows.ts";
+import { schemaRevision } from "@latchmap/core/vocabulary";
+import {
+  defaultLimits,
+  type InventoryCountLimits,
+  maxAccountChildren,
+} from "./budgets.ts";
+import { documentKind, validated } from "./checked.ts";
+import {
+  ContractError,
+  type ContractCode,
+  InventoryLimitError,
+} from "./error.ts";
+import {
+  type InventoryData,
+  inventoryPointer,
+  inventoryRows,
+  isInventoryTable,
+} from "./inventory-rows.ts";
+import { jsonLimit, parseStrictJsonText } from "./json.ts";
 import {
   isCredentialClaim,
   isMethodClaim,
@@ -27,10 +44,28 @@ function earliestOrigin(row: Credential) {
   return null;
 }
 
-export const inventory = inventoryRows.superRefine((data, ctx) => {
-  function issue(message: ContractCode, ...path: (string | number)[]) {
-    ctx.addIssue({ code: "custom", message, path });
-  }
+type InventoryIssue = (
+  message: ContractCode,
+  ...path: (string | number)[]
+) => void;
+
+export function addInventoryChild(
+  counts: Map<string, number>,
+  rp: string,
+  account: string,
+): boolean {
+  const owner = scoped(rp, account);
+  const count = counts.get(owner) ?? 0;
+  if (count >= maxAccountChildren) return false;
+  counts.set(owner, count + 1);
+  return true;
+}
+
+export function checkInventory(
+  data: InventoryData,
+  issue: InventoryIssue,
+  countedChildren?: Map<string, number>,
+): void {
   const { snapshot } = data;
   const scopes = new Set(snapshot.scope);
   const accounts = new Set<string>();
@@ -38,6 +73,37 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
   const methods = new Set<string>();
   const methodOwnerCounts = new Map<string, number>();
   const evidence = new Map<string, Evidence>();
+  const children = countedChildren ?? new Map<string, number>();
+  const inheritedEvidence = new Map<string, Set<Evidence>>();
+
+  function checkChild(
+    rp: string,
+    account: string,
+    table: Table | "evidence",
+    index: number,
+  ) {
+    if (!addInventoryChild(children, rp, account))
+      issue("MAX_ACCOUNT_CHILDREN", table, index);
+  }
+
+  function addInheritedEvidence(
+    table: Table,
+    index: number,
+    row: Owner,
+    record: Evidence,
+  ) {
+    if (record.account !== undefined) return;
+    const key = scoped(row.rp, row.account);
+    let assigned = inheritedEvidence.get(key);
+    if (assigned === undefined) {
+      assigned = new Set();
+      inheritedEvidence.set(key, assigned);
+    }
+    if (!assigned.has(record)) {
+      checkChild(row.rp, row.account, table, index);
+      assigned.add(record);
+    }
+  }
 
   for (const [i, row] of data.accounts.entries()) {
     if (!scopes.has(row.rp)) issue("UNDECLARED_RP", "accounts", i, "rp");
@@ -61,8 +127,12 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
 
   function checkOwner(table: Table, i: number, row: Owner) {
     if (!scopes.has(row.rp)) issue("UNDECLARED_RP", table, i, "rp");
-    else if (!accounts.has(scoped(row.rp, row.account)))
-      issue("UNKNOWN_ACCOUNT", table, i, "account");
+    else {
+      const key = scoped(row.rp, row.account);
+      if (!accounts.has(key)) issue("UNKNOWN_ACCOUNT", table, i, "account");
+      else if (countedChildren === undefined)
+        checkChild(row.rp, row.account, table, i);
+    }
   }
   for (const [i, row] of data.credentials.entries()) {
     checkOwner("credentials", i, row);
@@ -90,10 +160,14 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
         issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "scope", "rp");
       else if (!accounts.has(scoped(rp, record.account)))
         issue("UNKNOWN_ACCOUNT", "evidence", i, "account");
-      else if (isCredentialClaim(record.claim)) {
-        const credential = credentials.get(scoped(rp, record.subject));
-        if (credential !== undefined && credential.account !== record.account)
-          issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "account");
+      else {
+        if (countedChildren === undefined)
+          checkChild(rp, record.account, "evidence", i);
+        if (isCredentialClaim(record.claim)) {
+          const credential = credentials.get(scoped(rp, record.subject));
+          if (credential !== undefined && credential.account !== record.account)
+            issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "account");
+        }
       }
     }
     if (record.at > snapshot.asOf)
@@ -121,7 +195,10 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
           record.subject !== subject)
       )
         issue("EVIDENCE_SCOPE_MISMATCH", table, i, "evidence");
-      else visit?.(record);
+      else {
+        addInheritedEvidence(table, i, row, record);
+        visit?.(record);
+      }
     }
   }
   function checkLatest(
@@ -236,6 +313,7 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
           "authority",
           "evidence",
         );
+      else addInheritedEvidence("credentials", i, row, record);
     } else {
       const origin = credentials.get(
         scoped(authority.rp, authority.credential),
@@ -306,8 +384,17 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     )
       issue("MISSING_PATH_EVIDENCE", "methods", i, "evidence");
   }
+  const sessions = new Set<string>();
+  let sessionCount = 0;
   for (const [i, row] of data.sessions.entries()) {
     checkOwner("sessions", i, row);
+    // Aliases, normalized times and exposure states exclude the separator.
+    const key = `${row.rp}|${row.account}|${row.authority ?? ""}|${row.since ?? ""}|${row.until ?? ""}|${row.incidentExposure}|${row.count}|${row.evidence.join(",")}`;
+    if (sessions.has(key)) issue("DUPLICATE_SESSION", "sessions", i);
+    sessions.add(key);
+    if (row.count > Number.MAX_SAFE_INTEGER - sessionCount)
+      issue("INVALID_NUMBER", "sessions", i, "count");
+    else sessionCount += row.count;
     if (row.since !== null && row.since > snapshot.asOf)
       issue("INVALID_CHRONOLOGY", "sessions", i, "since");
     if (row.since !== null && row.until !== null && row.until <= row.since)
@@ -326,4 +413,72 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     }
     checkReferences("sessions", i, row, row.account);
   }
+}
+
+export const inventory = inventoryRows.superRefine((data, ctx) => {
+  checkInventory(data, (message, ...path) => {
+    ctx.addIssue({ code: "custom", message, path });
+  });
 });
+
+export function checkedInventoryCounts(limits?: InventoryCountLimits) {
+  return {
+    maxRows: jsonLimit(limits?.maxRows, defaultLimits.maxRows),
+    maxAccounts: jsonLimit(limits?.maxAccounts, defaultLimits.maxAccounts),
+  };
+}
+
+export function rejectInventoryIssue(code: ContractCode, path: string): never {
+  if (code === "MAX_ACCOUNT_CHILDREN")
+    throw new InventoryLimitError(code, path);
+  throw new ContractError(code, path);
+}
+
+export function parseInventoryText(
+  text: string,
+  options: Parameters<typeof parseStrictJsonText>[1],
+): unknown {
+  try {
+    return parseStrictJsonText(text, options);
+  } catch (error) {
+    if (error instanceof ContractError && error.code === "MAX_DEPTH")
+      throw new InventoryLimitError(error.code, error.path);
+    throw error;
+  }
+}
+
+export function decodeInventoryText(
+  text: string,
+  version: string | undefined,
+  options?: InventoryCountLimits & { maxDepth?: number },
+): InventoryData {
+  const { maxRows, maxAccounts } = checkedInventoryCounts(options);
+  if (version !== undefined && version !== schemaRevision)
+    throw new ContractError("UNSUPPORTED_VERSION", "/schemaVersion");
+  let rows = 0;
+  let badNumber: string | undefined;
+  const value = parseInventoryText(text, {
+    maxDepth: options?.maxDepth,
+    pointer: inventoryPointer,
+    beforeTopLevelArrayItem(table, index) {
+      if (!isInventoryTable(table)) return;
+      if (rows >= maxRows)
+        throw new InventoryLimitError("MAX_ROWS", `/${table}/${index}`);
+      if (table === "accounts" && index >= maxAccounts)
+        throw new InventoryLimitError("MAX_ACCOUNTS", `/accounts/${index}`);
+      rows++;
+    },
+    onUnsafeInteger(path) {
+      badNumber ??= inventoryPointer(path);
+    },
+  });
+  if (documentKind(value) !== "inventory")
+    throw new ContractError("INVALID_DOCUMENT", "/kind");
+  if (badNumber !== undefined)
+    throw new ContractError("INVALID_NUMBER", badNumber);
+  const data = validated(inventoryRows, value);
+  checkInventory(data, (code, ...path) =>
+    rejectInventoryIssue(code, inventoryPointer(path)),
+  );
+  return data;
+}

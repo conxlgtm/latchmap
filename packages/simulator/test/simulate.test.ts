@@ -1,3 +1,4 @@
+import { decodeAccountInventory } from "@latchmap/adapters/account-model";
 import {
   assumedCohortPopulation,
   decodeDocument,
@@ -236,7 +237,7 @@ test("the authored expanded inventory and lazy cohort have identical counts in b
   const materializedPopulation = materializePopulation(
     input.population,
     input.populationDigest,
-    bytes,
+    decodeAccountInventory(bytes),
   );
   const cohort = simulate(input);
   expect(simulate({ ...input, materializedPopulation })).toEqual(cohort);

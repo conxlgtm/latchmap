@@ -6,7 +6,8 @@
   "exports": {
     "./contracts": "./src/contracts/index.ts",
     "./account-model": "./src/account-model.ts",
-    "./local-files": "./src/local-files.ts"
+    "./local-files": "./src/local-files.ts",
+    "./normalized-inventory": "./src/normalized-inventory.ts"
   },
   "dependencies": {
     "@latchmap/core": "workspace:*",

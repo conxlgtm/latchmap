@@ -1,3 +1,4 @@
+import type { InventoryData } from "@latchmap/adapters/account-model";
 import {
   type DecodedDocument,
   payloadDigest,
@@ -5,6 +6,10 @@ import {
   validationFacts,
   type ValidationSummary,
 } from "@latchmap/adapters/contracts";
+import {
+  inventoryTables,
+  normalizeInventory,
+} from "@latchmap/adapters/normalized-inventory";
 
 type Gate = Extract<DecodedDocument, { kind: "gate" }>;
 type Validation = Extract<DecodedDocument, { kind: "validation" }>;
@@ -28,11 +33,48 @@ function withFacts<
   } as const;
 }
 
+function accountPathCoverage({
+  accounts,
+}: InventoryData): InventoryData["snapshot"]["coverage"]["accounts"] {
+  let unknown = false;
+  for (const { coverage } of accounts) {
+    if (coverage === "inherit") continue;
+    if (
+      coverage.credentials === "partial" ||
+      coverage.alternatives === "partial" ||
+      coverage.recovery === "partial"
+    )
+      return "partial";
+    unknown ||=
+      coverage.credentials === "unknown" ||
+      coverage.alternatives === "unknown" ||
+      coverage.recovery === "unknown";
+  }
+  return unknown ? "unknown" : "complete";
+}
+
 function validation(
   document: DecodedDocument,
   gate: Gate | undefined,
 ): Validation {
   switch (document.kind) {
+    case "inventory":
+      return withFacts(gate, document.kind, {
+        basis: "inventory",
+        asOf: document.snapshot.asOf,
+        declaredScopes: document.snapshot.scope.length,
+        declaredAccountUniverse: document.snapshot.accountUniverse,
+        declaredCoverage: document.snapshot.coverage,
+        accountPathCoverage: accountPathCoverage(document),
+        rows: {
+          accounts: document.accounts.length,
+          credentials: document.credentials.length,
+          methods: document.methods.length,
+          evidence: document.evidence.length,
+          sessions: document.sessions.length,
+        },
+        semanticDigest: normalizeInventory(document).digest(),
+      });
     case "inventory-manifest":
       return withFacts(gate, document.kind, {
         basis: "manifest-declarations",
@@ -87,7 +129,17 @@ export function renderValidation(
     `Document: ${result.inputKind}`,
     `Execution: ${disposition.execution}. Evidence: ${disposition.evidence}. Decision: ${disposition.decision}. Gate: ${disposition.gate}.`,
   ];
-  if (summary.basis === "manifest-declarations") {
+  if (summary.basis === "inventory") {
+    lines.push(
+      `Snapshot: ${summary.asOf}. Scopes: ${summary.declaredScopes}. Declared account universe: ${summary.declaredAccountUniverse ?? "unknown"}.`,
+      `Account path coverage: ${summary.accountPathCoverage}.`,
+    );
+    for (const table of inventoryTables)
+      lines.push(
+        `${table}: ${summary.rows[table]} rows, ${summary.declaredCoverage[table]} declared coverage.`,
+      );
+    lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
+  } else if (summary.basis === "manifest-declarations") {
     lines.push(
       `Declared scopes: ${summary.declaredScopes}. Declared files: ${summary.declaredFileCount}. Declared account universe: ${summary.declaredAccountUniverse ?? "unknown"}.`,
     );

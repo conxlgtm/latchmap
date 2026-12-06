@@ -248,6 +248,7 @@ for (const doc of [
   "account-model",
   "policy",
   "capabilities",
+  "organization-export",
 ]) {
   const path = join(dist, "docs", `${doc}.md`);
   const text = readFileSync(path, "utf8");
@@ -584,6 +585,59 @@ assert.equal(
   smallPopulation.accountTotal,
 );
 
+const importFile = "import.json";
+const normalizedFile = "normalized.ndjson";
+writeFileSync(
+  join(consumer, importFile),
+  readFileSync(join(dist, "examples", "inventory-small.json")),
+  { mode: 0o600 },
+);
+const normalized = spawnSync(
+  "strace",
+  [
+    ...traceArgs,
+    installed,
+    "normalize",
+    "--input",
+    importFile,
+    "--out",
+    normalizedFile,
+  ],
+  { ...cwd, stdio: ["ignore", traceOut.fd, traceErr.fd] },
+);
+assert.equal(normalized.status, 0);
+assert.equal(readFileSync(trace, "utf8").trim(), "");
+assert.equal((await traceOut.stat()).size, 0);
+assert.equal((await traceErr.stat()).size, 0);
+const importSummary = scenarioOutput(importFile);
+assert.equal(importSummary, scenarioOutput(normalizedFile));
+assert.partialDeepStrictEqual(JSON.parse(importSummary), {
+  inputKind: "inventory",
+  summary: {
+    rows: { accounts: 2, credentials: 0, methods: 0, evidence: 0, sessions: 0 },
+  },
+});
+const compareInventory = (name: string) =>
+  execFileSync(
+    process.execPath,
+    [
+      ...restricted,
+      installed,
+      "assess",
+      "--inventory",
+      name,
+      "--policy",
+      "cutoff.json",
+    ],
+    cwd,
+  );
+const importedAssessment = compareInventory(importFile);
+assert.equal(importedAssessment, compareInventory(normalizedFile));
+assert.partialDeepStrictEqual(JSON.parse(importedAssessment), {
+  population: { included: 2, declared: 2 },
+  current: { buckets: { T: 0, O: 0, R: 0, N: 2, U: 0 } },
+});
+
 console.log(
   JSON.stringify({
     probe: "offline-cli-install",
@@ -600,5 +654,7 @@ console.log(
       "deadline and emergency synthetic examples from the installed CLI with no network grant",
     generation:
       "equivalent JSON and YAML scenarios; byte-identical synthetic lines with network denied",
+    inventory:
+      "JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
   }),
 );

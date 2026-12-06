@@ -31,6 +31,7 @@ const docs = [
   "account-model.md",
   "policy.md",
   "capabilities.md",
+  "organization-export.md",
 ];
 const examples = [
   "cohort-marginals.json",
@@ -38,6 +39,7 @@ const examples = [
   "emergency-policy.json",
   "emergency.yaml",
   "es256-retirement.yaml",
+  "inventory-small.json",
   "population-small.json",
   "retirement-control-capabilities.json",
   "retirement-control-emergency-anchor.json",

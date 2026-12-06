@@ -20,6 +20,8 @@ The [v1 schemas](../schemas/v1/) come from the strict runtime decoders. A recogn
 - Evidence records name one claim, subject, source, time, and scope. In each scope dimension, `null` means unknown and `{"state":"not-applicable"}` means the dimension does not apply. Neither is the string alias `not-applicable`. Observations require a physical, virtual-browser, software-protocol, server-only, or storage-only subtype. Other evidence classes require a null subtype. A high-confidence assumption is still an assumption. `complete`, `partial`, and `unknown` describe coverage. `supported`, `unsupported`, `unknown`, and `conflict` describe an operation, not an entire device.
 - A manifest names each table file and its coverage. A complete table must have a file, even when it has no rows. Reject duplicate RP scopes. The account universe can remain unknown. A receipt records runtime, OS, build, timing, resource observations, raw artifact hashes, warnings, and a versioned command recipe. Input and output flags must refer to a hashed artifact in the corresponding role. Neither document authorizes an operation.
 
+To prepare an approved snapshot outside LatchMap, see the [organization export guide](organization-export.md).
+
 ## Canonical bytes
 
 Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JSON. Object keys follow UTF-16 code-unit order. Alias sets use byte order; the reader sorts manifest scope aliases. Preserve order where it changes meaning, including command arguments and policy preferences. Normalize dates before hashing. Do not reorder arbitrary arrays or normalize Unicode text.
@@ -27,6 +29,8 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 - Bounded payload: SHA-256 over `latchmap:payload:v1:<domain>` plus LF, canonical JSON, then LF.
 - Normalized records: SHA-256 over `latchmap:records:v1:<domain>` plus LF, the canonical semantic header plus LF, then each canonical record plus LF in its declared order.
 - A raw artifact hash covers the original file bytes with no prefix. Keep raw hashes and run measurements in the receipt. Do not include them in the semantic payload. A digest checks integrity against a trusted reference; it does not authenticate the source.
+
+Inventory records sort by RP alias, then by table in the order accounts, credentials, methods, evidence, sessions. Unscoped evidence sorts first. Account, credential and evidence rows use their own aliases as keys. Methods sort by account and method. Sessions sort by account, authority, start, end, exposure, count and evidence references. Unknown session keys sort first. An identical normalized inventory has one semantic digest in JSON and line form.
 
 In a source checkout, `fixtures/contracts/digest-vectors.json` pins the exact bytes and hashes. The independent checker `tools/reference-contract-digests.py` uses `rfc8785` 0.1.4 and `hashlib`. It checks the vectors without updating them. Independent Ajv tests run the exported draft 2020-12 schemas. Cross-field checks, such as a reversed receipt interval, still require the runtime reader.
 
@@ -65,7 +69,7 @@ The simulator takes a validated synthetic population and the artifacts named by 
 
 Use `--history-anchor PATH` only with an independently approved [policy history anchor](../schemas/v1/policy-history-anchor.schema.json). Only an explicit operator input can provide continuity. If incident history is unverified, the report marks the evidence incomplete. A digest match does not give an operator authority to change a policy.
 
-For one scenario, `--inventory PATH` may provide a small owner-only expanded synthetic JSON inventory with the same scope, identities and facts as the declared population. The input receipt records this override and its raw SHA-256. No provider export or customer inventory is accepted. These overrides do not apply to grids. `--out NEW_PATH` saves a new private report. For automation use `--format json` and keep the assumptions, scope, and comparable observation times with the counts.
+For one scenario, `--inventory PATH` may provide a small owner-only expanded synthetic JSON or NDJSON inventory with the same scope, identities and facts as the declared population. The input receipt records this override and its raw SHA-256. No provider export or customer inventory is accepted. These overrides do not apply to grids. `--out NEW_PATH` saves a new private report. For automation use `--format json` and keep the assumptions, scope, and comparable observation times with the counts.
 
 | Strategy | Modeled enrollment opportunities |
 | --- | --- |
@@ -120,7 +124,7 @@ The [cohort marginals contract](../schemas/v1/cohort-marginals.schema.json) repo
 
 Do not pass marginal totals as an account population. For a synthetic what-if, use an `allocation` of kind `assumed-pair-overlap`. Embed the `report`, its semantic digest, the pair IDs in byte order, and one overlap. The report must match the population scope, observation time and total. Match the `both`, `left-only`, `right-only` and `neither` strata to the split; omit empty cells. The overlap must fit the pair bounds and all reported disjoint claims. Other claims can tighten the pair bounds, which use the two counts alone. No automatic multiplication supplies the split. The simulator verifies the report digest and derives the source label, pair totals, bounds and four assumed counts in `analysis.populationAllocation`. The digest establishes consistency with the report, not its accuracy or the source's authority. Replicate results describe modeled variation, not uncertainty about real cohort membership.
 
-The workspace simulator and the CLI override check a small expanded synthetic inventory against a joint population with the same scoped aliases and table order. They check the header and every normalized row before admitting the inventory to the same engine. In expanded accounts, `sessionCoverage: "complete"` records a known list even when empty. Omission is unknown. A declared `operationalGroup` travels with its account row. This check does not import a customer inventory or fill in unknown evidence.
+The workspace simulator and the CLI override check a small expanded synthetic inventory against a joint population. They require the same header and scoped rows, regardless of input order. In expanded accounts, `sessionCoverage: "complete"` records a known list even when empty. Omission is unknown. A declared `operationalGroup` travels with its account row. This check does not import a customer inventory or fill in unknown evidence.
 
 ### Operational failures
 
@@ -174,13 +178,17 @@ Use the same population, RP, snapshot, horizon, goal and draw version. Within ea
 
 ## Command-line files
 
-`validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.
+`validate --input PATH` checks one document. For a manifest it checks declarations, not the referenced CSV files. For an inventory it checks all rows and references and reports the observed row counts, declared coverage, snapshot and semantic digest. `--gate FILE` can require complete recorded coverage or a known account universe. Missing or inapplicable evidence fails a required condition. A valid partial inventory is not a failed import.
 
-`assess --inventory PATH --policy PATH` reads one owner-only JSON inventory. The policy must use its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. `maxInventoryBytes` can lower the separate 16 MiB inventory ceiling. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
+`normalize --input PATH --out NEW_PATH` checks a private inventory and saves a new canonical line file. It does not overwrite inputs, output rows to stdout, or interpret access. Use `.ndjson` or `.jsonl` for a line file. The first line is the [inventory header](../schemas/v1/inventory-line-header.schema.json). Each later line is a [table and row](../schemas/v1/inventory-line-record.schema.json). Use one strict JSON value per line, LF or CRLF, and a final newline. Canonical output uses LF. Blank lines, malformed tails and invalid references fail the whole import.
+
+`assess --inventory PATH --policy PATH` reads one owner-only JSON or NDJSON inventory. The policy must match its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
 
 For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=ALIAS`. Keep `--out` and the correct RP for any private account explanation.
 
-`generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout. The first line carries `kind`, `schemaVersion`, and `snapshot`. Each following line carries a `table` and one `row`. `maxRecordBytes` and `maxStreamBytes` can lower the ceilings of 1 MiB per line and 4 GiB for the file. The current assessment accepts only single-document JSON, not line inventories.
+`generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout.
+
+`--limits FILE` can lower the configuration, JSON inventory, line record, stream, depth and output ceilings. Budgets must be positive. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per line including its delimiter, and 4 GiB per stream. Import limits include `maxRows` (10 million), `maxAccounts` (2 million), and 4,096 child records per account. The line reader also refuses more than 32 MiB of line payloads or 100,000 rows in memory. It does not silently sample. Use a separate bounded snapshot instead of splitting an account across unrelated reports.
 
 Only scenario files accept YAML (`.yaml` or `.yml`). They use the same schema and semantic fingerprint as equivalent JSON. YAML cannot contain aliases, anchors, explicit tags, or merge keys. Declare `capabilityChanges` even when there are none, and select the output `granularity`. Scenario validation checks reference syntax and declared digests; it does not open referenced files, evaluate readiness, or simulate events.
 

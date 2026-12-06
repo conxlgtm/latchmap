@@ -120,10 +120,42 @@ const session = z.strictObject({
   evidence: references,
 });
 
-export const inventoryRows = z.strictObject({
+export const inventoryLineHeader = z.strictObject({
   kind: z.literal("inventory"),
   schemaVersion,
   snapshot: inventoryManifest.shape.snapshot,
+});
+
+export const inventoryTables = [
+  "accounts",
+  "credentials",
+  "methods",
+  "evidence",
+  "sessions",
+] as const;
+
+export type InventoryTable = (typeof inventoryTables)[number];
+
+export function isInventoryTable(field: unknown): field is InventoryTable {
+  return inventoryTables.some((table) => table === field);
+}
+
+function lineRecord<T extends InventoryTable, Row extends z.ZodType>(
+  table: T,
+  row: Row,
+) {
+  return z.strictObject({ table: z.literal(table), row });
+}
+
+export const inventoryLineRecord = z.discriminatedUnion("table", [
+  lineRecord("accounts", account),
+  lineRecord("credentials", credential),
+  lineRecord("methods", method),
+  lineRecord("evidence", inventoryEvidence),
+  lineRecord("sessions", session),
+]);
+
+export const inventoryRows = inventoryLineHeader.extend({
   accounts: z.array(account),
   credentials: z.array(credential),
   methods: z.array(method),
@@ -134,3 +166,28 @@ export const inventoryRows = z.strictObject({
 });
 
 export type InventoryData = z.output<typeof inventoryRows>;
+
+// Lexical errors precede shape validation. Never include unknown member names.
+const wireFields = new Set(
+  (
+    "kind schemaVersion snapshot asOf scope sourceClass accountUniverse coverage " +
+    "accounts credentials methods evidence sessions mappingRevision aliasNamespace " +
+    "table row rp account assurance alternatives recovery cohort activity " +
+    "lastActivity criticality deviceProfile environment sessionCoverage " +
+    "operationalGroup credential alg state persisted usable lastAssertion " +
+    "keyType curve createdAt backupEligible backupState discoverable storage " +
+    "lastUsedAt algorithm authority method status independent lastVerified " +
+    "expiresAt available dependencyGroup algorithms factors count since until " +
+    "incidentExposure id claim subject source at outcome confidence rationale " +
+    "artifactDigest class subtype"
+  ).split(" "),
+);
+
+export function inventoryPointer(path: readonly (string | number)[]): string {
+  let pointer = "";
+  for (const part of path) {
+    if (typeof part === "string" && !wireFields.has(part)) break;
+    pointer += `/${part}`;
+  }
+  return pointer;
+}

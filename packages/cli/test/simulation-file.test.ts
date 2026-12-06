@@ -207,28 +207,37 @@ test("records an equivalent private expanded override without changing results",
   };
   const expanded = join(temp.path, "expanded.json");
   writeFileSync(expanded, JSON.stringify(document), { mode: 0o600 });
-  const response = await run(
-    "--scenario",
-    path(planned),
-    "--inventory",
-    expanded,
+  const lines = join(temp.path, "expanded.ndjson");
+  const normalized = await runCommand(
+    ["normalize", "--input", expanded, "--out", lines],
+    new AbortController().signal,
   );
-  expect(response).toMatchObject({ exitCode: 0, stderr: "" });
-  const actual = scenarioResult(response.stdout);
+  expect(normalized).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  writeFileSync(lines, readFileSync(lines, "utf8").replaceAll("\n", "\r\n"));
   const expected = scenarioResult(
     (await run("--scenario", path(planned))).stdout,
   );
-  expect(actual.replicates).toEqual(expected.replicates);
-  expect(actual.populationDigest).toBe(expected.populationDigest);
-  expect(actual.inputReceipt).toMatchObject({
-    population: "expanded-synthetic",
-    overrides: [
-      {
-        role: "expanded-inventory",
-        sha256: createHash("sha256")
-          .update(readFileSync(expanded))
-          .digest("hex"),
-      },
-    ],
-  });
+  for (const inventory of [expanded, lines]) {
+    const response = await run(
+      "--scenario",
+      path(planned),
+      "--inventory",
+      inventory,
+    );
+    expect(response).toMatchObject({ exitCode: 0, stderr: "" });
+    const actual = scenarioResult(response.stdout);
+    expect(actual.replicates).toEqual(expected.replicates);
+    expect(actual.populationDigest).toBe(expected.populationDigest);
+    expect(actual.inputReceipt).toMatchObject({
+      population: "expanded-synthetic",
+      overrides: [
+        {
+          role: "expanded-inventory",
+          sha256: createHash("sha256")
+            .update(readFileSync(inventory))
+            .digest("hex"),
+        },
+      ],
+    });
+  }
 });

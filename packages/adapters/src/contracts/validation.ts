@@ -1,8 +1,15 @@
 import { z } from "zod";
+import { defaultLimits } from "./budgets.ts";
 import { marginalSummary } from "./cohort-marginals.ts";
 import { condition, type GateCondition, metricConditions } from "./controls.ts";
 import { inventoryManifest } from "./documents.ts";
-import { count, schemaVersion, sha256Hex } from "./wire.ts";
+import {
+  count,
+  coverage as coverageLevel,
+  schemaVersion,
+  sha256Hex,
+  utc,
+} from "./wire.ts";
 
 const structure = z.strictObject({ basis: z.literal("document-structure") });
 const fingerprintSummary = structure.extend({ semanticDigest: sha256Hex });
@@ -32,12 +39,53 @@ const manifestSummary = z
       ctx.addIssue({ code: "custom", path: ["declaredFileCount"] });
   });
 
+const inventorySummary = z
+  .strictObject({
+    basis: z.literal("inventory"),
+    asOf: utc,
+    declaredScopes: count.min(1),
+    declaredAccountUniverse: count.nullable(),
+    declaredCoverage,
+    accountPathCoverage: coverageLevel,
+    rows: z.strictObject({
+      accounts: count.max(defaultLimits.maxAccounts),
+      credentials: count.max(defaultLimits.maxRows),
+      methods: count.max(defaultLimits.maxRows),
+      evidence: count.max(defaultLimits.maxRows),
+      sessions: count.max(defaultLimits.maxRows),
+    }),
+    semanticDigest: sha256Hex,
+  })
+  .superRefine((summary, ctx) => {
+    const total = summary.declaredAccountUniverse;
+    if (
+      total !== null &&
+      (summary.rows.accounts > total ||
+        (summary.declaredCoverage.accounts === "complete" &&
+          summary.rows.accounts < total))
+    )
+      ctx.addIssue({ code: "custom", path: ["rows", "accounts"] });
+    if (
+      Object.values(summary.rows).reduce((sum, rows) => sum + rows, 0) >
+      defaultLimits.maxRows
+    )
+      ctx.addIssue({ code: "custom", path: ["rows"] });
+    if (summary.rows.accounts === 0) {
+      for (const name of ["credentials", "methods", "sessions"] as const)
+        if (summary.rows[name] !== 0)
+          ctx.addIssue({ code: "custom", path: ["rows", name] });
+      if (summary.accountPathCoverage !== "complete")
+        ctx.addIssue({ code: "custom", path: ["accountPathCoverage"] });
+    }
+  });
+
 export type ValidationSummary = z.output<
   | typeof structure
   | typeof fingerprintSummary
   | typeof receiptSummary
   | typeof gateSummary
   | typeof manifestSummary
+  | typeof inventorySummary
   | typeof marginalSummary
 >;
 
@@ -48,6 +96,23 @@ const marginalNotice =
 const manifestNotice =
   "Manifest declarations only. No table files were opened. Readiness was not assessed.";
 const partialNotice = `Incomplete evidence. ${manifestNotice}` as const;
+const inventoryNotice =
+  "Inventory structure and recorded coverage only. Readiness was not assessed.";
+const partialInventoryNotice =
+  `Incomplete evidence. ${inventoryNotice}` as const;
+
+function validationNotice(basis: ValidationSummary["basis"], partial: boolean) {
+  switch (basis) {
+    case "inventory":
+      return partial ? partialInventoryNotice : inventoryNotice;
+    case "manifest-declarations":
+      return partial ? partialNotice : manifestNotice;
+    case "marginal-bounds":
+      return marginalNotice;
+    case "document-structure":
+      return structuralNotice;
+  }
+}
 const verdict = condition.extend({
   actual: z.union([z.boolean(), z.enum(["unknown", "not-applicable"])]),
   reason: z.enum([
@@ -68,8 +133,12 @@ export function validationFacts(
   let coverage: "partial" | "unknown" | "complete" | "not-applicable" =
     "not-applicable";
   let knownUniverse = false;
-  if (summary.basis === "manifest-declarations") {
+  if (
+    summary.basis === "manifest-declarations" ||
+    summary.basis === "inventory"
+  ) {
     const levels = Object.values(summary.declaredCoverage);
+    if (summary.basis === "inventory") levels.push(summary.accountPathCoverage);
     coverage = levels.includes("partial")
       ? "partial"
       : levels.includes("unknown")
@@ -83,14 +152,7 @@ export function validationFacts(
       : coverage === "complete" && knownUniverse
         ? "complete"
         : "partial";
-  const notice =
-    summary.basis === "marginal-bounds"
-      ? marginalNotice
-      : evidence === "not-applicable"
-        ? structuralNotice
-        : evidence === "partial"
-          ? partialNotice
-          : manifestNotice;
+  const notice = validationNotice(summary.basis, evidence === "partial");
   const conditions = requestedConditions.map(
     (criterion): z.output<typeof verdict> => {
       let actual: z.output<typeof verdict>["actual"];
@@ -140,6 +202,8 @@ const fields = {
     structuralNotice,
     manifestNotice,
     partialNotice,
+    inventoryNotice,
+    partialInventoryNotice,
     marginalNotice,
   ]),
   disposition: z.strictObject({
@@ -157,6 +221,11 @@ export const validation = z
       ...fields,
       inputKind: z.literal("inventory-manifest"),
       summary: manifestSummary,
+    }),
+    z.strictObject({
+      ...fields,
+      inputKind: z.literal("inventory"),
+      summary: inventorySummary,
     }),
     z.strictObject({
       ...fields,

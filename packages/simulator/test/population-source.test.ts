@@ -1,3 +1,4 @@
+import { decodeAccountInventory } from "@latchmap/adapters/account-model";
 import {
   payloadDigest,
   validatePopulationDefinition,
@@ -66,13 +67,15 @@ function expandedInventory(source = definition, sourceDigest = digest) {
   };
 }
 
-function expandedBytes(source = definition, sourceDigest = digest) {
-  return Buffer.from(JSON.stringify(expandedInventory(source, sourceDigest)));
+function expandedData(source = definition, sourceDigest = digest) {
+  return decodeAccountInventory(
+    Buffer.from(JSON.stringify(expandedInventory(source, sourceDigest))),
+  );
 }
 
 test("replays the generated identities and facts without copying bundles", () => {
   const expected = [...generatePopulation(definition, digest)];
-  const handle = materializePopulation(definition, digest, expandedBytes());
+  const handle = materializePopulation(definition, digest, expandedData());
   const replay = replayMaterializedPopulation(handle, digest);
   const first = [...replay];
   const second = [...replay];
@@ -90,7 +93,7 @@ test("replays the generated identities and facts without copying bundles", () =>
 });
 
 test("replay cannot change cached account facts", () => {
-  const handle = materializePopulation(definition, digest, expandedBytes());
+  const handle = materializePopulation(definition, digest, expandedData());
   const replay = replayMaterializedPopulation(handle, digest);
   const bundle = [...replay].find(
     ({ account }) => account.cohort === "target-overlap",
@@ -115,14 +118,14 @@ test("replay cannot change cached account facts", () => {
 });
 
 test("rejects forged handles and mismatched digests or definitions", () => {
-  const bytes = expandedBytes();
-  const handle = materializePopulation(definition, digest, bytes);
+  const inventory = expandedData();
+  const handle = materializePopulation(definition, digest, inventory);
   const other = { ...definition, aliasNamespace: "other-synthetic" };
   const otherDigest = payloadDigest("population", other);
 
-  expect(() => materializePopulation(definition, otherDigest, bytes)).toThrow(
-    "POPULATION_DIGEST_MISMATCH",
-  );
+  expect(() =>
+    materializePopulation(definition, otherDigest, inventory),
+  ).toThrow("POPULATION_DIGEST_MISMATCH");
   expect(() => replayMaterializedPopulation({ ...handle }, digest)).toThrow(
     "MATERIALIZED_POPULATION_MISMATCH",
   );
@@ -139,7 +142,7 @@ test("rejects an invalid definition even with its matching digest", () => {
     materializePopulation(
       invalid,
       payloadDigest("population", invalid),
-      new Uint8Array(),
+      expandedData(),
     ),
   ).toThrow(expect.objectContaining({ code: "DUPLICATE_STRATUM" }));
 });
@@ -156,7 +159,7 @@ test("preflights the row budget including child rows and evidence", () => {
   const tooLargeDigest = payloadDigest("population", tooLarge);
 
   expect(() =>
-    materializePopulation(tooLarge, tooLargeDigest, new Uint8Array()),
+    materializePopulation(tooLarge, tooLargeDigest, expandedData()),
   ).toThrow("POPULATION_MATERIALIZATION_LIMIT");
 });
 
@@ -173,18 +176,18 @@ test("valid expanded rows cannot override cohort facts or omit a witness", () =>
       ],
     }),
   );
-  expect(() => materializePopulation(definition, digest, bytes)).toThrow(
-    "EXPANDED_POPULATION_MISMATCH: accounts",
-  );
+  expect(() =>
+    materializePopulation(definition, digest, decodeAccountInventory(bytes)),
+  ).toThrow("EXPANDED_POPULATION_MISMATCH: accounts");
   const withoutWitness = Buffer.from(
     JSON.stringify({
       ...expanded,
       evidence: expanded.evidence.slice(0, -1),
     }),
   );
-  expect(() =>
-    materializePopulation(definition, digest, withoutWitness),
-  ).toThrow(expect.objectContaining({ code: "UNKNOWN_EVIDENCE" }));
+  expect(() => decodeAccountInventory(withoutWitness)).toThrow(
+    expect.objectContaining({ code: "UNKNOWN_EVIDENCE" }),
+  );
 });
 
 test("checks account claims even when both cohorts have no session rows", () => {
@@ -200,8 +203,8 @@ test("checks account claims even when both cohorts have no session rows", () => 
     ],
   });
   const sourceDigest = payloadDigest("population", source);
-  const bytes = expandedBytes(source, sourceDigest);
-  const handle = materializePopulation(source, sourceDigest, bytes);
+  const inventory = expandedData(source, sourceDigest);
+  const handle = materializePopulation(source, sourceDigest, inventory);
   const [known, unknown] = [
     ...replayMaterializedPopulation(handle, sourceDigest),
   ];
@@ -236,7 +239,7 @@ test("checks account claims even when both cohorts have no session rows", () => 
       materializePopulation(
         swapped,
         payloadDigest("population", swapped),
-        bytes,
+        inventory,
       ),
     ).toThrow("EXPANDED_POPULATION_MISMATCH: accounts");
   }

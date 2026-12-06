@@ -7,6 +7,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
   assess    Compare access before and after source refusal on one inventory snapshot.
   simulate  Run a local synthetic scenario or compare modeled strategies.
   validate  Check a local document and, optionally, a coverage gate.
+  normalize Convert a validated inventory to private canonical line records.
   generate  Save a synthetic population as a private inventory stream.
 
 Run latchmap COMMAND --help for examples and input requirements.
@@ -21,8 +22,8 @@ const subcommands = {
 Example (local npm install):
   latchmap assess --example twelve --policy ${packageData}/examples/cutoff.json --format json
 
-Use one owner-only JSON inventory or a named synthetic example and a local policy
-for the same relying party. In a checkout, the example policy is examples/cutoff.json.
+Use one owner-only JSON or NDJSON inventory, or a named synthetic example.
+Supply a local policy for the same relying party. In a checkout, use examples/cutoff.json.
 
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
          --rp RP, --reference-time UTC
@@ -54,7 +55,7 @@ anchor as a separate path. A scenario cannot choose its own trusted anchor.
 
 Use a local JSON or YAML scenario, or a JSON grid. Referenced population, policy,
 and capability files are local and bound by digest. A single scenario may take an
-equivalent owner-only synthetic JSON inventory with --inventory PATH. A grid
+equivalent owner-only synthetic JSON or NDJSON inventory with --inventory PATH. A grid
 does not accept either override. These commands do not simulate provider exports.
 
 Use --format json for automation and --out for a new, private file without
@@ -69,13 +70,26 @@ ${contract}
 Example (local npm install):
   latchmap validate --input ${packageData}/examples/cutoff.json --format json
 
-Use a supported local JSON document or a restricted YAML scenario.
+Use a supported JSON document, an owner-only .ndjson or .jsonl inventory, or
+a restricted YAML scenario. Inventory validation checks every row and reference.
 Manifest validation checks declarations, not the named table contents.
 For reported cohort counts, validate examples/cohort-marginals.json in a checkout
 or ${packageData}/examples/cohort-marginals.json in an install.
 Bounds do not establish a forecast or a policy decision.
 A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.
+${contract}
+`,
+  normalize: `Usage: latchmap normalize --input PATH --out NEW_PATH [--limits PATH]
+
+Example (local npm install):
+  run=$(mktemp -d)
+  (umask 077; cp ${packageData}/examples/inventory-small.json "$run/input.json")
+  latchmap normalize --input "$run/input.json" --out "$run/inventory.ndjson"
+
+Use an owner-only JSON inventory or a .ndjson or .jsonl inventory.
+In a checkout, copy examples/inventory-small.json instead. The command writes only
+to a new private path and preserves explicit unknowns. It does not evaluate access.
 ${contract}
 `,
   generate: `Usage: latchmap generate --population PATH --out NEW_PATH [--limits PATH]

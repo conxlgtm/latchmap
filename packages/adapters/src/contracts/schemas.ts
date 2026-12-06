@@ -4,6 +4,7 @@ import { cohortMarginals } from "./cohort-marginals.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
+import { inventoryLineHeader, inventoryLineRecord } from "./inventory-rows.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import { scenarioGrid } from "./scenario-grid.ts";
@@ -27,6 +28,8 @@ export const contracts = {
   limits,
   validation,
   inventory,
+  "inventory-line-header": inventoryLineHeader,
+  "inventory-line-record": inventoryLineRecord,
   capabilities,
   registry,
   policy,
