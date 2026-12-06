@@ -8,7 +8,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
 | 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
 | 4 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP04Astra`) | `37afee11729b371b880394e3cf868c7445e6914f` | [File contracts](file-contracts.md) · [Conformance](#phase-4-conformance) |
-| 5 | In progress: offline CLI and safe file handling | Implementing assistant | | |
+| 5 | Implemented; independent review in progress | Implementing assistant | `266bb70e2035e1d82c62dae75805322dc90ace3e` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
 | 6 | | | | |
 | 7 | | | | |
 | 8 | | | | |
@@ -119,3 +119,18 @@ At `65d5c8adfb1fadb7ae855d4a64df7d9229ee8e86`, a clean frozen install passed `pn
 `python tools/reference-contract-digests.py` passed with Python 3.14.10 and `rfc8785` 0.1.4. All 23 committed payload, domain, and stream vectors matched. The [version policy](file-contracts.md) lists which bodies this reader accepts and separates raw artifact hashes from semantic hashes.
 
 The independent reviewer held the first revision for five corrections. The reader now preserves exact integer counts and binds each receipt file flag to a hashed artifact of the correct kind. Evidence distinguishes unknown from inapplicable scope. Both validators reject duplicate scope aliases and blank rationales. At `37afee11729b371b880394e3cf868c7445e6914f` a fresh frozen install passed 103 tests, the private install check, and all 23 Python digest vectors. The reviewer cleared all five findings on that revision.
+
+## Phase 5 CLI and filesystem
+
+At `266bb70e2035e1d82c62dae75805322dc90ace3e`, a clean frozen install passed `pnpm check` (179 tests in 12 files) and `pnpm test:compat:offline`. The private packed CLI installed with no registry or cached packages. SHA-256: `848548f92e26b340f5243e31fc3e3606203024658ceb28300042c30c3121b3d8`. Only the development checks require `strace`; the installed CLI does not.
+
+| Observation | Result |
+| --- | --- |
+| Actual terminal and JSON pipe, partial manifest | Exit 0. Both distinguish declared coverage from file contents and leave the decision unevaluated. |
+| Required universe missing; declared complete empty universe | Exit 1 with a private, complete report for missing evidence. Exit 0 for the known empty universe. |
+| Bad option, invalid input, existing output, same file and hard-link alias | Exit 2. No private canary in the diagnostic. Source and existing output retained their bytes and modification times. |
+| Tight output budget, simulated mid-write `ENOSPC`, OS file size limit of zero | Exit 3. No result or temporary file remained. |
+| SIGINT and racing publishers | The installed process handled SIGINT with exit 130 and no result. Two publishers targeting one name produced one complete winner. |
+| Network denial | Node's permission model permitted validation to stdout but denied the required file sync. A separate syscall-denial control rejected a local socket. With the same denial active, the installed CLI wrote the failed-gate report with zero network syscalls. |
+
+These are Linux x64 observations on trusted local storage. They do not establish filesystem behavior on other platforms or access for any account.
