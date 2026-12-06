@@ -2,12 +2,12 @@ import {
   decodeAccountInventory,
   inventoryLineDecoder,
 } from "@latchmap/adapters/account-model";
-import { decodeDocument, hasInventoryKind } from "@latchmap/adapters/contracts";
+import { decodeDocument } from "@latchmap/adapters/contracts";
 import {
   forEachLocalLine,
   LocalFileFault,
   readLocalFile,
-  readLocalFileWithPrivacy,
+  readLocalJsonWithPrivacy,
 } from "@latchmap/adapters/local-files";
 import { readDocument } from "./document-input.ts";
 
@@ -74,12 +74,11 @@ export async function readValidationInput(
 ) {
   if (isLineInventory(name)) return readInventoryLines(name, limits, signal);
   if (/\.ya?ml$/iu.test(name)) return readDocument(name, limits, signal, true);
-  const { bytes, ownerOnly } = await readLocalFileWithPrivacy(
+  const { bytes, ownerOnly } = await readLocalJsonWithPrivacy(
     name,
     {
       documentBytes: limits.maxInputBytes,
       inventoryBytes: limits.maxInventoryBytes,
-      isInventory: hasInventoryKind,
     },
     signal,
   );

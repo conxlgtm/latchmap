@@ -8,6 +8,7 @@ import {
   statfs,
   unlink,
 } from "node:fs/promises";
+import { jsonKindByteBudget, probeJsonKind } from "./contracts/json-kind.ts";
 
 export class LocalFileFault extends Error {
   readonly exitCode: 2 | 3 | 130;
@@ -281,14 +282,11 @@ async function* probeFile(
 }
 
 /** Return permissions from the same pinned observation used for the bytes. */
-export function readLocalFileWithPrivacy(
+export function readLocalJsonWithPrivacy(
   name: string,
   limits: {
     readonly documentBytes: number;
     readonly inventoryBytes: number;
-    readonly isInventory: (
-      chunks: AsyncIterable<Uint8Array>,
-    ) => Promise<boolean>;
   },
   signal: AbortSignal,
 ) {
@@ -299,12 +297,13 @@ export function readLocalFileWithPrivacy(
     if (info.size > ceiling) throw new LocalFileFault(3, "input-byte-limit");
     let budget = Math.min(documentBytes, inventoryBytes);
     if (info.size > budget) {
-      const inventory = await limits.isInventory(
+      const kind = await probeJsonKind(
         probeFile(file, Number(info.size), signal),
       );
-      if (inventory && !ownerOnly)
+      await checkUnchanged(file, info, signal);
+      if (kind === "inventory" && !ownerOnly)
         throw new LocalFileFault(2, "non-private-input");
-      budget = inventory ? inventoryBytes : documentBytes;
+      budget = jsonKindByteBudget(kind, documentBytes, inventoryBytes);
     }
     const bytes = await readObservedFile(file, info, budget, signal);
     return { bytes, ownerOnly };

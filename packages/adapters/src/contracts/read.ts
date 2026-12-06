@@ -10,7 +10,11 @@ import { ContractError, InventoryLimitError } from "./error.ts";
 import { decodeInventoryText } from "./inventory.ts";
 import { type InventoryData, isInventoryTable } from "./inventory-rows.ts";
 import {
-  declaresInventory,
+  declaredJsonKind,
+  jsonKindByteBudget,
+  probeJsonBytes,
+} from "./json-kind.ts";
+import {
   jsonLimit,
   parseStrictJsonText,
   peekSchemaVersion,
@@ -83,15 +87,26 @@ export function decodeDocument(
     options?.maxInventoryBytes,
     defaultLimits.maxInventoryBytes,
   );
-  const text = readJsonText(bytes, Math.max(maxBytes, maxInventoryBytes));
-  if (declaresInventory(text)) {
+  if (bytes.byteLength > Math.max(maxBytes, maxInventoryBytes))
+    throw new ContractError("INPUT_TOO_LARGE", "");
+  const commonBudget = Math.min(maxBytes, maxInventoryBytes);
+  const smallText =
+    bytes.byteLength <= commonBudget
+      ? readJsonText(bytes, commonBudget)
+      : undefined;
+  const declared =
+    smallText === undefined
+      ? probeJsonBytes(bytes)
+      : declaredJsonKind(smallText);
+  const budget = jsonKindByteBudget(declared, maxBytes, maxInventoryBytes);
+  if (declared === "inventory") {
     options?.beforeInventory?.();
-    if (bytes.byteLength > maxInventoryBytes)
+    if (bytes.byteLength > budget)
       throw new InventoryLimitError("INPUT_TOO_LARGE", "");
+    const text = smallText ?? readJsonText(bytes, budget);
     return decodeInventoryText(text, peekSchemaVersion(text), options);
   }
-  if (bytes.byteLength > maxBytes)
-    throw new ContractError("INPUT_TOO_LARGE", "");
+  const text = smallText ?? readJsonText(bytes, budget);
   let unsafe: Map<string, string> | undefined;
   function note(kind: string, path: string) {
     unsafe ??= new Map();

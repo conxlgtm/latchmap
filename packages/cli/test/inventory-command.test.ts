@@ -431,14 +431,30 @@ test.each([
   ["missing colon", '{"kind" "inventory"}'],
   ["unescaped newline", '{"other":"a\nb","kind":"inventory"}'],
   ["invalid key escape", '{"ki\\qnd":"policy","kind":"inventory"}'],
+  ["mismatched containers", '{"outer":{"x":0],"kind":"inventory"}}'],
+  ["unpaired Unicode escape", '{"outer":"\\ud800","kind":"inventory"}'],
+  [
+    "a bad byte in the kind's read",
+    '{"kind":"inventory",',
+    Uint8Array.of(0xff),
+  ],
+  [
+    "a bad byte after the kind's read",
+    '{"kind":"inventory",'.padStart(64 * 1024),
+    Uint8Array.of(0xff),
+  ],
 ] as const)(
   "does not select the inventory budget for an oversized JSON file with %s",
-  async (_case, body) => {
+  async (_case, body, suffix?: Uint8Array) => {
     using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-import-"));
     const input = join(tmp.path, "invalid-header.json");
     const output = join(tmp.path, "never.json");
     const limits = join(tmp.path, "limits.json");
-    write(input, `${body}${" ".repeat(512)}\n`);
+    const padded = `${body}${" ".repeat(512)}\n`;
+    write(
+      input,
+      suffix ? Buffer.concat([Buffer.from(padded), suffix]) : padded,
+    );
     write(
       limits,
       JSON.stringify({

@@ -1,10 +1,8 @@
 import { createScanner, printParseErrorCode, visit } from "jsonc-parser";
 import { defaultLimits } from "./budgets.ts";
 import { ContractError } from "./error.ts";
+import { jsonUtf8 } from "./json-kind.ts";
 
-// Keep a leading BOM in the text so the JSON parser rejects it.
-const jsonUtf8 = () =>
-  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8 = jsonUtf8();
 
 type Container = Record<string, unknown> | unknown[];
@@ -116,106 +114,6 @@ export function peekSchemaVersion(text: string): string | undefined {
     else if (next === "}" || next === "]") depth--;
   }
   return undefined;
-}
-
-// Both preflight and decoding use the same declaration. A declaration selects
-// an input budget, not a successful parse. No body values are retained.
-function inventoryKindProbe() {
-  let token = "";
-  let escaped = false;
-  let hex = 0;
-  let quoted: "member" | "value" | "ignore" | undefined;
-  let depth = 0;
-  let member = false;
-  let pending:
-    "none" | "member-colon" | "kind-colon" | "kind-value" | "kind-end" = "none";
-
-  function isToken(value: string): boolean {
-    if (token.length > 64) return false;
-    const scanner = createScanner(token);
-    scanner.scan();
-    return !scanner.getTokenError() && scanner.getTokenValue() === value;
-  }
-
-  return function probe(text: string): boolean | undefined {
-    for (const char of text) {
-      if (quoted !== undefined) {
-        if (char.charCodeAt(0) < 32) return false;
-        // Even escaped "inventory" fits; longer string tokens cannot match.
-        if (quoted !== "ignore" && token.length <= 64) token += char;
-        if (hex > 0) {
-          if (!/[0-9a-f]/iu.test(char)) return false;
-          hex--;
-        } else if (escaped) {
-          escaped = false;
-          if (char === "u") hex = 4;
-          else if (!'"\\/bfnrt'.includes(char)) return false;
-        } else if (char === "\\") escaped = true;
-        else if (char === '"') {
-          if (quoted === "value") {
-            if (!isToken("inventory")) return false;
-            pending = "kind-end";
-          } else if (quoted === "member") {
-            pending = isToken("kind") ? "kind-colon" : "member-colon";
-            member = false;
-          }
-          quoted = undefined;
-        }
-        continue;
-      }
-      if (" \t\r\n".includes(char)) continue;
-      if (char === "/" || (depth === 1 && member && char !== '"')) return false;
-      if (pending === "kind-end") return char === "," || char === "}";
-      if (pending === "kind-colon" || pending === "member-colon") {
-        if (char !== ":") return false;
-        pending = pending === "kind-colon" ? "kind-value" : "none";
-        continue;
-      }
-      if (pending === "kind-value" && char !== '"') return false;
-      if (depth === 0) {
-        if (char !== "{") return false;
-        depth = 1;
-        member = true;
-      } else if (char === '"') {
-        quoted =
-          depth === 1 && member
-            ? "member"
-            : pending === "kind-value"
-              ? "value"
-              : "ignore";
-        token = char;
-      } else if (char === "{" || char === "[") {
-        depth++;
-      } else if (char === "}" || char === "]") {
-        if (--depth === 0) return false;
-      } else if (char === "," && depth === 1) {
-        member = true;
-      }
-    }
-    return undefined;
-  };
-}
-
-export function declaresInventory(text: string): boolean {
-  return inventoryKindProbe()(text) === true;
-}
-
-export async function hasInventoryKind(
-  chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
-): Promise<boolean> {
-  const decoder = jsonUtf8();
-  const probe = inventoryKindProbe();
-  for await (const chunk of chunks) {
-    let text: string;
-    try {
-      text = decoder.decode(chunk, { stream: true });
-    } catch {
-      return false;
-    }
-    const inventory = probe(text);
-    if (inventory !== undefined) return inventory;
-  }
-  return false;
 }
 
 export function parseStrictJsonText(

@@ -3,10 +3,11 @@ import { inspect } from "node:util";
 import { expect, test } from "vitest";
 import { ContractError } from "../src/contracts/error.ts";
 import {
-  declaresInventory,
-  hasInventoryKind,
-  parseStrictJson,
-} from "../src/contracts/json.ts";
+  declaredJsonKind,
+  probeJsonBytes,
+  probeJsonKind,
+} from "../src/contracts/json-kind.ts";
+import { parseStrictJson } from "../src/contracts/json.ts";
 
 const encode = (text: string) => Buffer.from(text, "utf8");
 const specimens = new URL("../../../fixtures/contracts/json/", import.meta.url);
@@ -189,13 +190,36 @@ test.each([
   ['{"ki\\qnd":"policy","kind":"inventory"}', false],
   ['{"other":"\\u00q0","kind":"inventory"}', false],
   ['{"kind":"inventory" "schemaVersion":"1.0"}', false],
+  ['{"outer":{"x":0],"kind":"inventory"}}', false],
+  ['{"outer":[true false],"kind":"inventory"}', false],
+  ['{"outer":"\\uD800","kind":"inventory"}', false],
+  ['{"outer":"\\uDC00","kind":"inventory"}', false],
+  ['{"outer":"\\uD83D\\uDE80","kind":"inventory"}', true],
+  ['{"outer":1e+,"kind":"inventory"}', false],
+  ['{"outer":[-0,1.25E-2,true,false,null,{}],"kind":"inventory"}', true],
   ['{"other":"é\\\\u0000","kind":"inventory"}', true],
   ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
 ] as const)(
   "probes only the root kind across byte boundaries: %s",
   async (source, expected) => {
-    const chunks = Array.from(encode(source), (byte) => Uint8Array.of(byte));
-    expect(await hasInventoryKind(chunks)).toBe(expected);
-    expect(declaresInventory(source)).toBe(expected);
+    const bytes = encode(source);
+    const chunks = Array.from(bytes, (byte) => Uint8Array.of(byte));
+    const declaration = declaredJsonKind(source);
+    expect(declaration === "inventory").toBe(expected);
+    expect(await probeJsonKind(chunks)).toBe(declaration);
+    expect(probeJsonBytes(bytes)).toBe(declaration);
   },
 );
+
+test("a bad UTF-8 suffix does not select the inventory budget at any byte boundary", async () => {
+  const prefix = encode('{"kind":"inventory",');
+  for (const bad of [Uint8Array.of(0xff), Uint8Array.of(0xe2, 0x82)]) {
+    const wide = Buffer.concat([prefix, bad]);
+    expect(probeJsonBytes(wide)).toBe("invalid");
+    expect(await probeJsonKind([wide])).toBe("invalid");
+    expect(await probeJsonKind([prefix, bad])).toBe("invalid");
+    expect(
+      await probeJsonKind(Array.from(wide, (byte) => Uint8Array.of(byte))),
+    ).toBe("invalid");
+  }
+});
