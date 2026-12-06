@@ -5,7 +5,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | Phase | Status | Owner and reviewer | Tested commit | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
-| 2 | Complete: reproducible workspace | Implementing assistant | `41cb4eddd849060cb29e2b842ba665cc519fbab2` | [Workspace checks](#workspace-checks) |
+| 2 | Fixes verified; independent re-review pending | Implementing assistant; initial review: GPT-6.2 Astra | `e914b36818ea66903d0c04d3081b2383412615a3` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
 | 3 | | | | |
 | 4 | | | | |
 | 5 | | | | |
@@ -95,3 +95,13 @@ The failure probes below used disposable local checkouts of `41cb4ed`.
 | Use Node.js 22.23.5 with the pinned pnpm | `pnpm typecheck` | Exit 1, `ERR_PNPM_UNSUPPORTED_ENGINE`. |
 
 Separate probes also rejected an unhandled promise, a string assigned to a number, and format drift. The Phase 1 recount still gave 10 current, 6 planned, and 5 emergency direct-access accounts. This phase tested development tools, not an assessment CLI, device, or database.
+
+## Phase 2 review fixes
+
+An independent GPT-6.2 Astra review of `033dc5b` found seven gaps. The corrections were tested locally at `e914b36818ea66903d0c04d3081b2383412615a3`, not by the historical CI run above.
+
+- A clean checkout passed `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm check` on Node.js 26.14.0 and pnpm 10.34.9. Four test files passed, with 15 tests and no skips.
+- The [source cases](../tools/test/source-boundaries.test.ts) exercise policy and RP imports, public and private interfaces, and the difference between erased and runtime imports. The harness could load the public lab interface but not the RP implementation.
+- The [runtime cases](../tools/test/runtime-deps.test.ts) cover aliases, optional dependencies, workspace links, a cycle, and dev-only dependencies. A separate offline install of two local tarballs rejected `adapters → synthetic-inspection-helper → playwright-core`. The same helper passed as a dev dependency.
+- The [required-test cases](../tools/test/required-fixture.test.ts) cover missing, skipped, duplicate, failed, and retried results. Removing or skipping the real reserved-ID assertion in a disposable checkout made `pnpm test` exit 1 while the other fixture test passed.
+- The original core import, wrong fixture answer, stale lockfile, and unsupported Node probes still failed for their intended reasons.
