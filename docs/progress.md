@@ -26,7 +26,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 18 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `24406f88b7df3dca53f9cb99d9763394a8704e13` | [Joint cohorts and bounds](#phase-18-cohort-totals-and-allocations) |
 | 19 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f99e377937b670cb21ede575995cb0687c08af7a` | [Sensitivity and paired runs](#phase-19-sensitivity-and-paired-runs) |
 | 20 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `76ce4437fd2263e77883613249485921d75fb0c6` | [Oracle, scale smoke and consumer trial](#phase-20-independent-simulator-oracle) |
-| 21 | | | | |
+| 21 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `4a5211ac54e8c4da9898fc4e91929565be349e9e` | [Inventory import conformance](#phase-21-json-and-line-inventories) |
 | 22 | | | | |
 | 23 | | | | |
 | 24 | | | | |
@@ -400,3 +400,22 @@ Astra Max held `0751615e8a5b305cfaf2886d93400ffbde5bce8b` on three gaps: missing
 A fresh unaided Sol Max session had a source-free executable from the first reviewed package, public docs and seven synthetic files. It discovered `simulate --scenario`, ran both strategies plus an unanchored control, and replayed all three. It reported 50 versus 29 direct paths out of 64 at the common horizon. It distinguished 39 pending rows from proof, and 29 unresolved paths without the history anchor. It did not extrapolate to real users. It made 26 shell calls, three unsuccessful, without the recipe or manual help. It did not assert the schema version. No raw records appeared, and input hashes stayed unchanged. Sanitized receipt SHA-256: `a79d250a355351f1a9db96db8be3ad7b019ed79e06683fc78d62e03e8501ae48`.
 
 Exact revision `76ce4437fd2263e77883613249485921d75fb0c6` passed `pnpm check` (825 tests in 58 files) and `pnpm test:compat:offline`. Package SHA-256: `6ae68d9308e12bd0e9d3d0aa6d989763d3d4db61ffcc5c2b19265220d67c85c2`. Its executable is byte-identical to the one used in the consumer trial. The new documented compact query checked the schema and returned the expected horizon counts. Fresh Astra Max re-review approved all three corrections.
+
+## Phase 21 JSON and line inventories
+
+The installed CLI validates equivalent UTF-8 JSON, LF NDJSON and CRLF JSONL. It checks every row before publishing canonical line records with mode `0600`. The [example](../examples/inventory-small.json) preserves two zero-credential accounts, leading zeroes and unknown activity. The independently calculated semantic SHA-256 is `08e293ebcf0c118b72f085ef1932c7a71e6e8f532cca94538b6b326382ed6464`. The raw canonical SHA-256 is `aad17aeac358103002b5728723350e5d64c42df4931cb02fc45270308284a174`. JSON and line assessment results agree. Equivalent synthetic simulation overrides preserve the replicate metrics and record their own raw input digest.
+
+Conformance cases cover invalid references, duplicate keys and rows, unsafe integers, invalid Unicode, configured limits and unsupported versions. A malformed tail after three valid lines returned exit 2 with `/lines/4` and wrote nothing. A valid partial import can write a report and still fail a configured coverage gate. The [export guide](organization-export.md) covers scope, snapshot, coverage, and upstream pseudonymization.
+
+| Independent Sol Max hold | Correction |
+| --- | --- |
+| `d2035b196`: public JSON passed inventory validation. | Check privacy on the same pinned file as the input bytes. |
+| `832c5c59`: public JSON above the configuration cap returned a byte error while line input returned a privacy error. | Check the declared kind in bounded chunks before selecting the cap. |
+| `637210dd`, `8694b8c4`: a missing colon, raw newline or invalid escape let different scanners select different limits. | Share one root declaration probe. Strict decoding still validates the entire document. |
+| `aa67eb8c`: mismatched delimiters selected the wrong budget; invalid UTF-8 after the kind changed admission across chunks. | Match delimiters, validate the declaration grammar and check UTF-8 through EOF before selecting the larger cap. |
+
+An independent matrix checked 360 valid and 1,368 invalid JSON texts across text and byte reads. Reordered, escaped valid headers still work. Malformed declarations above the smaller cap returned exit 3 with no output, regardless of read alignment or file mode.
+
+The in-memory line reader caps payload at 32 MiB and records at 100,000. Normalization and re-import passed for 100,000 synthetic accounts; 100,001 failed with exit 3 and no file. The raw 100,000-account SHA-256 is `8e95e6825c5e610baeea6ce178bfdb9264bc9baddfaa07a6ef1ff9ef5444369c`. This is not the disk-backed scale check. Terminal help and validation were observed in a PTY.
+
+Exact revision `4a5211ac54e8c4da9898fc4e91929565be349e9e` passed `pnpm check` (902 tests, 61 files) and `pnpm test:compat:offline`. The package SHA-256 is `f949cc3657118961d588fad8127b8e96102349e60af2a8f12849b44164094396`. Installed import and assessment ran with sockets denied. A fresh Sol Max review approved this revision.
