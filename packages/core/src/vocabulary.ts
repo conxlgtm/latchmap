@@ -22,6 +22,7 @@ export const documentKinds = [
   "registry",
   "cohort-marginals",
   "scenario-grid",
+  "policy-history-anchor",
 ] as const;
 
 export const evidenceClasses = [

@@ -88,7 +88,7 @@ describe("CLI arguments and diagnostics", () => {
   );
 
   test.each([
-    [["simulate"], "SIMULATION_EXAMPLE_REQUIRED"],
+    [["simulate"], "SIMULATION_SOURCE_REQUIRED"],
     [
       ["simulate", "--example", "deadline", "--format", "terminal"],
       "SIMULATION_JSON_REQUIRED",

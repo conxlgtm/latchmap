@@ -4,8 +4,6 @@ import { loadAccountModel } from "@latchmap/adapters/account-model";
 import {
   canonicalInventoryLines,
   ContractError,
-  decodeDocument,
-  decodeScenarioYaml,
   defaultLimits,
   normalizeUtc,
   payloadDigest,
@@ -33,11 +31,13 @@ import manifest from "../package.json" with { type: "json" };
 import { parseArguments } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
+import { readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
 import { renderValidation } from "./presentation.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
 import { runSimulationExample } from "./simulation-example.ts";
+import { renderSimulationFile, runSimulationFile } from "./simulation-file.ts";
 
 type Source = "arguments" | "limits" | "gate" | "input" | "policy" | "output";
 interface CommandResult {
@@ -53,10 +53,59 @@ const guidance: Record<string, string> = {
     "Supply --inventory with an owner-only inventory, or select --example. See latchmap assess --help.",
   ASSESSMENT_POLICY_REQUIRED:
     "Supply --policy with the local policy for the inventory's relying party. See latchmap assess --help.",
-  SIMULATION_EXAMPLE_REQUIRED:
-    "Choose a bundled run with --example deadline or --example emergency.",
+  SIMULATION_SOURCE_REQUIRED:
+    "Supply --scenario with a local scenario, or select a bundled --example. See latchmap simulate --help.",
   SIMULATION_JSON_REQUIRED:
     "Use --format json or omit --format. Simulation examples do not render terminal tables.",
+  EXPECTED_SCENARIO: "Use a supported scenario or a JSON scenario grid.",
+  EXPECTED_HISTORY_ANCHOR:
+    "Supply an operator-approved policy history anchor document.",
+  SIMULATION_ANCHOR_MISMATCH:
+    "Supply the expected head and policy digest for this RP, or omit the anchor.",
+  SIMULATION_GRID_OVERRIDE_UNSUPPORTED:
+    "Use history or inventory overrides with a single scenario, not a grid.",
+  SIMULATION_ARTIFACT_MISMATCH:
+    "Use the declared artifact kind and its normalized digest.",
+  CAPABILITY_DIGEST_MISMATCH:
+    "Use the capability evidence named and bound in the scenario.",
+  SIMULATION_SCOPE_MISMATCH:
+    "Match the relying party and observation time of the scope, population and policy.",
+  SIMULATION_DEADLINE_NOT_ENFORCED:
+    "Use a policy that refuses the named sources starting at the declared cutoff.",
+  SIMULATION_INCIDENT_NOT_ENFORCED:
+    "Use a matching incident for a named source at the incident time.",
+  SIMULATION_INPUT_BUDGET:
+    "Reduce the number and size of referenced input documents.",
+  SIMULATION_ACCOUNT_LIMIT:
+    "Reduce the modeled population or raise the scenario account limit.",
+  SIMULATION_EVENT_LIMIT:
+    "Reduce the account or observation workload, or use a supported event limit.",
+  SIMULATION_TIME_LIMIT:
+    "Reduce the modeled workload, or use a supported wall-time limit.",
+  SIMULATION_VIEW_LIMIT: "Request fewer observations or replicates.",
+  SIMULATION_LINEAGE_LIMIT:
+    "Reduce the synthetic enrollment lineage depth or population.",
+  SIMULATION_ACCOUNT_CHILD_LIMIT: "Reduce the modeled records per account.",
+  PENDING_EVENT_LIMIT:
+    "Reduce overlapping modeled attempts or use a supported pending-event limit.",
+  SCENARIO_GRID_ARTIFACT_MISMATCH:
+    "Use the scenario and normalized digest named by the grid.",
+  SCENARIO_GRID_SINGLE_REPLICATE_REQUIRED:
+    "Use one replicate and no account trace per grid arm.",
+  SCENARIO_GRID_BASELINE_MISMATCH:
+    "Match the population, scope, window, algorithms and goal across settings.",
+  SCENARIO_GRID_INCOMPATIBLE_PAIR:
+    "Match return slots, return rates and baseline alternative rates within each pair.",
+  SCENARIO_GRID_ACCOUNT_LIMIT:
+    "Reduce the accounts, arms or seeds in the grid.",
+  SCENARIO_GRID_EVENT_LIMIT:
+    "Lower the declared event ceilings or reduce the arms or seeds.",
+  SCENARIO_GRID_TIME_LIMIT:
+    "Reduce the grid workload or use a supported wall-time limit.",
+  POPULATION_MATERIALIZATION_LIMIT:
+    "Use the lazy population or a smaller equivalent expanded inventory.",
+  EXPANDED_POPULATION_MISMATCH:
+    "Use the same synthetic identities, scope, and normalized facts as the scenario population.",
   SOURCE_ONLY_LAB: `The lab is source-only. Obtain the tagged source checkout matching version ${manifest.version} and follow its lab instructions.`,
   EXPECTED_GATE: "Use a gate document for --gate.",
   EXPECTED_LIMITS: "Use a limits document for --limits.",
@@ -117,15 +166,16 @@ export function failure(error: unknown, source: Source): CommandResult {
   ) {
     code = error.code;
     exitCode = error.exitCode;
+    if (error instanceof CliFault) path = error.path;
     if (
-      code === "EXPECTED_GATE" ||
-      code === "EXPECTED_LIMITS" ||
-      code === "EXPECTED_POLICY" ||
-      code === "EXPECTED_POPULATION"
+      path === "" &&
+      (code === "EXPECTED_GATE" ||
+        code === "EXPECTED_LIMITS" ||
+        code === "EXPECTED_POLICY" ||
+        code === "EXPECTED_POPULATION")
     )
       path = "/kind";
     if (code === "ASSESSMENT_POLICY_REQUIRED") path = "/policy";
-    if (code === "SIMULATION_EXAMPLE_REQUIRED") path = "/example";
     fix = guidance[code] ?? fix;
   } else if (
     error instanceof AssessmentError &&
@@ -152,23 +202,6 @@ export function failure(error: unknown, source: Source): CommandResult {
 
 function checkSignal(signal: AbortSignal) {
   if (signal.aborted) throw new CliFault(130, "interrupted");
-}
-
-async function readDocument(
-  name: string,
-  limits: { maxInputBytes: number; maxDepth: number },
-  signal: AbortSignal,
-  input: "json" | "validation" = "json",
-) {
-  const bytes = await readLocalFile(name, limits.maxInputBytes, signal);
-  checkSignal(signal);
-  const options = {
-    maxBytes: limits.maxInputBytes,
-    maxDepth: limits.maxDepth,
-  };
-  return input === "validation" && /\.ya?ml$/iu.test(name)
-    ? decodeScenarioYaml(bytes, options)
-    : decodeDocument(bytes, options);
 }
 
 async function readLimits(name: string | undefined, signal: AbortSignal) {
@@ -263,12 +296,7 @@ export async function runCommand(
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
       source = "input";
-      const document = await readDocument(
-        options.input,
-        limits,
-        signal,
-        "validation",
-      );
+      const document = await readDocument(options.input, limits, signal, true);
       source = "output";
       ({ text, failedGate } = renderValidation(
         document,
@@ -278,7 +306,20 @@ export async function runCommand(
       ));
     } else if (options.kind === "simulate") {
       source = "input";
-      text = `${JSON.stringify(runSimulationExample(options.example, limits, signal))}\n`;
+      text =
+        options.source.kind === "example"
+          ? `${JSON.stringify(runSimulationExample(options.source.name, limits, signal))}\n`
+          : renderSimulationFile(
+              await runSimulationFile(
+                options.source,
+                options.out,
+                limits,
+                signal,
+              ),
+              options.format,
+              options.color,
+            );
+      source = "output";
     } else {
       source = "policy";
       const document = await readDocument(options.policy, limits, signal);

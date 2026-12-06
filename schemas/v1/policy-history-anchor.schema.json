@@ -1,0 +1,34 @@
+{
+  "$id": "urn:latchmap:schema:1.0:policy-history-anchor",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "policy-history-anchor" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "rp": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        },
+        { "type": "null" }
+      ]
+    },
+    "policyDigest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]+$"
+    }
+  },
+  "required": ["kind", "schemaVersion", "rp", "head", "policyDigest"],
+  "additionalProperties": false
+}

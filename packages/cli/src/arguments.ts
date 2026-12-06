@@ -22,6 +22,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let gate: string | undefined;
   let example: "twelve" | "supabase" | undefined;
   let simulationExample: SimulationExample | undefined;
+  let scenario: string | undefined;
+  let historyAnchor: string | undefined;
   let policy: string | undefined;
   let account: string | undefined;
   let rp: string | undefined;
@@ -70,8 +72,15 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
           example = value;
         else throw new CliFault(2, "INVALID_ARGUMENTS");
         break;
+      case "--scenario":
+      case "--history-anchor":
+        if (kind !== "simulate") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (flag === "--scenario") scenario = value;
+        else historyAnchor = value;
+        break;
       case "--inventory":
-        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "assess" && kind !== "simulate")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         inventory = value;
         break;
       case "--reference-time":
@@ -118,12 +127,23 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, population, out, limits } as const;
   }
-  if (kind === "simulate") {
-    if (simulationExample === undefined)
-      throw new CliFault(2, "SIMULATION_EXAMPLE_REQUIRED");
+  if (kind === "simulate" && simulationExample !== undefined) {
+    if (
+      scenario !== undefined ||
+      inventory !== undefined ||
+      historyAnchor !== undefined
+    )
+      throw new CliFault(2, "INVALID_ARGUMENTS");
     if (format === "terminal" || noColor)
       throw new CliFault(2, "SIMULATION_JSON_REQUIRED");
-    return { kind, example: simulationExample, out, limits } as const;
+    return {
+      kind,
+      source: { kind: "example", name: simulationExample },
+      format: "json",
+      color: false,
+      out,
+      limits,
+    } as const;
   }
   format ??= tty && out === undefined ? "terminal" : "json";
   if (noColor && format !== "terminal")
@@ -134,6 +154,15 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     format,
     color: tty && out === undefined && !noColor,
   } as const;
+  if (kind === "simulate") {
+    if (scenario === undefined)
+      throw new CliFault(2, "SIMULATION_SOURCE_REQUIRED", "/scenario");
+    return {
+      kind,
+      ...common,
+      source: { kind: "scenario", path: scenario, inventory, historyAnchor },
+    } as const;
+  }
   if (kind === "validate") {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, ...common, input, gate } as const;

@@ -27,6 +27,12 @@
     "dist/examples/cohort-marginals.json",
     "dist/examples/cutoff.json",
     "dist/examples/emergency-policy.json",
-    "dist/examples/population-small.json"
+    "dist/examples/emergency.yaml",
+    "dist/examples/es256-retirement.yaml",
+    "dist/examples/population-small.json",
+    "dist/examples/retirement-control-capabilities.json",
+    "dist/examples/retirement-control-emergency-anchor.json",
+    "dist/examples/retirement-control-emergency-policy.json",
+    "dist/examples/retirement-control-population.json"
   ]
 }

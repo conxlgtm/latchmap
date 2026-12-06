@@ -1,0 +1,7 @@
+{
+  "kind": "policy-history-anchor",
+  "schemaVersion": "1.0",
+  "rp": "demo",
+  "head": "23738f07212315b4990da2f1a31f6aec0231bb5b42400183927558fcfecf7c6c",
+  "policyDigest": "9e076c215af8ce891b2360ca06e000881f3b2ec7a1c29fbc5cf002a9b00c3bc9"
+}

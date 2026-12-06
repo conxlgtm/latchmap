@@ -308,6 +308,50 @@ for (const [example, strategy, at] of [
   });
 }
 
+function installedScenario(file: string, extra: readonly string[] = []) {
+  return JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        ...restricted,
+        installed,
+        "simulate",
+        "--scenario",
+        join(dist, "examples", file),
+        "--format",
+        "json",
+        ...extra,
+      ],
+      cwd,
+    ),
+  ) as {
+    populationDigest: string;
+    policy: { continuity: string };
+    replicates: { views: { buckets: unknown }[] }[];
+  };
+}
+const cutoffRun = installedScenario("es256-retirement.yaml");
+const incidentRun = installedScenario("emergency.yaml", [
+  "--history-anchor",
+  join(dist, "examples", "retirement-control-emergency-anchor.json"),
+]);
+assert.equal(cutoffRun.populationDigest, incidentRun.populationDigest);
+assert.equal(incidentRun.policy.continuity, "verified");
+assert.deepEqual(cutoffRun.replicates[0]?.views.at(-1)?.buckets, {
+  T: 39,
+  O: 11,
+  R: 0,
+  N: 14,
+  U: 0,
+});
+assert.deepEqual(incidentRun.replicates[0]?.views.at(-1)?.buckets, {
+  T: 0,
+  O: 29,
+  R: 0,
+  N: 35,
+  U: 0,
+});
+
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
   join(consumer, "registry.json"),

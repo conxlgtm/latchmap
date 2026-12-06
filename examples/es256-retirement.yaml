@@ -1,0 +1,70 @@
+kind: scenario
+schemaVersion: "1.0"
+id: es256-retirement
+population:
+  file: retirement-control-population.json
+  digest: "8760f7102ed22176ddee5c3d304683d2efce9b92e067711864300ccda63efbb8"
+policy:
+  file: cutoff.json
+  digest: "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c"
+capabilities:
+  kind: capabilities
+  file: retirement-control-capabilities.json
+  digest: "47d2e785ee7969bd58a2c63bf254b93b6fb910146dbec290ed3963f364970350"
+capabilityChanges: []
+seed: pml-control-1
+drawVersion: "1"
+modelVersion: "1"
+scope: [demo]
+snapshot: "2027-01-01T00:00:00.000Z"
+start: "2027-01-01T00:00:00.000Z"
+endExclusive: "2027-02-02T00:00:00.000Z"
+preWindow: matchingSnapshot
+observe:
+  - "2027-01-15T12:00:00.000Z"
+  - "2027-01-15T12:01:00.000Z"
+  - "2027-02-01T00:00:00.000Z"
+strategy:
+  kind: deadline-driven
+  campaign: retirement-control
+  cutoff: "2027-02-01T00:00:00.000Z"
+  lateEnrollment: disabled
+goal:
+  metric: targetCoverage
+  denominator: snapshotAccounts
+  basisPoints: 9500
+retry: { enrollment: { mode: disabled }, recovery: { mode: disabled } }
+rollout:
+  - action: expand
+    at: "2027-01-01T00:00:00.000Z"
+    stratum: baseline
+    basisPoints: 10000
+defaultProfile:
+  id: baseline
+  profile:
+    activity:
+      kind: oneOpportunity
+      opportunityAt: "2027-01-15T12:00:00.000Z"
+      returnBps: 8500
+    enrollment:
+      mode: enabled
+      compatibleBps: 7500
+      consentBps: 10000
+      createBps: 9500
+      commitBps: 10000
+      proveBps: 10000
+      proofDelaySeconds: 60
+      visibilityDelaySeconds: 0
+      coexistence: assumedGuaranteed
+    recovery: { mode: disabled }
+    independentDirectBps: 6000
+    dependence: explicitIndependentDraws
+strata: []
+outages: []
+granularity: { kind: observations }
+limits:
+  maxAccounts: 1024
+  maxPendingEventsPerAccount: 16
+  maxExecutedEvents: 50000
+  maxWallSeconds: 10
+  replicates: 1

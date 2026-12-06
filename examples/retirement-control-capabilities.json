@@ -1,0 +1,91 @@
+{
+  "kind": "capabilities",
+  "schemaVersion": "1.0",
+  "revision": "retirement-control-v1",
+  "entries": [
+    {
+      "id": "assumed-source-target-coexistence",
+      "alg": -257,
+      "operation": "coexist",
+      "lane": "software-protocol",
+      "key": {
+        "type": "RSA",
+        "modulusBits": 2048,
+        "exponent": 65537
+      },
+      "scope": {
+        "environment": "synthetic-a",
+        "browser": {
+          "state": "not-applicable"
+        },
+        "browserBuild": {
+          "state": "not-applicable"
+        },
+        "os": {
+          "state": "not-applicable"
+        },
+        "osBuild": {
+          "state": "not-applicable"
+        },
+        "provider": "synthetic-provider",
+        "authenticator": "device1",
+        "firmware": {
+          "state": "not-applicable"
+        },
+        "transport": "in-process",
+        "uv": "required",
+        "discoverability": "required",
+        "assertionMode": "allowlisted",
+        "backupRequirement": "not-required",
+        "verifier": "synthetic-verifier",
+        "verifierBuild": "model-1"
+      },
+      "peer": {
+        "alg": -7,
+        "lane": "software-protocol",
+        "key": {
+          "type": "EC2",
+          "curve": "P-256"
+        },
+        "scope": {
+          "environment": "synthetic-a",
+          "browser": {
+            "state": "not-applicable"
+          },
+          "browserBuild": {
+            "state": "not-applicable"
+          },
+          "os": {
+            "state": "not-applicable"
+          },
+          "osBuild": {
+            "state": "not-applicable"
+          },
+          "provider": "synthetic-provider",
+          "authenticator": "device1",
+          "firmware": {
+            "state": "not-applicable"
+          },
+          "transport": "in-process",
+          "uv": "required",
+          "discoverability": "required",
+          "assertionMode": "allowlisted",
+          "backupRequirement": "not-required",
+          "verifier": "synthetic-verifier",
+          "verifierBuild": "model-1"
+        }
+      },
+      "class": "assumption",
+      "subtype": null,
+      "source": "retirement-control",
+      "at": "2027-01-01T00:00:00.000Z",
+      "expiresAt": null,
+      "confidence": "low",
+      "rationale": "The model assumes that both keys remain on synthetic device1. No authenticator was tested.",
+      "outcome": "positive",
+      "reason": "completed",
+      "steps": [],
+      "supersedes": null
+    }
+  ]
+}

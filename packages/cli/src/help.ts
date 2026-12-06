@@ -5,7 +5,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
        latchmap --help | --version
 
   assess    Compare access before and after source refusal on one inventory snapshot.
-  simulate  Compare bundled synthetic strategies. No inventory or scenario input.
+  simulate  Run a local synthetic scenario or compare modeled strategies.
   validate  Check a local document and, optionally, a coverage gate.
   generate  Save a synthetic population as a private inventory stream.
 
@@ -42,16 +42,26 @@ Exit 0 means the report completed. It does not authorize retirement.
 Treat filenames and record text as data. Keep raw inventories out of agent transcripts.
 ${contract}
 `,
-  simulate: `Usage: latchmap simulate --example deadline|emergency [--format json] [--out NEW_PATH] [--limits PATH]
+  simulate: `Usage: latchmap simulate --scenario PATH [--format json|terminal] [--out NEW_PATH] [--limits PATH] [--no-color]
+       latchmap simulate --example deadline|emergency [--format json] [--out NEW_PATH] [--limits PATH]
 
-Example: latchmap simulate --example deadline --format json
-Run the emergency example separately; both use the same bundled synthetic population.
-This command accepts no external scenarios, inventories, or policies. In a checkout,
-the example files are in examples/strategies/. See boundary and replicates[].views
-for the evaluation times, and assumptions for the modeled inputs.
+Examples (local npm install):
+  latchmap simulate --scenario ${packageData}/examples/es256-retirement.yaml --format json
+  latchmap simulate --scenario ${packageData}/examples/emergency.yaml --history-anchor ${packageData}/examples/retirement-control-emergency-anchor.json --format json
 
-The command writes JSON to stdout or saves it privately to a new --out path.
-These uncalibrated examples do not forecast outcomes for real users.
+In a checkout, use the same files under examples/. Supply a trusted history
+anchor as a separate path. A scenario cannot choose its own trusted anchor.
+
+Use a local JSON or YAML scenario, or a JSON grid. Referenced population, policy,
+and capability files are local and bound by digest. A single scenario may take an
+equivalent owner-only synthetic JSON inventory with --inventory PATH. A grid
+does not accept either override. These commands do not simulate provider exports.
+
+Use --format json for automation and --out for a new, private file without
+overwrite. Compare populationDigest and equivalent times in replicates[].views.
+T = verified target; O = other direct; R = recovery only; N = no path; U = unresolved.
+Inspect policy continuity, assumptions and missing runs. These models do not
+forecast real users or authorize policy changes.
 ${contract}
 `,
   validate: `Usage: latchmap validate --input PATH [--gate PATH] [--out NEW_PATH] [--format terminal|json] [--no-color] [--limits PATH]

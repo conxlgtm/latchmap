@@ -1,0 +1,45 @@
+{
+  "kind": "population",
+  "schemaVersion": "1.0",
+  "sourceClass": "synthetic",
+  "aliasNamespace": "retirement-control-v1",
+  "rp": "demo",
+  "asOf": "2027-01-01T00:00:00.000Z",
+  "accountTotal": 64,
+  "identity": "decimal-ordinal",
+  "strata": [
+    {
+      "id": "baseline",
+      "count": 64,
+      "activity": "active",
+      "lastActivity": "2027-01-01T00:00:00.000Z",
+      "device": "device1",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2027-01-01T00:00:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard"
+        }
+      ],
+      "methods": [],
+      "sessions": []
+    }
+  ]
+}

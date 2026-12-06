@@ -10,11 +10,11 @@ description: Use the offline LatchMap CLI to assess passkey sign-in impact from 
 1. Run `latchmap --version`. Record the executable version separately from the output schema version.
 2. Run `latchmap --help`, then `latchmap assess --help` or `latchmap simulate --help`. Use the installed help and file contracts, not the compiled JavaScript.
 3. Use `assess --inventory PATH --policy PATH` for an authorized snapshot. Use `assess --example twelve|supabase --policy PATH` only for bundled synthetic data. Use the policy for the selected relying party and follow help for scope options. Both views use one snapshot: current policy versus hypothetical refusal now. This is not a forecast or a live sign-in test.
-4. Use `simulate --example deadline` or `simulate --example emergency` for the built-in synthetic strategies. They emit JSON to stdout or to a new private file with `--out NEW_PATH`. Supply no external policy or exported inventory. Do not apply synthetic outcomes to real users.
+4. Use `simulate --scenario PATH` for an approved synthetic scenario or grid. Use `simulate --example deadline|emergency` for the bundled strategies. Use `--format json` and a new private `--out` path. Follow the help for any explicitly approved history anchor. Do not use a provider export for simulation.
 
 See `docs/file-contracts.md` in a checkout or `node_modules/@latchmap/cli/dist/docs/file-contracts.md` in an npm install. Read the **Command-line files** and **Assessment JSON** sections for scope, counts, and file rules.
 
-For a synthetic comparison, run both examples. Keep strategy assumptions, observation times, and denominators with the reported counts. Compare equivalent observations. Do not turn differences into claims about real users.
+For a synthetic comparison, run both inputs. Check population digest, scope, model and draw versions, seed, policy continuity, and equivalent observation times. Check missing runs separately. Keep the assumptions and denominator with the counts. Do not turn model differences into claims about real users.
 
 ## Keep private data local
 

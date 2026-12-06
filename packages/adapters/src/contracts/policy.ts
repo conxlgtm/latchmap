@@ -10,6 +10,14 @@ import { canonicalJson, compareAliases, payloadDigest } from "./canonical.ts";
 import { validated } from "./checked.ts";
 import { alias, algId, count, schemaVersion, sha256Hex, utc } from "./wire.ts";
 
+export const policyHistoryAnchor = z.strictObject({
+  kind: z.literal("policy-history-anchor"),
+  schemaVersion,
+  rp: alias,
+  head: sha256Hex.nullable(),
+  policyDigest: sha256Hex,
+});
+
 const algorithms = z.array(algId).meta({ uniqueItems: true });
 const cohorts = z.array(alias).min(1).meta({ uniqueItems: true }).nullable();
 const requirement = z.strictObject({

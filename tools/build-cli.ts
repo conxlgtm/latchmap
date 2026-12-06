@@ -36,7 +36,13 @@ const examples = [
   "cohort-marginals.json",
   "cutoff.json",
   "emergency-policy.json",
+  "emergency.yaml",
+  "es256-retirement.yaml",
   "population-small.json",
+  "retirement-control-capabilities.json",
+  "retirement-control-emergency-anchor.json",
+  "retirement-control-emergency-policy.json",
+  "retirement-control-population.json",
 ];
 const schemas = Object.keys(contracts).map((name) => `${name}.schema.json`);
 for (const [directory, files] of [

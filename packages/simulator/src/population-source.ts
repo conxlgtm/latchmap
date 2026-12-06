@@ -47,6 +47,7 @@ export function materializePopulation(
   definition: PopulationDefinition,
   digest: string,
   bytes: Uint8Array,
+  limits?: { maxDepth?: number },
 ): MaterializedPopulation {
   const normalized = validatePopulationDefinition(definition);
   const size = populationSize(normalized);
@@ -56,7 +57,7 @@ export function materializePopulation(
   if (digest !== payloadDigest("population", normalized))
     throw new TypeError("POPULATION_DIGEST_MISMATCH");
 
-  const inventory = decodeAccountInventory(bytes);
+  const inventory = decodeAccountInventory(bytes, limits);
   requireMatch(inventory.snapshot, populationSnapshot(normalized), "snapshot");
   const tables = [
     "accounts",

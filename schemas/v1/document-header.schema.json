@@ -23,7 +23,8 @@
         "receipt",
         "registry",
         "cohort-marginals",
-        "scenario-grid"
+        "scenario-grid",
+        "policy-history-anchor"
       ]
     },
     "schemaVersion": { "type": "string", "const": "1.0" }

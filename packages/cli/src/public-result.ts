@@ -1,8 +1,12 @@
+import type { ScenarioDocument } from "@latchmap/adapters/contracts";
 import type {
   AccountExplanation,
   AssessmentResult,
 } from "@latchmap/auditor/public-result";
-import type { SimulationResult } from "@latchmap/simulator/public-result";
+import type {
+  ExperimentReport,
+  SimulationResult,
+} from "@latchmap/simulator/public-result";
 
 export interface AssessmentNextAction {
   readonly group:
@@ -94,3 +98,57 @@ export interface SimulationExampleReport extends SimulationResult {
     readonly profiles: readonly SimulationProfileAssumptions[];
   };
 }
+
+export interface SimulationInputArtifact {
+  readonly role: "expanded-inventory";
+  readonly sha256: string;
+}
+
+export interface SimulationInputReceipt {
+  readonly population: "lazy-synthetic" | "expanded-synthetic";
+  readonly historyAnchor: "not-supplied" | "verified-operator-input";
+  readonly overrides: readonly SimulationInputArtifact[];
+}
+
+interface SimulationDisposition {
+  readonly command: "simulate";
+  readonly disposition: {
+    readonly execution: "complete";
+    readonly evidence: "not-applicable" | "partial";
+    readonly decision: "unevaluated";
+    readonly gate: "not-requested";
+  };
+}
+
+export type SimulationFileReport = SimulationDisposition &
+  (
+    | ExperimentReport
+    | (SimulationResult & {
+        readonly inputReceipt: SimulationInputReceipt;
+        readonly assumptions: {
+          readonly calibration: "illustrative";
+          readonly capabilities: {
+            readonly initial: string;
+            readonly changes: readonly {
+              readonly at: string;
+              readonly digest: string;
+            }[];
+          };
+        } & Readonly<
+          Pick<
+            ScenarioDocument,
+            | "strategy"
+            | "defaultProfile"
+            | "strata"
+            | "retry"
+            | "rollout"
+            | "outages"
+            | "capacity"
+            | "preWindow"
+            | "observe"
+            | "granularity"
+            | "limits"
+          >
+        >;
+      })
+  );

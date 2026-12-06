@@ -42,7 +42,7 @@ pnpm --silent latchmap generate --population examples/population-small.json --ou
 
 Generation writes a new private file. It does not forecast sign-in outcomes.
 
-Run `latchmap simulate --example deadline` or `latchmap simulate --example emergency` for a built-in synthetic comparison in JSON. See the [model rules](docs/file-contracts.md#strategy-simulation) for scope and limits.
+Use `latchmap simulate --help` to run a synthetic scenario file or a bundled strategy. See the [model rules](docs/file-contracts.md#strategy-simulation) for scope, interpretation and example paths.
 
 ## Use LatchMap with a coding agent
 

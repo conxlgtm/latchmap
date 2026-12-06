@@ -8,7 +8,7 @@ import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
-import { policy } from "./policy.ts";
+import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
 import { scenario, scenarioIntegerPath } from "./scenario.ts";
@@ -202,6 +202,8 @@ export function decodeDocument(
       return validated(capabilities, input);
     case "policy":
       return validated(policy, input);
+    case "policy-history-anchor":
+      return validated(policyHistoryAnchor, input);
     case "scenario":
       return validated(scenario, input);
     case "scenario-grid":
@@ -219,6 +221,7 @@ export type DecodedDocument = z.output<
   | typeof registry
   | typeof capabilities
   | typeof policy
+  | typeof policyHistoryAnchor
   | typeof limits
   | typeof gate
   | typeof inventoryManifest

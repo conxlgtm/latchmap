@@ -923,7 +923,14 @@
         },
         "inputKind": {
           "type": "string",
-          "enum": ["limits", "validation", "registry", "capabilities", "policy"]
+          "enum": [
+            "limits",
+            "validation",
+            "registry",
+            "capabilities",
+            "policy",
+            "policy-history-anchor"
+          ]
         },
         "summary": {
           "type": "object",

@@ -65,6 +65,7 @@ function validation(
     case "registry":
     case "capabilities":
     case "policy":
+    case "policy-history-anchor":
     case "validation":
       return withFacts(gate, document.kind, { basis: "document-structure" });
   }

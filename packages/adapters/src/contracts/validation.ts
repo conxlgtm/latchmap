@@ -186,6 +186,7 @@ export const validation = z
         "registry",
         "capabilities",
         "policy",
+        "policy-history-anchor",
       ]),
       summary: structure,
     }),

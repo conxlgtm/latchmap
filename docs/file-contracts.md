@@ -61,7 +61,11 @@ In a source checkout, the independent vectors in `examples/draw-v1-vectors.json`
 
 The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The five examples in the source checkout's `examples/strategies/` use one population. They do not forecast outcomes for real accounts.
 
-`latchmap simulate --example deadline|emergency` runs one built-in synthetic strategy. It accepts `--format json`, `--out NEW_PATH`, and `--limits PATH`. JSON goes to stdout unless `--out` writes it to a new private file. The command accepts no custom scenario, external policy, or exported data. It is not a forecast for real users. A general simulation CLI remains scheduled.
+`latchmap simulate --scenario PATH` runs a JSON or YAML scenario, or a JSON scenario grid. Files named by it must be local basenames beside the scenario or grid, with matching normalized digests. The installed help gives working paths for a scheduled cutoff and an emergency refusal on the same synthetic population. `--example deadline|emergency` still runs the built-in JSON examples.
+
+Use `--history-anchor PATH` only with an independently approved [policy history anchor](../schemas/v1/policy-history-anchor.schema.json). Only an explicit operator input can provide continuity. If incident history is unverified, the report marks the evidence incomplete. A digest match does not give an operator authority to change a policy.
+
+For one scenario, `--inventory PATH` may provide a small owner-only expanded synthetic JSON inventory with the same scope, identities and facts as the declared population. The input receipt records this override and its raw SHA-256. No provider export or customer inventory is accepted. These overrides do not apply to grids. `--out NEW_PATH` saves a new private report. For automation use `--format json` and keep the assumptions, scope, and comparable observation times with the counts.
 
 | Strategy | Modeled enrollment opportunities |
 | --- | --- |
@@ -93,7 +97,7 @@ The [cohort marginals contract](../schemas/v1/cohort-marginals.schema.json) repo
 
 Do not pass marginal totals as an account population. For a synthetic what-if, use an `allocation` of kind `assumed-pair-overlap`. Embed the `report`, its semantic digest, the pair IDs in byte order, and one overlap. The report must match the population scope, observation time and total. Match the `both`, `left-only`, `right-only` and `neither` strata to the split; omit empty cells. The overlap must fit the pair bounds and all reported disjoint claims. Other claims can tighten the pair bounds, which use the two counts alone. No automatic multiplication supplies the split. The simulator verifies the report digest and derives the source label, pair totals, bounds and four assumed counts in `analysis.populationAllocation`. The digest establishes consistency with the report, not its accuracy or the source's authority. Replicate results describe modeled variation, not uncertainty about real cohort membership.
 
-The workspace simulator can check a small expanded synthetic inventory against a joint population with the same scoped aliases and table order. It checks the header and every normalized row before admitting the inventory to the same engine. In expanded accounts, `sessionCoverage: "complete"` records a known list even when empty. Omission is unknown. A declared `operationalGroup` travels with its account row. This check does not import a customer inventory or fill in unknown evidence. The installed strategy command still runs only its bundled examples.
+The workspace simulator and the CLI override check a small expanded synthetic inventory against a joint population with the same scoped aliases and table order. They check the header and every normalized row before admitting the inventory to the same engine. In expanded accounts, `sessionCoverage: "complete"` records a known list even when empty. Omission is unknown. A declared `operationalGroup` travels with its account row. This check does not import a customer inventory or fill in unknown evidence.
 
 ### Operational failures
 
@@ -137,7 +141,7 @@ The simulator checks expanded credential ancestry before it generates accounts. 
 
 ### Scenario grids
 
-Run `node examples/sensitivity-example.ts` in a source checkout with the pinned runtime. It runs a six-account synthetic control at zero, 50%, and certain return, a separate joint stress case, and a paired earlier cutoff. It writes one JSON report. The installed `simulate` command still runs only its bundled strategy examples.
+Run `node examples/sensitivity-example.ts` in a source checkout with the pinned runtime. It runs a six-account synthetic control at zero, 50%, and certain return, a separate joint stress case, and a paired earlier cutoff. It writes one JSON report. To run a local JSON grid, supply it to `simulate --scenario`.
 
 A [scenario grid](../schemas/v1/scenario-grid.schema.json) names ordered seeds and settings. A setting references one control and an optional variant by local filename and semantic digest. Change a single input to isolate it, or use a named joint setting. An arm must declare one replicate and cannot request an account trace. The grid reserves all arm and seed slots, account runs, and the sum of the arms' event ceilings before execution. A shared elapsed-time limit applies even during an arm.
 
