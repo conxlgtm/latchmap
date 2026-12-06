@@ -188,6 +188,25 @@ test("receipt aliases bind each recipe artifact to one hash in the correct role"
   }
 });
 
+test("artifact flags cannot be relabeled to bypass their hash bindings", () => {
+  const cases = [
+    { kind: "option", flag: "--input", value: "OtherManifest" },
+    { kind: "option", flag: "--input", value: "SourceManifest" },
+    { kind: "option", flag: "--out", value: "ValidationSummary" },
+    { kind: "input", flag: "--out", alias: "SourceManifest" },
+    { kind: "output", flag: "--policy", alias: "ValidationSummary" },
+    { kind: "input", flag: "--format", alias: "SourceManifest" },
+    { kind: "option", flag: "--undocumented", value: "OtherManifest" },
+  ];
+  for (const arg of cases) {
+    expectIssue(
+      receipt,
+      { ...run, recipe: { ...run.recipe, arguments: [arg] } },
+      ["recipe", "arguments", 0, "flag"],
+    );
+  }
+});
+
 test("a recipe cannot carry paths or free-form warnings", () => {
   expectIssue(receipt, { ...run, warnings: ["synthetic warning text"] }, [
     "warnings",

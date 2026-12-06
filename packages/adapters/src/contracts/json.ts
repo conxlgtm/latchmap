@@ -20,9 +20,58 @@ function checkString(value: string): void {
   if (!value.isWellFormed()) throw new ContractError("INVALID_UNICODE", "");
 }
 
+// The parser has already checked the number grammar. A decimal is integral if
+// its exponent shifts every nonzero fractional digit left of the decimal point.
+function isExactSafeInteger(
+  value: number,
+  text: string,
+  offset: number,
+  length: number,
+): boolean {
+  if (!Number.isSafeInteger(value)) return false;
+  const end = offset + length;
+  let i = text[offset] === "-" ? offset + 1 : offset;
+  let fraction = false;
+  let places = 0;
+  let trailingZeros = 0;
+  let nonzero = false;
+  for (; i < end; i++) {
+    const c = text[i];
+    if (c === "e" || c === "E") break;
+    if (c === ".") {
+      fraction = true;
+      continue;
+    }
+    if (fraction) places++;
+    if (c === "0") trailingZeros++;
+    else {
+      nonzero = true;
+      trailingZeros = 0;
+    }
+  }
+  if (!nonzero) return true;
+  const requiredShift = places - trailingZeros;
+  if (i === end) return requiredShift <= 0;
+  i++;
+  const negative = text[i] === "-";
+  if (negative || text[i] === "+") i++;
+  let exponent = 0;
+  // Beyond the token length the exponent already dominates the digit counts.
+  for (; i < end && exponent <= length; i++) {
+    exponent = exponent * 10 + (text.charCodeAt(i) - 48);
+  }
+  return (negative ? -exponent : exponent) >= requiredShift;
+}
+
 export function parseStrictJson(
   bytes: Uint8Array,
-  limits: { maxBytes?: number; maxDepth?: number } = {},
+  limits: {
+    maxBytes?: number;
+    maxDepth?: number;
+    // A schema reader can reject this token at a declared integer field.
+    // Without a policy, finite numbers retain JSON's binary64 semantics.
+    onUnsafeInteger?: (path: readonly (string | number)[]) => void;
+  } = {},
 ): unknown {
   const maxBytes = limit(limits.maxBytes, byteCeiling);
   const maxDepth = limit(limits.maxDepth, depthCeiling);
@@ -76,10 +125,17 @@ export function parseStrictJson(
         }
         key = name;
       },
-      onLiteralValue(value: unknown) {
+      onLiteralValue(value: unknown, offset, length, _line, _column, getPath) {
         if (typeof value === "string") checkString(value);
-        if (typeof value === "number" && !Number.isFinite(value)) {
-          throw new ContractError("INVALID_NUMBER", "");
+        if (typeof value === "number") {
+          if (!Number.isFinite(value))
+            throw new ContractError("INVALID_NUMBER", "");
+          if (
+            limits.onUnsafeInteger &&
+            !isExactSafeInteger(value, text, offset, length)
+          ) {
+            limits.onUnsafeInteger(getPath());
+          }
         }
         append(value);
       },

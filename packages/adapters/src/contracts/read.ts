@@ -21,7 +21,25 @@ function validated<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 export function decodeDocument(bytes: Uint8Array) {
-  const input = parseStrictJson(bytes);
+  let invalidUniverse = false;
+  let invalidResource: string | undefined;
+  const input = parseStrictJson(bytes, {
+    onUnsafeInteger(path) {
+      if (path.length !== 2) return;
+      const [parent, field] = path;
+      if (parent === "snapshot" && field === "accountUniverse") {
+        invalidUniverse = true;
+      }
+      // Every resource in the 1.0 receipt is a count or null.
+      if (
+        parent === "resources" &&
+        typeof field === "string" &&
+        Object.hasOwn(receipt.shape.resources.shape, field)
+      ) {
+        invalidResource ??= field;
+      }
+    },
+  });
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new ContractError("INVALID_DOCUMENT", "");
   }
@@ -35,8 +53,15 @@ export function decodeDocument(bytes: Uint8Array) {
   if (!kind.success) throw new ContractError("UNKNOWN_KIND", "/kind");
   switch (kind.data) {
     case "inventory-manifest":
+      if (invalidUniverse)
+        throw new ContractError("INVALID_NUMBER", "/snapshot/accountUniverse");
       return validated(inventoryManifest, input);
     case "receipt":
+      if (invalidResource !== undefined)
+        throw new ContractError(
+          "INVALID_NUMBER",
+          `/resources/${invalidResource}`,
+        );
       return validated(receipt, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");

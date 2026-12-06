@@ -20,7 +20,8 @@
             "minLength": 1,
             "maxLength": 96,
             "pattern": "^[A-Za-z0-9_-]+$"
-          }
+          },
+          "uniqueItems": true
         },
         "sourceClass": {
           "type": "string",

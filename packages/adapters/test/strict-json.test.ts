@@ -89,6 +89,30 @@ test("rejects nonfinite results from JSON number literals", () => {
   }
 });
 
+test("keeps binary64 semantics outside selected integer fields", () => {
+  expect(parseStrictJson(encode("[1.25,1.0000000000000001,1e-400]"))).toEqual([
+    1.25, 1, 0,
+  ]);
+  const policy = {
+    onUnsafeInteger(path: readonly (string | number)[]) {
+      if (path.length === 1 && path[0] === "n")
+        throw new ContractError("INVALID_NUMBER", "/n");
+    },
+  };
+  expect(
+    parseStrictJson(
+      encode('{"n":-9007199254740991.00,"fraction":0.25}'),
+      policy,
+    ),
+  ).toEqual({ n: Number.MIN_SAFE_INTEGER, fraction: 0.25 });
+  for (const literal of ["-9007199254740991.1", "-9007199254740992"]) {
+    expect(rejection(encode(`{"n":${literal}}`), policy)).toMatchObject({
+      code: "INVALID_NUMBER",
+      path: "/n",
+    });
+  }
+});
+
 test("rejects malformed UTF-8 and invalid Unicode in keys and values", () => {
   for (const bytes of [
     Uint8Array.of(0x22, 0xc0, 0xaf, 0x22),

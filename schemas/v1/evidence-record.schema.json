@@ -33,10 +33,23 @@
           "type": "object",
           "properties": {
             "rp": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 96,
-              "pattern": "^[A-Za-z0-9_-]+$"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
+              ]
             },
             "environment": {
               "anyOf": [
@@ -46,7 +59,15 @@
                   "maxLength": 96,
                   "pattern": "^[A-Za-z0-9_-]+$"
                 },
-                { "type": "null" }
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
               ]
             },
             "alg": {
@@ -56,7 +77,15 @@
                   "minimum": -2147483648,
                   "maximum": 2147483647
                 },
-                { "type": "null" }
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
               ]
             }
           },
@@ -81,7 +110,10 @@
           "enum": ["positive", "negative", "inconclusive"]
         },
         "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
-        "rationale": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "rationale": {
+          "type": "string",
+          "allOf": [{ "pattern": "\\S" }, { "pattern": "^[\\s\\S]{1,256}$" }]
+        },
         "artifactDigest": {
           "anyOf": [
             {
@@ -153,10 +185,23 @@
           "type": "object",
           "properties": {
             "rp": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 96,
-              "pattern": "^[A-Za-z0-9_-]+$"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
+              ]
             },
             "environment": {
               "anyOf": [
@@ -166,7 +211,15 @@
                   "maxLength": 96,
                   "pattern": "^[A-Za-z0-9_-]+$"
                 },
-                { "type": "null" }
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
               ]
             },
             "alg": {
@@ -176,7 +229,15 @@
                   "minimum": -2147483648,
                   "maximum": 2147483647
                 },
-                { "type": "null" }
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": { "type": "string", "const": "not-applicable" }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                }
               ]
             }
           },
@@ -201,7 +262,10 @@
           "enum": ["positive", "negative", "inconclusive"]
         },
         "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
-        "rationale": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "rationale": {
+          "type": "string",
+          "allOf": [{ "pattern": "\\S" }, { "pattern": "^[\\s\\S]{1,256}$" }]
+        },
         "artifactDigest": {
           "anyOf": [
             {

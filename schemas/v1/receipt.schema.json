@@ -160,7 +160,18 @@
                   "kind": { "type": "string", "const": "input" },
                   "flag": {
                     "type": "string",
-                    "pattern": "^--[a-z][a-z0-9-]{0,47}$"
+                    "enum": [
+                      "--input",
+                      "--population",
+                      "--inventory",
+                      "--policy",
+                      "--environment",
+                      "--scenario",
+                      "--before",
+                      "--after",
+                      "--limits",
+                      "--gate"
+                    ]
                   },
                   "alias": {
                     "type": "string",
@@ -176,10 +187,7 @@
                 "type": "object",
                 "properties": {
                   "kind": { "type": "string", "const": "output" },
-                  "flag": {
-                    "type": "string",
-                    "pattern": "^--[a-z][a-z0-9-]{0,47}$"
-                  },
+                  "flag": { "type": "string", "const": "--out" },
                   "alias": {
                     "type": "string",
                     "minLength": 1,
@@ -191,27 +199,52 @@
                 "additionalProperties": false
               },
               {
-                "type": "object",
-                "properties": {
-                  "kind": { "type": "string", "const": "option" },
-                  "flag": {
-                    "type": "string",
-                    "pattern": "^--[a-z][a-z0-9-]{0,47}$"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "option" },
+                      "flag": { "type": "string", "const": "--format" },
+                      "value": {
+                        "type": "string",
+                        "enum": ["terminal", "json", "html"]
+                      }
+                    },
+                    "required": ["kind", "flag", "value"],
+                    "additionalProperties": false
                   },
-                  "value": {
-                    "anyOf": [
-                      {
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "option" },
+                      "flag": {
+                        "type": "string",
+                        "enum": ["--example", "--rp", "--explain-account"]
+                      },
+                      "value": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 96,
                         "pattern": "^[A-Za-z0-9_-]+$"
+                      }
+                    },
+                    "required": ["kind", "flag", "value"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "option" },
+                      "flag": {
+                        "type": "string",
+                        "enum": ["--help", "--version", "--no-color", "--share"]
                       },
-                      { "type": "null" }
-                    ]
+                      "value": { "type": "null" }
+                    },
+                    "required": ["kind", "flag", "value"],
+                    "additionalProperties": false
                   }
-                },
-                "required": ["kind", "flag", "value"],
-                "additionalProperties": false
+                ]
               }
             ]
           },

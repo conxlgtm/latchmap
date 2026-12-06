@@ -39,7 +39,8 @@ const scope = z
       seen.add(value);
     }
   })
-  .overwrite((aliases) => aliases.sort());
+  .overwrite((aliases) => aliases.sort())
+  .meta({ uniqueItems: true });
 
 export const inventoryManifest = z
   .strictObject({
@@ -104,11 +105,43 @@ const artifactRoles = [
   ["inputs", "input"],
   ["outputs", "output"],
 ] as const;
-const flag = z.string().regex(/^--[a-z][a-z0-9-]{0,47}$/);
+const inputFlag = z.enum([
+  "--input",
+  "--population",
+  "--inventory",
+  "--policy",
+  "--environment",
+  "--scenario",
+  "--before",
+  "--after",
+  "--limits",
+  "--gate",
+]);
+const option = z.discriminatedUnion("flag", [
+  z.strictObject({
+    kind: z.literal("option"),
+    flag: z.literal("--format"),
+    value: z.enum(["terminal", "json", "html"]),
+  }),
+  z.strictObject({
+    kind: z.literal("option"),
+    flag: z.enum(["--example", "--rp", "--explain-account"]),
+    value: alias,
+  }),
+  z.strictObject({
+    kind: z.literal("option"),
+    flag: z.enum(["--help", "--version", "--no-color", "--share"]),
+    value: z.null(),
+  }),
+]);
 const argument = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("input"), flag, alias }),
-  z.strictObject({ kind: z.literal("output"), flag, alias }),
-  z.strictObject({ kind: z.literal("option"), flag, value: alias.nullable() }),
+  z.strictObject({ kind: z.literal("input"), flag: inputFlag, alias }),
+  z.strictObject({
+    kind: z.literal("output"),
+    flag: z.literal("--out"),
+    alias,
+  }),
+  option,
 ]);
 
 export const receipt = z

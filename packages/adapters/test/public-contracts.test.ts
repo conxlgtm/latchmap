@@ -21,6 +21,39 @@ const cases: [SchemaName, unknown, boolean][] = [
   ["evidence-record", { ...sample, class: "assumption" }, false],
   ["evidence-record", { ...sample, subtype: null }, false],
   ["evidence-record", { ...sample, extra: true }, false],
+  ["evidence-record", { ...sample, rationale: " \t " }, false],
+  ["evidence-record", { ...sample, rationale: "𝄞".repeat(256) }, true],
+  ["evidence-record", { ...sample, rationale: "𝄞".repeat(257) }, false],
+  [
+    "evidence-record",
+    {
+      ...sample,
+      scope: { rp: "not-applicable", environment: null, alg: null },
+    },
+    true,
+  ],
+  [
+    "evidence-record",
+    {
+      ...sample,
+      class: "standard",
+      subtype: null,
+      scope: {
+        rp: { state: "not-applicable" },
+        environment: null,
+        alg: { state: "not-applicable" },
+      },
+    },
+    true,
+  ],
+  [
+    "evidence-record",
+    {
+      ...sample,
+      scope: { rp: null, environment: null, alg: { state: "invented" } },
+    },
+    false,
+  ],
   [
     "evidence-record",
     { ...sample, scope: { ...sample.scope, alg: -2147483648 } },
@@ -54,6 +87,14 @@ const cases: [SchemaName, unknown, boolean][] = [
   ["inventory-manifest", manifest, true],
   [
     "inventory-manifest",
+    {
+      ...manifest,
+      snapshot: { ...manifest.snapshot, scope: ["demo", "demo"] },
+    },
+    false,
+  ],
+  [
+    "inventory-manifest",
     { ...manifest, snapshot: { ...manifest.snapshot, accountUniverse: 0 } },
     true,
   ],
@@ -74,6 +115,19 @@ const cases: [SchemaName, unknown, boolean][] = [
     false,
   ],
   ["receipt", run, true],
+  [
+    "receipt",
+    {
+      ...run,
+      recipe: {
+        ...run.recipe,
+        arguments: [
+          { kind: "option", flag: "--input", value: "OtherManifest" },
+        ],
+      },
+    },
+    false,
+  ],
   ["receipt", { ...run, runtime: null }, false],
 ];
 
@@ -183,6 +237,37 @@ test("semantics normalize valid dates without changing evidence class or scope",
       confidence: "high",
     }).class,
   ).toBe("assumption");
+});
+
+test("scope keeps unrecorded, inapplicable and known alias values distinct", () => {
+  const unknown = evidence.parse({
+    ...sample,
+    scope: { rp: null, environment: null, alg: null },
+  });
+  const na = { state: "not-applicable" };
+  const inapplicable = evidence.parse({
+    ...sample,
+    scope: { rp: na, environment: na, alg: na },
+  });
+  const named = evidence.parse({
+    ...sample,
+    scope: { rp: "not-applicable", environment: "unknown", alg: 0 },
+  });
+  expect(unknown.scope).toStrictEqual({
+    rp: null,
+    environment: null,
+    alg: null,
+  });
+  expect(inapplicable.scope).toStrictEqual({
+    rp: na,
+    environment: na,
+    alg: na,
+  });
+  expect(named.scope).toStrictEqual({
+    rp: "not-applicable",
+    environment: "unknown",
+    alg: 0,
+  });
 });
 
 test("equivalent manifest scopes and dates produce one semantic hash", () => {

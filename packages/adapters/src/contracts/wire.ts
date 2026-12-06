@@ -47,15 +47,19 @@ export const utc = z
   }, "INVALID_UTC")
   .overwrite(milliseconds);
 
+// Null means unrecorded. A tagged object cannot collide with a real alias.
+const notApplicable = z.strictObject({ state: z.literal("not-applicable") });
+const aliasDimension = z.union([alias, z.null(), notApplicable]);
+
 const claimFields = {
   id: alias,
   claim: alias,
   subject: alias,
   source: alias,
   scope: z.strictObject({
-    rp: alias,
-    environment: alias.nullable(),
-    alg: algId.nullable(),
+    rp: aliasDimension,
+    environment: aliasDimension,
+    alg: z.union([algId, z.null(), notApplicable]),
   }),
   at: utc,
   expiresAt: utc.nullable(),
@@ -63,9 +67,9 @@ const claimFields = {
   confidence: z.enum(confidenceLevels),
   rationale: z
     .string()
-    .min(1)
-    .max(256)
-    .refine((text) => text.isWellFormed() && text.trim().length > 0),
+    .regex(/\S/u)
+    .regex(/^[\s\S]{1,256}$/u)
+    .refine((text) => text.isWellFormed()),
   artifactDigest: sha256Hex.nullable(),
 };
 const nonObserved = evidenceClasses.filter((kind) => kind !== "observed");
