@@ -229,14 +229,21 @@ test("accepts a weighted odd ring that needs more than first fit in alias order"
 });
 
 test("accepts a bipartite ring that fails first fit in alias order", () => {
-  const ring = ["a", "c", "d", "b", "e", "f", "a"];
+  const ring = [
+    ["a", "c"],
+    ["c", "d"],
+    ["d", "b"],
+    ["b", "e"],
+    ["e", "f"],
+    ["f", "a"],
+  ] as const;
   const summary = summaryFor({
     ...specimen,
     population: 2,
     marginals: [...ringMarginals, { id: "f", accounts: 1 }],
     pairs: [
-      ...ring.slice(1).map((right, index) => ({
-        left: ring[index]!,
+      ...ring.map(([left, right]) => ({
+        left,
         right,
         relation: "declared-disjoint" as const,
       })),

@@ -391,12 +391,12 @@ test.each([
         digest: populationDigest,
       },
     };
-    const digestFailure = expect.objectContaining({
+    const digestFailure = {
       code: "COHORT_MARGINALS_DIGEST_MISMATCH",
       path: "/allocation/marginalsDigest",
-    });
+    };
     expect(() => decodeDocument(Buffer.from(JSON.stringify(forged)))).toThrow(
-      digestFailure,
+      expect.objectContaining(digestFailure),
     );
     expect(() =>
       simulate({
@@ -406,7 +406,7 @@ test.each([
         scenario,
         scenarioDigest: payloadDigest("scenario", scenario),
       }),
-    ).toThrow(digestFailure);
+    ).toThrow(expect.objectContaining(digestFailure));
   },
 );
 
