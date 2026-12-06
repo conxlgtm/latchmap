@@ -9,11 +9,9 @@
     "./public-result": "./src/public-result.ts"
   },
   "dependencies": {
+    "@latchmap/adapters": "workspace:*",
     "@latchmap/auditor": "workspace:*",
     "@latchmap/core": "workspace:*",
     "@latchmap/policy": "workspace:*"
-  },
-  "devDependencies": {
-    "@latchmap/adapters": "workspace:*"
   }
 }

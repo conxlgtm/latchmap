@@ -1,4 +1,7 @@
-import type { ScenarioDocument } from "@latchmap/adapters/contracts";
+import {
+  payloadDigest,
+  type ScenarioDocument,
+} from "@latchmap/adapters/contracts";
 import {
   type ModeledContext,
   modeledContext,
@@ -8,6 +11,7 @@ import { policyInstant } from "@latchmap/core/policy-history";
 import type { CompiledPolicy } from "@latchmap/core/policy-types";
 import {
   maxPopulationChildren,
+  maxPopulationRows,
   populationSize,
   type PopulationDefinition,
 } from "@latchmap/core/population";
@@ -67,6 +71,53 @@ function checkedCapabilities(input: SimulationInput) {
   ];
 }
 
+function checkLineageBudget(
+  population: PopulationDefinition,
+  replicates: number,
+  checkpoint: () => void,
+) {
+  let remaining = Math.floor(maxPopulationRows / replicates);
+  for (const { count, credentials } of population.strata) {
+    checkpoint();
+    let parents: Map<string, string> | undefined;
+    for (const row of credentials) {
+      if (row.authority?.kind === "credential") {
+        (parents ??= new Map()).set(row.id, row.authority.credential);
+      }
+    }
+    if (!parents) continue;
+    // The replacement reducer needs each row's full ancestry. Count the
+    // projected links from cached depths, without allocating those arrays.
+    const depths = new Map<string, number>();
+    const trail: string[] = [];
+    const budget = Math.min(
+      maxPopulationChildren,
+      Math.floor(remaining / count),
+    );
+    let total = 0;
+    for (const id of parents.keys()) {
+      let subject = id;
+      let depth = depths.get(subject);
+      while (depth === undefined) {
+        const parent = parents.get(subject);
+        if (parent === undefined) break;
+        if (trail.length >= parents.size)
+          throw new TypeError("SIMULATION_INVALID_LINEAGE");
+        trail.push(subject);
+        subject = parent;
+        depth = depths.get(subject);
+      }
+      let length = depth ?? 0;
+      for (let row = trail.pop(); row !== undefined; row = trail.pop()) {
+        total += ++length;
+        if (total > budget) throw new RangeError("SIMULATION_LINEAGE_LIMIT");
+        depths.set(row, length);
+      }
+    }
+    remaining -= total * count;
+  }
+}
+
 export function prepareSimulation(
   input: SimulationInput,
   checkpoint: () => void,
@@ -77,7 +128,8 @@ export function prepareSimulation(
     !isCompiledPolicy(policy) ||
     policy.policyDigest !== scenario.policy.digest ||
     input.populationDigest !== scenario.population.digest ||
-    !/^[0-9a-f]{64}$/u.test(input.scenarioDigest)
+    input.populationDigest !== payloadDigest("population", population) ||
+    input.scenarioDigest !== payloadDigest("scenario", scenario)
   )
     throw new TypeError("SIMULATION_ARTIFACT_MISMATCH");
   if (
@@ -106,6 +158,7 @@ export function prepareSimulation(
   const { accounts } = populationSize(population);
   if (accounts > scenario.limits.maxAccounts)
     throw new RangeError("SIMULATION_ACCOUNT_LIMIT");
+  checkLineageBudget(population, scenario.limits.replicates, checkpoint);
   function* boundaries() {
     for (const { effective } of policy.document.revisions) yield effective;
     for (const { effective } of policy.document.incidents) yield effective;

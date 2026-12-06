@@ -61,7 +61,10 @@ function inputs(kind: Strategy, verify = true): SimulationInput {
 }
 
 function run(input: SimulationInput) {
-  const [replicate] = simulate(input).replicates;
+  const [replicate] = simulate({
+    ...input,
+    scenarioDigest: payloadDigest("scenario", input.scenario),
+  }).replicates;
   if (!replicate) throw new Error("Expected one replicate");
   return replicate;
 }
@@ -130,7 +133,7 @@ test("the deadline takes effect before dormant return; only the separate qualifi
       at: "2027-01-03T00:01:00.000Z",
     }),
   );
-  const noLate = run({
+  const disabled: SimulationInput = {
     ...input,
     scenario: {
       ...input.scenario,
@@ -141,7 +144,9 @@ test("the deadline takes effect before dormant return; only the separate qualifi
         lateEnrollment: "disabled",
       },
     },
-  });
+  };
+  expect(() => simulate(disabled)).toThrow("SIMULATION_ARTIFACT_MISMATCH");
+  const noLate = run(disabled);
   expect(view(noLate.views, horizon).buckets).toMatchObject({
     T: 5,
     O: 1,
@@ -224,6 +229,75 @@ test("keeps unknown session inventory separate and expires known rows at the exa
     review: 2,
     accountsWithoutInventory: 1,
   });
+});
+
+test("refuses oversized lineage projections before expanding a valid population", () => {
+  const input = inputs("no-change");
+  const group = input.population.strata[0];
+  const source = group?.credentials[0];
+  if (!group || !source || source.createdAt === null)
+    throw new Error("Expected dated source fixture");
+  const at = source.createdAt;
+  function chained(
+    n: number,
+    count: number,
+    replicates: number,
+  ): SimulationInput {
+    const raw = {
+      ...input.population,
+      accountTotal: count,
+      strata: [
+        {
+          ...group,
+          count,
+          sessions: [],
+          credentials: Array.from({ length: n }, (_, i) => ({
+            ...source,
+            id: `row-${i}`,
+            ...(i === 0
+              ? {}
+              : {
+                  authority: {
+                    kind: "credential",
+                    credential: `row-${i - 1}`,
+                    at,
+                  },
+                }),
+          })),
+        },
+      ],
+    };
+    const population = decodeDocument(Buffer.from(JSON.stringify(raw)));
+    if (population.kind !== "population")
+      throw new Error("Expected valid population");
+    const digest = payloadDigest("population", population);
+    const scenario = {
+      ...input.scenario,
+      population: { ...input.scenario.population, digest },
+      limits: {
+        ...input.scenario.limits,
+        maxAccounts: count,
+        maxExecutedEvents: 100_000_000,
+        replicates,
+      },
+    };
+    return {
+      ...input,
+      population,
+      populationDigest: digest,
+      scenario,
+      scenarioDigest: payloadDigest("scenario", scenario),
+    };
+  }
+  // 91 rows expand to 4,095 ancestor links; the 92nd adds 91.
+  expect(simulate(chained(91, 1, 1)).replicates[0]?.views[0]?.buckets.T).toBe(
+    0,
+  );
+  expect(() => simulate(chained(92, 1, 1))).toThrow("SIMULATION_LINEAGE_LIMIT");
+  // The per-account projection fits, but the twenty replicates do not.
+  expect(() => simulate(chained(91, 128, 20))).toThrow(
+    "SIMULATION_LINEAGE_LIMIT",
+  );
 });
 
 test("a reviewed expansion retains the earlier cohort, while a hold does not acquire new members", () => {

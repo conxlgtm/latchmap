@@ -30,6 +30,7 @@ import {
   authorityPresent,
   candidateKeys,
   candidatePresent,
+  deviceFor,
   makeAccount,
 } from "./simulation-facts.ts";
 import {
@@ -75,7 +76,7 @@ type Attempt = Slot & {
 };
 type Stage = EventOrder &
   (
-    | { kind: "offer"; slot: Slot; source: string }
+    | { kind: "offer"; slot: Slot; source: string; authorizer: string }
     | {
         kind: "consent" | "create" | "commit" | "proof" | "retirement";
         attempt: Attempt;
@@ -349,6 +350,7 @@ function runAccount(
         ),
         kind: "offer",
         source: attempt.source,
+        authorizer: attempt.authorizer,
         slot: {
           opportunityIndex: attempt.opportunityIndex,
           attemptIndex: attempt.attemptIndex + 1,
@@ -359,6 +361,7 @@ function runAccount(
   }
   function returnPaths(atMs: number, at: string) {
     let source: ReplacementCredential | undefined;
+    let sourceAuthorizer: ReplacementCredential | undefined;
     let other: ReplacementCredential | undefined;
     let target: ReplacementCredential | undefined;
     let independent: ReplacementCredential | undefined;
@@ -387,13 +390,20 @@ function runAccount(
         if (row?.key?.alg == null) return;
         if (path.kind === "target") target ??= row;
         if (path.kind === "other") {
-          if (policy.document.sources.includes(row.key.alg)) source ??= row;
-          else other ??= row;
+          if (policy.document.sources.includes(row.key.alg)) {
+            source ??= row;
+            if (
+              mode === "source" &&
+              !sourceAuthorizer &&
+              deviceFor(rows, account, row.key, at)
+            )
+              sourceAuthorizer = row;
+          } else other ??= row;
           if (
             !independent &&
             legacy &&
             independentAuthority(row, legacy.subject) &&
-            authorityPresent(rows, account, row, at)
+            deviceFor(rows, account, row.key, at)
           )
             independent = row;
         }
@@ -401,9 +411,10 @@ function runAccount(
     );
     return {
       target,
-      authenticated: target ?? independent ?? source ?? other,
-      source: mode === "source" ? source : legacy,
-      authorizer: mode === "source" ? source : independent,
+      authenticated:
+        target ?? independent ?? sourceAuthorizer ?? source ?? other,
+      source: mode === "source" ? sourceAuthorizer : legacy,
+      authorizer: mode === "source" ? sourceAuthorizer : independent,
     };
   }
   function admitted(atMs: number, phase: EventOrder["phase"]) {
@@ -456,6 +467,7 @@ function runAccount(
         ...scope(atMs, "authority", source.subject),
         kind: "offer",
         source: source.subject,
+        authorizer: authorizer.subject,
         slot: { opportunityIndex: slot.opportunityIndex, attemptIndex: 0 },
       },
       event,
@@ -463,11 +475,8 @@ function runAccount(
   }
   function offer(event: Extract<Stage, { kind: "offer" }>, config: Enrollment) {
     const at = new Date(event.atMs).toISOString();
-    if (
-      plan.campaign.authorityAt(event.atMs) === "disabled" ||
-      !admitted(event.atMs, event.phase)
-    )
-      return;
+    const authority = plan.campaign.authorityAt(event.atMs);
+    if (authority === "disabled" || !admitted(event.atMs, event.phase)) return;
     if (
       attempts >= 20 ||
       model.state.attempts.some(({ stage }) => stage.kind !== "closed")
@@ -475,12 +484,23 @@ function runAccount(
       note(event.atMs, event.phase, "offer", "ATTEMPT_NOT_AVAILABLE");
       return;
     }
-    const { source, target, authorizer } = returnPaths(event.atMs, at);
-    if (target) return;
+    if (
+      accountAccess(model.bundle, model.evidence, modeledContext(policy, at))
+        .target === "yes"
+    )
+      return;
+    const source = model.state.credentials.find(
+      (row) => row.subject === event.source,
+    );
+    const authorizer = model.state.credentials.find(
+      (row) => row.subject === event.authorizer,
+    );
     const rows = plan.capabilitiesAt(event.atMs);
     if (
-      source?.subject !== event.source ||
+      !source ||
       !authorizer ||
+      (authority === "independent-authority" &&
+        !independentAuthority(authorizer, source.subject)) ||
       !authorityPresent(rows, account, authorizer, at) ||
       !win(
         draw,

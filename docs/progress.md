@@ -249,3 +249,23 @@ At `a034a8f8df7fe6812320482550fe4b46f35d1bdb`, the frozen checkout passed `pnpm 
 Two independent Sol Max reviews held five findings. Planning allocated observation grids before enforcing bounds or checking execution. Fixed bins could masquerade as UTC daily views. Projection could discard lineage, match source capability without exact key parameters, or overwrite an existing evidence ID.
 
 Correction revision `090eb29ac5af03481a839a714e3113a340094bcf` passed `pnpm check` (658 tests in 45 files) and packed offline installation in a frozen checkout. Both modeled timelines reproduced the earlier bytes with sockets denied and no network calls. A fresh Sol Max re-review closed all five findings. These tests do not observe an authenticator or authorize a retirement.
+
+## Phase 15 strategy and incident comparisons
+
+Frozen revision `c59735d98025875d4cc17c84bdf88511a25ee29a` passed `pnpm check` (695 tests in 48 files) and packed offline installation. A source consumer ran [five scenarios](../examples/strategies) on the same eight accounts with sockets denied. No network calls occurred. A second run under a different locale and time zone returned the same SHA-256: `64f1dc17a777167479807472d8d5e403eb593b97477254a10431ba655268b728`.
+
+| Strategy | UTC boundary in 2027 | Before T / O / N | Immediate T / O / N | Horizon T / O / N |
+| --- | --- | --- | --- | --- |
+| Opportunistic | Jan 3 00:00 | 5 / 3 / 0 | 5 / 1 / 2 | 5 / 1 / 2 |
+| Phased with prompt pause | Jan 3 00:00 | 3 / 5 / 0 | 3 / 1 / 4 | 3 / 1 / 4 |
+| Deadline-driven | Jan 3 00:00 | 5 / 3 / 0 | 5 / 1 / 2 | 6 / 0 / 2 |
+| Emergency | Jan 1 00:00 | Outside window | 0 / 1 / 7 | 1 / 0 / 7 |
+| No change under planned policy | Jan 3 00:00 | 1 / 7 / 0 | 1 / 1 / 6 | 1 / 1 / 6 |
+
+T is verified target access, O is other direct access, and N is no qualifying path in scope. No account is recovery-only or unresolved in these five runs. The horizon is Jan 3 at 23:59:59.999 UTC. An independent draw calculation pinned membership at 2 of 4 routine accounts and 3 of 4 after a reviewed expansion. The pause blocked a queued retry but did not erase saved enrollment or prevent proof under current policy.
+
+Emergency refusal blocked seven modeled sessions. Two need review because their origin is unknown. The one independently authorized return gained a target only after later proof. A dormant return did not enroll using its session. Ordinary rollback restored permission for still-active trusted rows; policy validation rejected re-enabling a distrusted source. The comparisons do not predict behavior for real customers.
+
+The independent input review held one resource defect: a long enrollment chain could expand into millions of in-memory ancestry links without crossing the inventory row cap.
+
+The independent strategy review found two more defects: a capability change could hide a usable second authorizer, and a changed scenario could reuse its old fingerprint.

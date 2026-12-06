@@ -145,9 +145,12 @@ module.exports = {
       },
     },
     {
-      name: "simulator-imports-only-scenario-types-from-adapters",
+      name: "simulator-runtime-contracts-only-at-planning-boundary",
       severity: "error",
-      from: { path: "^packages/simulator/src/" },
+      from: {
+        path: "^packages/simulator/src/",
+        pathNot: "^packages/simulator/src/simulation-plan\\.ts$",
+      },
       to: { path: scenarioTypes, dependencyTypesNot: ["pre-compilation-only"] },
     },
     workspaceRule("auditor", ["core", "policy"]),

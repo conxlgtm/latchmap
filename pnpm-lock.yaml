@@ -128,6 +128,9 @@ importers:
 
   packages/simulator:
     dependencies:
+      '@latchmap/adapters':
+        specifier: workspace:*
+        version: link:../adapters
       '@latchmap/auditor':
         specifier: workspace:*
         version: link:../auditor
@@ -137,10 +140,6 @@ importers:
       '@latchmap/policy':
         specifier: workspace:*
         version: link:../policy
-    devDependencies:
-      '@latchmap/adapters':
-        specifier: workspace:*
-        version: link:../adapters
 
   packages/test-harness:
     devDependencies:

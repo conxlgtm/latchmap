@@ -50,7 +50,7 @@ At the same instant, order events by phase, then by RP, account, subject, and or
 
 ## Strategy simulation
 
-The simulator takes a validated synthetic population and the artifacts named by its scenario. The caller supplies the checked digests. The simulator does not open files, use authenticators, or write account state. The [five strategy examples](../examples/strategies) use one population. They are illustrative, not forecasts for real accounts.
+The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The [five strategy examples](../examples/strategies) use one population. They are illustrative, not forecasts for real accounts.
 
 | Strategy | Modeled enrollment opportunities |
 | --- | --- |
@@ -75,6 +75,8 @@ Storage creates a pending path. A later qualifying assertion can activate it. A 
 The simulator folds each account into UTC day boundaries and requested observations. Fixed bins add separate points. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
 
 One run has at most 32,768 observation and wave rows across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
+
+The simulator checks expanded credential ancestry before it generates accounts. It accepts at most 4,096 snapshot ancestor links per account and 10 million across all replicates. These limits are separate from the inventory row count. A limit failure returns no forecast.
 
 ## Command-line files
 

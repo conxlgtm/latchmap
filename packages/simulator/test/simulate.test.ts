@@ -460,6 +460,56 @@ test.each([
   },
 );
 
+test("a return selects the currently supported source when both credentials still qualify for sign-in", () => {
+  const second = {
+    ...catalogEntry,
+    id: "second-source-template",
+    peer: { ...catalogEntry.peer, alg: -9 },
+  };
+  const input = fixture({
+    population: {
+      ...small,
+      accountTotal: 1,
+      strata: [
+        {
+          ...template,
+          count: 1,
+          methods: [],
+          credentials: [
+            { ...source, id: "first-source" },
+            { ...source, id: "second-source", alg: -9 },
+          ],
+        },
+      ],
+    },
+    policy: {
+      ...cutoff,
+      sources: [-7, -9],
+      revisions: cutoff.revisions.map((revision) => ({
+        ...revision,
+        deprecatedForRegistration: [-7, -9],
+        authenticate: revision.authenticate.includes(-7)
+          ? [...revision.authenticate, -9]
+          : revision.authenticate,
+      })),
+    },
+    capabilities: { ...capabilitySample, entries: [catalogEntry, second] },
+    capabilityChanges: [
+      {
+        at: first,
+        asset: {
+          ...capabilitySample,
+          revision: "only-second",
+          entries: [second],
+        },
+      },
+    ],
+  });
+  const result = firstReplicate(simulate(input));
+  expect(result.counts).toMatchObject({ offers: 1, persisted: 1, proved: 1 });
+  expect(view(result.views, proven).buckets.T).toBe(1);
+});
+
 test("only a separately consented, independently authorized modeled retirement proceeds", () => {
   const returnAt = "2027-01-01T00:01:00.000Z";
   const profile = {
@@ -554,6 +604,12 @@ test("rejects unbound artifacts, a missing deadline policy, interruption, and ev
   const input = fixture();
   expect(() =>
     simulate({ ...input, populationDigest: "0".repeat(64) }),
+  ).toThrow("SIMULATION_ARTIFACT_MISMATCH");
+  expect(() =>
+    simulate({
+      ...input,
+      population: { ...input.population, aliasNamespace: "different-snapshot" },
+    }),
   ).toThrow("SIMULATION_ARTIFACT_MISMATCH");
   expect(() => simulate({ ...input, capabilities: [] })).toThrow(
     "CAPABILITY_DIGEST_MISMATCH",
