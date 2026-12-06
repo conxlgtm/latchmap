@@ -425,6 +425,80 @@ test("a zero population has no denominator or goal attainment", () => {
   });
 });
 
+test("sole fallback and campaign exclusion require the relevant evidence, not every list", () => {
+  const [method] = template.methods;
+  const target = template.credentials.find((row) => row.alg === -257);
+  if (!method || !target) throw new Error("Missing synthetic proof fixtures");
+  const base = {
+    ...template,
+    count: 1,
+    credentials: [],
+    methods: [method],
+    coverage: {
+      ...template.coverage,
+      credentials: "complete",
+      alternatives: "complete",
+    },
+  };
+  const partialCredentials = { ...base.coverage, credentials: "partial" };
+  const [run] = simulate(
+    fixture({
+      population: {
+        ...small,
+        accountTotal: 6,
+        strata: [
+          { ...base, id: "sole" },
+          { ...base, id: "two", methods: [method, { ...method, id: "other" }] },
+          {
+            ...base,
+            id: "unresolved",
+            methods: [
+              method,
+              {
+                ...method,
+                id: "other",
+                lastVerified: null,
+                userVerified: null,
+                phishingResistant: null,
+              },
+            ],
+          },
+          {
+            ...base,
+            id: "partial",
+            coverage: { ...base.coverage, alternatives: "partial" },
+          },
+          {
+            ...base,
+            id: "already-target",
+            credentials: [target],
+            methods: [],
+            coverage: partialCredentials,
+          },
+          {
+            ...base,
+            id: "unknown-source",
+            methods: [],
+            coverage: partialCredentials,
+          },
+        ],
+      },
+      scenario: { strategy: { kind: "no-change" }, rollout: [] },
+      trace: false,
+    }),
+  ).replicates;
+  expect(run?.views[0]?.metrics).toMatchObject({
+    included: 6,
+    alternatives: { confirmedAccounts: 4, onlyConfirmedDirect: 1 },
+    campaign: {
+      alreadyTarget: 1,
+      excluded: 5,
+      unknownEligibility: 1,
+      campaignSuccess: { denominator: 0, reason: "zero-denominator" },
+    },
+  });
+});
+
 test("neither zero returns nor the no-change strategy can start enrollment", () => {
   const zero = firstReplicate(
     simulate(

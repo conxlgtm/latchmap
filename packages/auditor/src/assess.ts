@@ -3,6 +3,7 @@ import { schemaRevision } from "@latchmap/core/vocabulary";
 import {
   accountAccess,
   accountAccessWithEvidence,
+  campaignEligibility,
   directRefusalLoss,
   type AssessmentContext,
   type RefusalChange,
@@ -194,12 +195,11 @@ function campaignCounter(input: AssessmentInput, rp: string) {
       if (target === "yes") retained++;
       if (target === "no") lost++;
     }
-    if (
-      !baseline ||
-      baseline.sourceBearing === "unknown" ||
-      (baseline.sourceBearing === "yes" && baseline.target === "unknown")
-    )
-      unknownEligibility++;
+    const eligibility = campaignEligibility(
+      baseline?.sourceBearing ?? "unknown",
+      baseline?.target ?? "unknown",
+    );
+    if (eligibility === "unknown") unknownEligibility++;
     if (baseline?.sourceBearing !== "yes") return;
     sourceBearing++;
     if (
@@ -208,7 +208,7 @@ function campaignCounter(input: AssessmentInput, rp: string) {
       (baseline.target === "unknown" || target === "unknown")
     )
       unknownSourceOutcome++;
-    if (baseline.target !== "no") return;
+    if (eligibility !== "eligible") return;
     eligible++;
     if (target === "yes") gains++;
     if (target === "unknown") unknownEligibleOutcome++;

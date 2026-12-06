@@ -22,7 +22,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 15 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `1eea1098c116363b3d4b36979a4975f9510deedd` | [Strategy comparisons](#phase-15-strategy-and-incident-comparisons) |
 | 15A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `d40e966cd6476a78290aebecb184542a4663e498` | [Clean consumer trials](#phase-15a-coding-agent-use) |
 | 16 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f426a2a1351c86aff20973d0e5563d70a6da0ffd` | [Faults and recovery workload](#phase-16-operational-faults-and-recovery) |
-| 17 | | | | |
+| 17 | Under independent review | Implementing assistant | `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a` | [Time series](#phase-17-time-series-and-goal-attainment) |
 | 18 | | | | |
 | 19 | | | | |
 | 20 | | | | |
@@ -314,3 +314,24 @@ Exact revision `f426a2a1351c86aff20973d0e5563d70a6da0ffd` passed `pnpm check` (7
 - The targeted tests covered zero and certain outcomes, secondary-device absence, delayed visibility, retry after an exclusive outage end, proof blocked by source loss, and recovery authority expiring before completion. Adding an intermediate report view did not change contact timing.
 
 The independent-count runner saved a private trace and workload summary with SHA-256 `2ac16aa09f25070802a0637b46500127b173814045bf8972f9f2f19fce03a828`. Two network-denied runs matched byte for byte. These results are synthetic and do not establish device behavior or real recovery capacity.
+
+## Phase 17 time series and goal attainment
+
+The [metric dictionary](file-contracts.md#time-series-metrics) separates current access, same-facts refusal, baseline changes, time coverage, and active scope. Exact revision `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a` passed `pnpm check` (737 tests in 50 files) and `pnpm test:compat:offline`. Package SHA-256: `1b0499a7af9fe1a61b907fe56e89b85f027e9dc1c5a89f9cd9701f50cd9c16fd`. The first checks caught a widened activity type, an unused projection field, and a test that treated a policy denial for stale proof as unknown.
+
+| Strategy and observation (UTC, 2027) | Target | Other direct | No path | Certain new losses in the paired view |
+| --- | --- | --- | --- | --- |
+| Deadline, Jan 1 00:00 | 1 | 7 | 0 | 6 |
+| Deadline, Jan 2 00:00 | 5 | 3 | 0 | 2 |
+| Deadline, Jan 3 00:00 before cutoff | 5 | 3 | 0 | 2 |
+| Deadline, Jan 3 00:00 after cutoff | 5 | 1 | 2 | 0 |
+| Deadline, Jan 3 00:01 | 6 | 0 | 2 | 0 |
+| Deadline, Jan 3 horizon | 6 | 0 | 2 | 0 |
+| Emergency, Jan 1 after incident | 0 | 1 | 7 | 0 |
+| Emergency, Jan 3 00:01 | 1 | 0 | 7 | 0 |
+
+Both modeled populations had eight accounts, with no recovery-only or unresolved outcomes in these controls. The deadline first met and sustained its 75% goal from Jan 3 00:01 at reported points. Emergency did not attain it. Separate regressions cover an expired proof reversing attainment, a zero population, same-day repeat offers, a noon cutoff, and two qualified targets counting once.
+
+The independent golden series SHA-256 is `95afb84e27ee696b00567535621723bd4fd565ef6eacda9602f0391dac63ff9d`. All reported partitions reconciled. Both network-denied strategy runs matched across two timezone and locale settings. These observations describe a synthetic model, not continuous coverage or customer outcomes.
+
+The independent Sol Max review held `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a`. It found that the sole-fallback count treated some incomplete lists as negative evidence, and that an account already known to have a target could be counted as eligibility unknown. The correction covers both in a six-account fixture.

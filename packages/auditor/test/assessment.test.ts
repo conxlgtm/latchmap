@@ -1217,6 +1217,29 @@ test("an omitted snapshot account does not shrink the fixed campaign denominator
   });
 });
 
+test("a known target excludes an account even if its source inventory is incomplete", () => {
+  const baseline = input.campaign;
+  assert(baseline);
+  const knownTarget = baseline.accounts.find((row) => row.target === "yes");
+  assert(knownTarget);
+  expect(
+    assess({
+      ...input,
+      campaign: {
+        ...baseline,
+        accounts: baseline.accounts.map((row) =>
+          row.account === knownTarget.account && row.rp === knownTarget.rp
+            ? { ...row, sourceBearing: "unknown" }
+            : row,
+        ),
+      },
+    }).migration,
+  ).toMatchObject({
+    unknownEligibility: 0,
+    campaignSuccess: { numerator: 2, denominator: 8 },
+  });
+});
+
 test("matching RP and account aliases cannot join a different campaign namespace", () => {
   const baseline = input.campaign;
   assert(baseline);

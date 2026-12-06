@@ -181,3 +181,13 @@ export function directRefusalLoss(
     return "possible";
   return "none";
 }
+
+export function campaignEligibility(
+  sourceBearing: Status,
+  baselineTarget: Status,
+): "eligible" | "excluded" | "unknown" {
+  if (sourceBearing === "no" || baselineTarget === "yes") return "excluded";
+  return sourceBearing === "yes" && baselineTarget === "no"
+    ? "eligible"
+    : "unknown";
+}

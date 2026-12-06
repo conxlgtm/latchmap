@@ -1,6 +1,7 @@
 import {
   accountAccess,
   accountAccessWithEvidence,
+  campaignEligibility,
   directRefusalLoss,
   type AccountAccess,
   type ModeledContext,
@@ -329,8 +330,10 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
       const { model, baseline } = data;
       const { bundle, evidence } = model;
       included++;
-      let alternative = false;
-      let otherPossible = bundle.coverage.credentials !== "complete";
+      let alternativesConfirmed = 0;
+      let otherPossible =
+        bundle.coverage.credentials !== "complete" ||
+        bundle.coverage.alternatives !== "complete";
       let existing = false;
       let replacement = false;
       const current = accountAccessWithEvidence(bundle, evidence, point.view, {
@@ -352,8 +355,8 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
             path.kind === "other" &&
             (path.pathType === "method" ||
               data.independentAlternatives?.has(path.subject));
-          if (alt && path.status === "yes") alternative = true;
-          else if (!alt && path.status !== "no") otherPossible = true;
+          if (alt && path.status === "yes") alternativesConfirmed++;
+          else if (path.status !== "no") otherPossible = true;
           if (path.kind !== "target" || path.status !== "yes") return;
           if (data.replacements?.has(path.subject)) replacement = true;
           else existing = true;
@@ -392,9 +395,10 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
       } else activity.dormant++;
       activity.device[deviceStatus(data, point, plan)]++;
       countSourceRows(data, point.view, plan.refusedSources, sources);
-      if (alternative) {
+      if (alternativesConfirmed > 0) {
         alternatives.confirmedAccounts++;
-        if (!otherPossible) alternatives.onlyConfirmedDirect++;
+        if (alternativesConfirmed === 1 && !otherPossible)
+          alternatives.onlyConfirmedDirect++;
       }
       if (current.recovery === "yes") alternatives.recoveryEligibleAccounts++;
       if (existing) targetPaths.existing++;
@@ -411,11 +415,11 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
         if (current.target === "no") lost++;
       } else if (baseline.target === "no" && current.target === "yes")
         newlyQualified++;
-      if (
-        data.sourceBearing === "unknown" ||
-        (data.sourceBearing === "yes" && baseline.target === "unknown")
-      )
-        unknownEligibility++;
+      const eligibility = campaignEligibility(
+        data.sourceBearing,
+        baseline.target,
+      );
+      if (eligibility === "unknown") unknownEligibility++;
       if (data.sourceBearing !== "yes") return current;
       sourceBearing++;
       if (
@@ -424,7 +428,7 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
         (baseline.target === "unknown" || current.target === "unknown")
       )
         allSourceUnknown++;
-      if (baseline.target !== "no") return current;
+      if (eligibility !== "eligible") return current;
       eligible++;
       if (current.target === "yes") eligibleGained++;
       if (current.target === "unknown") eligibleUnknown++;
