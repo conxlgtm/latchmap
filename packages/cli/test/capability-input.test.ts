@@ -10,8 +10,45 @@ import { runCommand } from "../src/command.ts";
 const capabilities = {
   kind: "capabilities",
   schemaVersion: "1.0",
-  revision: initial.revision,
-  entries: initial.capabilities,
+  revision: "synthetic-1",
+  entries: [
+    {
+      id: "synthetic-assertion",
+      alg: -7,
+      operation: "assert",
+      lane: "virtual-browser",
+      key: { type: "EC2", curve: "P-256" },
+      peer: null,
+      scope: {
+        environment: "synthetic",
+        browser: "synthetic-browser",
+        browserBuild: "1.0",
+        os: "synthetic-os",
+        osBuild: "1.0",
+        provider: "synthetic-provider",
+        authenticator: "synthetic-authenticator",
+        firmware: { state: "not-applicable" },
+        transport: "internal",
+        uv: "required",
+        discoverability: "required",
+        backupRequirement: "not-required",
+        assertionMode: "allowlisted",
+        verifier: "synthetic-verifier",
+        verifierBuild: "1.0",
+      },
+      class: "assumption",
+      subtype: null,
+      source: "synthetic-model",
+      at: "2026-12-05T00:00:00.000Z",
+      expiresAt: null,
+      confidence: "low",
+      rationale: "Synthetic assertion for input validation.",
+      outcome: "positive",
+      reason: "completed",
+      steps: [],
+      supersedes: null,
+    },
+  ],
 };
 const criterion = {
   metric: "complete-coverage",
@@ -115,31 +152,48 @@ test.each([initial, capabilities])(
   },
 );
 
+const claimFields = [
+  "alg",
+  "peer/alg",
+  "key/modulusBits",
+  "key/exponent",
+  "peer/key/modulusBits",
+  "peer/key/exponent",
+];
 test.each([
-  ["registry", "algorithms"],
-  ["registry", "capabilities"],
-  ["capabilities", "entries"],
+  ["registry", "algorithms", "alg"],
+  ...claimFields.flatMap((field) => [
+    ["registry", "capabilities", field],
+    ["capabilities", "entries", field],
+  ]),
 ])(
-  "rejects a rounded signed ID at %s %s before schema or digest checks",
-  async (kind, table) => {
+  "rejects a rounded integer at %s %s %s before schema or digest checks",
+  async (kind, table, field: string) => {
     using dir = mkdtempDisposableSync(join(tmpdir(), "latchmap-capability-"));
     const input = join(dir.path, "private-alias");
+    const number = field.endsWith("alg")
+      ? "-7.0000000000000001"
+      : "65537.0000000000000001";
+    const row = field
+      .split("/")
+      .reduceRight((value, key) => `{"${key}":${value}}`, number);
     writeFileSync(
       input,
-      `{"${table}":[{}, {"alg":-7.0000000000000001}],"schemaVersion":"1.0","kind":"${kind}"}`,
+      `{"${table}":[{},${row}],"schemaVersion":"1.0","kind":"${kind}"}`,
     );
     const result = await validate(input);
     expect(result).toMatchObject({ exitCode: 2, stdout: "" });
     expect(JSON.parse(result.stderr)).toMatchObject({
       source: "input",
       code: "INVALID_NUMBER",
-      path: `/${table}/1/alg`,
+      path: `/${table}/1/${field}`,
     });
     expect(result.stderr).not.toContain(input);
+    expect(result.stderr).not.toContain(number);
 
     writeFileSync(
       input,
-      `{"${table}":{"private-key":{"alg":-7.0000000000000001}},"schemaVersion":"1.0","kind":"${kind}"}`,
+      `{"${table}":{"private-key":${row}},"schemaVersion":"1.0","kind":"${kind}"}`,
     );
     const malformed = await validate(input);
     expect(malformed.exitCode).toBe(2);

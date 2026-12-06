@@ -35,14 +35,32 @@ export function decodeDocument(
           note("limits", `/${field}`);
         }
       }
-      if (path.length === 3) {
-        const [table, index, field] = path;
-        if (typeof index === "number" && field === "alg") {
-          if (table === "entries")
-            note("capabilities", `/entries/${index}/alg`);
-          else if (table === "algorithms" || table === "capabilities")
-            note("registry", `/${table}/${index}/alg`);
+      if (path.length >= 3 && path.length <= 5) {
+        const [table, index, first, second, third] = path;
+        if (typeof index !== "number") return;
+        if (table === "algorithms" && path.length === 3 && first === "alg")
+          note("registry", `/algorithms/${index}/alg`);
+        if (table === "entries" || table === "capabilities") {
+          const kind = table === "entries" ? "capabilities" : "registry";
+          if (path.length === 3 && first === "alg")
+            note(kind, `/${table}/${index}/alg`);
+          else if (path.length === 4 && first === "peer" && second === "alg")
+            note(kind, `/${table}/${index}/peer/alg`);
+          else if (
+            path.length === 4 &&
+            first === "key" &&
+            (second === "modulusBits" || second === "exponent")
+          )
+            note(kind, `/${table}/${index}/key/${second}`);
+          else if (
+            path.length === 5 &&
+            first === "peer" &&
+            second === "key" &&
+            (third === "modulusBits" || third === "exponent")
+          )
+            note(kind, `/${table}/${index}/peer/key/${third}`);
         }
+        return;
       }
       if (path.length !== 2) return;
       const [parent, field] = path;

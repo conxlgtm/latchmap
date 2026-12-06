@@ -1,11 +1,15 @@
 import {
   hasOperationSteps,
+  isPairOperation,
+  isRegistrationOperation,
   lanes,
   operations,
   requiredSteps,
   sameCapabilityClaim,
   steps,
   type CapabilityEntry,
+  type CapabilityKey,
+  type CapabilityPeer,
   type CapabilityScope,
 } from "@latchmap/core/capabilities";
 import { confidenceLevels, evidenceClasses } from "@latchmap/core/vocabulary";
@@ -18,11 +22,9 @@ const token = z
   .min(1)
   .max(96)
   .regex(/^[A-Za-z0-9_.-]+$/);
-const dimension = z.union([
-  token,
-  z.null(),
-  z.strictObject({ state: z.literal("not-applicable") }),
-]);
+const notApplicable = z.strictObject({ state: z.literal("not-applicable") });
+const dimension = z.union([token, z.null(), notApplicable]);
+const assertionMode = z.enum(["allowlisted", "discoverable"]).nullable();
 const scope = z.strictObject({
   environment: dimension,
   browser: dimension,
@@ -36,9 +38,35 @@ const scope = z.strictObject({
   uv: dimension,
   discoverability: dimension,
   backupRequirement: dimension,
+  assertionMode: z.union([assertionMode, notApplicable]),
   verifier: dimension,
   verifierBuild: dimension,
-} satisfies Record<keyof CapabilityScope, typeof dimension>);
+}) satisfies z.ZodType<CapabilityScope>;
+
+const uint32Positive = z.int().min(1).max(0xffffffff);
+const key = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.enum(["EC2", "OKP"]), curve: token }),
+  z.strictObject({
+    type: z.literal("RSA"),
+    modulusBits: uint32Positive,
+    exponent: uint32Positive
+      .min(3)
+      .refine((n) => n % 2 === 1)
+      .meta({ not: { multipleOf: 2 } }),
+  }),
+  z.strictObject({
+    type: z.literal("other"),
+    family: token,
+    parameterSet: token,
+  }),
+]) satisfies z.ZodType<CapabilityKey>;
+
+const peer = z.strictObject({
+  alg: algId,
+  lane: z.enum(lanes),
+  scope: scope.extend({ assertionMode }),
+  key: key.nullable(),
+}) satisfies z.ZodType<CapabilityPeer>;
 
 const rationale = z
   .string()
@@ -63,6 +91,8 @@ const entry = z
     operation: z.enum(operations),
     lane: z.enum(lanes),
     scope,
+    key: key.nullable(),
+    peer: peer.nullable(),
     class: z.enum(evidenceClasses),
     subtype: z.enum(lanes).nullable(),
     source: alias,
@@ -89,6 +119,21 @@ const entry = z
     supersedes: z.strictObject({ id: alias, rationale }).nullable(),
   })
   .superRefine((row, ctx) => {
+    if (!isPairOperation(row.operation) && row.peer !== null)
+      ctx.addIssue({
+        code: "custom",
+        path: ["peer"],
+        message: "INVALID_DOCUMENT",
+      });
+    const modeIsInapplicable =
+      row.scope.assertionMode !== null &&
+      typeof row.scope.assertionMode === "object";
+    if (isRegistrationOperation(row.operation) !== modeIsInapplicable)
+      ctx.addIssue({
+        code: "custom",
+        path: ["scope", "assertionMode"],
+        message: "INVALID_DOCUMENT",
+      });
     if (row.expiresAt !== null && row.expiresAt <= row.at)
       ctx.addIssue({
         code: "custom",
@@ -121,6 +166,37 @@ const entry = z
   })
   .meta({
     allOf: [
+      {
+        if: {
+          properties: {
+            operation: { enum: operations.filter(isPairOperation) },
+          },
+        },
+        else: { properties: { peer: { type: "null" } } },
+      },
+      {
+        if: {
+          properties: {
+            operation: { enum: operations.filter(isRegistrationOperation) },
+          },
+        },
+        then: {
+          properties: {
+            scope: {
+              type: "object",
+              properties: { assertionMode: { type: "object" } },
+            },
+          },
+        },
+        else: {
+          properties: {
+            scope: {
+              type: "object",
+              properties: { assertionMode: { not: { type: "object" } } },
+            },
+          },
+        },
+      },
       {
         anyOf: Object.entries(outcomeFor).map(([reason, outcome]) => ({
           properties: {
@@ -282,6 +358,12 @@ export const registry = registryPayload
         ctx.addIssue({
           code: "custom",
           path: ["capabilities", i, "alg"],
+          message: "INVALID_DOCUMENT",
+        });
+      if (row.peer !== null && !algorithms.has(row.peer.alg))
+        ctx.addIssue({
+          code: "custom",
+          path: ["capabilities", i, "peer", "alg"],
           message: "INVALID_DOCUMENT",
         });
       if (!sources.has(row.source))

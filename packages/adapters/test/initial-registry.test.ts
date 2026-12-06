@@ -25,6 +25,7 @@ const virtual: CapabilityScope = {
   transport: "internal",
   uv: "required",
   discoverability: "required",
+  assertionMode: "allowlisted",
   backupRequirement: "not-required",
   verifier: "SimpleWebAuthn",
   verifierBuild: "14.1.0-node26.14.0",
@@ -40,6 +41,8 @@ const software: CapabilityScope = {
 const base: CapabilityRequest = {
   alg: -7,
   operation: "assert",
+  key: { type: "EC2", curve: "P-256" },
+  peer: null,
   lane: "virtual-browser",
   scope: virtual,
   asOf: "2026-12-07T00:00:00.000Z",
@@ -52,7 +55,7 @@ function resolve(change: Partial<CapabilityRequest>) {
 
 test("the reviewed labels and digest identify the offline registry, not a trust policy", () => {
   expect(registry.contentDigest).toBe(
-    "ee605088344f8dc98715ef65e787c71c596f6b24b44d78b4b741d73a9bcc745d",
+    "3ba7f94d257d6f2bcf3c7417ad52295c58c8e315f157c801e4bc71fc263dd795",
   );
   expect(registry.algorithms.map((a) => [a.alg, a.label])).toEqual([
     [-257, "RS256"],
@@ -70,7 +73,13 @@ test.each([
 ] as const)(
   "both measured lanes support %s only in their own scope",
   (operation) => {
-    expect(resolve({ operation })).toMatchObject({
+    const assertionMode =
+      operation === "assert" || operation === "verify-assertion"
+        ? "allowlisted"
+        : na;
+    expect(
+      resolve({ operation, scope: { ...virtual, assertionMode } }),
+    ).toMatchObject({
       state: "supported",
       basis: "observed",
     });
@@ -79,7 +88,8 @@ test.each([
         operation,
         alg: -257,
         lane: "software-protocol",
-        scope: software,
+        scope: { ...software, assertionMode },
+        key: { type: "RSA", modulusBits: 2048, exponent: 65537 },
       }),
     ).toMatchObject({ state: "supported", basis: "observed" });
     expect(resolve({ operation, alg: -257 }).state).toBe("unknown");
@@ -97,12 +107,41 @@ test("the tested credentials imply neither physical support, coexistence, synchr
     { alg: -9 },
     { alg: -48, operation: "verify-assertion" },
     { scope: { ...virtual, browserBuild: "156.0.8078.5" } },
+    { scope: { ...virtual, assertionMode: "discoverable" } },
+    { key: { type: "EC2", curve: "P-384" } },
+    {
+      alg: -257,
+      lane: "software-protocol",
+      scope: software,
+      key: { type: "RSA", modulusBits: 3072, exponent: 65537 },
+    },
   ] satisfies Partial<CapabilityRequest>[]) {
     expect(resolve(change).state).toBe("unknown");
   }
 });
 
 test("the registry cannot exhibit an observation before its recorded cut or beyond the allowed age", () => {
-  expect(resolve({ asOf: "2026-12-06T01:34:13.968Z" }).state).toBe("unknown");
-  expect(resolve({ asOf: "2026-12-13T01:34:13.969Z" }).state).toBe("unknown");
+  expect(resolve({ asOf: "2026-12-06T01:43:31.535Z" }).state).toBe("unknown");
+  expect(resolve({ asOf: "2026-12-13T01:43:31.536Z" }).state).toBe("unknown");
+});
+
+test("the physical gap preserves the actual, time-qualified virtual result", () => {
+  const requested = {
+    lane: "physical",
+    scope: { ...virtual, firmware: "1.0" },
+  } as const;
+  const fresh = resolve(requested);
+  expect(fresh.state).toBe("unknown");
+  expect(fresh.reasons).toContainEqual({
+    id: "chromium-assert",
+    code: "LANE_MISMATCH",
+    localCode: "OBSERVED_POSITIVE",
+  });
+  const stale = resolve({ ...requested, asOf: "2026-12-15T00:00:00.000Z" });
+  expect(stale.state).toBe("unknown");
+  expect(stale.reasons).toContainEqual({
+    id: "chromium-assert",
+    code: "LANE_MISMATCH",
+    localCode: "STALE_EVIDENCE",
+  });
 });

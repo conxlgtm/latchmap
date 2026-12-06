@@ -17,6 +17,7 @@ export const scopeFields = [
   "transport",
   "uv",
   "discoverability",
+  "assertionMode",
   "backupRequirement",
   "verifier",
   "verifierBuild",
@@ -45,14 +46,36 @@ export type Operation = (typeof operations)[number];
 export type Lane = (typeof lanes)[number];
 export type Step = (typeof steps)[number];
 type ScopeField = (typeof scopeFields)[number];
-type Dimension = string | null | { readonly state: "not-applicable" };
-export type CapabilityScope = Readonly<Record<ScopeField, Dimension>>;
+type Missing = null | { readonly state: "not-applicable" };
+export type CapabilityScope = Readonly<
+  Record<Exclude<ScopeField, "assertionMode">, string | Missing>
+> & {
+  readonly assertionMode: "allowlisted" | "discoverable" | Missing;
+};
 
-interface Claim {
+export type CapabilityKey =
+  | { readonly type: "EC2" | "OKP"; readonly curve: string }
+  | {
+      readonly type: "RSA";
+      readonly modulusBits: number;
+      readonly exponent: number;
+    }
+  | {
+      readonly type: "other";
+      readonly family: string;
+      readonly parameterSet: string;
+    };
+
+export interface CapabilityPeer {
   readonly alg: number;
-  readonly operation: Operation;
   readonly lane: Lane;
   readonly scope: CapabilityScope;
+  readonly key: CapabilityKey | null;
+}
+
+interface Claim extends CapabilityPeer {
+  readonly operation: Operation;
+  readonly peer: CapabilityPeer | null;
 }
 export interface CapabilityEntry extends Claim {
   readonly id: string;
@@ -88,18 +111,8 @@ export const requiredSteps: Readonly<Record<Operation, readonly Step[]>> = {
   "verify-registration": ["verified-registration"],
   assert: ["fresh-assertion"],
   "verify-assertion": ["fresh-assertion", "verified-signature"],
-  coexist: [
-    "fresh-assertion",
-    "verified-signature",
-    "old-retested",
-    "new-retested",
-  ],
-  sync: [
-    "fresh-assertion",
-    "verified-signature",
-    "source-retested",
-    "replica-retested",
-  ],
+  coexist: ["old-retested", "new-retested"],
+  sync: ["source-retested", "replica-retested"],
 };
 
 export function hasOperationSteps(
@@ -107,6 +120,18 @@ export function hasOperationSteps(
   completed: readonly Step[],
 ): boolean {
   return requiredSteps[operation].every((step) => completed.includes(step));
+}
+
+export function isPairOperation(
+  operation: Operation,
+): operation is "coexist" | "sync" {
+  return operation === "coexist" || operation === "sync";
+}
+
+export function isRegistrationOperation(
+  operation: Operation,
+): operation is "create" | "verify-registration" {
+  return operation === "create" || operation === "verify-registration";
 }
 
 function sameScope(a: CapabilityScope, b: CapabilityScope): boolean {
@@ -124,18 +149,56 @@ function sameScope(a: CapabilityScope, b: CapabilityScope): boolean {
   });
 }
 
-// Null equals null for history identity only. It cannot establish a match.
+export function sameCapabilityKey(
+  a: CapabilityKey | null,
+  b: CapabilityKey | null,
+): boolean {
+  switch (a?.type) {
+    case "EC2":
+    case "OKP":
+      return a.type === b?.type && a.curve === b.curve;
+    case "RSA":
+      return (
+        b?.type === "RSA" &&
+        a.modulusBits === b.modulusBits &&
+        a.exponent === b.exponent
+      );
+    case "other":
+      return (
+        b?.type === "other" &&
+        a.family === b.family &&
+        a.parameterSet === b.parameterSet
+      );
+    case undefined:
+      return false;
+  }
+}
+
+function samePeer(a: CapabilityPeer | null, b: CapabilityPeer | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.alg === b.alg &&
+    a.lane === b.lane &&
+    sameCapabilityKey(a.key, b.key) &&
+    sameScope(a.scope, b.scope)
+  );
+}
+
+// A correction must identify both sides of the original claim.
 export function sameCapabilityClaim(
   a: CapabilityEntry,
   b: CapabilityEntry,
 ): boolean {
   return (
+    claimGap(a) === null &&
     a.alg === b.alg &&
     a.operation === b.operation &&
     a.lane === b.lane &&
     a.class === b.class &&
     a.subtype === b.subtype &&
-    sameScope(a.scope, b.scope)
+    sameCapabilityKey(a.key, b.key) &&
+    sameScope(a.scope, b.scope) &&
+    samePeer(a.peer, b.peer)
   );
 }
 
@@ -148,8 +211,20 @@ function laneCanTest(operation: Operation, lane: Lane): boolean {
   );
 }
 
-function completeScope({ scope, operation, lane }: Claim): boolean {
-  if (scopeFields.some((field) => scope[field] === null)) return false;
+function completePath(
+  { scope, lane, key }: CapabilityPeer,
+  operation: Operation,
+): boolean {
+  if (!key || scopeFields.some((field) => scope[field] === null)) return false;
+  const mode = scope.assertionMode;
+  if (isRegistrationOperation(operation)) {
+    if (
+      mode === null ||
+      typeof mode !== "object" ||
+      mode.state !== "not-applicable"
+    )
+      return false;
+  } else if (mode !== "allowlisted" && mode !== "discoverable") return false;
   const named = (field: ScopeField) => typeof scope[field] === "string";
   if (!named("environment") || !named("os") || !named("osBuild")) return false;
   if (
@@ -176,6 +251,26 @@ function completeScope({ scope, operation, lane }: Claim): boolean {
   );
 }
 
+type ClaimGap = "LANE_CANNOT_TEST" | "INCOMPLETE_SCOPE";
+
+function claimGap(claim: Claim): ClaimGap | null {
+  if (!laneCanTest(claim.operation, claim.lane)) return "LANE_CANNOT_TEST";
+  if (!completePath(claim, claim.operation)) return "INCOMPLETE_SCOPE";
+  if (!isPairOperation(claim.operation))
+    return claim.peer === null ? null : "INCOMPLETE_SCOPE";
+  const peer = claim.peer;
+  if (!peer || !completePath(peer, claim.operation)) return "INCOMPLETE_SCOPE";
+  if (!laneCanTest(claim.operation, peer.lane)) return "LANE_CANNOT_TEST";
+  if (
+    claim.operation === "sync" &&
+    (claim.scope.environment === peer.scope.environment ||
+      claim.alg !== peer.alg ||
+      !sameCapabilityKey(claim.key, peer.key))
+  )
+    return "INCOMPLETE_SCOPE";
+  return null;
+}
+
 type ReasonCode =
   | "ALGORITHM_MISMATCH"
   | "OPERATION_MISMATCH"
@@ -183,6 +278,8 @@ type ReasonCode =
   | "LANE_CANNOT_TEST"
   | "INCOMPLETE_SCOPE"
   | "SCOPE_MISMATCH"
+  | "KEY_MISMATCH"
+  | "PEER_MISMATCH"
   | "FUTURE_EVIDENCE"
   | "SUPERSEDED"
   | "EXPIRED_EVIDENCE"
@@ -209,22 +306,31 @@ export interface CapabilityResult {
   readonly reasons: readonly {
     readonly id: string;
     readonly code: ReasonCode;
+    readonly localCode?: ReasonCode;
   }[];
 }
 
-function classify(
+function mismatch(
   entry: CapabilityEntry,
   request: CapabilityRequest,
-  now: number,
-  scopeComplete: boolean,
-  replacement: CapabilityEntry | undefined,
-): ReasonCode {
+  requestGap: ClaimGap | null,
+): ReasonCode | null {
   if (entry.alg !== request.alg) return "ALGORITHM_MISMATCH";
   if (entry.operation !== request.operation) return "OPERATION_MISMATCH";
   if (entry.lane !== request.lane) return "LANE_MISMATCH";
-  if (!laneCanTest(request.operation, request.lane)) return "LANE_CANNOT_TEST";
-  if (!scopeComplete) return "INCOMPLETE_SCOPE";
+  if (requestGap !== null) return requestGap;
+  if (!sameCapabilityKey(entry.key, request.key)) return "KEY_MISMATCH";
+  if (!samePeer(entry.peer, request.peer)) return "PEER_MISMATCH";
   if (!sameScope(entry.scope, request.scope)) return "SCOPE_MISMATCH";
+  return null;
+}
+
+function qualify(
+  entry: CapabilityEntry,
+  now: number,
+  maxAgeMs: number,
+  replacement: CapabilityEntry | undefined,
+): ReasonCode {
   const age = now - Date.parse(entry.at);
   if (age < 0) return "FUTURE_EVIDENCE";
   if (
@@ -235,7 +341,7 @@ function classify(
     return "SUPERSEDED";
   if (entry.expiresAt !== null && now >= Date.parse(entry.expiresAt))
     return "EXPIRED_EVIDENCE";
-  if (!(age < request.maxAgeMs)) return "STALE_EVIDENCE";
+  if (!(age < maxAgeMs)) return "STALE_EVIDENCE";
   if (entry.subtype !== (entry.class === "observed" ? entry.lane : null))
     return "SUBTYPE_MISMATCH";
   switch (entry.class) {
@@ -253,20 +359,21 @@ function classify(
     case "observed":
       break;
   }
+  const completed =
+    entry.class === "observed" &&
+    hasOperationSteps(entry.operation, entry.steps);
+  if (entry.outcome !== "positive" && completed) return "CONTRADICTORY_STEPS";
   if (
     (entry.outcome !== "positive" || entry.reason !== "completed") &&
     (entry.outcome !== "negative" || entry.reason !== "definitive-unsupported")
   )
     return "INCONCLUSIVE";
   if (entry.class === "vendor-documentation") {
-    if (request.required === "observed") return "DOCUMENTED_ONLY";
     return entry.outcome === "positive"
       ? "DOCUMENTED_POSITIVE"
       : "DOCUMENTED_NEGATIVE";
   }
-  const completed = hasOperationSteps(entry.operation, entry.steps);
-  if (entry.outcome === "negative")
-    return completed ? "CONTRADICTORY_STEPS" : "OBSERVED_NEGATIVE";
+  if (entry.outcome === "negative") return "OBSERVED_NEGATIVE";
   return completed ? "OBSERVED_POSITIVE" : "INCOMPLETE_STEPS";
 }
 
@@ -286,7 +393,7 @@ export function resolveCapability(
     request.maxAgeMs < 0
   )
     throw new RangeError("Invalid capability evidence window");
-  const scopeComplete = completeScope(request);
+  const requestGap = claimGap(request);
   const replacements = new Map<string, CapabilityEntry>();
   for (const entry of entries) {
     // After a correction takes effect, its expiry must not revive the old claim.
@@ -295,16 +402,26 @@ export function resolveCapability(
   }
   let positive: Basis = "none";
   let negative: Basis = "none";
-  const reasons: { id: string; code: ReasonCode }[] = [];
+  const reasons: CapabilityResult["reasons"][number][] = [];
   for (const entry of entries) {
-    const code = classify(
-      entry,
-      request,
-      now,
-      scopeComplete,
-      replacements.get(entry.id),
-    );
-    switch (code) {
+    const difference = mismatch(entry, request, requestGap);
+    const localCode =
+      (difference && claimGap(entry)) ??
+      qualify(entry, now, request.maxAgeMs, replacements.get(entry.id));
+    if (difference !== null) {
+      reasons.push({ id: entry.id, code: difference, localCode });
+      continue;
+    }
+    if (
+      request.required === "observed" &&
+      (localCode === "DOCUMENTED_POSITIVE" ||
+        localCode === "DOCUMENTED_NEGATIVE")
+    ) {
+      reasons.push({ id: entry.id, code: "DOCUMENTED_ONLY", localCode });
+    } else {
+      reasons.push({ id: entry.id, code: localCode });
+    }
+    switch (localCode) {
       case "OBSERVED_POSITIVE":
         positive = "observed";
         break;
@@ -318,9 +435,14 @@ export function resolveCapability(
         if (negative === "none") negative = "documented";
         break;
     }
-    reasons.push({ id: entry.id, code });
   }
   reasons.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (
+    request.required === "observed" &&
+    positive !== "observed" &&
+    negative !== "observed"
+  )
+    return { state: "unknown", basis: "none", reasons };
   if (positive !== "none" && negative !== "none")
     return {
       state: "conflict",
@@ -345,7 +467,7 @@ export function resolveSimulationCapability(
 ) {
   if (!override.rationale.trim())
     throw new RangeError("Simulation assumption needs a rationale");
-  if (!completeScope(request) || !laneCanTest(request.operation, request.lane))
+  if (claimGap(request) !== null)
     throw new RangeError(
       "Simulation assumption needs a complete, applicable scope",
     );
