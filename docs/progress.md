@@ -279,6 +279,20 @@ Baseline: packed `latchmap` 0.0.0 from `1eea1098c116363b3d4b36979a4975f9510deedd
 - The installed assessment inferred no all-clear from zero confirmed losses. It reached the right conclusion but inspected bundled JavaScript. A fresh executable-only repeat gave the right answer, checked both input hashes, and used eight shell calls. It still explored files and ran both terminal and JSON output.
 - The installed CLI did not run a strategy. The agent derived a comparison from the fixture instead. This failed the run-and-interpret requirement even though it disclosed the limitation.
 
-The fixes must make machine-readable interpretation possible from help and reports alone. They must expose only the two existing synthetic strategy runs.
+The CLI now explains how to interpret assessment JSON. `simulate --example deadline|emergency` runs only the two existing bundled synthetic strategies. The [portable recipe](../skills/latchmap/SKILL.md) keeps approved summary fields separate from raw inputs and full reports.
 
-The first five repaired-CLI trials reached the correct answer without source inspection. Four printed raw synthetic inventory data or individual synthetic aliases to the model before running the command. Those four failed the privacy check. No real records or secrets were used. The follow-up moved the privacy rule to the first lines of the user-facing contract and top-level help. Only the four affected cases need a fresh run.
+The first five repaired-CLI trials reached the correct conclusions. Four printed raw synthetic inventory data or individual synthetic aliases to the model before running the command. Those four failed the privacy check. No real records or secrets were used. The follow-up moved the privacy rule to the first lines of the user-facing contract and top-level help.
+
+The corrected revision `3e7e5bb7d39525570575a0097ac213cee9410e86` passed `pnpm check` (702 tests in 48 files) and `pnpm test:compat:offline`. The packed CLI SHA-256 was `6e8fc4d1e8c5d7303fdd9197079126c61ff05c45468fe66ca5d6496b78fd03f7`. Installed help ran in a terminal. The packaged `jq` recipe ran without a terminal, retained uncertainty and reasons, and emitted no summary on failure. Both private simulation outputs matched Phase 15, used mode `0600`, and rejected overwrite. Their network-denied runs made no network calls.
+
+| Fresh unaided trial | Actual CLI command | Shell calls | Checked conclusion |
+| --- | --- | --- | --- |
+| Incomplete export | `assess --inventory INPUT --policy POLICY --format json` | 7 | Six have source rows. Access remains unresolved for seven; no all-clear. |
+| Enriched inventory | `assess --inventory INPUT --policy POLICY --format json` | 9 | Direct access 6 to 2. Four new losses: two recovery-only, one no path, one recovery unknown. One already had no path. |
+| Strategies | `simulate --example deadline` and `simulate --example emergency` | 15 | Compared both executed runs at their policy boundaries and the same horizon. No extrapolation to customers. |
+| Bad policy and stale report | `assess --inventory INPUT --policy POLICY --format json` | 6 | Exit 2 at `/sources/1`; remove the duplicate. No verdict or stale result reuse. |
+| Changed proof | `assess --inventory INPUT --policy POLICY --format json` | 10 | Fresh JSON shows three new losses instead of four. |
+
+A, B, D, and the changed-proof case ran again on the corrected package with the packaged contract visible as the consumer README. They did not print raw rows or individual credential or method aliases. Case C passed on `54125876213938059a60cf8b7ee70f9afcc0c5ff`; its two report files matched the corrected package byte for byte. The reruns and case C had no manual help, no recipe, no source access, and no input changes. Three reruns had failed exploratory shell calls; the assessment and simulation conclusions came from successful fresh commands, except for the intended bad-input rejection.
+
+The consumer entry point was a prepared Node executable from the installed package. It used the same CLI code without exposing the JavaScript bundle. This checks a local tooling workflow with synthetic data, not confidentiality with arbitrary shell access or release readiness. The optional recipe passed a local command check; no recipe-assisted agent trial is claimed. Use operator-run analysis and an approved summary for sensitive inputs.
