@@ -64,7 +64,7 @@
       "usable": "unknown",
       "createdAt": "2027-01-25T12:00:00Z",
       "lastAssertion": null,
-      "evidence": ["demo-register"],
+      "evidence": ["demo-register", "demo-persist-target"],
       "authority": {
         "kind": "credential",
         "rp": "demo",
@@ -100,7 +100,7 @@
       "environment": "fixture-context",
       "backupEligible": true,
       "backupState": false,
-      "evidence": ["demo-assert"]
+      "evidence": ["demo-assert", "demo-persist-source", "demo-reachable"]
     }
   ],
   "methods": [
@@ -115,10 +115,103 @@
       "available": "yes",
       "lastVerified": "2027-01-30T12:00:00Z",
       "expiresAt": "2027-02-10T12:00:00Z",
-      "evidence": ["demo-approve", "demo-verify"]
+      "evidence": [
+        "demo-approve",
+        "demo-verify",
+        "demo-independent",
+        "demo-available"
+      ]
     }
   ],
   "evidence": [
+    {
+      "id": "demo-persist-target",
+      "claim": "persist-credential",
+      "subject": "t1",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -257 },
+      "at": "2027-01-25T12:00:01Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "The synthetic store retained the pending record.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-persist-source",
+      "claim": "persist-credential",
+      "subject": "s1",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -7 },
+      "at": "2027-01-01T12:00:01Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "The synthetic store retained the source record.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-reachable",
+      "claim": "reachable-credential",
+      "subject": "s1",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -7 },
+      "at": "2027-01-03T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "The source was reachable in the recorded context.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-independent",
+      "claim": "independent-method",
+      "subject": "support",
+      "account": "1",
+      "source": "fixture",
+      "scope": {
+        "rp": "demo",
+        "environment": null,
+        "alg": { "state": "not-applicable" }
+      },
+      "at": "2027-01-29T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "The synthetic dependency review found an independent recovery route.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-available",
+      "claim": "available-method",
+      "subject": "support",
+      "account": "1",
+      "source": "fixture",
+      "scope": {
+        "rp": "demo",
+        "environment": null,
+        "alg": { "state": "not-applicable" }
+      },
+      "at": "2027-01-30T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "The recovery route was available, but no recovery was completed.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
     {
       "id": "demo-register",
       "claim": "register",

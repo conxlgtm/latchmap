@@ -25,10 +25,12 @@ const messages = {
   DUPLICATE_REFERENCE: "List each evidence reference or dependency only once.",
   ACCOUNT_UNIVERSE_TOO_SMALL:
     "The declared universe cannot be smaller than the observed accounts.",
+  INCOMPLETE_ACCOUNT_UNIVERSE:
+    "Reconcile the missing accounts or mark account coverage partial.",
   INVALID_BACKUP_FLAGS:
     "A credential cannot be backed up if it is not backup eligible.",
   INVALID_PROOF_STATE:
-    "Keep a pending registration separate from a credential with recorded proof.",
+    "Reconcile the recorded path state and date with the cited successful proof.",
   UNKNOWN_EVIDENCE: "Refer to evidence recorded in this snapshot.",
   EVIDENCE_SCOPE_MISMATCH: "Use evidence for the recorded subject and scope.",
   MISSING_PATH_EVIDENCE:

@@ -144,6 +144,35 @@ test("similar accounts and credentials stay distinct across scopes", () => {
   expect(parsed.snapshot.accountUniverse).toBe(6);
 });
 
+test("complete account coverage accounts for the entire declared universe", () => {
+  const complete = {
+    ...snapshot,
+    coverage: { ...snapshot.coverage, accounts: "complete" },
+  } as const;
+  rejects(
+    { snapshot: { ...complete, accountUniverse: 2 } },
+    "INCOMPLETE_ACCOUNT_UNIVERSE",
+    "snapshot",
+    "accountUniverse",
+  );
+  for (const accountUniverse of [null, 1]) {
+    expect(
+      inventory.parse({ ...base, snapshot: { ...complete, accountUniverse } })
+        .snapshot.accountUniverse,
+    ).toBe(accountUniverse);
+  }
+  expect(
+    inventory.parse({
+      ...base,
+      snapshot: {
+        ...snapshot,
+        accountUniverse: 2,
+        coverage: { ...snapshot.coverage, accounts: "unknown" },
+      },
+    }).snapshot.accountUniverse,
+  ).toBe(2);
+});
+
 test("a repeated ID cannot replace a row or transfer its owner", () => {
   const accounts = [person, { ...person, account: "1" }];
   rejects(
@@ -355,6 +384,59 @@ test("a stale success and an independent failure remain two dated records", () =
     ["f", "negative"],
   ]);
 });
+
+test("lastAssertion reconciles the latest qualifying cited success", () => {
+  const newer = { ...proof, id: "a-new", at: "2024-02-29T01:00:00.002Z" };
+  const cited = { ...asserted, evidence: [newer.id, proof.id] };
+  const evidence = [newer, proof];
+  rejects(
+    { credentials: [cited], evidence },
+    "INVALID_PROOF_STATE",
+    "credentials",
+    0,
+    "lastAssertion",
+  );
+  rejects(
+    {
+      credentials: [{ ...cited, state: "pendingProof", lastAssertion: null }],
+      evidence,
+    },
+    "INVALID_PROOF_STATE",
+    "credentials",
+    0,
+    "lastAssertion",
+  );
+  expect(
+    inventory.parse({
+      ...base,
+      credentials: [{ ...cited, lastAssertion: newer.at }],
+      evidence,
+    }).credentials[0]?.lastAssertion,
+  ).toBe(newer.at);
+  for (const laterRecord of [
+    { ...newer, outcome: "negative" } as const,
+    { ...newer, outcome: "inconclusive" } as const,
+    { ...newer, class: "assumption" } as const,
+    { ...newer, scope: { ...newer.scope, environment: "other" } },
+  ]) {
+    expect(
+      inventory.parse({
+        ...base,
+        credentials: [cited],
+        evidence: [laterRecord, proof],
+      }).credentials[0]?.lastAssertion,
+    ).toBe(later);
+  }
+  expect(
+    inventory.parse({ ...base, credentials: [asserted], evidence })
+      .credentials[0]?.lastAssertion,
+  ).toBe(later);
+  expect(
+    inventory.parse({ ...base, credentials: [credential], evidence })
+      .credentials[0]?.lastAssertion,
+  ).toBeNull();
+});
+
 test("richer proof does not fill missing credential fields", () => {
   const unknown = { ...asserted, alg: null, environment: null };
   const parsed = inventory.parse({
@@ -374,6 +456,21 @@ test("richer proof does not fill missing credential fields", () => {
         {
           ...proof,
           scope: { ...proof.scope, alg: { state: "not-applicable" } },
+        },
+      ],
+    },
+    "MISSING_PATH_EVIDENCE",
+    "credentials",
+    0,
+    "evidence",
+  );
+  rejects(
+    {
+      credentials: [unknown],
+      evidence: [
+        {
+          ...proof,
+          scope: { ...proof.scope, environment: { state: "not-applicable" } },
         },
       ],
     },
@@ -446,6 +543,42 @@ test("a valid reference does not excuse another out-of-scope reference", () => {
     );
 });
 
+test("an explicit account on unreferenced credential evidence must match its owner", () => {
+  const accounts = [person, { ...person, account: "1" }];
+  for (const claim of [
+    "register",
+    "assert",
+    "independent-authority",
+    "persist-credential",
+    "reachable-credential",
+  ]) {
+    rejects(
+      {
+        accounts,
+        credentials: [credential],
+        evidence: [{ ...proof, claim, account: "1" }],
+      },
+      "EVIDENCE_SCOPE_MISMATCH",
+      "evidence",
+      0,
+      "account",
+    );
+  }
+  const methodRecord = {
+    ...approval,
+    account: "1",
+    subject: credential.credential,
+  };
+  const parsed = inventory.parse({
+    ...base,
+    accounts,
+    credentials: [credential],
+    methods: [{ ...method, method: credential.credential, account: "1" }],
+    evidence: [methodRecord],
+  });
+  expect(parsed.evidence[0]?.account).toBe("1");
+});
+
 test("backup flags, persistence and enrollment do not prove use", () => {
   rejects(
     {
@@ -487,10 +620,13 @@ test("backup flags, persistence and enrollment do not prove use", () => {
         persisted: true,
         backupState: true,
         backupEligible: null,
-        evidence: ["e"],
+        evidence: ["e", "saved"],
       },
     ],
-    evidence: [{ ...proof, claim: "register" }],
+    evidence: [
+      { ...proof, claim: "register" },
+      { ...proof, claim: "persist-credential", id: "saved" },
+    ],
   });
   expect(parsed.credentials[0]).toMatchObject({
     state: "pendingProof",
@@ -505,6 +641,69 @@ test("backup flags, persistence and enrollment do not prove use", () => {
       evidence: [proof],
     }).credentials[0]?.lastAssertion,
   ).toBe(later);
+});
+
+test("persistence and reachability each need their own scoped positive witness", () => {
+  const saved = {
+    ...proof,
+    claim: "persist-credential",
+    id: "saved",
+    at: first,
+  };
+  const reachable = {
+    ...proof,
+    claim: "reachable-credential",
+    id: "reachable",
+  };
+  const evidence = [saved, reachable];
+  const row = {
+    ...credential,
+    environment: "lab",
+    persisted: true,
+    usable: "yes",
+  } as const;
+  for (const bad of [
+    [{ ...saved, claim: "register" }, reachable],
+    [saved, { ...reachable, claim: "register" }],
+    [{ ...saved, outcome: "negative" } as const, reachable],
+    [saved, { ...reachable, class: "assumption" } as const],
+    [{ ...saved, scope: { ...saved.scope, alg: -7 } }, reachable],
+    [{ ...saved, at: "2024-02-28T23:59:59Z" }, reachable],
+    [saved, { ...reachable, at: "2024-02-28T23:59:59Z" }],
+    [saved, { ...reachable, scope: { ...reachable.scope, environment: null } }],
+  ]) {
+    rejects(
+      {
+        credentials: [{ ...row, evidence: ["saved", "reachable"] }],
+        evidence: bad,
+      },
+      "MISSING_PATH_EVIDENCE",
+      "credentials",
+      0,
+      "evidence",
+    );
+  }
+  rejects(
+    { credentials: [{ ...row, evidence: [] }], evidence },
+    "MISSING_PATH_EVIDENCE",
+    "credentials",
+    0,
+    "evidence",
+  );
+  expect(
+    inventory.parse({
+      ...base,
+      credentials: [{ ...row, evidence: ["saved", "reachable"] }],
+      evidence,
+    }).credentials[0],
+  ).toMatchObject({ persisted: true, usable: "yes", lastAssertion: null });
+  expect(
+    inventory.parse({
+      ...base,
+      credentials: [{ ...credential, evidence: ["saved", "reachable"] }],
+      evidence,
+    }).credentials[0],
+  ).toMatchObject({ persisted: null, usable: "unknown" });
 });
 
 test("method approval and method verification have separate evidence", () => {
@@ -563,6 +762,81 @@ test("method approval and method verification have separate evidence", () => {
     independent: "unknown",
   });
   expect(parsed.sessions).toEqual([]);
+});
+
+test("lastVerified cannot omit a later cited verification or treat approval as verification", () => {
+  const record = { ...approval, id: "v", claim: "verify-method" };
+  const older = { ...record, id: "w", at: first };
+  const row = { ...method, evidence: ["v", "w"] };
+  for (const lastVerified of [first, null, undefined]) {
+    rejects(
+      { methods: [{ ...row, lastVerified }], evidence: [record, older] },
+      "INVALID_PROOF_STATE",
+      "methods",
+      0,
+      "lastVerified",
+    );
+  }
+  const parsed = inventory.parse({
+    ...base,
+    methods: [{ ...row, lastVerified: later }],
+    evidence: [record, older],
+  });
+  expect(parsed.methods[0]?.lastVerified).toBe(later);
+  expect(
+    inventory.parse({ ...base, methods: [method], evidence: [record] })
+      .methods[0]?.lastVerified,
+  ).toBeUndefined();
+});
+
+test("method independence and availability cannot borrow approval or another owner's evidence", () => {
+  const separate = {
+    ...approval,
+    id: "i",
+    claim: "independent-method",
+    account,
+  };
+  const available = {
+    ...approval,
+    id: "a",
+    claim: "available-method",
+    account,
+  };
+  const row = { ...method, independent: "yes", available: "yes" } as const;
+  const accounts = [person, { ...person, account: "1" }];
+  const methods = [
+    { ...row, evidence: ["a", "i"] },
+    { ...method, account: "1" },
+  ];
+  for (const evidence of [
+    [available, { ...separate, claim: "approve-method" }],
+    [{ ...available, claim: "approve-method" }, separate],
+    [available, { ...separate, account: undefined }],
+    [{ ...available, outcome: "inconclusive" } as const, separate],
+  ]) {
+    rejects(
+      { accounts, methods, evidence },
+      "MISSING_PATH_EVIDENCE",
+      "methods",
+      0,
+      "evidence",
+    );
+  }
+  rejects(
+    { accounts, methods, evidence: [{ ...available, account: "1" }, separate] },
+    "EVIDENCE_SCOPE_MISMATCH",
+    "methods",
+    0,
+    "evidence",
+  );
+  expect(
+    inventory.parse({
+      ...base,
+      accounts,
+      methods,
+      evidence: [available, separate],
+    }).methods[0],
+  ).toMatchObject({ independent: "yes", available: "yes", status: "unknown" });
 });
 
 test("an ambiguous method needs account-bound proof even when only one method uses the evidence", () => {
@@ -713,6 +987,7 @@ test("independent enrollment authority requires its own dated, scoped evidence",
     { ...record, at: later },
     { ...record, claim: "register" },
     { ...record, outcome: "negative" } as const,
+    { ...record, class: "observed", subtype: "storage-only" } as const,
   ]) {
     rejects(
       { credentials: [independent], evidence: [unsupported] },

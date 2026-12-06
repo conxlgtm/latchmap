@@ -1,5 +1,11 @@
 import type { ContractCode } from "./error.ts";
 import { inventoryRows, type InventoryData } from "./inventory-rows.ts";
+import {
+  isCredentialClaim,
+  localRecord,
+  matchesCredential,
+  supports,
+} from "./path-evidence.ts";
 
 export type { InventoryData } from "./inventory-rows.ts";
 
@@ -13,45 +19,11 @@ function scoped(scope: string, alias: string) {
   return `${scope}:${alias}`;
 }
 
-function localRecord(record: Evidence) {
-  return (
-    record.class === "imported-account-fact" || record.class === "observed"
-  );
-}
-
 function earliestOrigin(row: Credential) {
   if (row.createdAt != null) return row.createdAt;
   if (row.authority != null && row.authority.kind !== "unknown")
     return row.authority.at;
   return null;
-}
-
-function supports(
-  record: Evidence,
-  rp: string,
-  subject: string,
-  claim: string,
-) {
-  return (
-    localRecord(record) &&
-    !(
-      (claim === "assert" || claim === "verify-method") &&
-      (record.subtype === "server-only" || record.subtype === "storage-only")
-    ) &&
-    record.scope.rp === rp &&
-    record.subject === subject &&
-    record.claim === claim &&
-    record.outcome === "positive"
-  );
-}
-
-function matchesCredential(record: Evidence, credential: Credential) {
-  const { alg, environment } = record.scope;
-  return (
-    (credential.alg === null || alg === credential.alg) &&
-    (record.claim !== "assert" || alg === null || typeof alg === "number") &&
-    (credential.environment == null || environment === credential.environment)
-  );
 }
 
 export const inventory = inventoryRows.superRefine((data, ctx) => {
@@ -79,6 +51,12 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     snapshot.accountUniverse < accounts.size
   )
     issue("ACCOUNT_UNIVERSE_TOO_SMALL", "snapshot", "accountUniverse");
+  else if (
+    snapshot.accountUniverse !== null &&
+    snapshot.accountUniverse > accounts.size &&
+    snapshot.coverage.accounts === "complete"
+  )
+    issue("INCOMPLETE_ACCOUNT_UNIVERSE", "snapshot", "accountUniverse");
 
   function checkOwner(table: Table, i: number, row: Owner) {
     if (!scopes.has(row.rp)) issue("UNDECLARED_RP", table, i, "rp");
@@ -111,6 +89,11 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
         issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "scope", "rp");
       else if (!accounts.has(scoped(rp, record.account)))
         issue("UNKNOWN_ACCOUNT", "evidence", i, "account");
+      else if (isCredentialClaim(record.claim)) {
+        const credential = credentials.get(scoped(rp, record.subject));
+        if (credential !== undefined && credential.account !== record.account)
+          issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "account");
+      }
     }
     if (record.at > snapshot.asOf)
       issue("INVALID_CHRONOLOGY", "evidence", i, "at");
@@ -140,6 +123,18 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
       else visit?.(record);
     }
   }
+  function checkLatest(
+    table: "credentials" | "methods",
+    i: number,
+    field: "lastAssertion" | "lastVerified",
+    declared: string | null | undefined,
+    latest: string | null,
+  ) {
+    if (latest !== null && (declared == null || latest > declared))
+      issue("INVALID_PROOF_STATE", table, i, field);
+    else if (declared != null && latest !== declared)
+      issue("MISSING_PATH_EVIDENCE", table, i, "evidence");
+  }
   const parents = new Map<Credential, { origin: Credential; index: number }>();
   for (const [i, row] of data.credentials.entries()) {
     const { createdAt, lastAssertion, authority } = row;
@@ -161,16 +156,30 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
       issue("INVALID_PROOF_STATE", "credentials", i, "lastAssertion");
     if (row.backupEligible === false && row.backupState === true)
       issue("INVALID_BACKUP_FLAGS", "credentials", i, "backupState");
-    let asserted = false;
+    let latest: string | null = null;
+    let persisted = false;
+    let reachable = false;
+    const earliest = earliestOrigin(row);
     checkReferences("credentials", i, row, row.credential, (record) => {
+      const claim = record.claim;
       if (
-        record.at === lastAssertion &&
-        supports(record, row.rp, row.credential, "assert") &&
-        matchesCredential(record, row)
+        (claim !== "assert" &&
+          claim !== "persist-credential" &&
+          claim !== "reachable-credential") ||
+        (claim !== "assert" && earliest !== null && record.at < earliest) ||
+        !supports(record, row.rp, row.credential, claim) ||
+        !matchesCredential(record, row)
       )
-        asserted = true;
+        return;
+      if (claim === "persist-credential") persisted = true;
+      else if (claim === "reachable-credential") reachable = true;
+      else if (latest === null || record.at > latest) latest = record.at;
     });
-    if (lastAssertion !== null && !asserted)
+    checkLatest("credentials", i, "lastAssertion", lastAssertion, latest);
+    if (
+      (row.persisted === true && !persisted) ||
+      (row.usable === "yes" && !reachable)
+    )
       issue("MISSING_PATH_EVIDENCE", "credentials", i, "evidence");
 
     if (authority == null || authority.kind === "unknown") continue;
@@ -257,20 +266,30 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     const ambiguous =
       (methodOwnerCounts.get(scoped(row.rp, row.method)) ?? 0) > 1;
     let approved = false;
-    let verified = false;
+    let independent = false;
+    let available = false;
+    let latest: string | null = null;
     checkReferences("methods", i, row, row.method, (record) => {
       if (ambiguous && record.account === undefined) return;
-      if (supports(record, row.rp, row.method, "approve-method"))
-        approved = true;
+      const claim = record.claim;
       if (
-        record.at === lastVerified &&
-        supports(record, row.rp, row.method, "verify-method")
+        (claim !== "approve-method" &&
+          claim !== "verify-method" &&
+          claim !== "independent-method" &&
+          claim !== "available-method") ||
+        !supports(record, row.rp, row.method, claim)
       )
-        verified = true;
+        return;
+      if (claim === "approve-method") approved = true;
+      else if (claim === "independent-method") independent = true;
+      else if (claim === "available-method") available = true;
+      else if (latest === null || record.at > latest) latest = record.at;
     });
+    checkLatest("methods", i, "lastVerified", lastVerified, latest);
     if (
       (row.status === "approved" && !approved) ||
-      (lastVerified != null && !verified)
+      (row.independent === "yes" && !independent) ||
+      (row.available === "yes" && !available)
     )
       issue("MISSING_PATH_EVIDENCE", "methods", i, "evidence");
   }

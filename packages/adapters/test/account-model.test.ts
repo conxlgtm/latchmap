@@ -183,3 +183,52 @@ test("a malformed date or cross-owner credential cannot enter the model", () => 
     }),
   );
 });
+
+test("an omitted later success cannot make a fresh credential look stale", () => {
+  const old = sample.evidence.find((record) => record.id === "demo-assert");
+  assert(old);
+  const later = { ...old, id: "demo-fresh-assert", at: "2027-01-31T12:00:00Z" };
+  function withProof(reportLatest: boolean) {
+    return {
+      ...sample,
+      evidence: [...sample.evidence, later],
+      credentials: sample.credentials.map((row) =>
+        row.rp === "demo" && row.credential === "s1"
+          ? {
+              ...row,
+              lastAssertion: reportLatest ? later.at : row.lastAssertion,
+              evidence: [...row.evidence, later.id],
+            }
+          : row,
+      ),
+    };
+  }
+  expect(() => loadAccountModel(bytes(withProof(false)))).toThrowError(
+    expect.objectContaining({
+      code: "INVALID_PROOF_STATE",
+      path: "/credentials/2/lastAssertion",
+    }),
+  );
+  const model = loadAccountModel(bytes(withProof(true)));
+  const source = model.accounts[1]?.credentials[0];
+  assert(source);
+  expect(credentialFacts(source, model.snapshot.asOf, 7 * 86400000)).toEqual([
+    "UNKNOWN_CURVE",
+  ]);
+});
+
+test("approval does not establish an independent recovery route", () => {
+  const withoutWitness = {
+    ...sample,
+    methods: sample.methods.map((m) => ({
+      ...m,
+      evidence: m.evidence.filter((id) => id !== "demo-independent"),
+    })),
+  };
+  expect(() => loadAccountModel(bytes(withoutWitness))).toThrowError(
+    expect.objectContaining({
+      code: "MISSING_PATH_EVIDENCE",
+      path: "/methods/0/evidence",
+    }),
+  );
+});
