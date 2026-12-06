@@ -37,7 +37,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 29 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` | [Integrated evidence](#phase-29-integrated-evidence) |
 | 30 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` | [Saved results](#phase-30-saved-results) |
 | 31 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` | [Offline HTML](#phase-31-offline-html) |
-| 32 | | | | |
+| 32 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `cfae9da1ad10fbdb485667a7f59f5bbe29f62083` | [Comparison and CI gates](#phase-32-comparison-and-ci-gates) |
 | 33 | | | | |
 | 34 | | | | |
 | 35 | | | | |
@@ -656,3 +656,22 @@ The first independent Sol Max review held because a default print hid experiment
 Exact repaired revision `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` passed `pnpm check` (1,308 tests, 84 files) and `pnpm test:compat:offline`. Tarball SHA-256: `4cf5f3f01d66fbe59752ee8fc92c97146b1d5cc04d74969593669a32407573b9`. All 26 cases still passed. Both default print files showed the opportunistic control, deadline-driven variant, its cutoff and profile assumptions without opening a disclosure. The offline browser sent no requests.
 
 A fresh independent GPT-6.2 Sol Max reviewer approved that exact revision. The tested output covers offline viewing and limited sharing, not publication approval or deployment readiness.
+
+## Phase 32 comparison and CI gates
+
+`compare` shows changed inputs before aggregate differences. It separates matched populations, matched strategy replicates and incompatible results. Expired waivers stay visible. Missing evidence is not a resolved finding. `check` applies exact thresholds to owner-only saved files. The [CI recipe](../examples/ci-check.sh) keeps comparison and check results private and propagates the check exit code.
+
+| Check | Observed result |
+| --- | --- |
+| Policy and forecast | A policy change on the same one-account snapshot reduced confirmed direct access by one. Matched forecasts differed by four direct paths and zero unresolved outcomes in replicate 0. An incompatible pair had no deltas. |
+| Schema and verifier | A 4,096-character capacity passed the inert check; 2,048 produced one confirmed new finding. Removing the observation could not clear it. Changing only the verifier build match changed a required verifier check from unavailable to pass. |
+| Exact bounds | `5/12` met `5/12` and exceeded `4166/10000`. A zero denominator was unavailable, not zero. |
+| Pinned baseline | The gate pin binds the compared facts and original result digest. The protected pin passed. The bare result digest was rejected even when its absolute condition passed. |
+| Required observed test | A linked synthetic sample passed, but the observed target remained untested. The gate failed with `TEST_OBSERVATION_MISSING`. |
+| Publication and presentation | The shell recipe returned 0 or 1 and kept both files at `0600` in a `0700` directory. PTY and offline HTML showed the recorded verdict and evidence limits. Chromium tested five letters at 320, 720 at 2× and 1,440 pixels, with a keyboard skip link, named table, no page overflow and no requests. No screen reader app was tested. |
+
+A fresh unguided Sol Max agent used `./latchmap` and the public files from `0c8f5d31c8b6a0bab6a16ca6f12b2420b5c6def7`. Its executable linked the packaged program and parser chunks, without exposing source or the optional recipe. It used `check --input` with each supplied gate or limit file and a fresh `--out` path. It reported exit 1 as a valid failed gate (upper bound 5, limit 4), exit 2 as an invalid denominator at `/conditions/0/expected/denominator`, and exit 3 as an input size failure. It used `report` to verify the saved failure and did not use the nearby stale pass. It kept the account denominator and the distinction between four confirmed and one possible loss. It made eight shell calls, including two unsupported discovery utilities and a cleanup retry. It needed no hints or manual help. The 38 protected files did not change. Sanitized receipt SHA-256: `f4b1e13d3e6b28bc81c8e00854940e0efcf88c7239e15859f68f82b36fb3bc3d`.
+
+On `cfae9da1ad10fbdb485667a7f59f5bbe29f62083`, `pnpm check` passed 1,315 tests in 85 files, and `pnpm test:compat:offline` passed. Tarball SHA-256: `dae612002d45133b64902bff3fe46fe3eba2164b048a3ba774fe76780659cbb0`. The installed CLI reproduced the same exit 1, 2 and 3 cases. Only exit 1 published a new result.
+
+Three Astra Max attempts timed out without a verdict. A fresh isolated GPT-6.2 Astra Max review approved the exact content-bound revision for private offline use. It found no material defects. This does not establish live readiness, cutoff authority or release approval.
