@@ -136,6 +136,24 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     const { createdAt, lastAssertion, authority } = row;
     if (createdAt != null && createdAt > snapshot.asOf)
       issue("INVALID_CHRONOLOGY", "credentials", i, "createdAt");
+    const storage = row.storage;
+    if (storage !== undefined) {
+      const { lastUsedAt, algorithm } = storage;
+      if (
+        lastUsedAt !== null &&
+        (lastUsedAt > snapshot.asOf ||
+          (createdAt != null && lastUsedAt < createdAt))
+      )
+        issue("INVALID_CHRONOLOGY", "credentials", i, "storage", "lastUsedAt");
+      if ((row.alg === null) !== (algorithm === "unreadable-key"))
+        issue(
+          "INCOMPATIBLE_KEY_PARAMETERS",
+          "credentials",
+          i,
+          "storage",
+          "algorithm",
+        );
+    }
     if (
       lastAssertion !== null &&
       (lastAssertion > snapshot.asOf ||

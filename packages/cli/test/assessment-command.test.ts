@@ -107,13 +107,17 @@ test("the bundled assessment gives a deterministic, aggregate account comparison
     credentials: { sourceRows: 10, sourceBearingAccounts: 9 },
   });
   assert(result && typeof result === "object" && "nextActions" in result);
-  expect(result.nextActions).toHaveLength(4);
+  expect(result.nextActions).toHaveLength(5);
   expect(result.nextActions).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ group: "recovery-only", accounts: 2 }),
       expect.objectContaining({ group: "missing-recovery", accounts: 1 }),
       expect.objectContaining({
         group: "missing-direct-and-recovery",
+        accounts: 1,
+      }),
+      expect.objectContaining({
+        group: "missing-credential-lists",
         accounts: 1,
       }),
       expect.objectContaining({ group: "no-eligible-method", accounts: 2 }),

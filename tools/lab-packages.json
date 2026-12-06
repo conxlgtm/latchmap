@@ -1,5 +1,6 @@
 {
   "names": [
+    "cbor2",
     "nid-webauthn-emulator",
     "pg",
     "playwright",

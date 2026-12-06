@@ -24,7 +24,7 @@ import {
   readLocalFile,
   readObservedFile,
   writeNewFile,
-} from "../src/files.ts";
+} from "@latchmap/adapters/local-files";
 
 const signal = new AbortController().signal;
 const body = new TextEncoder().encode("synthetic result\n");
@@ -36,6 +36,19 @@ async function workspace() {
 }
 
 describe("local input files", () => {
+  test("a private reader refuses a group-readable source before decoding it", async () => {
+    const file = join(await workspace(), "source");
+    await writeFile(file, body, { mode: 0o600 });
+    await chmod(file, 0o640);
+    await expect(
+      readLocalFile(file, body.length, signal, { ownerOnly: true }),
+    ).rejects.toMatchObject({ code: "non-private-input" });
+    await chmod(file, 0o600);
+    expect(
+      await readLocalFile(file, body.length, signal, { ownerOnly: true }),
+    ).toEqual(body);
+  });
+
   test("reads the full file at the byte limit and preserves its mtime", async () => {
     const file = join(await workspace(), "source");
     await writeFile(file, body);
@@ -241,7 +254,7 @@ describe("private file publication", () => {
       },
     );
     await expect(operation).rejects.toMatchObject({
-      name: "CliFault",
+      name: "LocalFileFault",
       exitCode: 3,
       message: "file-io",
     });

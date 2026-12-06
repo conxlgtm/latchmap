@@ -130,6 +130,11 @@ const option = z.discriminatedUnion("flag", [
   }),
   z.strictObject({
     kind: z.literal("option"),
+    flag: z.literal("--reference-time"),
+    value: utc,
+  }),
+  z.strictObject({
+    kind: z.literal("option"),
     flag: z.enum(["--help", "--version", "--no-color", "--share"]),
     value: z.null(),
   }),

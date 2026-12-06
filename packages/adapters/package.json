@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./contracts": "./src/contracts/index.ts",
-    "./account-model": "./src/account-model.ts"
+    "./account-model": "./src/account-model.ts",
+    "./local-files": "./src/local-files.ts"
   },
   "dependencies": {
     "@latchmap/core": "workspace:*",

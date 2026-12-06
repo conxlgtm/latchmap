@@ -79,6 +79,12 @@ const credential = z.strictObject({
   backupEligible: z.boolean().nullish(),
   backupState: z.boolean().nullish(),
   discoverable: z.boolean().nullish(),
+  storage: z
+    .strictObject({
+      lastUsedAt: utc.nullable(),
+      algorithm: z.enum(["mapped", "unrecognized-algorithm", "unreadable-key"]),
+    })
+    .optional(),
   authority: authority.nullish(),
 });
 

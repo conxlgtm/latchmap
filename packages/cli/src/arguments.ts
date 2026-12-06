@@ -3,13 +3,17 @@ import { CliFault } from "./fault.ts";
 export const usage = `Usage: latchmap --help
        latchmap --version
        latchmap validate --input PATH [--out PATH] [--format terminal|json] [--no-color] [--limits PATH] [--gate PATH]
-       latchmap assess --example twelve --policy PATH [--out PATH] [--format terminal|json] [--no-color] [--limits PATH]
-       latchmap assess --example twelve --policy PATH --explain-account ALIAS --rp RP --out PATH
+       latchmap assess --example twelve|supabase --policy PATH [report options]
+       latchmap assess --inventory PATH --policy PATH [--rp RP] [report options]
+       Report options: [--out PATH] [--format terminal|json] [--no-color] [--limits PATH] [--reference-time UTC]
+       Add --explain-account ALIAS --rp RP --out PATH for a private explanation.
 
 Validate local documents offline: inventory manifests, receipts, gates, limits, registries, capabilities, policies, and saved validations.
 Manifest validation checks declarations only. It does not open table files.
 Policy validation does not check an external history anchor or authorize actions.
 Assessment models the same snapshot before and after source refusal. It changes no accounts.
+Inventory input accepts a bounded local JSON snapshot for one explicit relying party.
+Set --reference-time to measure the snapshot's age without changing either view.
 An account explanation writes private JSON to a new local file. It requires the relying party alias.
 Use a new path for --out. The default format is JSON except on a terminal.
 Use --no-color with terminal output. Use either command with --help to show this usage.
@@ -33,12 +37,14 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     throw new CliFault(2, "INVALID_ARGUMENTS");
 
   let input: string | undefined;
+  let inventory: string | undefined;
   let out: string | undefined;
   let gate: string | undefined;
-  let example: "twelve" | undefined;
+  let example: "twelve" | "supabase" | undefined;
   let policy: string | undefined;
   let account: string | undefined;
   let rp: string | undefined;
+  let referenceTime: string | undefined;
   let limits: string | undefined;
   let format: Format | undefined;
   let noColor = false;
@@ -61,9 +67,17 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         input = value;
         break;
       case "--example":
-        if (kind !== "assess" || value !== "twelve")
+        if (kind !== "assess" || (value !== "twelve" && value !== "supabase"))
           throw new CliFault(2, "INVALID_ARGUMENTS");
         example = value;
+        break;
+      case "--inventory":
+        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        inventory = value;
+        break;
+      case "--reference-time":
+        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        referenceTime = value;
         break;
       case "--policy":
         if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
@@ -108,22 +122,31 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, ...common, input, gate } as const;
   }
-  if (!example || !policy) throw new CliFault(2, "INVALID_ARGUMENTS");
-  if (account !== undefined || rp !== undefined) {
-    if (
-      account === undefined ||
-      rp === undefined ||
+  const source =
+    example !== undefined && inventory === undefined
+      ? { kind: "example" as const, name: example }
+      : inventory !== undefined && example === undefined
+        ? { kind: "inventory" as const, path: inventory, rp }
+        : undefined;
+  if (policy === undefined || source === undefined)
+    throw new CliFault(2, "INVALID_ARGUMENTS");
+  if (
+    account !== undefined &&
+    (rp === undefined ||
       out === undefined ||
-      format !== "json"
-    )
-      throw new CliFault(2, "INVALID_ARGUMENTS");
-    return {
-      kind,
-      ...common,
-      example,
-      policy,
-      explain: { account, rp },
-    } as const;
-  }
-  return { kind, ...common, example, policy, explain: undefined } as const;
+      format !== "json" ||
+      referenceTime !== undefined)
+  )
+    throw new CliFault(2, "INVALID_ARGUMENTS");
+  if (rp !== undefined && account === undefined && inventory === undefined)
+    throw new CliFault(2, "INVALID_ARGUMENTS");
+  return {
+    kind,
+    ...common,
+    source,
+    policy,
+    referenceTime,
+    explain:
+      account !== undefined && rp !== undefined ? { account, rp } : undefined,
+  } as const;
 }

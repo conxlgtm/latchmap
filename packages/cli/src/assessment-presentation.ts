@@ -18,7 +18,9 @@ const outcomes = [
   ["U", "Not enough evidence"],
 ] as const satisfies readonly (readonly [Bucket, string])[];
 
-function nextActions({ buckets, uncertainty }: AssessmentView) {
+function nextActions({ retireNow, population, credentials }: AssessmentResult) {
+  const { buckets, uncertainty } = retireNow;
+  const coverage = population.paths.credentials;
   const actions: AssessmentNextAction[] = [
     {
       group: "recovery-only",
@@ -41,6 +43,16 @@ function nextActions({ buckets, uncertainty }: AssessmentView) {
       action: "Check direct and recovery eligibility.",
     },
     {
+      group: "missing-credential-lists",
+      accounts: coverage.partial + coverage.unknown,
+      action: "Request complete credential lists for this scope.",
+    },
+    {
+      group: "unresolved-key-metadata",
+      accounts: credentials.accountsWithUnresolvedAlgorithm,
+      action: "Check the stored key format and algorithm at the source.",
+    },
+    {
       group: "no-eligible-method",
       accounts: buckets.N,
       action: "Plan an approved way to restore access.",
@@ -57,12 +69,16 @@ function hasEvidenceGaps(view: AssessmentView) {
   );
 }
 
-function assessmentReport(result: AssessmentResult): AssessmentReport {
-  const { population, current, retireNow } = result;
+function assessmentReport(
+  result: AssessmentResult,
+  snapshotAgeMs: number | null,
+): AssessmentReport {
+  const { population, current, retireNow, credentials } = result;
   const incomplete =
     population.coverage !== "complete" ||
     population.declared === null ||
     (population.omitted ?? 0) > 0 ||
+    credentials.accountsWithUnresolvedAlgorithm > 0 ||
     Object.values(population.paths).some(
       ({ partial, unknown }) => partial > 0 || unknown > 0,
     ) ||
@@ -70,13 +86,14 @@ function assessmentReport(result: AssessmentResult): AssessmentReport {
     hasEvidenceGaps(retireNow);
   return {
     ...result,
+    snapshotAgeMs,
     disposition: {
       execution: "complete",
       evidence: incomplete ? "partial" : "complete",
       decision: "unevaluated",
       gate: "not-requested",
     },
-    nextActions: nextActions(retireNow),
+    nextActions: nextActions(result),
   };
 }
 
@@ -126,18 +143,30 @@ function appendRefusals(lines: string[], refused: readonly number[]) {
 }
 
 function terminal(report: AssessmentReport, color: boolean) {
-  const { population, cutoff, current, retireNow, loss, migration } = report;
+  const {
+    population,
+    cutoff,
+    current,
+    retireNow,
+    loss,
+    migration,
+    credentials,
+  } = report;
   const title = "Cutoff assessment";
   const lines = [
     color ? `\x1b[1m${title}\x1b[0m` : title,
     `Snapshot as of: ${report.asOf}`,
+    `Snapshot age: ${report.snapshotAgeMs === null ? "not measured (set --reference-time)" : duration(report.snapshotAgeMs)}`,
     `Inventory: ${report.inventorySource === "synthetic" ? "synthetic" : "authorized export"}.`,
+    `Relying party: ${report.scope.rp} (${report.scope.mappingRevision}).`,
+    `Policy revision at snapshot: ${report.policy.current.revision ?? "none"}; history ${report.policy.current.history}.`,
     `Recorded verification age: ${age(report.verificationAge)}`,
     `Proposed cutoff: ${cutoff.at ?? "no date specified"}`,
   ];
   appendRefusals(lines, cutoff.refused);
   lines.push(
     "Both views use the same snapshot. This model does not authorize a cutoff.",
+    "Sign-in refusal is not the same as stopping new registrations.",
     "Recorded evidence does not establish live readiness.",
     "Recovery eligibility does not mean recovery is complete.",
     report.disposition.evidence === "partial"
@@ -146,9 +175,24 @@ function terminal(report: AssessmentReport, color: boolean) {
     population.declared === null
       ? `Accounts included: ${population.included} observed (roster size unknown).`
       : `Accounts included: ${population.included} of ${population.declared} on the roster.`,
+    `Roster coverage: ${population.coverage}. Other observed RP records excluded: ${population.excludedObserved}.`,
   );
   if (population.omitted)
     lines.push(`Roster accounts not observed: ${population.omitted}`);
+
+  const lists = population.paths.credentials;
+  lines.push(
+    "",
+    "Credential inventory (stored records, not sign-in evidence)",
+    `  Credential rows: ${credentials.rows}; source rows: ${credentials.sourceRows}.`,
+    `  Accounts with a source: ${credentials.sourceBearingAccounts}; only source on file: ${credentials.sourceOnlyOnFile}; mixed on file: ${credentials.mixedOnFile}.`,
+    `  No credential rows: ${credentials.accountsWithoutRows} (${credentials.completeEmptyLists} complete empty lists).`,
+    `  Rows with no algorithm ID: ${credentials.unknownAlgorithmRows}; unreadable key: ${credentials.unreadableKeyRows}; unfamiliar ID: ${credentials.unrecognizedAlgorithmRows}.`,
+    `  Accounts with partial or unknown credential lists: ${lists.partial + lists.unknown}.`,
+    "",
+    "Sign-in impact",
+    "A stored replacement counts only with qualifying policy and evidence.",
+  );
 
   const countWidth = String(population.included).length;
   const currentWidth = Math.max("Current".length, countWidth);
@@ -163,6 +207,9 @@ function terminal(report: AssessmentReport, color: boolean) {
   for (const [bucket, label] of outcomes)
     lines.push(row(label, current.buckets[bucket], retireNow.buckets[bucket]));
   lines.push(row("Confirmed direct", current.direct.yes, retireNow.direct.yes));
+  lines.push(
+    row("Recovery eligible", current.recovery.yes, retireNow.recovery.yes),
+  );
 
   const { min, max } = loss.retireNowWithoutDirect;
   const currentTarget = rate(current.targetCoverage);
@@ -177,6 +224,8 @@ function terminal(report: AssessmentReport, color: boolean) {
       : `Verified target coverage:\n  Current: ${currentTarget}\n  Retire now: ${retireTarget}`,
     `Observed campaign success: ${rate(migration.campaignSuccess)}`,
   );
+  if (loss.possible > 0 || population.coverage !== "complete")
+    lines.push("The actual number of direct losses is unknown.");
   if (migration.campaignSuccess.denominator !== null)
     lines.push(
       "Campaign counts known source accounts without a verified target at baseline.",
@@ -198,8 +247,9 @@ export function renderAssessment(
   result: AssessmentResult,
   format: "terminal" | "json",
   color: boolean,
+  snapshotAgeMs: number | null,
 ): string {
-  const report = assessmentReport(result);
+  const report = assessmentReport(result, snapshotAgeMs);
   return format === "json"
     ? `${JSON.stringify(report)}\n`
     : terminal(report, color);

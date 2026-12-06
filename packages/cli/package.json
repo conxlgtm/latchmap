@@ -13,6 +13,7 @@
   "devDependencies": {
     "@latchmap/adapters": "workspace:*",
     "@latchmap/auditor": "workspace:*",
+    "@latchmap/core": "workspace:*",
     "@latchmap/policy": "workspace:*"
   },
   "files": [

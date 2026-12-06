@@ -405,6 +405,13 @@ export function assess(input: AssessmentInput): AssessmentResult {
     sourceRows: 0,
     sourceBearingAccounts: 0,
     unknownAlgorithmRows: 0,
+    sourceOnlyOnFile: 0,
+    mixedOnFile: 0,
+    accountsWithoutRows: 0,
+    completeEmptyLists: 0,
+    accountsWithUnresolvedAlgorithm: 0,
+    unreadableKeyRows: 0,
+    unrecognizedAlgorithmRows: 0,
     pendingProofRows: 0,
   };
   let included = 0;
@@ -424,18 +431,38 @@ export function assess(input: AssessmentInput): AssessmentResult {
     included++;
     for (const kind of coverageKeys) paths[kind][bundle.coverage[kind]]++;
     let sourceBearing = false;
+    let nonSourceBearing = false;
+    let unresolvedAlgorithm = false;
     credentials.rows += bundle.credentials.length;
+    if (bundle.credentials.length === 0) {
+      credentials.accountsWithoutRows++;
+      if (bundle.coverage.credentials === "complete")
+        credentials.completeEmptyLists++;
+    }
     for (const row of bundle.credentials) {
       noteVerification(row.lastAssertion);
       if (row.state === "pendingProof") credentials.pendingProofRows++;
-      if (row.alg === null) credentials.unknownAlgorithmRows++;
-      else if (plan.sources.has(row.alg)) {
+      if (row.storage?.algorithm === "unreadable-key")
+        credentials.unreadableKeyRows++;
+      if (row.storage?.algorithm === "unrecognized-algorithm") {
+        credentials.unrecognizedAlgorithmRows++;
+        unresolvedAlgorithm = true;
+      }
+      if (row.alg === null) {
+        credentials.unknownAlgorithmRows++;
+        unresolvedAlgorithm = true;
+      } else if (plan.sources.has(row.alg)) {
         credentials.sourceRows++;
         sourceBearing = true;
-      }
+      } else nonSourceBearing = true;
     }
     for (const method of bundle.methods) noteVerification(method.lastVerified);
-    if (sourceBearing) credentials.sourceBearingAccounts++;
+    if (unresolvedAlgorithm) credentials.accountsWithUnresolvedAlgorithm++;
+    if (sourceBearing) {
+      credentials.sourceBearingAccounts++;
+      if (nonSourceBearing) credentials.mixedOnFile++;
+      else if (!unresolvedAlgorithm) credentials.sourceOnlyOnFile++;
+    }
     const before = current.count(bundle, evidence, included);
     const after = retireNow.count(bundle, evidence, included);
     campaign.count(bundle.account.account, before.target, after.target);
@@ -459,6 +486,7 @@ export function assess(input: AssessmentInput): AssessmentResult {
     command: "assess",
     basis: "point-in-time-model",
     asOf: plan.current.asOf,
+    scope: { rp: plan.rp, mappingRevision: inventory.snapshot.mappingRevision },
     inventorySource: inventory.snapshot.sourceClass,
     verificationAge: {
       newestMs:

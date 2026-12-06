@@ -71,8 +71,9 @@ export function parseStrictJson(
     // Without a policy, finite numbers retain JSON's binary64 semantics.
     onUnsafeInteger?: (path: readonly (string | number)[]) => void;
   } = {},
+  byteCeiling = defaultLimits.maxInputBytes,
 ): unknown {
-  const maxBytes = limit(limits.maxBytes, defaultLimits.maxInputBytes);
+  const maxBytes = limit(limits.maxBytes, byteCeiling);
   const maxDepth = limit(limits.maxDepth, defaultLimits.maxDepth);
   if (bytes.byteLength > maxBytes)
     throw new ContractError("INPUT_TOO_LARGE", "");

@@ -15,7 +15,9 @@ Account coverage is explicit or inherits the snapshot declarations. Inheritance 
 
 A claim of persistence requires a `persist-credential` witness; a claim of reachability requires `reachable-credential`. A method's approval, verification, independence and availability are four separate claims. A storage-only observation can support persistence, not independent enrollment authority. `lastAssertion` and `lastVerified` must agree with their latest cited, qualifying success. A negative observation is not a newer success. With complete account coverage and a declared universe, the observed account count must match it exactly.
 
-The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. The source model also checks ownership, evidence references, chronology, backup flags and enrollment lineage. Validation errors name a field and row index, never an account alias. The source fixture reader accepts bounded synthetic snapshots; it is not the streaming end-user import command. No raw key, token, or user handle belongs in these rows.
+The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. The reader checks ownership, evidence references, chronology, backup flags, and enrollment lineage. Validation errors name a field and row index, never an account alias. The assessor accepts one owner-only, size-limited JSON inventory for one RP. It does not accept streams or provider dumps. No raw key, token, or user handle belongs in these rows.
+
+`storage.lastUsedAt` records a source-side timestamp, not verified proof. `storage.algorithm` distinguishes a mapped ID, an unfamiliar numeric ID, and unreadable metadata. An unreadable key uses `alg: null`. A valid unfamiliar ID stays numeric without claiming support. See the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
 
 ## Cutoff assessment
 

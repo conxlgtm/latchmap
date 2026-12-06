@@ -1,23 +1,31 @@
 import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { loadAccountModel } from "@latchmap/adapters/account-model";
 import {
   ContractError,
   decodeDocument,
   defaultLimits,
+  normalizeUtc,
   policyDigests,
 } from "@latchmap/adapters/contracts";
+import {
+  LocalFileFault,
+  publishFile,
+  readLocalFile,
+} from "@latchmap/adapters/local-files";
 import {
   assess,
   AssessmentError,
   explainAccount,
+  type AssessmentInput,
 } from "@latchmap/auditor/assess";
+import { policyInstant } from "@latchmap/core/policy-history";
 import { compilePolicy } from "@latchmap/policy/compile";
 import manifest from "../package.json" with { type: "json" };
 import { parseArguments, usage } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
 import { CliFault } from "./fault.ts";
-import { publishFile, readLocalFile } from "./files.ts";
 import { renderValidation } from "./presentation.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
 
@@ -35,11 +43,16 @@ const guidance: Record<string, string> = {
   EXPECTED_GATE: "Use a gate document for --gate.",
   EXPECTED_LIMITS: "Use a limits document for --limits.",
   EXPECTED_POLICY: "Use a local policy document for --policy.",
-  ASSESSMENT_SCOPE_MISMATCH: "Use a policy for the example's relying party.",
+  ASSESSMENT_SCOPE_MISMATCH:
+    "Use the same relying party alias in the snapshot, policy, and --rp when required.",
+  ASSESSMENT_SINGLE_RP:
+    "Use an inventory with exactly one declared relying party.",
+  REFERENCE_BEFORE_SNAPSHOT: "Use a reference time at or after the snapshot.",
   AMBIGUOUS_RETIREMENT_SET:
     "Use a policy with a next revision that refuses a listed source at this snapshot.",
   UNKNOWN_ACCOUNT:
     "Use a recorded account and its explicit relying party alias.",
+  "non-private-input": "Use an owner-only local file.",
   "invalid-path":
     "Use an explicit local regular file without links or traversal.",
   "unsafe-directory": "Use a private directory owned by the current user.",
@@ -63,7 +76,10 @@ export function failure(error: unknown, source: Source): CommandResult {
   if (error instanceof ContractError) {
     ({ code, path, message: fix } = error);
     exitCode = code === "MAX_DEPTH" || code === "INPUT_TOO_LARGE" ? 3 : 2;
-  } else if (error instanceof CliFault && Object.hasOwn(guidance, error.code)) {
+  } else if (
+    (error instanceof CliFault || error instanceof LocalFileFault) &&
+    Object.hasOwn(guidance, error.code)
+  ) {
     code = error.code;
     exitCode = error.exitCode;
     if (
@@ -142,7 +158,13 @@ export async function runCommand(
       const sources =
         options.kind === "validate"
           ? [options.input, options.limits, options.gate]
-          : [options.policy, options.limits];
+          : [
+              options.policy,
+              options.limits,
+              options.source.kind === "inventory"
+                ? options.source.path
+                : undefined,
+            ];
       for (const name of sources) {
         if (name !== undefined && relative(name, options.out) === "")
           throw new CliFault(2, "output-exists");
@@ -175,7 +197,31 @@ export async function runCommand(
       if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
       const policy = compilePolicy(document, policyDigests);
       source = "input";
-      const input = exampleAssessment(options.example, policy, limits);
+      let input: AssessmentInput;
+      if (options.source.kind === "example") {
+        input = exampleAssessment(options.source.name, policy, limits);
+      } else {
+        const bytes = await readLocalFile(
+          options.source.path,
+          limits.maxInventoryBytes,
+          signal,
+          { ownerOnly: true },
+        );
+        checkSignal(signal);
+        const inventory = loadAccountModel(bytes, {
+          maxBytes: limits.maxInventoryBytes,
+          maxDepth: limits.maxDepth,
+        });
+        const scopes = inventory.snapshot.scope;
+        if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");
+        if (
+          scopes[0] !== policy.document.rp ||
+          (options.source.rp !== undefined &&
+            options.source.rp !== policy.document.rp)
+        )
+          throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
+        input = { inventory, policy };
+      }
       if (options.explain) {
         const explanation = explainAccount(input, options.explain.account);
         if (!explanation || explanation.rp !== options.explain.rp)
@@ -190,7 +236,21 @@ export async function runCommand(
         text = `${JSON.stringify(report)}\n`;
       } else {
         const result = assess(input);
-        text = renderAssessment(result, options.format, options.color);
+        let snapshotAgeMs: number | null = null;
+        if (options.referenceTime !== undefined) {
+          source = "arguments";
+          snapshotAgeMs =
+            policyInstant(normalizeUtc(options.referenceTime)) -
+            policyInstant(result.asOf);
+          if (snapshotAgeMs < 0)
+            throw new CliFault(2, "REFERENCE_BEFORE_SNAPSHOT");
+        }
+        text = renderAssessment(
+          result,
+          options.format,
+          options.color,
+          snapshotAgeMs,
+        );
       }
       source = "output";
     }

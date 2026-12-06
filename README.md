@@ -6,7 +6,7 @@
 
 Run `latchmap assess --example twelve --policy examples/cutoff.json` to compare access before and after refusal at the same snapshot. The example includes 12 synthetic accounts, including dormant and empty accounts and accounts with missing records. See [the twelve-account walkthrough](docs/first-assessment.md) for the expected results and a private account trace.
 
-After Phase 11, the [Phase 11A Supabase Auth pilot](docs/progress.md#phase-11a-supabase-auth-pilot) will test the same assessment on a sanitized export. The exporter will run separately. The CLI will still read local files only.
+The [Supabase Auth pilot](docs/pilots/supabase.md) compares stored passkey counts with sign-in impact for seven more synthetic accounts. The separate exporter reads authorized local database metadata. The assessment still reads local files only.
 
 | Outcome | What the reader can conclude |
 | --- | --- |

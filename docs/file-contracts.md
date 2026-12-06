@@ -26,6 +26,8 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 
 `validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.
 
+`assess --inventory PATH --policy PATH` reads one owner-only JSON inventory. The policy must use its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. `maxInventoryBytes` can lower the separate 16 MiB inventory ceiling. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
+
 The JSON output is a [validation summary](../fixtures/contracts/documents/valid-validation.json). Pass a saved summary to `validate --input` to check its structure and the consistency of its counts, gate verdicts, and evidence status. This does not re-open the original input or make the saved claims independent evidence.
 
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.

@@ -1,0 +1,229 @@
+{
+  "asOf": "2027-01-31T23:59:59.000Z",
+  "rp": "demo",
+  "population": {
+    "accounts": 7,
+    "credentials": 9,
+    "sourceCredentials": 7,
+    "sourceBearing": ["A", "B", "C", "E", "F", "G"],
+    "sourceOnly": ["B", "C", "E", "G"],
+    "mixed": ["A", "F"],
+    "empty": ["D"],
+    "unknownAlgorithmCredentials": 0
+  },
+  "enriched": {
+    "current": {
+      "buckets": { "T": 1, "O": 5, "R": 0, "N": 1, "U": 0 },
+      "direct": { "yes": 6, "no": 1, "unknown": 0 },
+      "recovery": { "yes": 2, "no": 4, "unknown": 1 }
+    },
+    "retireNow": {
+      "buckets": { "T": 1, "O": 1, "R": 2, "N": 2, "U": 1 },
+      "direct": { "yes": 2, "no": 5, "unknown": 0 },
+      "recovery": { "yes": 2, "no": 4, "unknown": 1 }
+    },
+    "accounts": {
+      "A": {
+        "current": { "bucket": "T", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "T", "direct": "yes", "recovery": "no" }
+      },
+      "B": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "yes" },
+        "retireNow": { "bucket": "R", "direct": "no", "recovery": "yes" }
+      },
+      "C": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "N", "direct": "no", "recovery": "no" }
+      },
+      "D": {
+        "current": { "bucket": "N", "direct": "no", "recovery": "no" },
+        "retireNow": { "bucket": "N", "direct": "no", "recovery": "no" }
+      },
+      "E": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "unknown" },
+        "retireNow": { "bucket": "U", "direct": "no", "recovery": "unknown" }
+      },
+      "F": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "yes" },
+        "retireNow": { "bucket": "R", "direct": "no", "recovery": "yes" }
+      },
+      "G": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "O", "direct": "yes", "recovery": "no" }
+      }
+    },
+    "loss": {
+      "certain": 4,
+      "possible": 0,
+      "alreadyWithoutDirect": 1,
+      "retireNowWithoutDirect": { "min": 5, "max": 5 }
+    },
+    "confirmedDirectLoss": ["B", "C", "E", "F"],
+    "possibleAdditionalDirectLoss": [],
+    "newlyWithoutQualifyingPath": ["C"],
+    "alreadyWithoutQualifyingPath": ["D"],
+    "pendingProof": ["F-target"]
+  },
+  "export-only": {
+    "current": {
+      "buckets": { "T": 0, "O": 0, "R": 0, "N": 0, "U": 7 },
+      "direct": { "yes": 0, "no": 0, "unknown": 7 },
+      "recovery": { "yes": 0, "no": 0, "unknown": 7 }
+    },
+    "retireNow": {
+      "buckets": { "T": 0, "O": 0, "R": 0, "N": 0, "U": 7 },
+      "direct": { "yes": 0, "no": 0, "unknown": 7 },
+      "recovery": { "yes": 0, "no": 0, "unknown": 7 }
+    },
+    "accounts": {
+      "A": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "B": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "C": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "D": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "E": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "F": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      },
+      "G": {
+        "current": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        },
+        "retireNow": {
+          "bucket": "U",
+          "direct": "unknown",
+          "recovery": "unknown"
+        }
+      }
+    },
+    "loss": {
+      "certain": 0,
+      "possible": 7,
+      "alreadyWithoutDirect": 0,
+      "retireNowWithoutDirect": { "min": 0, "max": 7 }
+    },
+    "confirmedDirectLoss": [],
+    "possibleAdditionalDirectLoss": ["A", "B", "C", "D", "E", "F", "G"],
+    "newlyWithoutQualifyingPath": [],
+    "alreadyWithoutQualifyingPath": [],
+    "pendingProof": []
+  },
+  "verified-f": {
+    "current": {
+      "buckets": { "T": 2, "O": 4, "R": 0, "N": 1, "U": 0 },
+      "direct": { "yes": 6, "no": 1, "unknown": 0 },
+      "recovery": { "yes": 2, "no": 4, "unknown": 1 }
+    },
+    "retireNow": {
+      "buckets": { "T": 2, "O": 1, "R": 1, "N": 2, "U": 1 },
+      "direct": { "yes": 3, "no": 4, "unknown": 0 },
+      "recovery": { "yes": 2, "no": 4, "unknown": 1 }
+    },
+    "accounts": {
+      "A": {
+        "current": { "bucket": "T", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "T", "direct": "yes", "recovery": "no" }
+      },
+      "B": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "yes" },
+        "retireNow": { "bucket": "R", "direct": "no", "recovery": "yes" }
+      },
+      "C": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "N", "direct": "no", "recovery": "no" }
+      },
+      "D": {
+        "current": { "bucket": "N", "direct": "no", "recovery": "no" },
+        "retireNow": { "bucket": "N", "direct": "no", "recovery": "no" }
+      },
+      "E": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "unknown" },
+        "retireNow": { "bucket": "U", "direct": "no", "recovery": "unknown" }
+      },
+      "F": {
+        "current": { "bucket": "T", "direct": "yes", "recovery": "yes" },
+        "retireNow": { "bucket": "T", "direct": "yes", "recovery": "yes" }
+      },
+      "G": {
+        "current": { "bucket": "O", "direct": "yes", "recovery": "no" },
+        "retireNow": { "bucket": "O", "direct": "yes", "recovery": "no" }
+      }
+    },
+    "loss": {
+      "certain": 3,
+      "possible": 0,
+      "alreadyWithoutDirect": 1,
+      "retireNowWithoutDirect": { "min": 4, "max": 4 }
+    },
+    "confirmedDirectLoss": ["B", "C", "E"],
+    "possibleAdditionalDirectLoss": [],
+    "newlyWithoutQualifyingPath": ["C"],
+    "alreadyWithoutQualifyingPath": ["D"],
+    "pendingProof": []
+  }
+}

@@ -9,6 +9,7 @@ import {
   supportStates,
 } from "@latchmap/core/vocabulary";
 import { z } from "zod";
+import { ContractError } from "./error.ts";
 
 export const schemaVersion = z.literal(schemaRevision);
 export const documentHeader = z.strictObject({
@@ -46,6 +47,12 @@ export const utc = z
     );
   }, "INVALID_UTC")
   .overwrite(milliseconds);
+
+export function normalizeUtc(value: string): string {
+  const result = utc.safeParse(value);
+  if (!result.success) throw new ContractError("INVALID_UTC", "");
+  return result.data;
+}
 
 // Null means unrecorded. A tagged object cannot collide with a real alias.
 const notApplicable = z.strictObject({ state: z.literal("not-applicable") });

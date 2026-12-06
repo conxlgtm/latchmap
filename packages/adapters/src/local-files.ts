@@ -8,7 +8,18 @@ import {
   statfs,
   unlink,
 } from "node:fs/promises";
-import { CliFault } from "./fault.ts";
+
+export class LocalFileFault extends Error {
+  readonly exitCode: 2 | 3 | 130;
+  readonly code: string;
+
+  constructor(exitCode: 2 | 3 | 130, code: string) {
+    super(code);
+    this.name = "LocalFileFault";
+    this.exitCode = exitCode;
+    this.code = code;
+  }
+}
 
 // Node does not expose Linux O_PATH. This value is for the Linux x64 ABI.
 const pathOnly = 0o10000000 | constants.O_NOFOLLOW;
@@ -26,30 +37,30 @@ function fdPath(file: FileHandle): string {
 }
 
 function checkAbort(signal: AbortSignal): void {
-  if (signal.aborted) throw new CliFault(130, "interrupted");
+  if (signal.aborted) throw new LocalFileFault(130, "interrupted");
 }
 
 function errno(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 
-function fileFault(error: unknown, signal: AbortSignal): CliFault {
+function fileFault(error: unknown, signal: AbortSignal): LocalFileFault {
   checkAbort(signal);
-  if (error instanceof CliFault) return error;
+  if (error instanceof LocalFileFault) return error;
   switch (errno(error)) {
     case "ELOOP":
     case "EISDIR":
     case "ENAMETOOLONG":
     case "ENOTDIR":
-      return new CliFault(2, "invalid-path");
+      return new LocalFileFault(2, "invalid-path");
     case "EEXIST":
-      return new CliFault(2, "output-exists");
+      return new LocalFileFault(2, "output-exists");
     case "EXDEV":
     case "ENOSYS":
     case "EOPNOTSUPP":
-      return new CliFault(3, "unsupported-filesystem");
+      return new LocalFileFault(3, "unsupported-filesystem");
     default:
-      return new CliFault(3, "file-io");
+      return new LocalFileFault(3, "file-io");
   }
 }
 
@@ -66,7 +77,7 @@ function pathParts(name: string) {
     /[\\$\p{Cc}]|%[^/%]+%|(?:^|\/)~/u.test(name) ||
     parts.includes("..")
   ) {
-    throw new CliFault(2, "invalid-path");
+    throw new LocalFileFault(2, "invalid-path");
   }
   return { parts, leaf };
 }
@@ -74,7 +85,7 @@ function pathParts(name: string) {
 async function checkFileSystem(file: FileHandle): Promise<void> {
   const fs = await statfs(fdPath(file));
   if (!localFileSystems.has(fs.type >>> 0)) {
-    throw new CliFault(3, "unsupported-filesystem");
+    throw new LocalFileFault(3, "unsupported-filesystem");
   }
 }
 
@@ -88,7 +99,7 @@ async function checkDirectory(
   // A trusted sticky directory (such as /tmp) protects a trusted child's name.
   const shared = (mode & 0o022) !== 0;
   if (!trustedOwner || (shared && (destinationParent || !(mode & 0o1000)))) {
-    throw new CliFault(2, "unsafe-directory");
+    throw new LocalFileFault(2, "unsafe-directory");
   }
 }
 
@@ -106,7 +117,7 @@ async function withParent<T>(
       process.arch !== "x64" ||
       !process.geteuid
     ) {
-      throw new CliFault(3, "unsupported-filesystem");
+      throw new LocalFileFault(3, "unsupported-filesystem");
     }
     const uid = process.geteuid();
     let parent = await open(name.startsWith("/") ? "/" : ".", directoryOnly);
@@ -140,7 +151,7 @@ export async function readObservedFile(
   maxBytes: number,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  if (observed.size > maxBytes) throw new CliFault(3, "input-byte-limit");
+  if (observed.size > maxBytes) throw new LocalFileFault(3, "input-byte-limit");
   const size = Number(observed.size);
   // Read one extra byte to detect growth. Never parse a truncated prefix.
   const data = new Uint8Array(size + 1);
@@ -154,9 +165,9 @@ export async function readObservedFile(
     );
     checkAbort(signal);
     offset += bytesRead;
-    if (offset > maxBytes) throw new CliFault(3, "input-byte-limit");
+    if (offset > maxBytes) throw new LocalFileFault(3, "input-byte-limit");
     if (offset > size || (bytesRead === 0 && offset !== size)) {
-      throw new CliFault(3, "input-changed");
+      throw new LocalFileFault(3, "input-changed");
     }
     if (!bytesRead) break;
   }
@@ -167,7 +178,7 @@ export async function readObservedFile(
     end.mtimeNs !== observed.mtimeNs ||
     end.ctimeNs !== observed.ctimeNs
   ) {
-    throw new CliFault(3, "input-changed");
+    throw new LocalFileFault(3, "input-changed");
   }
   return data.subarray(0, offset);
 }
@@ -176,13 +187,20 @@ export async function readLocalFile(
   name: string,
   maxBytes: number,
   signal: AbortSignal,
+  options: { readonly ownerOnly?: boolean } = {},
 ): Promise<Uint8Array> {
   return withParent(name, false, signal, async (_parent, path) => {
     // O_PATH inspects even devices and FIFOs without opening them for I/O.
     const pin = await open(path, pathOnly);
     try {
       const info = await pin.stat({ bigint: true });
-      if (!info.isFile()) throw new CliFault(2, "invalid-path");
+      if (!info.isFile()) throw new LocalFileFault(2, "invalid-path");
+      if (
+        options.ownerOnly &&
+        (Number(info.uid) !== process.geteuid?.() ||
+          (info.mode & 0o077n) !== 0n)
+      )
+        throw new LocalFileFault(2, "non-private-input");
       await checkFileSystem(pin);
       const file = await open(fdPath(pin), constants.O_RDONLY);
       try {
@@ -216,7 +234,7 @@ export async function writeNewFile(
     // Reject known collisions before spending space. Only the link commits.
     try {
       await lstat(path);
-      throw new CliFault(2, "output-exists");
+      throw new LocalFileFault(2, "output-exists");
     } catch (error) {
       if (errno(error) !== "ENOENT") throw error;
     }
@@ -235,7 +253,7 @@ export async function writeNewFile(
           !ownerCanRead ||
           (info.mode & 0o077) !== 0
         ) {
-          throw new CliFault(3, "file-io");
+          throw new LocalFileFault(3, "file-io");
         }
         await file.sync();
       } finally {

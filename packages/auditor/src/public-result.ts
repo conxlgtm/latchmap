@@ -52,6 +52,7 @@ export interface AssessmentResult {
   readonly command: "assess";
   readonly basis: "point-in-time-model";
   readonly asOf: string;
+  readonly scope: { readonly rp: string; readonly mappingRevision: string };
   readonly inventorySource: "synthetic" | "authorized-export";
   /** Ages of recorded assertions and method verifications at the snapshot, in milliseconds. */
   readonly verificationAge: {
@@ -105,6 +106,13 @@ export interface AssessmentResult {
     readonly rows: number;
     readonly sourceRows: number;
     readonly sourceBearingAccounts: number;
+    readonly sourceOnlyOnFile: number;
+    readonly mixedOnFile: number;
+    readonly accountsWithoutRows: number;
+    readonly completeEmptyLists: number;
+    readonly accountsWithUnresolvedAlgorithm: number;
+    readonly unreadableKeyRows: number;
+    readonly unrecognizedAlgorithmRows: number;
     readonly unknownAlgorithmRows: number;
     readonly pendingProofRows: number;
   };

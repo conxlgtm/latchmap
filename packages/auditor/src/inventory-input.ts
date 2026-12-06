@@ -58,6 +58,7 @@ interface Tables extends InventoryTables {
     readonly scope: readonly string[];
     readonly aliasNamespace: string;
     readonly sourceClass: "synthetic" | "authorized-export";
+    readonly mappingRevision: string;
     readonly coverage: InventoryTables["snapshot"]["coverage"] & {
       readonly accounts: Coverage;
       readonly evidence: Coverage;
@@ -80,6 +81,13 @@ interface Tables extends InventoryTables {
     readonly keyType?: Dimension<number> | undefined;
     readonly curve?: Dimension<number> | undefined;
     readonly createdAt?: string | null | undefined;
+    readonly storage?:
+      | {
+          readonly lastUsedAt: string | null;
+          readonly algorithm:
+            "mapped" | "unrecognized-algorithm" | "unreadable-key";
+        }
+      | undefined;
     readonly environment?: string | null | undefined;
     readonly authority?: Authority | null | undefined;
   })[];

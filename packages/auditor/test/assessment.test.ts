@@ -171,6 +171,13 @@ test("planned refusal counts accounts, credentials and campaign rates separately
     sourceRows: 10,
     sourceBearingAccounts: 9,
     unknownAlgorithmRows: 0,
+    sourceOnlyOnFile: 4,
+    mixedOnFile: 5,
+    accountsWithoutRows: 3,
+    completeEmptyLists: 2,
+    accountsWithUnresolvedAlgorithm: 0,
+    unreadableKeyRows: 0,
+    unrecognizedAlgorithmRows: 0,
     pendingProofRows: 1,
   });
 });
@@ -299,10 +306,11 @@ test("an emergency preview cannot silently change the sign-in assurance profile"
   ).toThrow("INCOMPATIBLE_EMERGENCY_POLICY");
 });
 
-test("aggregate output omits aliases and local explanations bound both views", () => {
-  const result = JSON.stringify(assess(input));
+test("aggregate output shows RP scope but omits subject aliases and bounds local explanations", () => {
+  const aggregate = assess(input);
+  expect(aggregate.scope.rp).toBe("demo");
+  const result = JSON.stringify(aggregate);
   const aliases = [
-    "demo",
     ...inventory.accounts.map((row) => row.account),
     ...inventory.credentials.map((row) => row.credential),
     ...inventory.methods.map((row) => row.method),
@@ -944,6 +952,13 @@ test("removing C's redundant source row changes only credential counts", () => {
     sourceRows: 9,
     sourceBearingAccounts: 9,
     unknownAlgorithmRows: 0,
+    sourceOnlyOnFile: 4,
+    mixedOnFile: 5,
+    accountsWithoutRows: 3,
+    completeEmptyLists: 2,
+    accountsWithUnresolvedAlgorithm: 0,
+    unreadableKeyRows: 0,
+    unrecognizedAlgorithmRows: 0,
     pendingProofRows: 1,
   });
   expect(original.sourceRows).toBe(10);

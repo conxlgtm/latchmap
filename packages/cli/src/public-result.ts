@@ -9,12 +9,15 @@ export interface AssessmentNextAction {
     | "missing-direct"
     | "missing-recovery"
     | "missing-direct-and-recovery"
+    | "missing-credential-lists"
+    | "unresolved-key-metadata"
     | "no-eligible-method";
   readonly accounts: number;
   readonly action: string;
 }
 
 export interface AssessmentReport extends AssessmentResult {
+  readonly snapshotAgeMs: number | null;
   readonly disposition: {
     readonly execution: "complete";
     readonly evidence: "partial" | "complete";

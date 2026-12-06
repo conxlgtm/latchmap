@@ -16,6 +16,7 @@ import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
+import { supabaseExample } from "../examples/supabase-example.ts";
 
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
@@ -143,7 +144,44 @@ assert.partialDeepStrictEqual(JSON.parse(impact), {
   loss: { certain: 4, retireNowWithoutDirect: { min: 5, max: 6 } },
   migration: { campaignSuccess: { numerator: 2, denominator: 8 } },
 });
-assert.doesNotMatch(impact, /"(?:demo|[A-L]|H-target)"/u);
+assert.doesNotMatch(impact, /"(?:[A-L]|H-target)"/u);
+
+// The file contract and the embedded synthetic pilot reach the same assessment.
+writeFileSync(
+  join(consumer, "supabase.json"),
+  JSON.stringify(supabaseExample()),
+  { mode: 0o600 },
+);
+const pilotArgs = [
+  ...restricted,
+  installed,
+  "assess",
+  "--policy",
+  "cutoff.json",
+  "--format",
+  "json",
+];
+const pilot = execFileSync(
+  process.execPath,
+  [...pilotArgs, "--example", "supabase"],
+  cwd,
+);
+assert.equal(
+  pilot,
+  execFileSync(
+    process.execPath,
+    [...pilotArgs, "--inventory", "supabase.json"],
+    cwd,
+  ),
+);
+assert.partialDeepStrictEqual(JSON.parse(pilot), {
+  population: { included: 7, declared: 7 },
+  credentials: { rows: 9, sourceRows: 7, sourceOnlyOnFile: 4 },
+  current: { direct: { yes: 6 } },
+  retireNow: { direct: { yes: 2 } },
+  loss: { certain: 4 },
+});
+assert.doesNotMatch(pilot, /"(?:[A-G]|F-target)"/u);
 
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
@@ -342,6 +380,6 @@ console.log(
     validation:
       "partial manifest ungated: 0; required missing universe with artifact: 1; source-only lab: 2; no network grant",
     assessment:
-      "12 synthetic accounts; 10 to 6 confirmed direct; two byte-identical runs without a network grant",
+      "12 accounts: direct 10 to 6, two identical runs; seven-account pilot: direct 6 to 2, bundled and private file agree; no network grant",
   }),
 );

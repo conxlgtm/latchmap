@@ -17,6 +17,7 @@ const universe = { ...coverage, metric: "known-account-universe" };
 const required = { scope: "input-snapshot", missing: "fail" };
 const ceilings = {
   maxInputBytes: 2097152,
+  maxInventoryBytes: 16777216,
   maxDepth: 32,
   maxOutputBytes: 33554432,
 };

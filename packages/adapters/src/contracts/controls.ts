@@ -10,6 +10,7 @@ export const limits = z.strictObject({
   kind: z.literal("limits"),
   schemaVersion,
   maxInputBytes: budget(defaultLimits.maxInputBytes),
+  maxInventoryBytes: budget(defaultLimits.maxInventoryBytes),
   maxDepth: budget(defaultLimits.maxDepth),
   maxOutputBytes: budget(defaultLimits.maxOutputBytes),
 });
