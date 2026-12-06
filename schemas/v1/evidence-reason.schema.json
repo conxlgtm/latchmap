@@ -1,0 +1,16 @@
+{
+  "$id": "urn:latchmap:schema:1.0:evidence-reason",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "string",
+  "enum": [
+    "OBSERVED_MATCH",
+    "DOCUMENTED_ONLY",
+    "ASSUMPTION_ONLY",
+    "IMPORTED_FACT",
+    "MODELED_ONLY",
+    "MISSING_EVIDENCE",
+    "STALE_EVIDENCE",
+    "SCOPE_MISMATCH",
+    "CONFLICTING_EVIDENCE"
+  ]
+}

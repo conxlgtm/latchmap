@@ -34,6 +34,8 @@ The build compiles the synthetic fixture and private CLI. `pnpm check` checks fo
 
 Run `pnpm test:compat:offline` to check SQLite, schema export, and a fresh offline installation of `latchmap --version`. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
+See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
+
 ## Scope and authority
 
 Assessment reads local files. It must not call providers, open a listener, change an account, or send telemetry. The separate reference lab is for disposable synthetic identities only. No hosted dashboard, remote discovery, credential extraction, custom cryptography, recovery service, or production enforcement. An algorithm in an example is not a claim that it is broken. A report is not permission to change a policy.

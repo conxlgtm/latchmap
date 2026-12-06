@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@latchmap/core": "workspace:*",
+    "canonicalize": "5.1.0",
+    "jsonc-parser": "3.3.1",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
   }
 }

@@ -1,0 +1,27 @@
+import { z } from "zod";
+import { inventoryManifest, receipt } from "./documents.ts";
+import {
+  documentHeader,
+  evidence,
+  evidenceReason,
+  supportState,
+} from "./wire.ts";
+
+export const contracts = {
+  "document-header": documentHeader,
+  "evidence-record": evidence,
+  "evidence-reason": evidenceReason,
+  "support-state": supportState,
+  "inventory-manifest": inventoryManifest,
+  receipt,
+} as const;
+
+export function exportSchema(name: keyof typeof contracts) {
+  return {
+    $id: `urn:latchmap:schema:1.0:${name}`,
+    ...z.toJSONSchema(contracts[name], {
+      target: "draft-2020-12",
+      io: "input",
+    }),
+  };
+}

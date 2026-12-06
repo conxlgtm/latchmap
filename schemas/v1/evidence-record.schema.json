@@ -1,0 +1,247 @@
+{
+  "$id": "urn:latchmap:schema:1.0:evidence-record",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "claim": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "rp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "environment": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                { "type": "null" }
+              ]
+            },
+            "alg": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                { "type": "null" }
+              ]
+            }
+          },
+          "required": ["rp", "environment", "alg"],
+          "additionalProperties": false
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["positive", "negative", "inconclusive"]
+        },
+        "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "artifactDigest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]+$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "class": { "type": "string", "const": "observed" },
+        "subtype": {
+          "type": "string",
+          "enum": [
+            "physical",
+            "virtual-browser",
+            "software-protocol",
+            "server-only",
+            "storage-only"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "claim",
+        "subject",
+        "source",
+        "scope",
+        "at",
+        "expiresAt",
+        "outcome",
+        "confidence",
+        "rationale",
+        "artifactDigest",
+        "class",
+        "subtype"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "claim": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "rp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "environment": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                { "type": "null" }
+              ]
+            },
+            "alg": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                { "type": "null" }
+              ]
+            }
+          },
+          "required": ["rp", "environment", "alg"],
+          "additionalProperties": false
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["positive", "negative", "inconclusive"]
+        },
+        "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "artifactDigest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]+$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "class": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "vendor-documentation",
+            "experimental",
+            "assumption",
+            "imported-account-fact",
+            "modeled-outcome"
+          ]
+        },
+        "subtype": { "type": "null" }
+      },
+      "required": [
+        "id",
+        "claim",
+        "subject",
+        "source",
+        "scope",
+        "at",
+        "expiresAt",
+        "outcome",
+        "confidence",
+        "rationale",
+        "artifactDigest",
+        "class",
+        "subtype"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+const messages = {
+  INVALID_JSON: "Use one strict JSON value without comments or a BOM.",
+  DUPLICATE_KEY: "Give each object member a unique name.",
+  INVALID_UNICODE: "Use valid UTF-8 and Unicode scalar values.",
+  INPUT_TOO_LARGE: "Use a file within the declared byte limit.",
+  MAX_DEPTH: "Reduce the nesting depth.",
+  INVALID_NUMBER: "Use a finite number within the supported range.",
+  INVALID_LIMIT: "Use a supported nonnegative integer limit.",
+  NON_JSON_VALUE: "Use only values from the JSON data model.",
+  INVALID_DOCUMENT: "Correct the input at the indicated location.",
+  INVALID_UTC: "Use a valid UTC date and time ending in Z.",
+  INVALID_CHRONOLOGY: "Check the order of the recorded times.",
+  DUPLICATE_SCOPE: "Give each RP scope once.",
+  DUPLICATE_TABLE_FILE: "Give each table its own file.",
+  MISSING_COMPLETE_TABLE: "Name a file for each complete table.",
+  DUPLICATE_ARTIFACT_ALIAS: "Give each artifact a distinct alias.",
+  UNBOUND_ARTIFACT_ALIAS: "Refer to an artifact declared in the same receipt.",
+  UNSUPPORTED_VERSION:
+    "Use a supported reader or convert a copy. Keep the original.",
+  UNKNOWN_KIND: "Use a recognized document kind.",
+  UNAVAILABLE_KIND: "This release does not yet read this document kind.",
+} as const;
+
+export type ContractCode = keyof typeof messages;
+
+export function isContractCode(value: string): value is ContractCode {
+  return Object.hasOwn(messages, value);
+}
+
+export class ContractError extends Error {
+  readonly code: ContractCode;
+  readonly path: string;
+
+  constructor(code: ContractCode, path: string) {
+    super(messages[code]);
+    this.name = "ContractError";
+    this.code = code;
+    this.path = path;
+  }
+}

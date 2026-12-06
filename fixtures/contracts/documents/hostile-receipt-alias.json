@@ -1,0 +1,43 @@
+{
+  "kind": "receipt",
+  "schemaVersion": "1.0",
+  "runtime": {
+    "name": "node",
+    "version": "26.14.0"
+  },
+  "os": "linux",
+  "architecture": "x64",
+  "buildId": "synthetic-build-01",
+  "startedAt": "2024-02-29T23:59:59.999Z",
+  "endedAt": "2024-03-01T00:00:00.007Z",
+  "resources": {
+    "elapsedMs": 8,
+    "peakRssBytes": 1048576,
+    "cpuUserMicros": 0,
+    "cpuSystemMicros": null
+  },
+  "inputs": [
+    {
+      "alias": "SourceManifest",
+      "sha256": "382a1c8090a80009e2f440472d01ffe9f2dfd083c455bfdd2cf9624919bd8f09"
+    }
+  ],
+  "outputs": [
+    {
+      "alias": "synthetic/output",
+      "sha256": "b2e8b9db4bc8843d555e1a863ae9a34ba50c934b57a44330894f57b346ebe5e4"
+    }
+  ],
+  "recipe": {
+    "version": "1.0",
+    "command": "validate",
+    "arguments": [
+      {
+        "kind": "input",
+        "flag": "--input",
+        "alias": "SourceManifest"
+      }
+    ]
+  },
+  "warnings": ["partial-coverage", "unmeasured-resource"]
+}

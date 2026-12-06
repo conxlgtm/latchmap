@@ -1,0 +1,30 @@
+{
+  "$id": "urn:latchmap:schema:1.0:document-header",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "inventory",
+        "population",
+        "policy",
+        "capabilities",
+        "environment",
+        "scenario",
+        "limits",
+        "gate",
+        "lab-result",
+        "result",
+        "comparison",
+        "rule-configuration",
+        "inventory-manifest",
+        "receipt",
+        "registry"
+      ]
+    },
+    "schemaVersion": { "type": "string", "const": "1.0" }
+  },
+  "required": ["kind", "schemaVersion"],
+  "additionalProperties": false
+}

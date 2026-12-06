@@ -1,0 +1,81 @@
+{
+  "payloads": [
+    {
+      "name": "key order",
+      "input": "{\"2\":2,\"10\":10,\"__proto__\":null,\"toJSON\":\"text\"}",
+      "canonicalUtf8Hex": "7b223130223a31302c2232223a322c225f5f70726f746f5f5f223a6e756c6c2c22746f4a534f4e223a2274657874227d",
+      "policySha256": "8b79d34c03a0ef660257387b95e2b0661209224bbd7b9e2af72f97e8e736d594"
+    },
+    {
+      "name": "Unicode and escapes",
+      "input": "{\"\\ue000\":\"\\u00e9\",\"\\ud800\\udc00\":\"e\\u0301\",\"\\r\":\"\\u0000\\b\\t\\n\\f\\r\\\"\\\\/\"}",
+      "canonicalUtf8Hex": "7b225c72223a225c75303030305c625c745c6e5c665c725c225c5c2f222c22f0908080223a2265cc81222c22ee8080223a22c3a9227d",
+      "policySha256": "9a35303d48f78c38546d31ceca799c6cc65ddaed0a154fe071919e8aab50df8f"
+    },
+    {
+      "name": "binary64",
+      "input": "[-0.0,333333333.33333329,1E30,4.50,2e-3,1e-27,1e-6,1e-7,5e-324]",
+      "canonicalUtf8Hex": "5b302c3333333333333333332e333333333333332c31652b33302c342e352c302e3030322c31652d32372c302e3030303030312c31652d372c35652d3332345d",
+      "policySha256": "6c627befc85f22dbe9607144389d45b74867445b46db4e98507125ea8e031b02"
+    },
+    {
+      "name": "array order",
+      "input": "{\"offer\":[-7,-257],\"deny\":[false,null,0,\"0\"]}",
+      "canonicalUtf8Hex": "7b2264656e79223a5b66616c73652c6e756c6c2c302c2230225d2c226f66666572223a5b2d372c2d3235375d7d",
+      "policySha256": "8468325550a4ebfb6821f84f9a39eb40b28ce20a04b2427b887493ddfbd872d0"
+    },
+    {
+      "name": "reversed offer",
+      "input": "{\"offer\":[-257,-7],\"deny\":[false,null,0,\"0\"]}",
+      "canonicalUtf8Hex": "7b2264656e79223a5b66616c73652c6e756c6c2c302c2230225d2c226f66666572223a5b2d3235372c2d375d7d",
+      "policySha256": "cbc72aa2634d07fddd8e59930af05f3ca2fabc3ed1ed97594361747dcb7fb358"
+    },
+    {
+      "name": "top-level string",
+      "input": "\"line\\n\"",
+      "canonicalUtf8Hex": "226c696e655c6e22",
+      "policySha256": "c6dcb97529031cbee7953da740c766e44f452b2c2fabbd9552bde7ca00f30864"
+    }
+  ],
+  "domainInput": { "id": "01" },
+  "domains": {
+    "inventory": "f78b2e4b088a9794c2ff31b0a146c54ac2e9fbd017ab7ad40e7c7fbc6980231c",
+    "policy": "9675231d9b0fd7ad45cf8243f00b2ef41fd9fe304c6b721ce6070091389f6fc4",
+    "result": "81ccf19d487cd80a1765243ef41c63c1431da2230eb05809dd319bb64b03510f",
+    "comparison": "087b5ad49c3846ed929b5006e3fb0e3564edb7bc4301264fc3898d45bf6a3e02",
+    "registry": "feccf62aa933e23448eeea8028b727702802753afcc2deab8c5ae3bfc567d544",
+    "scenario": "1fa4672764c5a2705a16294e8a12e9ebb41d8475fe7c1522f57708f2352b84ec",
+    "capabilities": "5211ae8ed96bb84415c77ea3ab1d8da9c5097c9aa5614a0789e31b3cca7fe67d",
+    "environment": "a9946a5145a3df2cbaf569ca3b8bb69a887b50b70916645ab4f5d0c166bdb639",
+    "population": "f85cb7a84842772588fad3383ad514f832c198a2ab0f073e1fa708cefc392d53",
+    "gate": "f2fdd1f84d4041469b99b4d489d1589a68fe6fb3c287672f5108feed956549c5",
+    "limits": "577a5ce7c117019e2b936409011837d43c8f3b784f8443007bd3e93ba50a46aa",
+    "lab-result": "2af4c0e2378c78703911b68d641c29f263b1ee85200f8dd4e9096002eb5813dc",
+    "manifest": "b7d3dbb0091859640fb1397a6269f958411dd608460e4d6ebd3b94772127e5a2",
+    "rules": "b63f2b2f48cb09e060756aa812a57268969fdaff4ee373593c0e492947570207"
+  },
+  "streamHeader": { "schemaVersion": "1.0", "kind": "inventory" },
+  "streams": [
+    {
+      "name": "empty",
+      "records": [],
+      "sha256": "07cfb7df2f910dc6567f638495f7045e507a4c5cb6c5dff4f3e5e301d1a0fad6"
+    },
+    {
+      "name": "binary order",
+      "records": [
+        { "table": "accounts", "row": { "rp": "x", "account": "A" } },
+        { "table": "accounts", "row": { "rp": "x", "account": "a" } }
+      ],
+      "sha256": "4c2fb490eb7928910b538d39a7a2dfa2815e89afd3a1db9e1a32be8e5019a1b3"
+    },
+    {
+      "name": "reversed",
+      "records": [
+        { "table": "accounts", "row": { "rp": "x", "account": "a" } },
+        { "table": "accounts", "row": { "rp": "x", "account": "A" } }
+      ],
+      "sha256": "710391b0204784b8cf4e013e40e30894bf88cca3b853d85afcdc1cfc31eed5bb"
+    }
+  ]
+}

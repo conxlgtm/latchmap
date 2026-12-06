@@ -17,8 +17,10 @@
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",
     "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
+    "schemas:write": "node tools/export-schemas.ts --write",
+    "check:schemas": "node tools/export-schemas.ts --check",
     "check:imports": "depcruise --config .dependency-cruiser.cjs . && node tools/check-runtime-deps.ts",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm lint:markdown && pnpm check:imports && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm lint:markdown && pnpm check:schemas && pnpm check:imports && pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

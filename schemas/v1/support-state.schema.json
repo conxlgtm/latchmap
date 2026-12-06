@@ -1,0 +1,6 @@
+{
+  "$id": "urn:latchmap:schema:1.0:support-state",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "string",
+  "enum": ["supported", "unsupported", "unknown", "conflict"]
+}

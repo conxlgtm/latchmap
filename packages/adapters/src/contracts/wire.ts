@@ -1,0 +1,93 @@
+import {
+  confidenceLevels,
+  coverageLevels,
+  documentKinds,
+  evidenceClasses,
+  evidenceReasons,
+  observationTypes,
+  schemaRevision,
+  supportStates,
+} from "@latchmap/core/vocabulary";
+import { z } from "zod";
+
+export const schemaVersion = z.literal(schemaRevision);
+export const documentHeader = z.strictObject({
+  kind: z.enum(documentKinds),
+  schemaVersion,
+});
+export const alias = z
+  .string()
+  .min(1)
+  .max(96)
+  .regex(/^[A-Za-z0-9_-]+$/);
+export const coverage = z.enum(coverageLevels);
+export const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const algId = z.number().int().min(-2147483648).max(2147483647);
+export const sha256Hex = z
+  .string()
+  .length(64)
+  .regex(/^[0-9a-f]+$/);
+export const evidenceReason = z.enum(evidenceReasons);
+export const supportState = z.enum(supportStates);
+
+const utcSyntax =
+  /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/;
+function milliseconds(value: string) {
+  return `${value.slice(0, 19)}.${value.slice(20, -1).padEnd(3, "0")}Z`;
+}
+export const utc = z
+  .string()
+  .regex(utcSyntax)
+  .refine((value) => {
+    const time = Date.parse(value);
+    return (
+      Number.isFinite(time) &&
+      new Date(time).toISOString() === milliseconds(value)
+    );
+  }, "INVALID_UTC")
+  .overwrite(milliseconds);
+
+const claimFields = {
+  id: alias,
+  claim: alias,
+  subject: alias,
+  source: alias,
+  scope: z.strictObject({
+    rp: alias,
+    environment: alias.nullable(),
+    alg: algId.nullable(),
+  }),
+  at: utc,
+  expiresAt: utc.nullable(),
+  outcome: z.enum(["positive", "negative", "inconclusive"]),
+  confidence: z.enum(confidenceLevels),
+  rationale: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((text) => text.isWellFormed() && text.trim().length > 0),
+  artifactDigest: sha256Hex.nullable(),
+};
+const nonObserved = evidenceClasses.filter((kind) => kind !== "observed");
+export const evidence = z
+  .discriminatedUnion("class", [
+    z.strictObject({
+      ...claimFields,
+      class: z.literal("observed"),
+      subtype: z.enum(observationTypes),
+    }),
+    z.strictObject({
+      ...claimFields,
+      class: z.enum(nonObserved),
+      subtype: z.null(),
+    }),
+  ])
+  .superRefine((claim, context) => {
+    if (claim.expiresAt !== null && claim.expiresAt <= claim.at) {
+      context.addIssue({
+        code: "custom",
+        path: ["expiresAt"],
+        message: "INVALID_CHRONOLOGY",
+      });
+    }
+  });
