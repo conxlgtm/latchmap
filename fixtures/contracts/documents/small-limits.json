@@ -1,0 +1,7 @@
+{
+  "kind": "limits",
+  "schemaVersion": "1.0",
+  "maxInputBytes": 65536,
+  "maxDepth": 16,
+  "maxOutputBytes": 16384
+}

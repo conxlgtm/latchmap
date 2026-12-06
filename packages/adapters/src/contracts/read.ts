@@ -1,5 +1,7 @@
 import { schemaRevision } from "@latchmap/core/vocabulary";
 import type { z } from "zod";
+import { defaultLimits } from "./budgets.ts";
+import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError, isContractCode } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
@@ -20,11 +22,22 @@ function validated<T>(schema: z.ZodType<T>, value: unknown): T {
   throw new ContractError(code, path);
 }
 
-export function decodeDocument(bytes: Uint8Array) {
+export function decodeDocument(
+  bytes: Uint8Array,
+  options?: { maxBytes?: number; maxDepth?: number },
+): DecodedDocument {
   let invalidUniverse = false;
   let invalidResource: string | undefined;
+  let invalidBudget: string | undefined;
   const input = parseStrictJson(bytes, {
+    ...options,
     onUnsafeInteger(path) {
+      if (path.length === 1) {
+        const field = path[0];
+        if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
+          invalidBudget ??= field;
+        }
+      }
       if (path.length !== 2) return;
       const [parent, field] = path;
       if (parent === "snapshot" && field === "accountUniverse") {
@@ -52,6 +65,12 @@ export function decodeDocument(bytes: Uint8Array) {
   const kind = documentHeader.shape.kind.safeParse(input.kind);
   if (!kind.success) throw new ContractError("UNKNOWN_KIND", "/kind");
   switch (kind.data) {
+    case "limits":
+      if (invalidBudget !== undefined)
+        throw new ContractError("INVALID_NUMBER", `/${invalidBudget}`);
+      return validated(limits, input);
+    case "gate":
+      return validated(gate, input);
     case "inventory-manifest":
       if (invalidUniverse)
         throw new ContractError("INVALID_NUMBER", "/snapshot/accountUniverse");
@@ -67,3 +86,7 @@ export function decodeDocument(bytes: Uint8Array) {
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
 }
+
+export type DecodedDocument = z.output<
+  typeof limits | typeof gate | typeof inventoryManifest | typeof receipt
+>;

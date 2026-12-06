@@ -10,7 +10,7 @@ pnpm --filter @latchmap/test-harness exec playwright install chromium
 pnpm test:browser
 ```
 
-The offline command builds and packs the private CLI. It installs the tarball into a new directory with an empty npm cache, scripts disabled and the registry offline. It runs the installed `latchmap --version`. This checks installation only. The twelve-account assessment is a later milestone.
+The offline command builds and packs the private CLI. It installs the tarball in a fresh directory with an empty npm cache, scripts disabled and the registry offline. It validates a synthetic manifest with Node network access denied. The Linux artifact test needs `strace`: it denies socket creation but allows file sync. Node's [permission model](https://nodejs.org/api/permissions.html#file-system-permissions) also disables `fsync`, so the CLI refuses to publish under that model rather than skip the flush. The twelve-account assessment is a later milestone.
 
 The database probe needs a non-root Linux user and writable `/tmp`. Put PostgreSQL 17's `initdb` and `pg_ctl` on `PATH`, or set `PG17_BINDIR` to their directory. The probe creates its own cluster and private Unix socket. It does not connect to an existing server.
 

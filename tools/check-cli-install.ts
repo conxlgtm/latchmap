@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   createReadStream,
+  copyFileSync,
   mkdirSync,
+  existsSync,
   mkdtempDisposableSync,
+  readFileSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
@@ -59,6 +63,167 @@ const version = run(
     : "./node_modules/.bin/latchmap --version",
 );
 assert.equal(version, manifest.version);
+
+// The installed package must read without a network grant or the workspace.
+copyFileSync(
+  resolve(
+    import.meta.dirname,
+    "../fixtures/contracts/documents/valid-manifest.json",
+  ),
+  join(consumer, "manifest.json"),
+);
+const restricted = ["--permission", "--allow-fs-read=*"];
+const installed = join(
+  consumer,
+  "node_modules",
+  manifest.name,
+  "dist",
+  "main.js",
+);
+const cwd = { cwd: consumer, env, encoding: "utf8" } as const;
+execFileSync(
+  process.execPath,
+  [
+    ...restricted,
+    "--eval",
+    "if (process.permission.has('net')) process.exit(1)",
+  ],
+  cwd,
+);
+const args = [
+  installed,
+  "validate",
+  "--input",
+  "manifest.json",
+  "--format",
+  "json",
+];
+const sample = execFileSync(process.execPath, [...restricted, ...args], cwd);
+assert.equal(sample.trimEnd().includes("\n"), false);
+assert.equal(sample, `${sample.trimEnd()}\n`);
+assert.partialDeepStrictEqual(JSON.parse(sample), {
+  kind: "validation",
+  schemaVersion: "1.0",
+  inputKind: "inventory-manifest",
+  disposition: {
+    execution: "complete",
+    evidence: "partial",
+    decision: "unevaluated",
+    gate: "not-requested",
+  },
+});
+writeFileSync(
+  join(consumer, "gate.json"),
+  JSON.stringify({
+    kind: "gate",
+    schemaVersion: "1.0",
+    conditions: [
+      { metric: "known-account-universe", operator: "eq", expected: true },
+    ],
+  }),
+);
+// Node's permission model disallows fsync even with all filesystem grants.
+// That failure must not leave a result. Do not weaken the writer for this test.
+const publish = [...args, "--gate", "gate.json", "--out", "report.json"];
+const deniedSync = spawnSync(
+  process.execPath,
+  [...restricted, "--allow-fs-write=*", ...publish],
+  cwd,
+);
+assert.equal(deniedSync.status, 3);
+assert.equal(deniedSync.stdout, "");
+assert.equal(existsSync(join(consumer, "report.json")), false);
+
+// Deny socket creation at the syscall boundary while allowing normal file sync.
+const trace = join(scratch.path, "network.trace");
+const traceArgs = [
+  "-f",
+  "-qq",
+  "-e",
+  "signal=none",
+  "-e",
+  "trace=%network",
+  "-e",
+  "inject=socket:error=EACCES",
+  "-o",
+  trace,
+  process.execPath,
+];
+const control = spawnSync(
+  "strace",
+  [
+    ...traceArgs,
+    "--input-type=module",
+    "--eval",
+    "import { Socket } from 'node:net'; const s = new Socket(); s.on('error', e => { process.exitCode = e.code === 'EACCES' ? 0 : 1; }); s.connect(1, '127.0.0.1');",
+  ],
+  cwd,
+);
+assert.equal(
+  control.status,
+  0,
+  "the local network-denial control must run under strace",
+);
+assert.match(readFileSync(trace, "utf8"), /socket\(.*EACCES.*INJECTED/);
+// Regular-file streams avoid the AF_UNIX sockets that spawn uses for its pipes.
+await using traceOut = await open(join(scratch.path, "stdout"), "wx", 0o600);
+await using traceErr = await open(join(scratch.path, "stderr"), "wx", 0o600);
+const gate = spawnSync("strace", [...traceArgs, ...publish], {
+  ...cwd,
+  stdio: ["ignore", traceOut.fd, traceErr.fd],
+});
+assert.equal(
+  readFileSync(trace, "utf8").trim(),
+  "",
+  "the installed command attempted a network syscall",
+);
+assert.equal(
+  gate.status,
+  1,
+  "an unknown account universe must fail a required gate",
+);
+assert.equal(
+  (await traceOut.stat()).size,
+  0,
+  "an artifact must not duplicate the result on stdout",
+);
+assert.equal((await traceErr.stat()).size, 0);
+assert.partialDeepStrictEqual(
+  JSON.parse(readFileSync(join(consumer, "report.json"), "utf8")),
+  {
+    disposition: { execution: "complete", gate: "fail" },
+  },
+);
+
+const lab = spawnSync(process.execPath, [...restricted, installed, "lab"], cwd);
+assert.equal(lab.status, 2, "an offline package cannot launch a lab");
+assert.equal(lab.stdout, "");
+assert.match(lab.stderr, /source/i);
+
+// Deliver a real SIGINT as soon as the CLI installs its handler, before publication.
+// This preloader exists only in the disposable consumer, not in the tarball.
+writeFileSync(
+  join(consumer, "interrupt.mjs"),
+  [
+    "process.on('newListener', (event) => {",
+    "  if (event === 'SIGINT') process.nextTick(() => process.kill(process.pid, 'SIGINT'));",
+    "});",
+  ].join("\n"),
+);
+const interrupted = spawnSync(
+  process.execPath,
+  ["--import", "./interrupt.mjs", ...args, "--out", "interrupted.json"],
+  cwd,
+);
+assert.equal(
+  interrupted.status,
+  130,
+  "SIGINT must produce the handled interrupt exit",
+);
+assert.equal(interrupted.signal, null);
+assert.equal(interrupted.stdout, "");
+assert.equal(existsSync(join(consumer, "interrupted.json")), false);
+
 console.log(
   JSON.stringify({
     probe: "offline-cli-install",
@@ -67,5 +232,7 @@ console.log(
     version,
     tarballSha256: hash.digest("hex"),
     install: "offline, empty cache, production dependencies, scripts disabled",
+    validation:
+      "partial manifest ungated: 0; required missing universe with artifact: 1; source-only lab: 2; no network grant",
   }),
 );

@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./contracts": "./src/contracts/index.ts"
+  },
   "dependencies": {
     "@latchmap/core": "workspace:*",
     "canonicalize": "5.1.0",

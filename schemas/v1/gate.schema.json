@@ -1,0 +1,57 @@
+{
+  "$id": "urn:latchmap:schema:1.0:gate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "gate" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "conditions": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": ["complete-coverage", "known-account-universe"]
+          },
+          "operator": { "type": "string", "const": "eq" },
+          "expected": { "type": "boolean", "const": true },
+          "scope": {
+            "default": "input-snapshot",
+            "type": "string",
+            "const": "input-snapshot"
+          },
+          "missing": { "default": "fail", "type": "string", "const": "fail" }
+        },
+        "required": ["metric", "operator", "expected"],
+        "additionalProperties": false
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "metric": { "const": "complete-coverage" } },
+            "required": ["metric"]
+          },
+          "type": "array",
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "metric": { "const": "known-account-universe" } },
+            "required": ["metric"]
+          },
+          "type": "array",
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "required": ["kind", "schemaVersion", "conditions"],
+  "additionalProperties": false
+}

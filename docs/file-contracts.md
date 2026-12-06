@@ -2,7 +2,7 @@
 
 Every top-level file has a `kind` and a string `schemaVersion`. The current reader accepts exactly `1.0`. It rejects newer major and minor revisions without guessing or rewriting the input. A future 1.x reader must either support old bytes explicitly or convert a copy losslessly. A change in interpretation needs its own policy, registry, rule, model, event-order, or draw revision. Product versions do not select file readers.
 
-The [v1 schemas](../schemas/v1/) are generated from the strict runtime decoders. Run `pnpm schemas:write` after changing one; `pnpm check:schemas` rejects stale exports. The header schema describes **only the header**: recognizing `kind` does not validate the body. This phase reads [inventory manifests](../fixtures/contracts/documents/valid-manifest.json) and [run receipts](../fixtures/contracts/documents/valid-receipt.json). Other names in the header vocabulary remain unsupported until their complete reader exists. Standalone schemas also describe evidence records, evidence reasons, and support states.
+The [v1 schemas](../schemas/v1/) are generated from the strict runtime decoders. Run `pnpm schemas:write` after changing one; `pnpm check:schemas` rejects stale exports. Recognizing a `kind` in the header does not validate its body. The CLI reads [inventory manifests](../fixtures/contracts/documents/valid-manifest.json), [run receipts](../fixtures/contracts/documents/valid-receipt.json), [limits](../fixtures/contracts/documents/small-limits.json) and [gates](../fixtures/contracts/documents/coverage-gate.json). Other kinds remain unsupported until their body reader exists. Standalone schemas describe evidence records, evidence reasons, and support states.
 
 ## Input and evidence
 
@@ -21,3 +21,11 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 - A raw artifact hash covers the original file bytes with no prefix. Keep raw hashes and run measurements in the receipt. Do not include them in the semantic payload. A digest checks integrity against a trusted reference; it does not authenticate the source.
 
 [Digest vectors](../fixtures/contracts/digest-vectors.json) pin the exact bytes and hashes. The [independent Python checker](../tools/reference-contract-digests.py) uses `rfc8785` 0.1.4 and `hashlib`. It checks the vectors without updating them. Independent Ajv tests run the exported draft 2020-12 schemas. Cross-field checks, such as a reversed receipt interval, still require the runtime reader.
+
+## Command-line files
+
+`validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.
+
+Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
+
+The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS, Btrfs, tmpfs, or overlayfs with trusted local backing. Supply a finished export, not a file another process is writing. Use explicit paths, not URLs, environment substitutions or paths through symlinks. For output, use a directory you own that others cannot write. The CLI writes a private sibling file and publishes it without replacing an existing file. Unsupported filesystems fail closed. These protections do not cover shell redirects, privileged users, backups or snapshots. Cleanup is not secure erasure.

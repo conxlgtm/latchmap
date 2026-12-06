@@ -1,0 +1,247 @@
+import { type BigIntStats, constants, linkSync } from "node:fs";
+import {
+  type FileHandle,
+  lstat,
+  mkdtemp,
+  open,
+  rmdir,
+  statfs,
+  unlink,
+} from "node:fs/promises";
+import { CliFault } from "./fault.ts";
+
+// Node does not expose Linux O_PATH. This value is for the Linux x64 ABI.
+const pathOnly = 0o10000000 | constants.O_NOFOLLOW;
+const directoryOnly = pathOnly | constants.O_DIRECTORY;
+const localFileSystems = new Set([
+  0xef53, // ext2/3/4
+  0x58465342, // XFS
+  0x9123683e, // Btrfs
+  0x01021994, // tmpfs
+  0x794c7630, // overlayfs with trusted local backing
+]);
+
+function fdPath(file: FileHandle): string {
+  return `/proc/self/fd/${file.fd}`;
+}
+
+function checkAbort(signal: AbortSignal): void {
+  if (signal.aborted) throw new CliFault(130, "interrupted");
+}
+
+function errno(error: unknown): unknown {
+  return error instanceof Error && "code" in error ? error.code : undefined;
+}
+
+function fileFault(error: unknown, signal: AbortSignal): CliFault {
+  checkAbort(signal);
+  if (error instanceof CliFault) return error;
+  switch (errno(error)) {
+    case "ELOOP":
+    case "EISDIR":
+    case "ENAMETOOLONG":
+    case "ENOTDIR":
+      return new CliFault(2, "invalid-path");
+    case "EEXIST":
+      return new CliFault(2, "output-exists");
+    case "EXDEV":
+    case "ENOSYS":
+    case "EOPNOTSUPP":
+      return new CliFault(3, "unsupported-filesystem");
+    default:
+      return new CliFault(3, "file-io");
+  }
+}
+
+function pathParts(name: string) {
+  const parts = name.split("/");
+  const leaf = parts.pop();
+  if (
+    !leaf ||
+    leaf === "." ||
+    leaf === ".." ||
+    name === "-" ||
+    name.startsWith("//") ||
+    /^[a-z][a-z0-9+.-]*:/i.test(name) ||
+    /[\\$\p{Cc}]|%[^/%]+%|(?:^|\/)~/u.test(name) ||
+    parts.includes("..")
+  ) {
+    throw new CliFault(2, "invalid-path");
+  }
+  return { parts, leaf };
+}
+
+async function checkFileSystem(file: FileHandle): Promise<void> {
+  const fs = await statfs(fdPath(file));
+  if (!localFileSystems.has(fs.type >>> 0)) {
+    throw new CliFault(3, "unsupported-filesystem");
+  }
+}
+
+async function checkDirectory(
+  directory: FileHandle,
+  uid: number,
+  destinationParent: boolean,
+): Promise<void> {
+  const { uid: owner, mode } = await directory.stat();
+  const trustedOwner = owner === uid || (!destinationParent && owner === 0);
+  // A trusted sticky directory (such as /tmp) protects a trusted child's name.
+  const shared = (mode & 0o022) !== 0;
+  if (!trustedOwner || (shared && (destinationParent || !(mode & 0o1000)))) {
+    throw new CliFault(2, "unsafe-directory");
+  }
+}
+
+async function withParent<T>(
+  name: string,
+  writing: boolean,
+  signal: AbortSignal,
+  use: (parent: FileHandle, path: string) => Promise<T>,
+): Promise<T> {
+  try {
+    checkAbort(signal);
+    const { parts, leaf } = pathParts(name);
+    if (
+      process.platform !== "linux" ||
+      process.arch !== "x64" ||
+      !process.geteuid
+    ) {
+      throw new CliFault(3, "unsupported-filesystem");
+    }
+    const uid = process.geteuid();
+    let parent = await open(name.startsWith("/") ? "/" : ".", directoryOnly);
+    try {
+      for (const part of parts) {
+        if (part === "" || part === ".") continue;
+        checkAbort(signal);
+        await checkFileSystem(parent);
+        if (writing) await checkDirectory(parent, uid, false);
+        const previous = parent;
+        parent = await open(`${fdPath(previous)}/${part}`, directoryOnly);
+        await previous.close();
+      }
+      await checkFileSystem(parent);
+      if (writing) await checkDirectory(parent, uid, true);
+      checkAbort(signal);
+      return await use(parent, `${fdPath(parent)}/${leaf}`);
+    } finally {
+      // This descriptor pins a directory. It has no pending writes to flush.
+      // Its release must not turn a committed publication into a failed run.
+      await Promise.allSettled([parent.close()]);
+    }
+  } catch (error) {
+    throw fileFault(error, signal);
+  }
+}
+
+export async function readObservedFile(
+  file: FileHandle,
+  observed: BigIntStats,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  if (observed.size > maxBytes) throw new CliFault(3, "input-byte-limit");
+  const size = Number(observed.size);
+  // Read one extra byte to detect growth. Never parse a truncated prefix.
+  const data = new Uint8Array(size + 1);
+  let offset = 0;
+  for (;;) {
+    checkAbort(signal);
+    const { bytesRead } = await file.read(
+      data,
+      offset,
+      Math.min(data.length - offset, 64 * 1024),
+    );
+    checkAbort(signal);
+    offset += bytesRead;
+    if (offset > maxBytes) throw new CliFault(3, "input-byte-limit");
+    if (offset > size || (bytesRead === 0 && offset !== size)) {
+      throw new CliFault(3, "input-changed");
+    }
+    if (!bytesRead) break;
+  }
+  const end = await file.stat({ bigint: true });
+  checkAbort(signal);
+  if (
+    end.size !== observed.size ||
+    end.mtimeNs !== observed.mtimeNs ||
+    end.ctimeNs !== observed.ctimeNs
+  ) {
+    throw new CliFault(3, "input-changed");
+  }
+  return data.subarray(0, offset);
+}
+
+export async function readLocalFile(
+  name: string,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  return withParent(name, false, signal, async (_parent, path) => {
+    // O_PATH inspects even devices and FIFOs without opening them for I/O.
+    const pin = await open(path, pathOnly);
+    try {
+      const info = await pin.stat({ bigint: true });
+      if (!info.isFile()) throw new CliFault(2, "invalid-path");
+      await checkFileSystem(pin);
+      const file = await open(fdPath(pin), constants.O_RDONLY);
+      try {
+        return await readObservedFile(file, info, maxBytes, signal);
+      } finally {
+        await file.close();
+      }
+    } finally {
+      await pin.close();
+    }
+  });
+}
+
+export async function publishFile(
+  name: string,
+  bytes: Uint8Array,
+  signal: AbortSignal,
+): Promise<void> {
+  return writeNewFile(name, bytes.byteLength, signal, (file) =>
+    file.writeFile(bytes, { signal }),
+  );
+}
+
+export async function writeNewFile(
+  name: string,
+  size: number,
+  signal: AbortSignal,
+  write: (file: FileHandle) => Promise<void>,
+): Promise<void> {
+  return withParent(name, true, signal, async (parent, path) => {
+    // Reject known collisions before spending space. Only the link commits.
+    try {
+      await lstat(path);
+      throw new CliFault(2, "output-exists");
+    } catch (error) {
+      if (errno(error) !== "ENOENT") throw error;
+    }
+    const scratch = await mkdtemp(`${fdPath(parent)}/.latchmap-`);
+    const staged = `${scratch}/body`;
+    try {
+      const file = await open(staged, "wx", 0o600);
+      try {
+        checkAbort(signal);
+        await write(file);
+        const info = await file.stat();
+        if (!info.isFile() || info.size !== size || (info.mode & 0o077) !== 0) {
+          throw new CliFault(3, "file-io");
+        }
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      // No interrupt callback can run between this check and the commit.
+      checkAbort(signal);
+      linkSync(staged, path);
+    } finally {
+      // Never remove the destination. Cleanup after commit or failure is best effort.
+      await Promise.allSettled([unlink(staged)]);
+      await Promise.allSettled([rmdir(scratch)]);
+    }
+  });
+}

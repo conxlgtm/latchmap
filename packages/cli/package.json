@@ -10,7 +10,11 @@
   "bin": {
     "latchmap": "./dist/main.js"
   },
+  "devDependencies": {
+    "@latchmap/adapters": "workspace:*"
+  },
   "files": [
-    "dist"
+    "dist/main.js",
+    "dist/THIRD-PARTY-NOTICES.txt"
   ]
 }

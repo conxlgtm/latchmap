@@ -1,8 +1,7 @@
 import { printParseErrorCode, visit } from "jsonc-parser";
+import { defaultLimits } from "./budgets.ts";
 import { ContractError } from "./error.ts";
 
-const byteCeiling = 2 * 1024 * 1024;
-const depthCeiling = 32;
 // Keep a leading BOM in the text so the JSON parser rejects it.
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -73,8 +72,8 @@ export function parseStrictJson(
     onUnsafeInteger?: (path: readonly (string | number)[]) => void;
   } = {},
 ): unknown {
-  const maxBytes = limit(limits.maxBytes, byteCeiling);
-  const maxDepth = limit(limits.maxDepth, depthCeiling);
+  const maxBytes = limit(limits.maxBytes, defaultLimits.maxInputBytes);
+  const maxDepth = limit(limits.maxDepth, defaultLimits.maxDepth);
   if (bytes.byteLength > maxBytes)
     throw new ContractError("INPUT_TOO_LARGE", "");
 

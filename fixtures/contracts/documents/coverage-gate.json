@@ -1,0 +1,20 @@
+{
+  "kind": "gate",
+  "schemaVersion": "1.0",
+  "conditions": [
+    {
+      "metric": "complete-coverage",
+      "scope": "input-snapshot",
+      "operator": "eq",
+      "expected": true,
+      "missing": "fail"
+    },
+    {
+      "metric": "known-account-universe",
+      "scope": "input-snapshot",
+      "operator": "eq",
+      "expected": true,
+      "missing": "fail"
+    }
+  ]
+}

@@ -13,6 +13,23 @@ The Phase 11 target is `latchmap assess --example twelve --policy examples/cutof
 | No eligible method | Complete records rule out both direct sign-in and recovery within the stated scope. |
 | Not enough information | A missing fact could change the answer. Say which fact, rather than calling the account locked out. |
 
+## Try the CLI now
+
+From a built checkout on Linux, validate the supplied manifest:
+
+```sh
+pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manifest.json
+```
+
+This checks the manifest, not the contents of the CSV files it names. The example declares some tables partial and leaves the account universe unknown. It exits 0 without a gate. To require both complete coverage and a known universe:
+
+```sh
+pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manifest.json \
+  --gate fixtures/contracts/documents/coverage-gate.json --format json
+```
+
+A failed gate still produces a valid result and exits 1. Neither command assesses sign-in access. See [local file and output rules](docs/file-contracts.md#command-line-files).
+
 ## Who uses it
 
 - **Offline analyst:** Compare the same accounts under both policies. Ask for K's recovery status and L's missing method records; do not count either as locked out.
@@ -32,7 +49,7 @@ pnpm check
 
 The build compiles the synthetic fixture and private CLI. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. Run one test file with `pnpm exec vitest run <file>`. The fast checks need no browser, server database, or identity provider.
 
-Run `pnpm test:compat:offline` to check SQLite, schema export, and a fresh offline installation of `latchmap --version`. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
+Run `pnpm test:compat:offline` to check SQLite, schema export, and validation from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
 See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
 

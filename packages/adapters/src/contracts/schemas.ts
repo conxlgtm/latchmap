@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import {
   documentHeader,
@@ -14,6 +15,8 @@ export const contracts = {
   "support-state": supportState,
   "inventory-manifest": inventoryManifest,
   receipt,
+  gate,
+  limits,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

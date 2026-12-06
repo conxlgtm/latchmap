@@ -22,5 +22,6 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: command -v strace || (sudo apt-get update && sudo apt-get install --yes --no-install-recommends strace)
+      - run: pnpm test:compat:offline
       - run: pnpm check
