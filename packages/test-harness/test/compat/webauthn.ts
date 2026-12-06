@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { findPackageJSON } from "node:module";
-import { tmpdir } from "node:os";
+import { arch, platform, release, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SettingsService } from "@simplewebauthn/server";
@@ -64,8 +64,50 @@ function run(lane: "native" | "software", executable: string) {
         "signatureVerified" in receipt &&
         receipt.signatureVerified === true,
     );
+    assert(
+      "keyParameters" in receipt &&
+        receipt.keyParameters &&
+        typeof receipt.keyParameters === "object",
+    );
+    assert(
+      "assertionMode" in receipt && receipt.assertionMode === "allowlisted",
+    );
+    const parameters = receipt.keyParameters;
+    assert("type" in parameters);
+    let keyParameters;
+    if (lane === "native") {
+      assert(
+        parameters.type === "EC2" &&
+          "curve" in parameters &&
+          parameters.curve === "P-256",
+      );
+      keyParameters = { type: parameters.type, curve: parameters.curve };
+    } else {
+      assert(
+        parameters.type === "RSA" &&
+          "modulusBits" in parameters &&
+          "exponent" in parameters,
+      );
+      const { modulusBits, exponent } = parameters;
+      assert(
+        typeof modulusBits === "number" &&
+          Number.isSafeInteger(modulusBits) &&
+          modulusBits >= 2048 &&
+          modulusBits <= 0xffffffff,
+      );
+      assert(
+        typeof exponent === "number" &&
+          Number.isSafeInteger(exponent) &&
+          exponent >= 3 &&
+          exponent <= 0xffffffff &&
+          exponent % 2 === 1,
+      );
+      keyParameters = { type: parameters.type, modulusBits, exponent };
+    }
     const safe = {
       verifiedKeyAlgorithm: receipt.verifiedKeyAlgorithm,
+      keyParameters,
+      assertionMode: receipt.assertionMode,
       registrationUV: receipt.registrationUV,
       assertionUV: receipt.assertionUV,
       signatureVerified: receipt.signatureVerified,
@@ -105,6 +147,7 @@ try {
   console.log(
     JSON.stringify({
       node: process.versions.node,
+      host: { platform: platform(), release: release(), arch: arch() },
       packages,
       nativeVirtualAuthenticator: native,
       softwareAuthenticator: software,

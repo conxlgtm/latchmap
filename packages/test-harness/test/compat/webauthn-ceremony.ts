@@ -91,6 +91,9 @@ export async function exercise(
   const key = decodeCredentialPublicKey(credential.publicKey);
   const algorithm = key.get(cose.COSEKEYS.alg);
   assert(algorithm === expectedAlgorithm);
+  let keyParameters:
+    | { type: "EC2"; curve: "P-256" }
+    | { type: "RSA"; modulusBits: number; exponent: number };
   if (algorithm === COSEALG.ES256) {
     assert(cose.isCOSEPublicKeyEC2(key));
     const curve = key.get(cose.COSEKEYS.crv);
@@ -99,12 +102,21 @@ export async function exercise(
       key.get(cose.COSEKEYS.x)?.length === 32 &&
         key.get(cose.COSEKEYS.y)?.length === 32,
     );
+    keyParameters = { type: "EC2", curve: "P-256" };
   } else {
     assert(cose.isCOSEPublicKeyRSA(key));
     const modulus = key.get(cose.COSEKEYS.n);
-    assert(
-      modulus && modulus.length >= 256 && key.get(cose.COSEKEYS.e)?.length,
-    );
+    const publicExponent = key.get(cose.COSEKEYS.e);
+    assert(modulus && publicExponent && publicExponent.length <= 4);
+    const first = modulus.findIndex((octet) => octet !== 0);
+    const octet = modulus[first];
+    assert(octet);
+    // Count significant bits, not a possible leading zero octet.
+    const modulusBits =
+      (modulus.length - 1 - first) * 8 + 32 - Math.clz32(octet);
+    const exponent = publicExponent.reduce((n, next) => n * 256 + next, 0);
+    assert(modulusBits >= 2048 && exponent >= 3 && exponent % 2 === 1);
+    keyParameters = { type: "RSA", modulusBits, exponent };
   }
 
   stage = "get";
@@ -134,8 +146,14 @@ export async function exercise(
     info.credentialDeviceType ===
       registered.registrationInfo.credentialDeviceType,
   );
+  assert(
+    request.allowCredentials?.length === 1 &&
+      request.allowCredentials[0]?.id === credential.id,
+  );
   return {
     verifiedKeyAlgorithm: algorithm,
+    keyParameters,
+    assertionMode: "allowlisted",
     registrationUV: userVerified,
     assertionUV: info.userVerified,
     signatureVerified: authenticated.verified,
