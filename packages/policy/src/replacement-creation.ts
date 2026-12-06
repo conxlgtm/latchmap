@@ -19,6 +19,7 @@ import {
   mayBeRetired,
   outcome,
   registrationDecision,
+  requestedUV,
   sameDevice,
   sameEnrollment,
   sameKey,
@@ -132,14 +133,10 @@ function authorizeRegistration(
     return decline(state, "REGISTRATION_ROW_CONFLICT");
   const authorizer = findCredential(state, attempt.authorizer);
   if (!authorizer) return decline(state, "ENROLLMENT_AUTHORITY_NOT_USABLE");
-  const decision = registrationDecision(
-    state,
-    context,
-    attempt,
-    event.at,
-    registration.assurance,
-    stage.ceremony.binding,
-  );
+  const decision = registrationDecision(state, context, attempt, event.at, {
+    assurance: registration.assurance,
+    ceremony: stage.ceremony,
+  });
   if (decision.verdict !== "allow" || decision.binding === null)
     return decline(state, decision.reason);
   const grant = { decidedAt: event.at, binding: decision.binding };
@@ -379,6 +376,7 @@ export function createTransition(
         challenge: event.challenge,
         issuedAt: event.at,
         expiresAt: event.expiresAt,
+        uvRequired: requestedUV(candidate.device),
         binding: open.binding,
       };
       return outcome(
@@ -452,14 +450,10 @@ export function createTransition(
         return decline(state, "REGISTRATION_TIME_MISMATCH");
       if (findCredential(state, candidate.subject))
         return decline(state, "REGISTRATION_ROW_CONFLICT");
-      const decision = registrationDecision(
-        state,
-        context,
-        attempt,
-        event.at,
-        event.assurance,
-        ceremony.binding,
-      );
+      const decision = registrationDecision(state, context, attempt, event.at, {
+        assurance: event.assurance,
+        ceremony,
+      });
       if (decision.verdict !== "allow") return decline(state, decision.reason);
       return outcome(
         withStage(state, attempt, {

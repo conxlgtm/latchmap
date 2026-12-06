@@ -55,6 +55,7 @@ export interface Ceremony {
   readonly challenge: string;
   readonly issuedAt: string;
   readonly expiresAt: string;
+  readonly uvRequired: boolean | null;
   readonly binding: PolicyBinding;
 }
 
@@ -299,7 +300,11 @@ export type Effect =
       readonly subject: string;
       readonly committedAt: string;
     }
-  | { readonly kind: "loss-recorded"; readonly subject: string }
+  | {
+      readonly kind: "loss-recorded";
+      readonly subject: string;
+      readonly op?: string;
+    }
   | {
       readonly kind: "recovery-reviewed";
       readonly subject: string;

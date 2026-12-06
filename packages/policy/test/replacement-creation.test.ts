@@ -54,6 +54,25 @@ function throughRegistration(
   return run;
 }
 
+test("registration must satisfy required challenge verification even when policy does not require it", () => {
+  const fixture = makeReplacementFixture({ requireUV: false });
+  const { send, events } = flow(fixture);
+  send(events.offer, 1);
+  send(events.consent, 2);
+  const created = send(events.created, 3);
+  const response = events.registration(4);
+  for (const uv of [false, null]) {
+    expect(
+      send({ ...response, assurance: { ...response.assurance, uv } }, 4),
+    ).toMatchObject({
+      result: "declined",
+      reason: "CREATION_UV_REQUIRED",
+      state: created.state,
+      effects: [],
+    });
+  }
+});
+
 function coexistence(fixture: ReplacementFixture): CapabilityEntry {
   const { candidate, source } = fixture;
   assert(source.device !== null);
@@ -1149,7 +1168,9 @@ test.each([
     }
     expect(send({ ...loss, op }, lossAt)).toMatchObject({
       result: "applied",
-      effects: [{ kind: "loss-recorded", subject: fixture.candidate.subject }],
+      effects: [
+        { kind: "loss-recorded", subject: fixture.candidate.subject, op },
+      ],
       state: { credentials: fixture.state.credentials },
     });
     if (when === "before-grant")

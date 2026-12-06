@@ -65,11 +65,6 @@ export function replacementAssurance(
   };
 }
 
-const requirement = {
-  requireUV: true,
-  requirePhishingResistance: true,
-  maxAgeMs: 10_000,
-};
 const initial: PolicyRevision = {
   id: "initial",
   effective: replacementAt(0),
@@ -115,12 +110,19 @@ export function makeReplacementFixture({
   policyRevision,
   lane = "virtual-browser",
   mode = "execute",
+  requireUV = true,
 }: {
   readonly lastPath?: boolean;
   readonly policyRevision?: PolicyRevision;
   readonly lane?: Lane;
   readonly mode?: ReplacementState["mode"];
+  readonly requireUV?: boolean;
 } = {}): ReplacementFixture {
+  const requirement = {
+    requireUV,
+    requirePhishingResistance: true,
+    maxAgeMs: 10_000,
+  };
   const document: PolicyDocument = {
     kind: "policy",
     schemaVersion: "1.0",

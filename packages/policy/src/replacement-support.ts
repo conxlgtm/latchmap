@@ -8,7 +8,6 @@ import { policyInstant } from "@latchmap/core/policy-history";
 import type {
   PolicyAction,
   PolicyAssurance,
-  PolicyBinding,
   PolicyContext,
   PolicyDecision,
   PolicyKey,
@@ -254,13 +253,20 @@ export function decidePath(
   );
 }
 
+export function requestedUV(device: DeviceContext): boolean | null {
+  const { uv } = device.scope;
+  return uv === "required" ? true : uv === "not-required" ? false : null;
+}
+
 export function registrationDecision(
   state: ReplacementState,
   context: ReplacementContext,
   attempt: ReplacementAttempt,
   at: string,
-  assurance?: PolicyAssurance,
-  binding?: PolicyBinding,
+  verified?: {
+    readonly assurance: PolicyAssurance;
+    readonly ceremony: Ceremony;
+  },
 ): PolicyDecision {
   const authorizer = findCredential(state, attempt.authorizer);
   const environment = authorizer?.device
@@ -279,12 +285,8 @@ export function registrationDecision(
       binding: null,
     };
   const { rp, account, subject, key, device } = attempt.candidate;
-  const uvRequired =
-    device.scope.uv === "required"
-      ? true
-      : device.scope.uv === "not-required"
-        ? false
-        : null;
+  if (verified?.ceremony.uvRequired === true && verified.assurance.uv !== true)
+    return { verdict: "deny", reason: "CREATION_UV_REQUIRED", binding: null };
   const scope = { rp, account, subject };
   return decidePath(
     state,
@@ -293,7 +295,7 @@ export function registrationDecision(
       ...scope,
       key,
       lifecycle: "new",
-      assurance: assurance ?? {
+      assurance: verified?.assurance ?? {
         ...scope,
         at: null,
         uv: null,
@@ -311,8 +313,9 @@ export function registrationDecision(
     at,
     {
       authorizer,
-      ...(assurance ? {} : { registrationOptions: { uvRequired } }),
-      ...(binding ? { use: { kind: "resumed", binding } } : {}),
+      ...(verified
+        ? { use: { kind: "resumed", binding: verified.ceremony.binding } }
+        : { registrationOptions: { uvRequired: requestedUV(device) } }),
     },
   );
 }

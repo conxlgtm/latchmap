@@ -378,9 +378,64 @@ it("uses the offered UV option at issue and the new assertion at verification", 
     ),
   ).toMatchObject({
     result: "declined",
-    reason: "ASSURANCE_NOT_MET",
+    reason: "PROOF_UV_REQUIRED",
     effects: [],
   });
+});
+
+it("enforces the bound proof UV option when the policy permits non-UV assertions", () => {
+  const fixture = makeReplacementFixture({ requireUV: false });
+  const required = stored(fixture);
+  const issued = apply(
+    required.state,
+    required.context,
+    required.events.issueProof(),
+    7,
+  );
+  expect(issued.effects).toMatchObject([{ kind: "request-proof" }]);
+  const response = required.events.verifyProof(8);
+  for (const uv of [false, null]) {
+    const unverified = apply(
+      issued.state,
+      required.context,
+      { ...response, assurance: { ...response.assurance, uv } },
+      8,
+    );
+    expect(unverified).toMatchObject({
+      result: "declined",
+      reason: "PROOF_UV_REQUIRED",
+      effects: [],
+      state: issued.state,
+    });
+  }
+  expect(
+    apply(issued.state, required.context, required.events.authorizeProof(), 9)
+      .effects,
+  ).toEqual([]);
+
+  const device = fixture.candidate.device;
+  const optional = stored({
+    ...fixture,
+    candidate: {
+      ...fixture.candidate,
+      device: { ...device, scope: { ...device.scope, uv: "not-required" } },
+    },
+  });
+  const next = apply(
+    optional.state,
+    optional.context,
+    optional.events.issueProof(),
+    7,
+  );
+  const withoutUV = optional.events.verifyProof(8);
+  expect(
+    apply(
+      next.state,
+      optional.context,
+      { ...withoutUV, assurance: { ...withoutUV.assurance, uv: false } },
+      8,
+    ).effects,
+  ).toMatchObject([{ kind: "request-proof-storage" }]);
 });
 
 it("resumes a cancelled pending row without accepting its old challenge", () => {
@@ -495,6 +550,52 @@ it("records a delayed proof receipt after expiry and policy change without grant
   });
 });
 
+it.each([
+  ["active", "proved", "PROOF_ALREADY_RECORDED"],
+  ["revoked", "closed", "PROOF_STORED_TARGET_INACTIVE"],
+] as const)(
+  "settles a matching proof receipt without rewriting the %s row",
+  (lifecycle, stage, reason) => {
+    const { events, context, verified } = preparedProof();
+    const authorized = apply(verified, context, events.authorizeProof(), 9);
+    const uncertain = apply(
+      authorized.state,
+      context,
+      events.proofStorage("unknown"),
+      10,
+    );
+    const row = credential(uncertain.state, candidate);
+    if (!row) throw new Error("Fixture has no stored target.");
+    const reread: ReplacementCredential = {
+      ...row,
+      lifecycle,
+      assurance: replacementAssurance(candidate, 11),
+      usable: "no",
+      lossAt: replacementAt(12),
+    };
+    const current = replaceCredential(
+      { ...uncertain.state, asOf: replacementAt(12) },
+      reread,
+    );
+    const matched = apply(
+      current,
+      context,
+      events.proofStorage("confirmed", "", 9),
+      13,
+    );
+    expect(matched).toMatchObject({
+      result: "applied",
+      reason,
+      effects: [],
+      state: { attempts: [{ stage: { kind: stage } }] },
+    });
+    expect(credential(matched.state, candidate)).toEqual(reread);
+    expect(apply(matched.state, context, events.retire(), 14).effects).toEqual(
+      [],
+    );
+  },
+);
+
 it("rechecks live authority at authorization and preserves device loss at receipt", () => {
   const { events, context, issued, verified } = preparedProof();
   const lostAuthority = {
@@ -588,7 +689,7 @@ it("records loss for the exact precommit device without making storage or reacha
   }
   const lost = apply(created.state, context, loss, 4);
   expect(lost.effects).toMatchObject([
-    { kind: "loss-recorded", subject: candidate },
+    { kind: "loss-recorded", subject: candidate, op: events.offer.op },
   ]);
   expect(credential(lost.state, candidate)).toBeUndefined();
   const checked = apply(lost.state, context, events.registration(3), 5);
@@ -629,6 +730,61 @@ it("records loss for the exact precommit device without making storage or reacha
   expect(
     apply(committed.state, context, events.issueProof(), 9).effects,
   ).toMatchObject([{ kind: "request-proof", subject: candidate }]);
+});
+
+it("attributes loss of an earlier device copy without marking the newer enrollment lost", () => {
+  const fixture = makeReplacementFixture();
+  const { context } = fixture;
+  const earlier = replacementEvents(fixture, "earlier");
+  const retry = replacementEvents(fixture, "retry");
+  const state = [
+    earlier.offer,
+    earlier.consent,
+    earlier.created,
+    earlier.cancel,
+    retry.offer,
+    retry.consent,
+    retry.created,
+    retry.registration(8),
+    retry.authorizationRegistration,
+    retry.registrationStorage("confirmed", "unowned", 9),
+  ].reduce(
+    (before, event, index) => apply(before, context, event, index + 1).state,
+    fixture.state,
+  );
+  const enrolled = credential(state, candidate);
+  expect(enrolled).toMatchObject({
+    enrollment: { op: retry.offer.op },
+    persistedAt: replacementAt(9),
+    usable: "unknown",
+  });
+  const oldCopyLost = apply(
+    state,
+    context,
+    {
+      kind: "record-loss",
+      op: earlier.offer.op,
+      subject: candidate,
+      usable: "no",
+    },
+    11,
+  );
+  expect(oldCopyLost).toMatchObject({
+    result: "applied",
+    effects: [
+      { kind: "loss-recorded", subject: candidate, op: earlier.offer.op },
+    ],
+    state: {
+      attempts: [
+        {
+          id: earlier.offer.op,
+          deviceLoss: { at: replacementAt(11), usable: "no" },
+        },
+        { id: retry.offer.op, stage: { kind: "pending-proof" } },
+      ],
+    },
+  });
+  expect(credential(oldCopyLost.state, candidate)).toEqual(enrolled);
 });
 
 it("retires the exact source only after proof, separate consent, and known storage", () => {

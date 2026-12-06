@@ -573,7 +573,7 @@ function history(index: number): readonly Step[] {
         usable: "no",
       },
       "applied",
-      [{ kind: "loss-recorded", subject: candidate }],
+      [{ kind: "loss-recorded", subject: candidate, op }],
       {
         context: policy,
         reason: "LOSS_RECORDED",
@@ -742,7 +742,7 @@ function history(index: number): readonly Step[] {
     });
     add("new event cannot activate twice", activated.receipt, "declined", [], {
       context: proofPolicy,
-      reason: "PERSISTED_PENDING_TARGET_REQUIRED",
+      reason: "PROOF_TRANSACTION_MISMATCH",
     });
   }
   if (retirementRace) {
@@ -1225,7 +1225,7 @@ it("requires fresh independent proof authority after an emergency cutoff", () =>
     { ...proof, assurance: { ...proof.assurance, uv: false } },
     "declined",
     [],
-    { reason: "ASSURANCE_NOT_MET" },
+    { reason: "PROOF_UV_REQUIRED" },
   );
   const proofAt = checkProof(p, events, suffix, context);
   p.add(
@@ -1252,7 +1252,7 @@ it("requires fresh independent proof authority after an emergency cutoff", () =>
       usable: "no",
     },
     "applied",
-    [{ kind: "loss-recorded", subject: candidate }],
+    [{ kind: "loss-recorded", subject: candidate, op: events.offer.op }],
     {
       reason: "LOSS_RECORDED",
       change: (facts, ms) => {
