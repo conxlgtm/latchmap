@@ -24,7 +24,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 16 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f426a2a1351c86aff20973d0e5563d70a6da0ffd` | [Faults and recovery workload](#phase-16-operational-faults-and-recovery) |
 | 17 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `42632d29974f1db3f5a80d8bfb351b30f396106d` | [Time series](#phase-17-time-series-and-goal-attainment) |
 | 18 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `24406f88b7df3dca53f9cb99d9763394a8704e13` | [Joint cohorts and bounds](#phase-18-cohort-totals-and-allocations) |
-| 19 | | | | |
+| 19 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f99e377937b670cb21ede575995cb0687c08af7a` | [Sensitivity and paired runs](#phase-19-sensitivity-and-paired-runs) |
 | 20 | | | | |
 | 21 | | | | |
 | 22 | | | | |
@@ -364,3 +364,15 @@ Independent review held `a52829f086c5160fe00af032dcc57e9b6d41ecb5`: pair and cli
 Re-review of `8f33864169e717cf66f660487937f7420530778c` held one remaining defect: a pair split could fit the two counts but contradict other reported disjoint sets. The final reader checks the split against those sets. A network-denied oracle enumerated the membership of four labels in two accounts across 32 claim graphs. The reader accepted 1,340 feasible splits, rejected 2,329 impossible splits, and rejected 1,369 impossible reports. It does not claim to solve arbitrary large constraint graphs; unsupported claims fail without a forecast.
 
 Exact revision `24406f88b7df3dca53f9cb99d9763394a8704e13` passed `pnpm check` (780 tests in 52 files) and `pnpm test:compat:offline`. Offline package SHA-256: `e6f0a17cbca61139e46af4d86bf4586b7faf029b829bc7545530cc62aedd0252`. The two assumptions receipts still matched. Independent GPT-6.2 Sol Max re-review approved the corrected revision.
+
+## Phase 19 sensitivity and paired runs
+
+The [six-account example](../examples/sensitivity-example.ts) ran 100 synthetic arm and seed combinations. All completed. The zero-return control had zero verified targets at the horizon. The certain-return control had six. The 50% return control produced 2–5 targets with nearest-rank p05, median and p95 of 2, 3 and 5. An independent SHA-256 calculation confirmed all 20 per-seed counts.
+
+The earlier cutoff refused the source before the scheduled return could start enrollment. The paired target delta ranged from −5 to −2. Identical strategies with different scenario IDs produced exact zero deltas. In the 50% control, 16 runs first confirmed the goal at Jan 15 12:01 UTC; four had not reached it by the horizon. The first-confirmation summary includes only the 16 runs. A separately capped arm returned a missing result, not a zero count or a censored goal.
+
+The private per-seed report SHA-256 is `69d0b9d18f1a46cf11035b28bce2df5a90463be6a420302c05ee6adb8a8ed992`. Network-denied runs in two time zones matched. The report separates within-setting spread, paired differences and the range of exact per-setting means. These are illustrative model results, not adoption estimates.
+
+Independent review held `d0e825fcee695e7fbc4d0780fb9262a53e89d08a`: a long return-slot comparison could report a late mismatch after the grid deadline. The correction checks time during matching and again before returning a mismatch. The regression exercises a 1,024-slot pair with both a stationary and an advancing clock.
+
+Exact revision `f99e377937b670cb21ede575995cb0687c08af7a` passed `pnpm check` (813 tests in 55 files) and `pnpm test:compat:offline`. Package SHA-256: `1c0ece1677c6a9cf65b18d3372d72c732165b5bf0297c77c1319144c00eb2357`. The network-denied example reproduced the same report. Fresh GPT-6.2 Sol Max re-review approved the correction.
