@@ -499,6 +499,46 @@ test("sole fallback and campaign exclusion require the relevant evidence, not ev
   });
 });
 
+test.each([
+  ["complete", 0],
+  ["partial", 1],
+] as const)(
+  "uncertain source dependence distinguishes %s credentials from absent method evidence",
+  (credentials, possible) => {
+    const [run] = simulate(
+      fixture({
+        population: {
+          ...small,
+          accountTotal: 1,
+          strata: [
+            {
+              ...template,
+              count: 1,
+              credentials: [],
+              methods: [],
+              coverage: {
+                ...template.coverage,
+                credentials,
+                alternatives: "partial",
+              },
+            },
+          ],
+        },
+        scenario: { strategy: { kind: "no-change" }, rollout: [] },
+        trace: false,
+      }),
+    ).replicates;
+    expect(run?.views[0]).toMatchObject({
+      buckets: { U: 1 },
+      metrics: {
+        retireNow: { buckets: { U: 1 } },
+        directLoss: { certain: 0, possible },
+        sources: { registered: 0, uncertainDependence: possible },
+      },
+    });
+  },
+);
+
 test("neither zero returns nor the no-change strategy can start enrollment", () => {
   const zero = firstReplicate(
     simulate(

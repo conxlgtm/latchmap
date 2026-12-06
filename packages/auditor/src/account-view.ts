@@ -154,14 +154,13 @@ export function accountAccessWithEvidence(
   if (change && flags.direct === "unknown" && !refusalExposure) {
     const incompleteCredentials = bundle.coverage.credentials !== "complete";
     const incompleteAlternatives = bundle.coverage.alternatives !== "complete";
-    if (incompleteCredentials || incompleteAlternatives) {
-      if (couldUseRefused) refusalExposure = true;
-      else if (change.incidents.length > 0) {
-        if (incompleteAlternatives) refusalExposure = true;
-        else {
-          const possible = credentialPossibilities(context, cohort);
-          refusalExposure = possible.target || possible.other;
-        }
+    if (incompleteCredentials && couldUseRefused) {
+      refusalExposure = true;
+    } else if (change.incidents.length > 0) {
+      if (incompleteAlternatives) refusalExposure = true;
+      else if (incompleteCredentials) {
+        const possible = credentialPossibilities(context, cohort);
+        refusalExposure = possible.target || possible.other;
       }
     }
   }

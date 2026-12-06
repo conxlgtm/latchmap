@@ -164,4 +164,6 @@ The buckets are `T` (verified target), `O` (other direct), `R` (recovery only), 
 
 Use `.population.included` as the denominator for these counts. Retain declared, omitted, excluded, and coverage values. `null` means unavailable, not zero. Use each rate's own numerator, denominator, and unknown outcomes. For example, if `.loss.certain` is zero and `.loss.possible` is positive, report no confirmed new direct losses. Do not report no losses.
 
+An incomplete direct-method list can leave direct access unknown. For an algorithm-only refusal, missing methods alone do not show dependence on a refused credential. Known method dependencies and incident effects can establish exposure separately.
+
 Preserve snapshot and verification age, policy history, and material evidence gaps when summarizing. A fresh output file can describe an old snapshot. Even complete evidence for this model does not establish live readiness or authorize a policy change.

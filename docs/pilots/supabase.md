@@ -23,7 +23,7 @@ The **credential inventory** has 7 synthetic accounts and 9 stored passkeys. Sev
 
 Four accounts lose confirmed direct access: B, C, E, and F. C alone newly has no eligible method; D already lacked one. E loses direct access, but its recovery status is unknown. An approved recovery route is not completed recovery. G can still sign in through an independent method. F's stored target lacks qualifying proof. Counting only source rows on file gives the same total of four, but includes G and misses F.
 
-Without the independent evidence, all seven accounts remain unresolved in both views. Zero **confirmed** loss does not establish zero loss. If F supplies qualifying proof after registration, confirmed losses fall from four to three without a change in the stored rows. ES256 and RS256 exercise the policy mechanics. This is not a post-quantum deployment.
+Without the independent evidence, all seven accounts remain unresolved in both views. Six have stored source credentials and remain possible direct losses under the refusal. The complete empty credential list for D shows no source exposure. Its direct and recovery access are still unknown. Zero confirmed losses do not establish zero losses. If F supplies qualifying proof after registration, confirmed losses fall from four to three without a change in the stored rows. ES256 and RS256 exercise the policy mechanics. This is not a post-quantum deployment.
 
 ## Export from an authorized copy
 

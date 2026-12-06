@@ -337,3 +337,7 @@ The independent golden series SHA-256 is `95afb84e27ee696b00567535621723bd4fd565
 The independent Sol Max review held `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a`. It found that the sole-fallback count treated some incomplete lists as negative evidence, and that an account already known to have a target could be counted as eligibility unknown. The correction covers both in a six-account fixture.
 
 An assessment regression first expected zero unknown eligibility. The hand-labeled baseline omits L, so one account remains unknown. The revised assertion preserves L without adding the account already known to have a target.
+
+The re-review held `9159f2e2dd7994c321ddb48089fa352826f3d993` on a third case: missing direct methods alone could add a possible source loss despite a complete empty credential list. The shared evaluator now keeps both access views unknown without counting algorithm exposure. Added paired cases for complete and incomplete credential lists in both the snapshot and time-series callers.
+
+The first caller check caught the same overcount in the source-only Supabase oracle. It lists six source-bearing accounts and one complete empty credential list. The corrected paired report has zero confirmed and six possible new direct losses. All seven still have unknown direct and recovery access. The enriched and changed-proof cases retain their counts. This changes the source-loss count from the earlier trial, not its hold recommendation.

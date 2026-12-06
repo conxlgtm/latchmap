@@ -163,12 +163,12 @@
     },
     "loss": {
       "certain": 0,
-      "possible": 7,
+      "possible": 6,
       "alreadyWithoutDirect": 0,
       "retireNowWithoutDirect": { "min": 0, "max": 7 }
     },
     "confirmedDirectLoss": [],
-    "possibleAdditionalDirectLoss": ["A", "B", "C", "D", "E", "F", "G"],
+    "possibleAdditionalDirectLoss": ["A", "B", "C", "E", "F", "G"],
     "newlyWithoutQualifyingPath": [],
     "alreadyWithoutQualifyingPath": [],
     "pendingProof": []

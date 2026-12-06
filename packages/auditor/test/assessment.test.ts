@@ -694,6 +694,26 @@ test("a partial credential list cannot hide a known cohort denial", () => {
   }
 });
 
+test.each([
+  ["complete", 1],
+  ["partial", 2],
+] as const)(
+  "missing methods do not establish source exposure with %s credential coverage",
+  (credentials, possible) => {
+    const request = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "J");
+      assert(account && account.coverage !== "inherit");
+      account.coverage.credentials = credentials;
+      account.coverage.alternatives = "partial";
+    });
+    expect(explanation(request, "J")).toMatchObject({
+      current: { direct: "unknown" },
+      retireNow: { direct: "unknown" },
+    });
+    expect(assess(request).loss.possible).toBe(possible);
+  },
+);
+
 test("a missing cohort cannot make a known expired source assertion a refusal loss", () => {
   for (const [maxAgeMs, direct, possible, preExisting] of [
     [43_199_000, "no", 1, 2],
