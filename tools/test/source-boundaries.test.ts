@@ -1,0 +1,158 @@
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, posix, resolve } from "node:path";
+import type { ICruiseResult } from "dependency-cruiser";
+import { expect, test } from "vitest";
+
+const root = resolve(import.meta.dirname, "../..");
+const core = "packages/core/src";
+const policy = "packages/policy/src";
+const reporting = "packages/reporting/src";
+const harness = "packages/test-harness/src";
+const rp = "apps/reference-rp/src";
+const result = "packages/simulator/src/public-result.ts";
+const internal = "packages/simulator/src/private.ts";
+const lab = `${rp}/test-interface.ts`;
+const fixture = "fixtures/src/input.ts";
+const policyRule = "policy-imports-only-self-and-core";
+const rpRule = "reference-rp-uses-core-and-policy";
+const reportingRule = "reporting-imports-only-public-results";
+const harnessRule = "harness-imports-only-public-interfaces";
+
+type Probe = [
+  fromDirectory: string,
+  target: string,
+  syntax: "load" | "type" | "inline",
+  expectedRule?: string,
+];
+
+const probes: Probe[] = [
+  [core, "node:fs", "load", "core-plain-typescript"],
+  [policy, "node:fs", "load", policyRule],
+  [policy, "ordinary", "load", policyRule],
+  [policy, internal, "type", policyRule],
+  [policy, `${policy}/local.ts`, "load"],
+  [policy, `${core}/fact.ts`, "load"],
+  [rp, fixture, "load", rpRule],
+  [rp, "apps/other/src/local.ts", "load", rpRule],
+  [rp, `${core}/fact.ts`, "load"],
+  [rp, `${policy}/local.ts`, "load"],
+  [rp, "pg", "load"],
+  ["apps/reference-rp/test", fixture, "load"],
+  [reporting, `${core}/fact.ts`, "load"],
+  [reporting, result, "type"],
+  [reporting, "@probe/simulator/result", "type"],
+  [reporting, internal, "type", reportingRule],
+  [reporting, "ordinary", "load", reportingRule],
+  [
+    reporting,
+    result,
+    "inline",
+    "reporting-imports-only-types-from-other-offline-peers",
+  ],
+  [harness, result, "type"],
+  [harness, lab, "type"],
+  [harness, "@playwright/test", "load"],
+  [harness, "@probe/simulator/private", "type", harnessRule],
+  [harness, `${rp}/implementation.ts`, "load", harnessRule],
+  [harness, `${rp}/implementation.ts`, "type", harnessRule],
+  [harness, lab, "load"],
+  [harness, result, "inline", "harness-imports-only-types-from-result-peers"],
+  ["packages/simulator/src", "node:fs", "load", "simulator-workspace-imports"],
+  ["packages/auditor/src", `${policy}/local.ts`, "load"],
+  [
+    "packages/adapters/src",
+    "@playwright/test",
+    "load",
+    "offline-excludes-lab-and-fixtures",
+  ],
+];
+
+test("source owners can import only their permitted code and interfaces", () => {
+  using project = mkdtempDisposableSync(join(tmpdir(), "latchmap-imports-"));
+  function write(file: string, text: string) {
+    const path = join(project.path, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  copyFileSync(
+    join(root, "tsconfig.json"),
+    join(project.path, "tsconfig.json"),
+  );
+  write("package.json", JSON.stringify({ type: "module" }));
+  for (const name of ["ordinary", "pg", "@playwright/test"]) {
+    write(`node_modules/${name}/index.js`, "export {};\n");
+  }
+  write(`${policy}/node_modules/ordinary/index.js`, "export {};\n");
+  write(
+    "packages/simulator/package.json",
+    JSON.stringify({
+      name: "@probe/simulator",
+      exports: {
+        "./result": "./dist/public-result.js",
+        "./private": "./dist/private.js",
+      },
+    }),
+  );
+  const resultType = "export type Result = string;\n";
+  for (const file of ["public-result", "private"]) {
+    write(`packages/simulator/dist/${file}.js`, "export {};\n");
+    write(`packages/simulator/dist/${file}.d.ts`, resultType);
+  }
+  mkdirSync(join(project.path, "node_modules/@probe"));
+  symlinkSync(
+    join(project.path, "packages/simulator"),
+    join(project.path, "node_modules/@probe/simulator"),
+    "junction",
+  );
+
+  const cases = probes.map(([directory, target, syntax, rule], index) => {
+    let specifier = target;
+    if (target.endsWith(".ts")) {
+      write(target, resultType);
+      const path = posix.relative(directory, target).replace(/\.ts$/, ".js");
+      specifier = path.startsWith(".") ? path : `./${path}`;
+    }
+    const source = `${directory}/probe-${index}.ts`;
+    const declaration =
+      syntax === "type" ? "type { Result }" : "{ type Result }";
+    write(
+      source,
+      syntax === "load"
+        ? `import "${specifier}";\n`
+        : `import ${declaration} from "${specifier}";\nexport type Output = Result;\n`,
+    );
+    return { source, specifier, rule };
+  });
+
+  const stdout = execFileSync(
+    process.execPath,
+    [
+      join(root, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"),
+      "--config",
+      join(root, ".dependency-cruiser.cjs"),
+      "--output-type",
+      "json",
+      ".",
+    ],
+    { cwd: project.path, encoding: "utf8" },
+  );
+  const graph = JSON.parse(stdout) as ICruiseResult;
+  for (const { source, specifier, rule } of cases) {
+    const edge = graph.modules.find((module) => module.source === source)
+      ?.dependencies[0];
+    const label = `${source} -> ${specifier}`;
+    expect(edge, label).toMatchObject({ couldNotResolve: false });
+    const rules = graph.summary.violations
+      .filter(({ from, to }) => from === source && to === edge?.resolved)
+      .map((violation) => violation.rule.name);
+    expect(rules, label).toEqual(rule ? [rule] : []);
+  }
+});

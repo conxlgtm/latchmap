@@ -10,11 +10,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --reporter=default --reporter=./tools/required-fixture-reporter.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",
     "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
-    "check:imports": "depcruise --config .dependency-cruiser.cjs .",
+    "check:imports": "depcruise --config .dependency-cruiser.cjs . && node tools/check-runtime-deps.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm lint:markdown && pnpm check:imports && pnpm test"
   },
   "devDependencies": {

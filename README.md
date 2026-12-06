@@ -30,7 +30,7 @@ pnpm build
 pnpm check
 ```
 
-The build compiles synthetic fixture code. The checks cover formatting, lint, types, package boundaries, and fast tests. They do not contact an identity provider or require a browser or database.
+The build compiles synthetic fixture code. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. To run one test file during development, use `pnpm exec vitest run <file>`. No browser, database, or identity provider is needed.
 
 ## Scope and authority
 

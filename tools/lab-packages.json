@@ -1,0 +1,4 @@
+{
+  "names": ["pg", "playwright", "playwright-core", "postgres"],
+  "scopes": ["@playwright", "@simplewebauthn"]
+}

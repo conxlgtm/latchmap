@@ -1,13 +1,44 @@
+const { names, scopes } = require("./tools/lab-packages.json");
+
 const offline = "^packages/(?!test-harness/)[^/]+/src/";
 const workspace = "^(?:packages|apps|fixtures)/";
+const nodeModules = "(?:^|/)node_modules/";
+const labPackages = [
+  ...names.map(RegExp.escape),
+  ...scopes.map((scope) => `${RegExp.escape(scope)}/[^/]+`),
+].join("|");
 
-function workspaceRule(owner, allowed) {
-  const peers = [owner, ...allowed].join("|");
+const code = "(?!.*?/node_modules/)(?:src|dist)/";
+function packageCode(...owners) {
+  return `^packages/(?:${owners.join("|")})/${code}`;
+}
+
+const policyCode = packageCode("core", "policy");
+const reportingCode = packageCode("core", "reporting");
+const rpCode = `^apps/reference-rp/${code}`;
+const harnessCode = `^packages/test-harness/${code}`;
+
+function publicEntry(root, name) {
+  return `^${root}/(?:src/${name}\\.ts|dist/${name}\\.(?:d\\.ts|js))$`;
+}
+
+const publicResult = publicEntry(
+  "packages/(?:core|policy|adapters|simulator|auditor|reporting|cli)",
+  "public-result",
+);
+const labInterface = publicEntry("apps/reference-rp", "test-interface");
+
+function allowWithExternals(...paths) {
+  return { pathNot: [...paths, nodeModules], dependencyTypesNot: ["core"] };
+}
+
+function workspaceRule(owner, peers, external = false) {
+  const paths = packageCode(owner, ...peers);
   return {
     name: `${owner}-workspace-imports`,
     severity: "error",
     from: { path: `^packages/${owner}/src/` },
-    to: { path: workspace, pathNot: `^packages/(?:${peers})/` },
+    to: external ? allowWithExternals(paths) : { pathNot: paths },
   };
 }
 
@@ -39,7 +70,7 @@ module.exports = {
         reachable: true,
         path: [
           "^(?:apps|packages/test-harness|fixtures)/",
-          "(?:^|/)node_modules/(?:@playwright/[^/]+|playwright(?:-core)?|@simplewebauthn/[^/]+|pg|postgres)/",
+          `${nodeModules}(?:${labPackages})/`,
         ],
       },
     },
@@ -49,30 +80,51 @@ module.exports = {
       from: { path: "^(?:packages/[^/]+|apps/[^/]+|fixtures)/src/" },
       to: { path: "^(?:packages/[^/]+|apps/[^/]+|fixtures)/test/" },
     },
-    workspaceRule("policy", ["core"]),
-    workspaceRule("adapters", ["core"]),
+    {
+      name: "policy-imports-only-self-and-core",
+      severity: "error",
+      from: { path: "^packages/policy/src/" },
+      to: { pathNot: policyCode },
+    },
+    workspaceRule("adapters", ["core"], true),
     workspaceRule("simulator", ["core", "policy"]),
     workspaceRule("auditor", ["core", "policy"]),
+    {
+      name: "reporting-imports-only-public-results",
+      severity: "error",
+      from: { path: "^packages/reporting/src/" },
+      to: { pathNot: [reportingCode, publicResult] },
+    },
     {
       name: "reporting-imports-only-types-from-other-offline-peers",
       severity: "error",
       from: { path: "^packages/reporting/src/" },
       to: {
-        path: "^packages/(?!(?:core|reporting)/)",
-        preCompilationOnly: false,
+        path: publicResult,
+        pathNot: reportingCode,
+        dependencyTypesNot: ["pre-compilation-only"],
       },
     },
     {
       name: "reference-rp-uses-core-and-policy",
       severity: "error",
       from: { path: "^apps/reference-rp/src/" },
-      to: { path: "^packages/(?!(?:core|policy)/)" },
+      to: allowWithExternals(rpCode, policyCode),
     },
     {
-      name: "harness-imports-only-types-from-offline-peers",
+      name: "harness-imports-only-public-interfaces",
       severity: "error",
       from: { path: "^packages/test-harness/src/" },
-      to: { path: "^packages/(?!test-harness/)", preCompilationOnly: false },
+      to: allowWithExternals(harnessCode, publicResult, labInterface),
+    },
+    {
+      name: "harness-imports-only-types-from-result-peers",
+      severity: "error",
+      from: { path: "^packages/test-harness/src/" },
+      to: {
+        path: publicResult,
+        dependencyTypesNot: ["pre-compilation-only"],
+      },
     },
   ],
   options: {
@@ -84,6 +136,7 @@ module.exports = {
         "(?:^|/)node_modules(?:/|$)",
       ],
     },
+    tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: "specify",
     enhancedResolveOptions: {
       exportsFields: ["exports"],

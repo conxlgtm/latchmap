@@ -76,14 +76,16 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 
 ## Workspace checks
 
-Tested on Linux x64, kernel 7.3.5, with Node.js 26.14.0 and pnpm 10.34.9. A fresh checkout had no installed dependencies or build output. The root and fixture packages were private.
+The local checks below ran at `41cb4eddd849060cb29e2b842ba665cc519fbab2` on Linux x64, kernel 7.3.5, with Node.js 26.14.0 and pnpm 10.34.9. A fresh checkout had no installed dependencies or build output. The root and fixture packages were private.
 
 `pnpm install --frozen-lockfile` installed 252 packages. `pnpm build` emitted the synthetic fixture module and its declarations. `pnpm check` passed strict type checking, type-aware ESLint, Prettier, Markdownlint (11 files), import checks, and both fixture tests.
+
+[GitHub Actions run 47586194465](https://github.com/conxlgtm/latchmap/actions/runs/47586194465) passed the frozen install, build, and `pnpm check` at `033dc5bdf3d1e8693894cdcb08ffad7a7ce35ab0`. Only this ledger differed between those two commits. The hosted job did not run the local failure probes.
 
 - Tool versions: TypeScript 6.0.3, ESLint 10.16.0, typescript-eslint 8.74.0, Prettier 3.10.2, Markdownlint CLI2 0.24.2, dependency-cruiser 18.9.0, Vitest 5.1.2. [Lockfile](../pnpm-lock.yaml) SHA-256: `5f48c099fec05794683a935b2601789ca7fb3a500f2e802e39de8667bc458cf9`.
 - Input: [two fixed synthetic IDs](../fixtures/src/synthetic-input.ts), no seed. Source SHA-256: `1f136607de96668cfb76c7df11df73f8e83bd8caaca2e1a569c2e1a31280c07c`. Removing an ID from one input left the other unchanged.
 
-Each failure below ran in a disposable checkout of the tested revision. The clean checkout stayed unchanged.
+The failure probes below used disposable local checkouts of `41cb4ed`.
 
 | Change in the copy | Command | Observed result |
 | --- | --- | --- |
