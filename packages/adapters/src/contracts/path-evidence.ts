@@ -10,15 +10,21 @@ const credentialClaims = [
   "independent-authority",
 ] as const;
 type CredentialClaim = (typeof credentialClaims)[number];
-type PathClaim =
-  | CredentialClaim
-  | "verify-method"
-  | "approve-method"
-  | "available-method"
-  | "independent-method";
+const methodClaims = [
+  "verify-method",
+  "approve-method",
+  "available-method",
+  "independent-method",
+] as const;
+type MethodClaim = (typeof methodClaims)[number];
+type PathClaim = CredentialClaim | MethodClaim;
 
 export function isCredentialClaim(claim: string): claim is CredentialClaim {
   return credentialClaims.some((value) => claim === value);
+}
+
+export function isMethodClaim(claim: string): claim is MethodClaim {
+  return methodClaims.some((value) => claim === value);
 }
 
 export function localRecord(record: Evidence) {

@@ -8,6 +8,10 @@ import {
   ContractError,
 } from "../packages/adapters/src/contracts/index.ts";
 import {
+  isCredentialClaim,
+  isMethodClaim,
+} from "../packages/adapters/src/contracts/path-evidence.ts";
+import {
   LocalFileFault,
   publishFile,
   readLocalFile,
@@ -47,7 +51,7 @@ function fixedSnapshot(snapshot: InventoryData["snapshot"]) {
   };
 }
 
-export function verifyEnrichment(
+function verifyEnrichment(
   original: InventoryData,
   candidate: InventoryData,
 ): void {
@@ -84,10 +88,29 @@ export function verifyEnrichment(
     if (!row || !sameStoredCredential(old, row))
       throw new EnrichmentError("stored-credential-changed");
   }
-  const evidence = new Map(candidate.evidence.map((row) => [row.id, row]));
+  const addedEvidence = new Map(candidate.evidence.map((row) => [row.id, row]));
   for (const old of original.evidence) {
-    if (!same(old, evidence.get(old.id)))
+    if (!same(old, addedEvidence.get(old.id)))
       throw new EnrichmentError("original-evidence-changed");
+    addedEvidence.delete(old.id);
+  }
+  if (addedEvidence.size === 0) return;
+
+  // C2 can preserve unattached historical evidence. New pilot evidence must
+  // identify a subject in the same validated snapshot, even before a row cites it.
+  const methods = new Set<string>();
+  for (const { account, method } of candidate.methods)
+    methods.add(`${account}:${method}`);
+  const rp = candidate.snapshot.scope[0];
+  for (const { account, scope, subject, claim } of addedEvidence.values()) {
+    if (account === undefined || scope.rp !== rp)
+      throw new EnrichmentError("unscoped-added-evidence");
+    const isCredential = credentials.get(subject)?.account === account;
+    const resolves = isCredentialClaim(claim)
+      ? isCredential
+      : (!isMethodClaim(claim) && (isCredential || subject === account)) ||
+        methods.has(`${account}:${subject}`);
+    if (!resolves) throw new EnrichmentError("unknown-evidence-subject");
   }
 }
 

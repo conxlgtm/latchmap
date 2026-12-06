@@ -1,7 +1,12 @@
 import { matchesCredential } from "@latchmap/core/inventory-model";
 import type { ContractCode } from "./error.ts";
 import { inventoryRows, type InventoryData } from "./inventory-rows.ts";
-import { isCredentialClaim, localRecord, supports } from "./path-evidence.ts";
+import {
+  isCredentialClaim,
+  isMethodClaim,
+  localRecord,
+  supports,
+} from "./path-evidence.ts";
 
 export type { InventoryData } from "./inventory-rows.ts";
 
@@ -286,13 +291,7 @@ export const inventory = inventoryRows.superRefine((data, ctx) => {
     checkReferences("methods", i, row, row.method, (record) => {
       if (ambiguous && record.account === undefined) return;
       const claim = record.claim;
-      if (
-        (claim !== "approve-method" &&
-          claim !== "verify-method" &&
-          claim !== "independent-method" &&
-          claim !== "available-method") ||
-        !supports(record, row.rp, row.method, claim)
-      )
+      if (!isMethodClaim(claim) || !supports(record, row.rp, row.method, claim))
         return;
       if (claim === "approve-method") approved = true;
       else if (claim === "independent-method") independent = true;

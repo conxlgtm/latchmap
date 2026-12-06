@@ -15,7 +15,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
-| 11A | In progress: sanitized Supabase Auth pilot | Implementing assistant | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
+| 11A | Independent review held; evidence subject correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `a0fc202bba80bc3b119098185caa3452e20bd65d` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
 | 13 | | | | |
 | 14 | | | | |
@@ -66,6 +66,7 @@ The [operator guide and trial invitation](pilots/supabase.md) explain the source
 - **Assessment:** The same sanitized stored population gave U for all seven accounts in the export-only run, then T/O/R/N/U counts of `1/5/0/1/0` → `1/1/2/2/1` after adding separate evidence. Confirmed direct dropped from 6 to 2. Later proof for F gave `2/4/0/1/0` → `2/1/1/2/1` and reduced confirmed losses from 4 to 3. The stored counts did not change. The count-only approach includes G and misses F. Enrichment kept the original file and rejected changed stored facts, an unknown alias, a cross-owner link, and unsupported positive evidence.
 - **Auth observation:** The official Auth v2.198.0 binary at `387e91f37e00b64b9060352988066bbb685f6e45` created one ES256 credential in a separate disposable database and subsequently updated its last-use timestamp after sign-in. Chromium 156.0.8078.4 used a consented virtual CTAP2 authenticator. A dedicated role exported that row without treating the last-use column as proof. This verifies the local version and mapping, not hosted Auth, physical devices, or a live retirement.
 - **Guide timing:** After setup and build, the clean-checkout bundled report took 0.26 s. The seven-account export and private aggregate commands took 0.52 s and 0.24 s, respectively. These are local small-fixture timings, not scale or first-time installation benchmarks.
+- **Review correction:** Sol Max held `a0fc202bba80bc3b119098185caa3452e20bd65d`. A newly added proof record could name an unknown credential and pass validation if no row cited it. The enrichment check must resolve new evidence against the scoped account and the appropriate subject type before publication. Existing unrelated evidence in the original is preserved.
 - **Work carried forward:** Phase 21 extends the bounded, single-RP JSON path to streaming and larger imports. Phase 24 extends the partial-provider workflow beyond this one authorized Supabase mapping. No CSV, reconciliation, or multi-provider work moved forward.
 - **Product decision:** Technical review is pending. No external team has run or reviewed the pilot, and no invitations were sent. Recommend owner-led trials; demand remains unverified. External trials do not add a release gate.
 
