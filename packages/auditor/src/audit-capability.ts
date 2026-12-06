@@ -3,6 +3,7 @@ import type {
   AuditRuleId,
 } from "@latchmap/core/audit-input";
 import {
+  isVerificationOperation,
   resolveCapability,
   type CapabilityEntry,
   type Operation,
@@ -19,8 +20,6 @@ import {
 import type { AuditEvidence } from "./public-result.ts";
 
 const verification = ["verify-registration", "verify-assertion"] as const;
-const isVerification = (operation: Operation) =>
-  operation === "verify-registration" || operation === "verify-assertion";
 const scopeFacts = ["capability-target", "capability-evidence"] as const;
 const verifierFacts = ["capability-target", "verified-capability"] as const;
 
@@ -137,7 +136,7 @@ function checks(
   for (const entry of capabilities ?? []) {
     if (
       entry.scope.environment !== id ||
-      isVerification(entry.operation) !== isVerifier
+      isVerificationOperation(entry.operation) !== isVerifier
     )
       continue;
     const key = bucket(entry);
@@ -147,7 +146,8 @@ function checks(
   }
   const targets = new Map<string, AuditCompatibilityTarget[]>();
   for (const target of compatibility ?? []) {
-    if (isVerification(target.request.operation) !== isVerifier) continue;
+    if (isVerificationOperation(target.request.operation) !== isVerifier)
+      continue;
     const group = targets.get(target.component);
     if (group) group.push(target);
     else targets.set(target.component, [target]);

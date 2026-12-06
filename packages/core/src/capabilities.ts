@@ -174,6 +174,14 @@ export function isRegistrationOperation(
   return operation === "create" || operation === "verify-registration";
 }
 
+export function isVerificationOperation(
+  operation: Operation,
+): operation is "verify-registration" | "verify-assertion" {
+  return (
+    operation === "verify-registration" || operation === "verify-assertion"
+  );
+}
+
 export function sameCapabilityScope(
   a: CapabilityScope,
   b: CapabilityScope,
@@ -248,9 +256,7 @@ export function sameCapabilityClaim(
 function laneCanTest(operation: Operation, lane: Lane): boolean {
   return (
     lane !== "storage-only" &&
-    (lane !== "server-only" ||
-      operation === "verify-registration" ||
-      operation === "verify-assertion")
+    (lane !== "server-only" || isVerificationOperation(operation))
   );
 }
 

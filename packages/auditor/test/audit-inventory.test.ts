@@ -417,7 +417,12 @@ test("recovery counts actual weak assurance separately from partial method cover
   const a = account("recovery");
   const m = method(a, "recovery");
   const rows = { accounts: [a], methods: [m.row], evidence: m.evidence };
-  expect(report(rows)("REC", "independent-recovery").status).toBe("pass");
+  expect(report(rows)("REC", "independent-recovery-current").status).toBe(
+    "pass",
+  );
+  expect(report(rows)("REC", "independent-recovery-under-refusal").status).toBe(
+    "pass",
+  );
   expect(report(rows)("REC", "weak-method-assurance").status).toBe("pass");
   const weakRows = {
     ...rows,
@@ -428,7 +433,11 @@ test("recovery counts actual weak assurance separately from partial method cover
     ),
   };
   const weak = report(weakRows);
-  for (const condition of ["independent-recovery", "weak-method-assurance"])
+  for (const condition of [
+    "independent-recovery-current",
+    "independent-recovery-under-refusal",
+    "weak-method-assurance",
+  ])
     expect(weak("REC", condition)).toMatchObject({
       status: "confirmed-finding",
       impact: { affected: 1, denominator: 1, unknown: 0 },
@@ -442,14 +451,28 @@ test("recovery counts actual weak assurance separately from partial method cover
     },
   } as const;
   const unknown = report({ ...weakRows, accounts: [partial] });
-  expect(unknown("REC", "independent-recovery")).toMatchObject({
+  expect(unknown("REC", "independent-recovery-under-refusal")).toMatchObject({
     status: "not-evaluated",
     impact: { affected: 0, denominator: 1, unknown: 1 },
   });
   expect(unknown("REC", "weak-method-assurance").status).toBe(
     "confirmed-finding",
   );
-  expect(report({})("REC", "independent-recovery").status).toBe(
+  expect(report({})("REC", "independent-recovery-current").status).toBe(
+    "not-applicable",
+  );
+});
+
+test("an already refused source does not relabel baseline recovery as a projection", () => {
+  const result = report({ accounts: [account("without-recovery")] }, incident);
+  expect(result("REC", "independent-recovery-current")).toMatchObject({
+    status: "confirmed-finding",
+    impact: { affected: 1, denominator: 1, unknown: 0 },
+  });
+  expect(
+    result("REC", "independent-recovery-current").confidence.reason,
+  ).toContain("current policy");
+  expect(result("REC", "independent-recovery-under-refusal").status).toBe(
     "not-applicable",
   );
 });

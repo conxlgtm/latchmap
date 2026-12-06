@@ -83,8 +83,10 @@ export interface AuditReadinessInventory {
     directLoss: number;
     possibleDirectLoss: number;
     directLossUnknown: number;
-    noRecovery: number;
-    recoveryUnknown: number;
+    currentNoRecovery: number;
+    currentRecoveryUnknown: number;
+    refusalNoRecovery: number;
+    refusalRecoveryUnknown: number;
     weakMethod: number;
     weakMethodUnknown: number;
     withMethod: number;
@@ -341,8 +343,10 @@ export function createInventoryAuditAccumulator({
     directLoss: 0,
     possibleDirectLoss: 0,
     directLossUnknown: 0,
-    noRecovery: 0,
-    recoveryUnknown: 0,
+    currentNoRecovery: 0,
+    currentRecoveryUnknown: 0,
+    refusalNoRecovery: 0,
+    refusalRecoveryUnknown: 0,
     weakMethod: 0,
     weakMethodUnknown: 0,
     withMethod: 0,
@@ -458,18 +462,23 @@ export function createInventoryAuditAccumulator({
     });
     if (weak) accounts.weakMethod++;
     else if (weakUnknown) accounts.weakMethodUnknown++;
-    const after = refusal
-      ? accountAccessWithEvidence(bundle, evidence, refusal.retireNow, {})
-      : before;
+    if (before.recovery === "no") accounts.currentNoRecovery++;
+    else if (before.recovery === "unknown") accounts.currentRecoveryUnknown++;
     if (refusal) {
+      const after = accountAccessWithEvidence(
+        bundle,
+        evidence,
+        refusal.retireNow,
+        {},
+      );
       const loss = directRefusalLoss(before, after);
       if (loss === "certain") accounts.directLoss++;
       else if (loss === "possible") accounts.possibleDirectLoss++;
       else if (before.direct === "unknown" && after.direct !== "yes")
         accounts.directLossUnknown++;
+      if (after.recovery === "no") accounts.refusalNoRecovery++;
+      else if (after.recovery === "unknown") accounts.refusalRecoveryUnknown++;
     }
-    if (after.recovery === "no") accounts.noRecovery++;
-    else if (after.recovery === "unknown") accounts.recoveryUnknown++;
 
     if (!reviewsSessions) return;
     if (
@@ -844,26 +853,39 @@ function onFile(dormant: boolean): InventoryCheck {
 const sourceOnly = onFile(false);
 const dormantSourceOnly = onFile(true);
 
-const recovery: InventoryCheck = {
-  condition: "independent-recovery",
-  facts: ["policy-revision", "account-path-evidence"],
-  tables: ["accounts", "methods"],
-  unit: "accounts",
-  finding: "confirmed-finding",
-  findingReason:
-    "Some included accounts have no qualifying independent recovery path under the modeled source refusal.",
-  passReason:
-    "Each included account has a qualifying independent recovery path under the modeled source refusal.",
-  missing: "account-path-evidence-incomplete",
-  missingReason:
-    "The supplied evidence does not establish independent recovery for some included accounts.",
-  emptyReason: "No account is included.",
-  counts: ({ accounts }) => ({
-    applicable: accounts.total > 0,
-    affected: accounts.noRecovery,
-    unknown: accounts.recoveryUnknown,
-  }),
-};
+function recovery(projected: boolean): InventoryCheck {
+  const basis = projected
+    ? "under the modeled source refusal"
+    : "under the current policy";
+  return {
+    condition: projected
+      ? "independent-recovery-under-refusal"
+      : "independent-recovery-current",
+    facts: ["policy-revision", "account-path-evidence"],
+    tables: ["accounts", "methods"],
+    unit: "accounts",
+    finding: "confirmed-finding",
+    findingReason: `Some included accounts have no qualifying independent recovery path ${basis}.`,
+    passReason: `Each included account has a qualifying independent recovery path ${basis}.`,
+    missing: "account-path-evidence-incomplete",
+    missingReason: `The supplied evidence does not establish independent recovery for some included accounts ${basis}.`,
+    emptyReason: projected
+      ? "No included account or no current source algorithm to refuse."
+      : "No account is included.",
+    counts: ({ accounts, refusesSources }) => ({
+      applicable: accounts.total > 0 && (!projected || refusesSources),
+      affected: projected
+        ? accounts.refusalNoRecovery
+        : accounts.currentNoRecovery,
+      unknown: projected
+        ? accounts.refusalRecoveryUnknown
+        : accounts.currentRecoveryUnknown,
+    }),
+  };
+}
+
+const currentRecovery = recovery(false);
+const projectedRecovery = recovery(true);
 
 const weakMethod: InventoryCheck = {
   condition: "weak-method-assurance",
@@ -976,7 +998,12 @@ export const inventoryAuditRules = {
     limitation:
       "Evidence of recovery eligibility does not show a completed recovery.",
     evaluate: (context) => ({
-      checks: inventoryChecks(context, recovery, weakMethod),
+      checks: inventoryChecks(
+        context,
+        currentRecovery,
+        projectedRecovery,
+        weakMethod,
+      ),
     }),
   },
   SESSION: {

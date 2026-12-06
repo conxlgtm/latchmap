@@ -196,7 +196,7 @@ latchmap audit --environment "$EXAMPLES/audit-environment.json" \
 
 Add `--inventory PATH` for approved private JSON, line records, or a CSV bundle at the same RP and snapshot. Add `--capabilities PATH` for scoped capability observations. To compare a trusted history anchor supplied by the operator, add `--history-anchor PATH` with its `--policy PATH`. A match checks artifact continuity, not authority to change policy. Supply only sanitized aliases and facts. `validate` checks the [rule configuration schema](../schemas/v1/rule-configuration.schema.json) and the environment structure, not the result of the audit.
 
-The optional `compatibility` list binds a target to a component and operation. Its request names the key parameters, lane, environment, builds and maximum evidence age. For coexistence or sync, name the peer path too. Verification needs observations; documentation or an assumption is not verification. A result from a different build does not clear the requested target. An omitted target for a declared operation leaves a gap.
+The optional `compatibility` list binds a target to a component and operation. Its request names the key parameters, lane, environment, builds and maximum evidence age. For verifier targets, the verifier alias and build must match the component alias and version. For coexistence or sync, name the peer path too. Verification needs observations; documentation or an assumption is not verification. A result from a different build does not clear the requested target. An omitted target for a declared operation leaves a gap.
 
 | Rule | Checks | Does not show |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ The optional `compatibility` list binds a target to a component and operation. I
 | `VER` / `CAP` | Exact, dated verification and client compatibility evidence. | Support on an untested lane or build. |
 | `LIFE` / `LIFE-PROOF` | Separate proof and lifecycle controls, and replacements awaiting evidence. | Whether a retired row proves an unsafe retirement. |
 | `ACCESS` | Direct sign-in dependence in the included inventory, at the same snapshot. | Future behavior or impact on omitted accounts. |
-| `REC` | Qualifying independent paths and missing or weak recovery. | Successful recovery or authorization to weaken assurance. |
+| `REC` | Qualifying independent paths under the current policy and, separately, under modeled refusal where applicable. | Successful recovery or authorization to weaken assurance. |
 | `POL` / `SESSION` | Policy timeline and continuity, ordinary retirement controls, and suspect or unresolved session authority. | Actions actually taken by a live system. |
 
 Coverage counts evaluated checks over applicable and unresolved checks. Exclusions and inapplicable checks stay visible outside that denominator. Findings can retain missing evidence. Where present, `.impact` reports an affected count, its denominator, unit, and unresolved count. Do not substitute recorded sessions or credential rows for accounts. Each outcome includes the rule revision, condition, scope, evidence and retest. An evaluator error fails the run instead of producing a partial audit.

@@ -181,9 +181,9 @@ function select({ component, at, records }: Scope, key: Key): Selection {
   const groups = new Map<string, number>();
   const evidence: Evidence[] = [];
   let value: ConfigValue | null = null;
+  let chosenGroup: number | null = null;
   let complete = false;
   let observed = false;
-  let observedComplete = false;
   let conflict = false;
   rows.sort((a, b) => compareAlias(a.id, b.id));
   for (const fact of rows) {
@@ -217,18 +217,24 @@ function select({ component, at, records }: Scope, key: Key): Selection {
       valueGroup,
     });
     if (!selected || fact.value === null) continue;
-    conflict ||= value !== null && group === undefined;
-    value ??= fact.value;
-    complete ||= fact.coverage === "complete";
-    if (
+    const observation =
       latest === at &&
       version !== null &&
       factVersion === version &&
-      provenance === "observed"
-    ) {
+      provenance === "observed";
+    if (observation && !observed) {
+      // Compare the observed value to policy. Keep other records as evidence.
       observed = true;
-      observedComplete ||= fact.coverage === "complete";
+      chosenGroup = null;
+      value = null;
+      complete = false;
+      conflict = false;
     }
+    if (observed !== observation) continue;
+    conflict ||= chosenGroup !== null && chosenGroup !== valueGroup;
+    chosenGroup ??= valueGroup;
+    value ??= fact.value;
+    complete ||= fact.coverage === "complete";
   }
   const gap =
     !selected || latest !== at
@@ -240,7 +246,7 @@ function select({ component, at, records }: Scope, key: Key): Selection {
           : undefined;
   return {
     value: conflict ? null : value,
-    complete: observed ? observedComplete : complete,
+    complete,
     observed: observed && !conflict,
     evidence,
     ...(gap === undefined ? {} : { gap }),

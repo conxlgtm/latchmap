@@ -125,7 +125,12 @@ test("accepts exact compatibility declarations and rejects unbound or duplicate 
     component: "a",
     request: {
       ...synthetic.request,
-      scope: { ...synthetic.request.scope, environment: "example" },
+      scope: {
+        ...synthetic.request.scope,
+        environment: "example",
+        verifier: "a",
+        verifierBuild: component.version,
+      },
     },
   };
   const doc = { ...environment, compatibility: [target] };
@@ -147,6 +152,30 @@ test("accepts exact compatibility declarations and rejects unbound or duplicate 
         },
       ],
       "/compatibility/0/request/scope/environment",
+    ],
+    [
+      [
+        {
+          ...target,
+          request: {
+            ...target.request,
+            scope: { ...target.request.scope, verifierBuild: "old" },
+          },
+        },
+      ],
+      "/compatibility/0/request/scope/verifierBuild",
+    ],
+    [
+      [
+        {
+          ...target,
+          request: {
+            ...target.request,
+            scope: { ...target.request.scope, verifier: "foreign" },
+          },
+        },
+      ],
+      "/compatibility/0/request/scope/verifier",
     ],
   ] as const) {
     expect(() => decodeDocument(encode({ ...doc, compatibility }))).toThrow(

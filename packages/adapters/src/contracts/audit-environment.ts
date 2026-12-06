@@ -9,6 +9,7 @@ import {
   booleanConfigurationKeys,
   capabilityAuditOperations,
 } from "@latchmap/core/audit-input";
+import { isVerificationOperation } from "@latchmap/core/capabilities";
 import { z } from "zod";
 import { canonicalJson, compareAliases } from "./canonical.ts";
 import { auditCapabilityRequest } from "./capabilities.ts";
@@ -124,7 +125,13 @@ export const environment = z
     sources: z.array(source).max(64),
   })
   .superRefine((doc, ctx) => {
-    const components = new Map<string, Set<string>>();
+    const components = new Map<
+      string,
+      {
+        readonly operations: ReadonlySet<string>;
+        readonly version: string | null;
+      }
+    >();
     for (const [index, item] of doc.components.entries()) {
       if (components.has(item.id))
         ctx.addIssue({ code: "custom", path: ["components", index, "id"] });
@@ -134,7 +141,7 @@ export const environment = z
           code: "custom",
           path: ["components", index, "operations"],
         });
-      components.set(item.id, operations);
+      components.set(item.id, { operations, version: item.version });
     }
     const sources = new Map<string, string>();
     for (const [index, item] of doc.sources.entries()) {
@@ -153,10 +160,9 @@ export const environment = z
       if (targetIds.has(id))
         ctx.addIssue({ code: "custom", path: [...location, "id"] });
       targetIds.add(id);
+      const declared = components.get(component);
       if (
-        !components
-          .get(component)
-          ?.has(capabilityAuditOperations[request.operation])
+        !declared?.operations.has(capabilityAuditOperations[request.operation])
       )
         ctx.addIssue({ code: "custom", path: [...location, "component"] });
       if (request.scope.environment !== doc.id)
@@ -164,6 +170,18 @@ export const environment = z
           code: "custom",
           path: [...location, "request", "scope", "environment"],
         });
+      if (declared && isVerificationOperation(request.operation)) {
+        if (request.scope.verifier !== component)
+          ctx.addIssue({
+            code: "custom",
+            path: [...location, "request", "scope", "verifier"],
+          });
+        if (request.scope.verifierBuild !== declared.version)
+          ctx.addIssue({
+            code: "custom",
+            path: [...location, "request", "scope", "verifierBuild"],
+          });
+      }
       const claim = canonicalJson([
         component,
         request.alg,
@@ -181,7 +199,7 @@ export const environment = z
       if (ids.has(item.id))
         ctx.addIssue({ code: "custom", path: ["facts", index, "id"] });
       ids.add(item.id);
-      const operations = components.get(item.component);
+      const operations = components.get(item.component)?.operations;
       if (!operations) {
         ctx.addIssue({ code: "custom", path: ["facts", index, "component"] });
       } else if (!operations.has(item.operation)) {

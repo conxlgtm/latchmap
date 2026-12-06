@@ -83,7 +83,7 @@ function fact(
   };
 }
 
-type Rule = "ALG" | "REG" | "LIFE" | "POL";
+type Rule = "ALG" | "REG" | "LIFE" | "POL" | "DATA-CONFIG";
 function inspect(
   facts: readonly AuditConfigurationFact[],
   options: {
@@ -349,15 +349,23 @@ test("LIFE keeps older, declared, and conflicting observations distinct from cur
     status: "potential-finding",
     missingReasons: ["observed-configuration-absent"],
   });
-  const conflict = inspect([changed, declared])("LIFE", condition);
+  const preferred = inspect([changed, declared])("LIFE", condition);
+  expect(preferred?.status).toBe("pass");
+  expect(
+    inspect([changed, declared])(
+      "DATA-CONFIG",
+      "configuration_registration_separate-proof",
+    )?.status,
+  ).toBe("potential-finding");
+  const conflict = inspect([changed, bad])("LIFE", condition);
   expect(conflict).toMatchObject({
     status: "potential-finding",
     evidence: [
       { id: "separate-observation", provenance: "observed", valueGroup: 1 },
-      { id: "separate-proof", provenance: "declared", valueGroup: 2 },
+      { id: "separate-proof", provenance: "observed", valueGroup: 2 },
     ],
   });
-  expect(inspect([declared, changed])("LIFE", condition)).toEqual(conflict);
+  expect(inspect([bad, changed])("LIFE", condition)).toEqual(conflict);
   const wrongVersion = {
     ...bad,
     provenance: { ...bad.provenance, version: "2" },
@@ -369,6 +377,38 @@ test("LIFE keeps older, declared, and conflicting observations distinct from cur
   const unknownVersion = { ...component, version: null };
   expect(
     inspect([bad], { components: [unknownVersion] })("LIFE", condition)?.status,
+  ).toBe("potential-finding");
+});
+
+test("an observed forbidden registration ID remains a finding when documentation disagrees", () => {
+  const evidence = [
+    fact(
+      { key: "registration-allowlist", value: [-9] },
+      { id: "a-document" },
+      { kind: "declared" },
+    ),
+    fact(
+      { key: "registration-allowlist", value: [-9, -257] },
+      { id: "z-observation" },
+    ),
+  ];
+  const result = inspect(evidence, {
+    policy: policy({
+      ...revision,
+      register: [-9, -48],
+      deprecatedForRegistration: [-257],
+    }),
+  });
+  const finding = result("REG", "registration-allowlist-policy");
+  expect(finding?.status).toBe("confirmed-finding");
+  expect(finding?.evidence.map(({ id }) => id)).toEqual([
+    "a-document",
+    "z-observation",
+    "planned",
+  ]);
+  expect(
+    result("DATA-CONFIG", "configuration_registration_registration-allowlist")
+      ?.status,
   ).toBe("potential-finding");
 });
 
