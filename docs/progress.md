@@ -29,7 +29,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 21 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `4a5211ac54e8c4da9898fc4e91929565be349e9e` | [Inventory import conformance](#phase-21-json-and-line-inventories) |
 | 22 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6b5898a88d456fececd6b532395936428ab1f592` | [CSV import parity](#phase-22-relational-csv-import) |
 | 23 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6150bda961a783aefb66d704e436f3511166df42` | [Indexed import integrity](#phase-23-private-scratch-and-integrity) |
-| 24 | | | | |
+| 24 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `be9243e891885f1388696724d7e335355d1b8b01` | [Partial provider workflow](#phase-24-partial-provider-workflow) |
 | 25 | | | | |
 | 26 | | | | |
 | 27 | | | | |
@@ -443,3 +443,22 @@ Independent Python serialization matched the canonical output SHA-256 `0987959d3
 Real SIGINT and SIGKILL during a later write batch left no result. SIGINT removed scratch. SIGKILL left an owner-only directory and database. A new run completed without using the stale index. Previous results and the input hashes stayed unchanged; clean reruns produced the same canonical bytes.
 
 Exact revision `6150bda961a783aefb66d704e436f3511166df42` passed `pnpm check` (938 tests, 65 files) and `pnpm test:compat:offline`. Package SHA-256: `328662d3e3d63f73325cecfaa8871830ad693ea9420f0cb383bcf701f688958c`. The independent Sol Max review approved the joins, resource limits, and validation before publication on this revision.
+
+## Phase 24 partial provider workflow
+
+The [export worksheet and examples](organization-export.md#map-a-partial-provider-export) separate mapped accounts from credential totals. An assessment uses only included accounts. An unknown roster leaves its scope-wide upper bound unavailable. A known omitted count bounds the extra possible losses. The frozen simulation uses the same account classifier and timeline counters without assumed returns, enrollment, new alternatives or recovery events.
+
+| Synthetic input | Saved assessment | Saved simulation | Strict coverage check |
+| --- | --- | --- | --- |
+| Complete mapped snapshot | Direct access falls from 1 to 0, a confirmed loss for 1 included account. | Other direct access before cutoff. No qualifying path at and after `2027-02-01T00:00:00.000Z`. | Pass |
+| Managed-provider totals | 18 ES256 and 0 RS256 credential rows. Account metrics and roster are unavailable. | No account projection. Credential counts are unchanged. | Exit 1, valid partial result |
+
+The seven-account pilot tests keep all seven unresolved with storage-only evidence. The enriched frozen model changes confirmed direct sign-in from six to two. The enrichment tool rejects an unlinked assertion with mismatched algorithm scope and refuses to remove an existing method. It does not authenticate the witness.
+
+The five side-by-side artifacts stayed outside the repository with mode `0600`. Input digests stayed unchanged, and the traced commands made no network calls. The terminal output named the credential units and the unavailable account metrics. The provider requests name the needed roster, scoped credentials and proofs, independent alternatives, and recovery evidence. No provider or RP was contacted.
+
+The first review raised two admission concerns. The unchanged revision rejected detached evidence for an absent account with `UNKNOWN_ACCOUNT`, before enrichment. It rejected `sessionCoverage: "partial"` at `/population/accounts/0/sessionCoverage`, before simulation. Neither case published a result. A fresh Sol Max reviewer confirmed that roster validation checks detached evidence, and that the session field permits only explicit `complete` or omission. No redundant checks were added.
+
+The packaged synthetic planned and anchored emergency JSON reports matched Phase 23 byte for byte.
+
+Exact revision `be9243e891885f1388696724d7e335355d1b8b01` passed `pnpm check` (966 tests, 67 files) and `pnpm test:compat:offline`. Package SHA-256: `f8b47db1e2b355342acabcc0c0ea96563b316f6dea64bf490bd670464645f329`. The fresh independent Sol Max review approved the unchanged revision.
