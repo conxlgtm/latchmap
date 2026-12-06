@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./experiment": "./src/experiment.ts",
     "./generate": "./src/generate.ts",
     "./simulate": "./src/simulate.ts",
     "./public-result": "./src/public-result.ts"

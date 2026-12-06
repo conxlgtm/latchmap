@@ -10,6 +10,7 @@ const domains = [
   "comparison",
   "registry",
   "scenario",
+  "scenario-grid",
   "capabilities",
   "environment",
   "population",

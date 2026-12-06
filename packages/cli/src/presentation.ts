@@ -53,6 +53,7 @@ function validation(
         conditionCount: document.conditions.length,
       });
     case "scenario":
+    case "scenario-grid":
     case "population":
       return withFacts(gate, document.kind, {
         basis: "document-structure",

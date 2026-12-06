@@ -22,7 +22,8 @@
         "inventory-manifest",
         "receipt",
         "registry",
-        "cohort-marginals"
+        "cohort-marginals",
+        "scenario-grid"
       ]
     },
     "schemaVersion": { "type": "string", "const": "1.0" }

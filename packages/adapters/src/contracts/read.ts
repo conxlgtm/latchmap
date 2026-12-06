@@ -10,6 +10,7 @@ import { ContractError } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
 import { policy } from "./policy.ts";
 import { population } from "./population.ts";
+import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
 import { scenario, scenarioIntegerPath } from "./scenario.ts";
 import { validation } from "./validation.ts";
 
@@ -75,6 +76,8 @@ export function decodeDocument(
       if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
       const scenarioPath = scenarioIntegerPath(path);
       if (scenarioPath !== undefined) note("scenario", scenarioPath);
+      const gridPath = scenarioGridIntegerPath(path);
+      if (gridPath !== undefined) note("scenario-grid", gridPath);
       note("population", "");
       if (path.length === 1 && path[0] === "population") {
         note("cohort-marginals", "/population");
@@ -201,6 +204,8 @@ export function decodeDocument(
       return validated(policy, input);
     case "scenario":
       return validated(scenario, input);
+    case "scenario-grid":
+      return validated(scenarioGrid, input);
     case "population":
       return validated(population, input);
     case "cohort-marginals":
@@ -220,6 +225,7 @@ export type DecodedDocument = z.output<
   | typeof receipt
   | typeof validation
   | typeof scenario
+  | typeof scenarioGrid
   | typeof population
   | typeof cohortMarginals
 >;

@@ -6,6 +6,7 @@ import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
 import { policy } from "./policy.ts";
 import { population } from "./population.ts";
+import { scenarioGrid } from "./scenario-grid.ts";
 import { scenario } from "./scenario.ts";
 import { validation } from "./validation.ts";
 import {
@@ -32,6 +33,7 @@ export const contracts = {
   population,
   "cohort-marginals": cohortMarginals,
   scenario,
+  "scenario-grid": scenarioGrid,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

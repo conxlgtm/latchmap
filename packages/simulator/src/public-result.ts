@@ -1,3 +1,7 @@
+import type {
+  ScenarioDocument,
+  ScenarioGridDocument,
+} from "@latchmap/adapters/contracts";
 import type { Bucket, Status } from "@latchmap/auditor/public-result";
 import type { CohortAllocationReceipt } from "@latchmap/core/population";
 import type { EventOrder } from "./event-order.ts";
@@ -324,4 +328,168 @@ export interface SimulationResult {
       readonly events: readonly SimulationTraceEvent[];
     };
   }[];
+}
+
+export type ExperimentRun =
+  | {
+      readonly status: "complete";
+      readonly scenarioDigest: string;
+      readonly at: string;
+      readonly buckets: Tally<Bucket>;
+      readonly goal: SimulationGoal;
+      readonly counts: SimulationProgressCounts;
+      readonly faults: SimulationFaults;
+      readonly recoveryWorkload?: Pick<
+        RecoveryWorkload,
+        "accountsWithRecoveryModel"
+      > &
+        Pick<
+          RecoveryWorkload["totals"],
+          "firstNeeds" | "attempts" | "completed" | "unresolvedAtHorizon"
+        >;
+    }
+  | {
+      readonly status: "missing";
+      readonly scenarioDigest: string;
+      readonly reason: "event-limit" | "time-limit";
+    };
+
+export type ExperimentPair =
+  | { readonly status: "paired"; readonly buckets: Tally<Bucket> }
+  | { readonly status: "missing" };
+
+export interface ExperimentDistribution {
+  readonly min: number;
+  readonly max: number;
+  readonly sum: number;
+  readonly p05: number | null;
+  readonly median: number | null;
+  readonly p95: number | null;
+}
+
+type ExperimentBucketDistributions = Readonly<
+  Record<Bucket, ExperimentDistribution | null>
+>;
+
+export interface ExperimentArmSummary {
+  readonly requested: number;
+  readonly completed: number;
+  readonly missing: number;
+  readonly buckets: ExperimentBucketDistributions;
+  readonly goal: {
+    readonly reached: number;
+    readonly censored: number;
+    readonly unknown: number;
+    readonly missing: number;
+    readonly firstConfirmationMs: ExperimentDistribution | null;
+  };
+}
+
+export interface ExperimentPairSummary {
+  readonly requested: number;
+  readonly paired: number;
+  readonly missing: number;
+  readonly buckets: ExperimentBucketDistributions;
+}
+
+export interface ExperimentMeanEndpoint {
+  readonly setting: string;
+  readonly sum: number;
+  readonly runs: number;
+}
+
+export interface ExperimentAcrossSummary {
+  readonly includedSettings: readonly string[];
+  readonly excludedSettings: readonly {
+    readonly setting: string;
+    readonly reason: "missing" | "incomplete";
+  }[];
+  readonly buckets: Readonly<
+    Record<
+      Bucket,
+      {
+        readonly min: ExperimentMeanEndpoint;
+        readonly max: ExperimentMeanEndpoint;
+      } | null
+    >
+  >;
+}
+
+export interface ExperimentArm {
+  readonly id: string;
+  readonly templateDigest: string;
+  readonly strategy: ScenarioDocument["strategy"];
+  readonly policy: SimulationResult["policy"];
+  readonly assumptions: Readonly<
+    Pick<
+      ScenarioDocument,
+      | "defaultProfile"
+      | "strata"
+      | "retry"
+      | "rollout"
+      | "outages"
+      | "capacity"
+      | "granularity"
+      | "observe"
+      | "limits"
+    >
+  > & {
+    readonly capabilities: {
+      readonly initial: string;
+      readonly changes: readonly {
+        readonly at: string;
+        readonly digest: string;
+      }[];
+    };
+  };
+}
+
+export type ExperimentSeedResult =
+  | { readonly seed: string; readonly control: ExperimentRun }
+  | {
+      readonly seed: string;
+      readonly control: ExperimentRun;
+      readonly variant: ExperimentRun;
+      readonly paired: ExperimentPair;
+    };
+
+export interface ExperimentSettingResult {
+  readonly id: string;
+  readonly control: ExperimentArm;
+  readonly controlSummary: ExperimentArmSummary;
+  readonly perSeed: readonly ExperimentSeedResult[];
+  readonly variant?: ExperimentArm;
+  readonly variantSummary?: ExperimentArmSummary;
+  readonly pairedSummary?: ExperimentPairSummary;
+}
+
+export interface ExperimentReport {
+  readonly kind: "simulation-experiment";
+  readonly schemaVersion: "1.0";
+  readonly basis: "modeled";
+  readonly sourceClass: "synthetic";
+  readonly calibration: "illustrative";
+  readonly grid: string;
+  readonly gridDigest: string;
+  readonly populationDigest: string;
+  readonly accounts: number;
+  readonly scope: readonly string[];
+  readonly snapshot: string;
+  readonly start: string;
+  readonly endExclusive: string;
+  readonly drawVersion: SimulationResult["drawVersion"];
+  readonly modelVersion: SimulationResult["modelVersion"];
+  readonly goal: ScenarioDocument["goal"];
+  readonly seeds: readonly string[];
+  readonly limits: ScenarioGridDocument["limits"];
+  readonly runs: {
+    readonly requested: number;
+    readonly completed: number;
+    readonly missing: number;
+  };
+  readonly settings: readonly ExperimentSettingResult[];
+  readonly acrossAssumptions: {
+    readonly control: ExperimentAcrossSummary;
+    readonly variant?: ExperimentAcrossSummary;
+  };
 }

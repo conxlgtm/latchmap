@@ -135,6 +135,16 @@ One run has at most 32,768 observation and wave rows across all replicates. Requ
 
 The simulator checks expanded credential ancestry before it generates accounts. It accepts at most 4,096 snapshot ancestor links per account and 10 million across all replicates. These limits are separate from the inventory row count. A limit failure returns no forecast.
 
+### Scenario grids
+
+Run `node examples/sensitivity-example.ts` in a source checkout with the pinned runtime. It runs a six-account synthetic control at zero, 50%, and certain return, a separate joint stress case, and a paired earlier cutoff. It writes one JSON report. The installed `simulate` command still runs only its bundled strategy examples.
+
+A [scenario grid](../schemas/v1/scenario-grid.schema.json) names ordered seeds and settings. A setting references one control and an optional variant by local filename and semantic digest. Change a single input to isolate it, or use a named joint setting. An arm must declare one replicate and cannot request an account trace. The grid reserves all arm and seed slots, account runs, and the sum of the arms' event ceilings before execution. A shared elapsed-time limit applies even during an arm.
+
+Use the same population, RP, snapshot, horizon, goal and draw version. Within each pair, the effective return slots, return rates and baseline alternative rates must match. The same seed uses replicate zero in both arms. The report records the two scenario and policy identities. A paired difference subtracts the control from the variant at the same horizon; it does not establish a causal effect for real users.
+
+`settings[].perSeed` records each run or its failure reason. Within a setting, count summaries show the observed range. At 20 or more usable values, they also show nearest-rank p05, median and p95. Across settings the report compares exact per-setting means and excludes missing or incomplete settings. A goal not reached by the horizon is censored; an unknown outcome or a missing run is separate. Time summaries use only the first confirmation at reported points. These spreads describe illustrative draws or chosen assumptions, not confidence in customer adoption.
+
 ## Command-line files
 
 `validate --input PATH` checks one document. It does not open the CSV files named by a manifest. `--limits FILE` can lower the 2 MiB input, 32-container depth and 32 MiB output ceilings. Budgets must be positive. For a manifest, `--gate FILE` can require complete declared coverage or a known account universe. Both conditions apply to the current input. Missing or inapplicable evidence fails a required condition.

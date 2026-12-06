@@ -52,6 +52,28 @@ export type Observation = ObservationPoint & {
   readonly recoverySample: boolean;
 };
 
+export function simulationProfile(
+  scenario: ScenarioDocument,
+  account: {
+    readonly rp: string;
+    readonly cohort: string;
+    readonly criticality?: string | null | undefined;
+    readonly operationalGroup?: string | null | undefined;
+  },
+) {
+  return (
+    scenario.strata.find(
+      ({ selector }) =>
+        (selector.rp === undefined || selector.rp === account.rp) &&
+        (selector.cohort === undefined || selector.cohort === account.cohort) &&
+        (selector.criticality === undefined ||
+          selector.criticality === account.criticality) &&
+        (selector.operationalGroup === undefined ||
+          selector.operationalGroup === account.operationalGroup),
+    ) ?? scenario.defaultProfile
+  );
+}
+
 function checkedCapabilities(input: SimulationInput) {
   const { scenario } = input;
   const assets = new Map<string, CapabilityInput>();
@@ -236,18 +258,7 @@ export function prepareSimulation(
       );
     },
     profileFor({ account }: PopulationBundle) {
-      return (
-        scenario.strata.find(
-          ({ selector }) =>
-            (selector.rp === undefined || selector.rp === account.rp) &&
-            (selector.cohort === undefined ||
-              selector.cohort === account.cohort) &&
-            (selector.criticality === undefined ||
-              selector.criticality === account.criticality) &&
-            (selector.operationalGroup === undefined ||
-              selector.operationalGroup === account.operationalGroup),
-        ) ?? scenario.defaultProfile
-      );
+      return simulationProfile(scenario, account);
     },
   };
 }

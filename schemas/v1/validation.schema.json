@@ -543,7 +543,10 @@
             }
           ]
         },
-        "inputKind": { "type": "string", "enum": ["scenario", "population"] },
+        "inputKind": {
+          "type": "string",
+          "enum": ["scenario", "population", "scenario-grid"]
+        },
         "summary": {
           "type": "object",
           "properties": {

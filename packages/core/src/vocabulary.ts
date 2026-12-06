@@ -21,6 +21,7 @@ export const documentKinds = [
   "receipt",
   "registry",
   "cohort-marginals",
+  "scenario-grid",
 ] as const;
 
 export const evidenceClasses = [

@@ -1115,13 +1115,27 @@ export function simulate(
   input: SimulationInput,
   signal?: AbortSignal,
 ): SimulationResult {
+  return simulateWithinBudget(input, signal);
+}
+
+export function simulateWithinBudget(
+  input: SimulationInput,
+  signal: AbortSignal | undefined,
+  experimentDeadline?: number,
+): SimulationResult {
   const { scenario } = input;
-  const deadline = performance.now() + scenario.limits.maxWallSeconds * 1_000;
+  const runDeadline =
+    performance.now() + scenario.limits.maxWallSeconds * 1_000;
+  const gridExpiresFirst =
+    experimentDeadline !== undefined && experimentDeadline <= runDeadline;
+  const deadline = gridExpiresFirst ? experimentDeadline : runDeadline;
   let events = 0;
   function checkExecution() {
     signal?.throwIfAborted();
     if (performance.now() >= deadline)
-      throw new RangeError("SIMULATION_TIME_LIMIT");
+      throw new RangeError(
+        gridExpiresFirst ? "SCENARIO_GRID_TIME_LIMIT" : "SIMULATION_TIME_LIMIT",
+      );
   }
   const plan = prepareSimulation(input, checkExecution);
   const { population, allocationReceipt } = plan;

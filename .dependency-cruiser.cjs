@@ -169,6 +169,7 @@ module.exports = {
         path: "^packages/simulator/src/",
         pathNot: [
           "^packages/simulator/src/simulation-plan\\.ts$",
+          "^packages/simulator/src/experiment-plan\\.ts$",
           simulatorPopulationInput,
         ],
       },

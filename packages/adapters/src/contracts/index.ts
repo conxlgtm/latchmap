@@ -10,6 +10,10 @@ export { policyDigests } from "./policy.ts";
 export { parseStrictJson } from "./json.ts";
 export { validatePopulationDefinition } from "./population.ts";
 export { decodeDocument, type DecodedDocument } from "./read.ts";
+export {
+  type ScenarioGridDocument,
+  validateScenarioGrid,
+} from "./scenario-grid.ts";
 export { decodeScenarioYaml, type ScenarioDocument } from "./scenario.ts";
 export { validationFacts, type ValidationSummary } from "./validation.ts";
 export { normalizeUtc } from "./wire.ts";

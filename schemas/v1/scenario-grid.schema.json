@@ -1,0 +1,107 @@
+{
+  "$id": "urn:latchmap:schema:1.0:scenario-grid",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "scenario-grid" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "seeds": {
+      "minItems": 1,
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "uniqueItems": true
+    },
+    "settings": {
+      "minItems": 1,
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "control": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.(?:json|yaml|yml)$"
+              },
+              "digest": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]+$"
+              }
+            },
+            "required": ["file", "digest"],
+            "additionalProperties": false
+          },
+          "variant": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.(?:json|yaml|yml)$"
+              },
+              "digest": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]+$"
+              }
+            },
+            "required": ["file", "digest"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "control"],
+        "additionalProperties": false
+      }
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxRuns": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "maxAccountRuns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000000
+        },
+        "maxExecutedEvents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250000000
+        },
+        "maxWallSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 }
+      },
+      "required": [
+        "maxRuns",
+        "maxAccountRuns",
+        "maxExecutedEvents",
+        "maxWallSeconds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": ["kind", "schemaVersion", "id", "seeds", "settings", "limits"],
+  "additionalProperties": false
+}

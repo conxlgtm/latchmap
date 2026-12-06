@@ -170,7 +170,7 @@ export const validation = z
     }),
     z.strictObject({
       ...fields,
-      inputKind: z.literal(["scenario", "population"]),
+      inputKind: z.literal(["scenario", "population", "scenario-grid"]),
       summary: fingerprintSummary,
     }),
     z.strictObject({
