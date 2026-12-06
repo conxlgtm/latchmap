@@ -2,6 +2,7 @@ import {
   contradictoryPolicyKey,
   incidentMembership,
   policyInstant,
+  registrationHasProofPath,
 } from "@latchmap/core/policy-history";
 import {
   policyActions,
@@ -307,6 +308,11 @@ export function decidePolicy(
         const reason = `AUTHORIZER_${authorizerIssue.reason}`;
         return authorizerIssue.verdict === "deny" ? deny(reason) : gap(reason);
       }
+    }
+    if (action === "register") {
+      const later = registrationHasProofPath(document, key, now, ctx.cohort);
+      if (later === null) return gap("REGISTRATION_PROOF_PATH_UNKNOWN");
+      if (!later) return deny("NO_LATER_PROOF_PATH");
     }
   }
   let reason = "MODELED_POLICY_ONLY";

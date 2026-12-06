@@ -105,10 +105,11 @@ function coversAlgorithm(selector: KeySelector, alg: number): boolean {
   const rule = knownKeyRules[alg];
   return (
     rule?.type === selector.keyType &&
-    (selector.curve === null || rule.curve === selector.curve) &&
-    selector.algorithms.includes(alg)
+    (selector.curve === null || rule.curve === selector.curve)
   );
 }
+
+const knownAlgorithmIds = Object.keys(knownKeyRules).map(Number);
 
 export function contradictoryPolicyKey(key: PolicyKey | null): boolean {
   if (!key) return false;
@@ -149,26 +150,17 @@ function end(r: Restriction) {
   return r.until === null ? Infinity : policyInstant(r.until);
 }
 
-type TargetAction = "register" | "proof" | "authenticate";
-type TimedRevision = readonly [
-  index: number,
-  revision: PolicyRevision,
-  from: number,
-];
-const targetActions: readonly TargetAction[] = [
-  "register",
-  "proof",
-  "authenticate",
-];
+type WindowAction = "register" | "proof" | "authenticate" | "enroll-authority";
 const afterLastInstant = Date.UTC(10000, 0, 1);
 
 function lastOpportunity(
   revision: PolicyRevision,
   alg: number,
-  action: TargetAction,
+  action: WindowAction,
   cohort: string | null,
   from: number,
   until: number,
+  overlaps?: (from: number, until: number) => boolean,
 ): number {
   if (from >= until) return -Infinity;
   let restricted = false;
@@ -181,84 +173,188 @@ function lastOpportunity(
       (cohort === null || !rule.cohorts.includes(cohort))
     )
       continue;
+    const lo = Math.max(from, start(rule));
     const hi = Math.min(until, end(rule));
-    if (Math.max(from, start(rule)) < hi) latest = Math.max(latest, hi - 1);
+    if (lo < hi && (!overlaps || overlaps(lo, hi)))
+      latest = Math.max(latest, hi - 1);
   }
-  return restricted ? latest : until - 1;
+  if (restricted) return latest;
+  return overlaps && !overlaps(from, until) ? -Infinity : until - 1;
+}
+
+function revisionEnd(doc: PolicyDocument, index: number): number {
+  const next = doc.revisions[index + 1];
+  return next ? policyInstant(next.effective) : afterLastInstant;
+}
+
+function proofDeadline(
+  doc: PolicyDocument,
+  alg: number,
+  cohort: string | null,
+  cutoff: number,
+): number {
+  let authentication = -Infinity;
+  let latestProof = -Infinity;
+  doc.revisions.findLast((revision, index) => {
+    const from = policyInstant(revision.effective);
+    if (!revision.authenticate.includes(alg) || from >= cutoff) return false;
+    const until = Math.min(cutoff, revisionEnd(doc, index));
+    authentication = Math.max(
+      authentication,
+      lastOpportunity(revision, alg, "authenticate", cohort, from, until),
+    );
+    latestProof = lastOpportunity(
+      revision,
+      alg,
+      "proof",
+      cohort,
+      from,
+      Math.min(until, authentication + 1),
+    );
+    return latestProof !== -Infinity;
+  });
+  return latestProof;
+}
+
+function candidateCohorts(
+  doc: PolicyDocument,
+  alg: number,
+  includeEnrollment: boolean,
+) {
+  // The unlisted class is possible only where no rule requires a named cohort.
+  const candidates = new Set<string | null>([null]);
+  for (const revision of doc.revisions) {
+    if (
+      includeEnrollment &&
+      revision.register.includes(alg) &&
+      revision.eligibleCohorts
+    )
+      for (const cohort of revision.eligibleCohorts) candidates.add(cohort);
+    for (const rule of revision.restrictions) {
+      if (!rule.cohorts) continue;
+      if (
+        (rule.alg === alg &&
+          (rule.actions.includes("proof") ||
+            rule.actions.includes("authenticate") ||
+            (includeEnrollment && rule.actions.includes("register")))) ||
+        (includeEnrollment &&
+          revision.authenticate.includes(rule.alg) &&
+          rule.actions.includes("enroll-authority"))
+      )
+        for (const cohort of rule.cohorts) candidates.add(cohort);
+    }
+  }
+  return candidates;
+}
+
+/** A registration at this instant must leave a later proof and sign-in path for its exact key. */
+export function registrationHasProofPath(
+  doc: PolicyDocument,
+  key: PolicyKey | null,
+  at: number,
+  cohort: string | null,
+): boolean | null {
+  const alg = key?.alg;
+  if (alg == null) return null;
+  let supportedUntil = afterLastInstant;
+  let uncertainUntil = afterLastInstant;
+  for (const incident of doc.incidents) {
+    const member = incidentMembership(incident.selector, key);
+    if (member === false) continue;
+    const effective = policyInstant(incident.effective);
+    if (member === true) {
+      supportedUntil = effective;
+      break;
+    }
+    uncertainUntil = Math.min(uncertainUntil, effective);
+  }
+  const deadline = proofDeadline(doc, alg, cohort, supportedUntil);
+  if (deadline > at) {
+    if (supportedUntil <= uncertainUntil) return true;
+    return proofDeadline(doc, alg, cohort, uncertainUntil) > at ? true : null;
+  }
+  if (cohort === null) {
+    for (const possible of candidateCohorts(doc, alg, false)) {
+      if (
+        possible !== null &&
+        proofDeadline(doc, alg, possible, supportedUntil) > at
+      )
+        return null;
+    }
+  }
+  return false;
 }
 
 function targetIssue(
   doc: PolicyDocument,
-  newestFirst: readonly TimedRevision[],
   cutoffByAlgorithm: ReadonlyMap<number, number>,
 ): PolicyIssue | null {
-  const offered = new Set<number>();
+  const viable = new Map<number, Set<number>>();
   let firstMissing = -1;
   for (const [targetIndex, alg] of doc.targets.entries()) {
-    // Null represents every cohort not named by a relevant predicate.
-    const candidates = new Set<string | null>([null]);
-    for (const revision of doc.revisions) {
-      if (revision.register.includes(alg) && revision.eligibleCohorts)
-        for (const cohort of revision.eligibleCohorts) candidates.add(cohort);
-      for (const rule of revision.restrictions)
-        if (
-          rule.alg === alg &&
-          rule.cohorts &&
-          targetActions.some((action) => rule.actions.includes(action))
-        )
-          for (const cohort of rule.cohorts) candidates.add(cohort);
+    const cutoff = cutoffByAlgorithm.get(alg) ?? afterLastInstant;
+    const pending = new Set<number>();
+    for (const [i, revision] of doc.revisions.entries())
+      if (revision.register.includes(alg)) pending.add(i);
+    if (!pending.size) {
+      if (firstMissing < 0) firstMissing = targetIndex;
+      continue;
     }
     let reachable = false;
-    const cutoff = cutoffByAlgorithm.get(alg) ?? afterLastInstant;
-    for (const cohort of candidates) {
-      let authentication = -Infinity;
-      let proof = -Infinity;
-      let until = cutoff;
-      // Later opportunities can confirm a registration under an earlier revision.
-      for (const [i, revision, from] of newestFirst) {
-        if (revision.authenticate.includes(alg)) {
-          authentication = Math.max(
-            authentication,
-            lastOpportunity(revision, alg, "authenticate", cohort, from, until),
-          );
-          proof = Math.max(
-            proof,
-            lastOpportunity(
-              revision,
-              alg,
-              "proof",
-              cohort,
-              from,
-              Math.min(until, authentication + 1),
-            ),
-          );
-        }
+    for (const cohort of candidateCohorts(doc, alg, true)) {
+      if (!pending.size) break;
+      const proof = proofDeadline(doc, alg, cohort, cutoff);
+      if (proof === -Infinity) continue;
+      for (const [i, revision] of doc.revisions.entries()) {
         if (
-          revision.register.includes(alg) &&
-          (revision.eligibleCohorts === null ||
-            (cohort !== null && revision.eligibleCohorts.includes(cohort))) &&
-          lastOpportunity(
-            revision,
-            alg,
-            "register",
-            cohort,
-            from,
-            Math.min(until, proof),
-          ) !== -Infinity
-        ) {
-          reachable = true;
-          offered.add(i);
-        }
-        until = Math.min(until, from);
+          !pending.has(i) ||
+          (revision.eligibleCohorts !== null &&
+            (cohort === null || !revision.eligibleCohorts.includes(cohort)))
+        )
+          continue;
+        const from = policyInstant(revision.effective);
+        const until = Math.min(revisionEnd(doc, i), proof);
+        const register = lastOpportunity(
+          revision,
+          alg,
+          "register",
+          cohort,
+          from,
+          until,
+          (lo, hi) =>
+            revision.authenticate.some(
+              (authorizer) =>
+                lastOpportunity(
+                  revision,
+                  authorizer,
+                  "enroll-authority",
+                  cohort,
+                  lo,
+                  Math.min(
+                    hi,
+                    cutoffByAlgorithm.get(authorizer) ?? afterLastInstant,
+                  ),
+                ) !== -Infinity,
+            ),
+        );
+        if (register === -Infinity) continue;
+        reachable = true;
+        pending.delete(i);
+        const listed = viable.get(i);
+        if (listed) listed.add(alg);
+        else viable.set(i, new Set([alg]));
       }
     }
-    if (!reachable && firstMissing === -1) firstMissing = targetIndex;
+    if (!reachable && firstMissing < 0) firstMissing = targetIndex;
   }
-  const closed = doc.revisions.findIndex(
-    (revision, i) => revision.mode === "ordinary" && !offered.has(i),
-  );
-  if (closed >= 0)
-    return issue("POLICY_CONFLICT", "revisions", closed, "register");
+  for (const [i, revision] of doc.revisions.entries()) {
+    if (revision.mode !== "ordinary") continue;
+    const listed = viable.get(i);
+    if (!listed) return issue("POLICY_CONFLICT", "revisions", i, "register");
+    const missing = revision.register.findIndex((alg) => !listed.has(alg));
+    if (missing >= 0)
+      return issue("POLICY_CONFLICT", "revisions", i, "register", missing);
+  }
   return firstMissing < 0
     ? null
     : issue("POLICY_CONFLICT", "targets", firstMissing);
@@ -331,13 +427,13 @@ export function checkPolicyDocument(
     const s = incident.selector;
     const error = selectorIssue(s, [...path, "selector"]);
     if (error) return error;
-    for (const alg of s.kind === "algorithm" ? [s.alg] : s.algorithms) {
+    const identities = s.kind === "algorithm" ? [s.alg] : knownAlgorithmIds;
+    for (const alg of identities) {
       if (coversAlgorithm(s, alg) && !cutoffByAlgorithm.has(alg))
         cutoffByAlgorithm.set(alg, at);
     }
   }
 
-  const timeline: TimedRevision[] = [];
   let ordinary = false;
   previous = -Infinity;
   for (const [i, r] of doc.revisions.entries()) {
@@ -347,7 +443,6 @@ export function checkPolicyDocument(
     if (at <= previous)
       return issue("INVALID_CHRONOLOGY", ...path, "effective");
     previous = at;
-    timeline.push([i, r, at]);
     for (const field of [
       "register",
       "authenticate",
@@ -419,7 +514,5 @@ export function checkPolicyDocument(
       }
     }
   }
-  return ordinary
-    ? targetIssue(doc, timeline.reverse(), cutoffByAlgorithm)
-    : null;
+  return ordinary ? targetIssue(doc, cutoffByAlgorithm) : null;
 }

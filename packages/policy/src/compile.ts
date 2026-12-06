@@ -87,6 +87,7 @@ function prefixBefore(document: PolicyDocument, at: number): PolicyDocument {
 function verifyFork(
   document: PolicyDocument,
   digests: PolicyDigests,
+  policyDigest: string,
   { baseline, at }: HistoryFork,
   anchor: HistoryAnchor | undefined,
 ): NonNullable<CompiledPolicy["fork"]> {
@@ -108,6 +109,9 @@ function verifyFork(
   const prefixDigest = digests.policy(baselinePrefix);
   if (prefixDigest !== digests.policy(alternatePrefix)) {
     throw new PolicyCompileError({ code: "HISTORY_DIVERGED", path: ["fork"] });
+  }
+  if (policyDigest === baseline.policyDigest) {
+    throw new PolicyCompileError({ code: "POLICY_CONFLICT", path: ["fork"] });
   }
   return Object.freeze({
     at: new Date(instant).toISOString(),
@@ -131,7 +135,7 @@ export function compilePolicy(
   const head = last ? digests.incident(document.rp, last) : null;
   const policyDigest = digests.policy(document);
   const verifiedFork = fork
-    ? verifyFork(document, digests, fork, anchor)
+    ? verifyFork(document, digests, policyDigest, fork, anchor)
     : null;
   const continuity = verifiedFork
     ? "verified"

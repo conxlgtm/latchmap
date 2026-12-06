@@ -210,6 +210,11 @@ it("allows a modeled fork only from an independently pinned shared prefix", () =
   const pin = trusted(current);
   const baseline = compilePolicy(current, digests, pin);
   const fork = { baseline, at: t(40) };
+  expect(() =>
+    compilePolicy(structuredClone(current), digests, pin, fork),
+  ).toThrowError(
+    expect.objectContaining({ code: "POLICY_CONFLICT", path: ["fork"] }),
+  );
   const alternate = compilePolicy(shared, digests, pin, fork);
   expect(alternate.fork).toEqual({
     at: t(40),
@@ -779,5 +784,214 @@ it("accepts deferred proof but rejects permanently unprovable preferences", () =
     targets: [-257, 123],
     revisions: [{ ...revision, register: [-257, 123] }],
   };
-  refuses(offered, "POLICY_CONFLICT", ["targets", 1]);
+  refuses(offered, "POLICY_CONFLICT", ["revisions", 0, "register", 1]);
+});
+
+it("requires each preference to reach a proof under the revision that offers it", () => {
+  const twoTargets = {
+    ...base,
+    targets: [-257, -9],
+    revisions: [
+      { ...revision, register: [-257, -9], authenticate: [-7, -257, -9] },
+    ],
+  };
+  const later = withRevision({ register: [-257, -9] }, twoTargets);
+  refuses(later, "POLICY_CONFLICT", ["revisions", 1, "register", 1]);
+  const valid = withRevision({}, twoTargets);
+  expect(compilePolicy(valid, digests, trusted(valid)).continuity).toBe(
+    "verified",
+  );
+});
+
+it("requires overlapping authority and registration in the same cohort", () => {
+  const first = {
+    ...base,
+    revisions: [{ ...revision, authenticate: [], eligibleCohorts: ["staff"] }],
+  };
+  const proofLater: Partial<PolicyRevision> = {
+    mode: "freeze",
+    register: [],
+    authenticate: [-257],
+  };
+  refuses(withRevision(proofLater, first), "POLICY_CONFLICT", [
+    "revisions",
+    0,
+    "register",
+  ]);
+  const choices = (cohort: string, until: number): PolicyDocument => ({
+    ...first,
+    revisions: [
+      {
+        ...revision,
+        authenticate: [-7],
+        eligibleCohorts: ["staff"],
+        restrictions: [
+          {
+            alg: -257,
+            actions: ["register"],
+            cohorts: ["staff"],
+            from: t(10),
+            until: t(20),
+            requireUV: false,
+          },
+          {
+            alg: -7,
+            actions: ["enroll-authority"],
+            cohorts: [cohort],
+            from: t(0),
+            until: t(until),
+            requireUV: false,
+          },
+        ],
+      },
+    ],
+  });
+  for (const doc of [choices("other", 11), choices("staff", 10)])
+    refuses(withRevision(proofLater, doc), "POLICY_CONFLICT", [
+      "revisions",
+      0,
+      "register",
+    ]);
+  const passes = withRevision(proofLater, choices("staff", 11));
+  expect(compilePolicy(passes, digests, trusted(passes)).continuity).toBe(
+    "verified",
+  );
+});
+
+it("a known RSA ID cannot bypass whole-family distrust merely by being listed as unresolved", () => {
+  const earlier = append(base, 20, null, -257);
+  const [incident] = earlier.incidents;
+  assert(incident);
+  const selector = {
+    kind: "key-family",
+    keyType: "RSA",
+    curve: null,
+    algorithms: [12345],
+    unresolvedAlgorithms: [-257],
+  } as const;
+  const history = { ...earlier, incidents: [{ ...incident, selector }] };
+  expect(incidentMembership(selector, { ...unaffected, type: null })).toBe(
+    true,
+  );
+  const doc = {
+    ...history,
+    revisions: [
+      {
+        ...revision,
+        restrictions: [
+          {
+            alg: -257,
+            actions: ["proof"],
+            cohorts: null,
+            from: t(20),
+            until: null,
+            requireUV: false,
+          },
+        ],
+      },
+    ],
+  } satisfies PolicyDocument;
+  refuses(doc, "POLICY_CONFLICT", ["revisions", 0, "register"]);
+});
+
+it("the actual offer stops before the last proof, not just at a revision change", () => {
+  const doc = {
+    ...base,
+    revisions: [
+      {
+        ...revision,
+        restrictions: [
+          {
+            alg: -257,
+            actions: ["proof"],
+            cohorts: null,
+            from: t(3),
+            until: t(4),
+            requireUV: false,
+          },
+        ],
+      },
+    ],
+  } satisfies PolicyDocument;
+  const pin = trusted(doc);
+  const compiled = compilePolicy(doc, digests, pin);
+  for (const [at, verdict] of [
+    [2, "allow"],
+    [3, "deny"],
+    [4, "deny"],
+  ] as const) {
+    const ctx = {
+      ...request(at),
+      action: "register",
+      lifecycle: "new",
+      authorizer: { ...request(at, "authorizer"), key: affected },
+    } as const;
+    expect(decidePolicy(compiled, ctx, pin).verdict).toBe(verdict);
+  }
+});
+
+it("a proof before a family incident is not enough if sign-in would start after it", () => {
+  const before = append(base, 10, null);
+  const [incident] = before.incidents;
+  assert(incident);
+  const doc = {
+    ...before,
+    sources: [-257],
+    targets: [-7],
+    incidents: [
+      {
+        ...incident,
+        selector: {
+          kind: "key-family",
+          keyType: "EC2",
+          curve: "P-256",
+          algorithms: [-9],
+          unresolvedAlgorithms: [-7],
+        },
+      },
+    ],
+    revisions: [
+      {
+        ...revision,
+        register: [-7],
+        deprecatedForRegistration: [],
+        restrictions: [
+          {
+            alg: -7,
+            actions: ["proof"],
+            cohorts: null,
+            from: t(3),
+            until: t(4),
+            requireUV: false,
+          },
+          {
+            alg: -7,
+            actions: ["authenticate"],
+            cohorts: null,
+            from: t(20),
+            until: null,
+            requireUV: false,
+          },
+        ],
+      },
+    ],
+  } satisfies PolicyDocument;
+  const pin = trusted(doc);
+  const compiled = compilePolicy(doc, digests, pin);
+  const ctx = {
+    ...request(2),
+    mode: "model",
+    action: "register",
+    lifecycle: "new",
+    authorizer: request(2, "authorizer"),
+  } as const;
+  for (const [curve, verdict] of [
+    ["P-256", "deny"],
+    ["P-384", "allow"],
+    [null, "indeterminate"],
+  ] as const)
+    expect(
+      decidePolicy(compiled, { ...ctx, key: { ...affected, curve } }, pin)
+        .verdict,
+    ).toBe(verdict);
 });
