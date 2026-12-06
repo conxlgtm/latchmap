@@ -125,16 +125,20 @@ A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.
 ${contract}
 `,
-  report: `Usage: latchmap report --input PATH [--format terminal|json] [--out NEW_PATH] [--detail] [--no-color] [--limits PATH]
+  report: `Usage: latchmap report --input PATH [--format terminal|json|html] [--out NEW_PATH] [--detail] [--no-color] [--limits PATH]
+       latchmap report --input PATH --format html --share [--min-cell COUNT] [--out NEW_PATH]
 
 Example (local npm install):
   latchmap assess --example twelve --policy ${packageData}/examples/cutoff.json --bundle --out cutoff-result.json
-  latchmap report --input cutoff-result.json --format terminal
+  latchmap report --input cutoff-result.json --format html --out cutoff-report.html
 
 Use an owner-only result from assess, audit or simulate with --bundle.
 The command verifies the schema, digest and totals. It opens no source inputs.
 Use --detail with terminal format for reason IDs and a recipe with placeholders.
 JSON preserves the bundle. --out saves privately and never overwrites.
+HTML opens from disk without scripts or external files. It is confidential.
+Use --share for a separate limited copy. Review it before sharing.
+--min-cell raises the share threshold from 10; it cannot lower it.
 Verification of a saved result does not establish live readiness.
 ${contract}
 `,

@@ -66,6 +66,7 @@ import {
   providerTotalsFacts,
   renderProviderTotals,
 } from "./provider-workflow.ts";
+import { renderHtmlReport } from "./report-html.ts";
 import type {
   AggregateReport,
   PrivateAssessmentExplanation,
@@ -360,6 +361,26 @@ function snapshotAge(asOf: string, referenceTime: string | undefined) {
   return age;
 }
 
+async function completeText(
+  text: string,
+  maxBytes: number,
+  signal: AbortSignal,
+  out: string | undefined,
+  failedGate = false,
+): Promise<CommandResult> {
+  if (Buffer.byteLength(text) > maxBytes)
+    throw new CliFault(3, "output-byte-limit");
+  // Give pending SIGINT events a turn after synchronous decoding.
+  await setImmediate();
+  checkSignal(signal);
+  if (out !== undefined) await publishFile(out, Buffer.from(text), signal);
+  return {
+    exitCode: failedGate ? 1 : 0,
+    stdout: out === undefined ? text : "",
+    stderr: "",
+  };
+}
+
 export async function runCommand(
   argv: readonly string[],
   signal: AbortSignal,
@@ -506,6 +527,26 @@ export async function runCommand(
       }
       return { exitCode: 0, stdout: "", stderr: "" };
     }
+    if (options.kind === "report") {
+      source = "input";
+      const bundle = await readSavedReport(options.input, limits, signal);
+      source = "output";
+      const text =
+        options.format === "html"
+          ? renderHtmlReport(bundle, options.shareThreshold)
+          : renderSavedReport(
+              bundle,
+              options.format,
+              options.color,
+              options.detail,
+            );
+      return await completeText(
+        text,
+        limits.maxOutputBytes,
+        signal,
+        options.out,
+      );
+    }
     let text: string;
     let failedGate = false;
     const { format, color } = options;
@@ -546,16 +587,6 @@ export async function runCommand(
           options.format,
           options.color,
         ));
-      source = "output";
-    } else if (options.kind === "report") {
-      source = "input";
-      const report = await readSavedReport(options.input, limits, signal);
-      text = renderSavedReport(
-        report,
-        options.format,
-        options.color,
-        options.detail,
-      );
       source = "output";
     } else if (options.kind === "audit") {
       source = "input";
@@ -760,18 +791,13 @@ export async function runCommand(
       }
       source = "output";
     }
-    if (Buffer.byteLength(text) > limits.maxOutputBytes)
-      throw new CliFault(3, "output-byte-limit");
-    // Give pending SIGINT events a turn after synchronous decoding.
-    await setImmediate();
-    checkSignal(signal);
-    if (options.out !== undefined)
-      await publishFile(options.out, Buffer.from(text), signal);
-    return {
-      exitCode: failedGate ? 1 : 0,
-      stdout: options.out === undefined ? text : "",
-      stderr: "",
-    };
+    return await completeText(
+      text,
+      limits.maxOutputBytes,
+      signal,
+      options.out,
+      failedGate,
+    );
   } catch (error) {
     return failure(
       signal.aborted ? new CliFault(130, "interrupted") : error,

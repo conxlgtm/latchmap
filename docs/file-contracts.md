@@ -377,3 +377,14 @@ Use the `EXAMPLES` path from the [audit quickstart](#environment-audit). The inp
 The receipt lists raw digests only for inputs measured during reads. Indexed inventory imports retain the semantic inventory digest. Built-in inputs are shipped data, not measured local files. A measured role must agree with the recipe and saved input declarations. The build fingerprint is unavailable when running directly from unbundled source. It is not a signed build attestation.
 
 `validate` and `report` verify the schema, saved digest, and internal totals. They reject malformed, modified, or inconsistent results without replacing files. Validation does not prove the origin or truth of the underlying evidence. Keep reports private; the bundle can contain organizational aggregates and aliases. Do not use an input coverage gate against a saved report.
+
+### View or share the HTML report
+
+```sh
+latchmap report --input "$run/cutoff.json" --format html --out "$run/cutoff.html"
+latchmap report --input "$run/cutoff.json" --format html --share --out "$run/share.html"
+```
+
+Open the file from disk. It contains no scripts or external resources. The full report is confidential. It shows the saved facts, estimates, gaps, and a recipe with placeholders. It does not change accounts or authorize a cutoff.
+
+The limited copy can show one cutoff outcome table for a complete account roster. It withholds the whole table if any positive cell is below 10, so totals or neighboring counts cannot reveal the hidden values. Use `--min-cell COUNT` with `--share` to raise the threshold. The copy omits private labels, dates, input hashes, and local references. It cannot be used as a saved result. Review it before sharing. Comparing two copies can still disclose information; the copy is not anonymous.

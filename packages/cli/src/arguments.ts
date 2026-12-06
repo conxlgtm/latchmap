@@ -5,6 +5,7 @@ import type { SimulationExample } from "./public-result.ts";
 import type { SelectedAuditSource } from "./audit-source.ts";
 
 type Format = "terminal" | "json";
+const minimumShareCell = 10;
 
 export function parseArguments(argv: readonly string[], tty: boolean) {
   const kind = argv[0];
@@ -38,7 +39,9 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let rp: string | undefined;
   let referenceTime: string | undefined;
   let limits: string | undefined;
-  let format: Format | undefined;
+  let format: Format | "html" | undefined;
+  let share = false;
+  let minCell: number | undefined;
   let noColor = false;
   let bundle = false;
   let detail = false;
@@ -70,6 +73,12 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     if (flag === "--detail") {
       if (kind !== "report") throw new CliFault(2, "INVALID_ARGUMENTS");
       detail = true;
+      continue;
+    }
+    if (flag === "--share") {
+      if (kind !== "report")
+        throw new CliFault(2, "INVALID_ARGUMENTS", "/share");
+      share = true;
       continue;
     }
     const value = separator === -1 ? argv[++i] : option.slice(separator + 1);
@@ -183,9 +192,25 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       case "--limits":
         limits = value;
         break;
+      case "--min-cell": {
+        const cell = Number(value);
+        if (
+          kind !== "report" ||
+          !/^[1-9]\d*$/u.test(value) ||
+          !Number.isSafeInteger(cell) ||
+          cell < minimumShareCell
+        )
+          throw new CliFault(2, "INVALID_ARGUMENTS", "/min-cell");
+        minCell = cell;
+        break;
+      }
       case "--format":
-        if (value !== "json" && value !== "terminal")
-          throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (
+          value !== "json" &&
+          value !== "terminal" &&
+          !(kind === "report" && value === "html")
+        )
+          throw new CliFault(2, "INVALID_ARGUMENTS", "/format");
         format = value;
         break;
       default:
@@ -235,6 +260,23 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   format ??= !bundle && tty && out === undefined ? "terminal" : "json";
   if (noColor && format !== "terminal")
     throw new CliFault(2, "INVALID_ARGUMENTS");
+  if (minCell !== undefined && !share)
+    throw new CliFault(2, "INVALID_ARGUMENTS", "/min-cell");
+  if (share && format !== "html")
+    throw new CliFault(2, "INVALID_ARGUMENTS", "/share");
+  if (format === "html") {
+    if (input === undefined)
+      throw new CliFault(2, "REPORT_INPUT_REQUIRED", "/input");
+    if (detail) throw new CliFault(2, "INVALID_ARGUMENTS", "/detail");
+    return {
+      kind: "report",
+      input,
+      format,
+      out,
+      limits,
+      shareThreshold: share ? (minCell ?? minimumShareCell) : undefined,
+    } as const;
+  }
   const common = {
     out,
     limits,

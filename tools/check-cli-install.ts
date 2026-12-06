@@ -339,6 +339,29 @@ assert.deepEqual(
   installedResult(0, "report", "--input", "saved-assessment.json"),
   saved,
 );
+const installedHtml = (...args: string[]) =>
+  execFileSync(
+    process.execPath,
+    [
+      ...restricted,
+      installed,
+      "report",
+      "--input",
+      "saved-assessment.json",
+      "--format",
+      "html",
+      ...args,
+    ],
+    cwd,
+  );
+assert.match(
+  installedHtml(),
+  /<strong>6<\/strong><span>of 12 included accounts/u,
+);
+const limited = installedHtml("--share");
+assert.match(limited, /Account breakdown withheld/u);
+assert.doesNotMatch(limited, /<table|<svg|<pre|2027-/u);
+assert.ok(!limited.includes(savedAssessment.payloadDigest));
 assert.ok(existsSync(join(dist, "schemas/v1/result.schema.json")));
 assert.partialDeepStrictEqual(
   installedResult(
@@ -923,6 +946,6 @@ console.log(
     integratedAssessment:
       "scoped inventory, audit, frozen forecast and synthetic lab example; no network grant",
     savedResult:
-      "strict bundled assessment round-trips through validate and report with no network grant",
+      "strict bundle validates and renders private and suppressed HTML with no network grant",
   }),
 );
