@@ -1,5 +1,7 @@
 import {
   hasOperationSteps,
+  incompatibleCapabilityKey,
+  knownKeyRules,
   isPairOperation,
   isRegistrationOperation,
   lanes,
@@ -84,6 +86,36 @@ const outcomeFor = {
   CapabilityEntry["outcome"]
 >;
 
+const compatiblePath = {
+  type: "object",
+  allOf: Object.entries(knownKeyRules).map(([id, rule]) => ({
+    if: { properties: { alg: { const: Number(id) } } },
+    then: {
+      properties: {
+        key: {
+          anyOf: [
+            { type: "null" },
+            {
+              type: "object",
+              properties: {
+                type: { const: rule.type },
+                ...(rule.curve && { curve: { const: rule.curve } }),
+                ...(rule.minBits && {
+                  modulusBits: { type: "integer", minimum: rule.minBits },
+                }),
+                ...(rule.family && { family: { const: rule.family } }),
+                ...(rule.parameterSet && {
+                  parameterSet: { const: rule.parameterSet },
+                }),
+              },
+            },
+          ],
+        },
+      },
+    },
+  })),
+};
+
 const entry = z
   .strictObject({
     id: alias,
@@ -119,6 +151,20 @@ const entry = z
     supersedes: z.strictObject({ id: alias, rationale }).nullable(),
   })
   .superRefine((row, ctx) => {
+    if (row.outcome === "positive") {
+      if (incompatibleCapabilityKey(row.alg, row.key))
+        ctx.addIssue({
+          code: "custom",
+          path: ["key"],
+          message: "INCOMPATIBLE_KEY_PARAMETERS",
+        });
+      if (row.peer && incompatibleCapabilityKey(row.peer.alg, row.peer.key))
+        ctx.addIssue({
+          code: "custom",
+          path: ["peer", "key"],
+          message: "INCOMPATIBLE_KEY_PARAMETERS",
+        });
+    }
     if (!isPairOperation(row.operation) && row.peer !== null)
       ctx.addIssue({
         code: "custom",
@@ -166,6 +212,13 @@ const entry = z
   })
   .meta({
     allOf: [
+      {
+        if: { properties: { outcome: { const: "positive" } } },
+        then: {
+          ...compatiblePath,
+          properties: { peer: { anyOf: [{ type: "null" }, compatiblePath] } },
+        },
+      },
       {
         if: {
           properties: {

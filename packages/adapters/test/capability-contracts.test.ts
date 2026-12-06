@@ -95,6 +95,31 @@ function structural(patch: Record<string, unknown>, expected: boolean) {
   );
 }
 
+test("key constraints agree in the portable and runtime readers on each side", () => {
+  for (const [alg, key, valid] of [
+    [-257, row.key, false],
+    [-257, { ...rsaKey, modulusBits: 1024 }, false],
+    [-257, rsaKey, true],
+    [-9, { type: "EC2", curve: "P-384" }, false],
+    [-9, row.key, true],
+    [-7, rsaKey, false],
+    [-48, row.key, false],
+    [-48, { type: "other", family: "AKP", parameterSet: "ML-DSA-44" }, true],
+    [123456, rsaKey, true],
+  ] as const) {
+    structural({ alg, key }, valid);
+    structural(
+      {
+        operation: "coexist",
+        peer: { ...oldPath, alg, key },
+        steps: ["old-retested", "new-retested"],
+      },
+      valid,
+    );
+  }
+  structural({ alg: -257, key: null }, true);
+});
+
 test("incomplete and conflicting observations remain records, not structural failures", () => {
   for (const reason of ["timeout", "cancelled", "incomplete-setup"]) {
     structural(
@@ -189,9 +214,9 @@ test("the wire separates unrecorded keys and peer paths from malformed claims", 
     { type: "RSA", modulusBits: 1, exponent: 3 },
     { type: "RSA", modulusBits: 4294967295, exponent: 4294967295 },
   ]) {
-    structural({ key: valid }, true);
+    structural({ alg: 123456, key: valid }, true);
     structural(
-      { operation: "coexist", peer: { ...oldPath, key: valid } },
+      { operation: "coexist", peer: { ...oldPath, alg: 123456, key: valid } },
       true,
     );
   }
@@ -209,9 +234,9 @@ test("the wire separates unrecorded keys and peer paths from malformed claims", 
     { type: "other", family: "example" },
     { type: "other", family: "example", parameterSet: "*" },
   ]) {
-    structural({ key: invalid }, false);
+    structural({ alg: 123456, key: invalid }, false);
     structural(
-      { operation: "coexist", peer: { ...oldPath, key: invalid } },
+      { operation: "coexist", peer: { ...oldPath, alg: 123456, key: invalid } },
       false,
     );
   }
@@ -375,7 +400,7 @@ test("a supersession identifies both paths, even when two unknowns have the same
       ?.supersedes?.id,
   ).toBe(row.id);
   for (const change of [
-    { alg: -9 },
+    { alg: 123456 },
     { lane: "physical" },
     { key: { ...rsaKey, modulusBits: 3072 } },
     { key: { ...rsaKey, exponent: 3 } },
@@ -491,7 +516,11 @@ test("registry rejects undeclared and duplicate identities without exposing thei
     [
       {
         capabilities: [
-          { ...row, operation: "sync", peer: { ...oldPath, alg: -9 } },
+          {
+            ...row,
+            operation: "coexist",
+            peer: { ...oldPath, alg: -9, key: row.key },
+          },
         ],
       },
       "/capabilities/0/peer/alg",

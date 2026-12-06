@@ -66,6 +66,46 @@ export type CapabilityKey =
       readonly parameterSet: string;
     };
 
+interface KeyRule {
+  readonly type: CapabilityKey["type"];
+  readonly curve?: string;
+  readonly minBits?: number;
+  readonly family?: string;
+  readonly parameterSet?: string;
+}
+
+// These are key-format constraints from the curated registry, not RP policy.
+export const knownKeyRules: Readonly<Record<number, KeyRule>> = Object.freeze({
+  [-257]: Object.freeze({ type: "RSA", minBits: 2048 }),
+  [-48]: Object.freeze({
+    type: "other",
+    family: "AKP",
+    parameterSet: "ML-DSA-44",
+  }),
+  [-9]: Object.freeze({ type: "EC2", curve: "P-256" }),
+  [-7]: Object.freeze({ type: "EC2" }),
+});
+
+export function incompatibleCapabilityKey(
+  alg: number,
+  key: CapabilityKey | null,
+): boolean {
+  const rule = knownKeyRules[alg];
+  if (!rule || !key) return false;
+  if (key.type !== rule.type) return true;
+  switch (key.type) {
+    case "RSA":
+      return rule.minBits !== undefined && key.modulusBits < rule.minBits;
+    case "EC2":
+    case "OKP":
+      return rule.curve !== undefined && rule.curve !== key.curve;
+    case "other":
+      return (
+        rule.family !== key.family || rule.parameterSet !== key.parameterSet
+      );
+  }
+}
+
 export interface CapabilityPeer {
   readonly alg: number;
   readonly lane: Lane;
@@ -251,9 +291,15 @@ function completePath(
   );
 }
 
-type ClaimGap = "LANE_CANNOT_TEST" | "INCOMPLETE_SCOPE";
+type ClaimGap =
+  "LANE_CANNOT_TEST" | "INCOMPLETE_SCOPE" | "INCOMPATIBLE_KEY_PARAMETERS";
 
 function claimGap(claim: Claim): ClaimGap | null {
+  if (
+    incompatibleCapabilityKey(claim.alg, claim.key) ||
+    (claim.peer && incompatibleCapabilityKey(claim.peer.alg, claim.peer.key))
+  )
+    return "INCOMPATIBLE_KEY_PARAMETERS";
   if (!laneCanTest(claim.operation, claim.lane)) return "LANE_CANNOT_TEST";
   if (!completePath(claim, claim.operation)) return "INCOMPLETE_SCOPE";
   if (!isPairOperation(claim.operation))
@@ -277,6 +323,7 @@ type ReasonCode =
   | "LANE_MISMATCH"
   | "LANE_CANNOT_TEST"
   | "INCOMPLETE_SCOPE"
+  | "INCOMPATIBLE_KEY_PARAMETERS"
   | "SCOPE_MISMATCH"
   | "KEY_MISMATCH"
   | "PEER_MISMATCH"

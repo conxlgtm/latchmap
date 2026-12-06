@@ -1029,6 +1029,180 @@
         "additionalProperties": false,
         "allOf": [
           {
+            "if": { "properties": { "outcome": { "const": "positive" } } },
+            "then": {
+              "type": "object",
+              "allOf": [
+                {
+                  "if": { "properties": { "alg": { "const": -257 } } },
+                  "then": {
+                    "properties": {
+                      "key": {
+                        "anyOf": [
+                          { "type": "null" },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": { "const": "RSA" },
+                              "modulusBits": {
+                                "type": "integer",
+                                "minimum": 2048
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": { "properties": { "alg": { "const": -48 } } },
+                  "then": {
+                    "properties": {
+                      "key": {
+                        "anyOf": [
+                          { "type": "null" },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": { "const": "other" },
+                              "family": { "const": "AKP" },
+                              "parameterSet": { "const": "ML-DSA-44" }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": { "properties": { "alg": { "const": -9 } } },
+                  "then": {
+                    "properties": {
+                      "key": {
+                        "anyOf": [
+                          { "type": "null" },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": { "const": "EC2" },
+                              "curve": { "const": "P-256" }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": { "properties": { "alg": { "const": -7 } } },
+                  "then": {
+                    "properties": {
+                      "key": {
+                        "anyOf": [
+                          { "type": "null" },
+                          {
+                            "type": "object",
+                            "properties": { "type": { "const": "EC2" } }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              "properties": {
+                "peer": {
+                  "anyOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "allOf": [
+                        {
+                          "if": { "properties": { "alg": { "const": -257 } } },
+                          "then": {
+                            "properties": {
+                              "key": {
+                                "anyOf": [
+                                  { "type": "null" },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": { "const": "RSA" },
+                                      "modulusBits": {
+                                        "type": "integer",
+                                        "minimum": 2048
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": { "properties": { "alg": { "const": -48 } } },
+                          "then": {
+                            "properties": {
+                              "key": {
+                                "anyOf": [
+                                  { "type": "null" },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": { "const": "other" },
+                                      "family": { "const": "AKP" },
+                                      "parameterSet": { "const": "ML-DSA-44" }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": { "properties": { "alg": { "const": -9 } } },
+                          "then": {
+                            "properties": {
+                              "key": {
+                                "anyOf": [
+                                  { "type": "null" },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": { "const": "EC2" },
+                                      "curve": { "const": "P-256" }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": { "properties": { "alg": { "const": -7 } } },
+                          "then": {
+                            "properties": {
+                              "key": {
+                                "anyOf": [
+                                  { "type": "null" },
+                                  {
+                                    "type": "object",
+                                    "properties": { "type": { "const": "EC2" } }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
             "if": {
               "properties": { "operation": { "enum": ["coexist", "sync"] } }
             },

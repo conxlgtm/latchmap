@@ -145,3 +145,64 @@ test("the physical gap preserves the actual, time-qualified virtual result", () 
     localCode: "STALE_EVIDENCE",
   });
 });
+
+test("an impossible combination cannot establish support for either tested path", () => {
+  const valid = observations.find((row) => row.id === "nid-verify-assertion");
+  assert(valid);
+  const wrong = { ...valid, key: { type: "EC2", curve: "P-256" } } as const;
+  const peer = {
+    alg: -257,
+    key: wrong.key,
+    lane: valid.lane,
+    scope: valid.scope,
+  };
+  const pair = {
+    ...valid,
+    operation: "coexist",
+    peer,
+    steps: ["old-retested", "new-retested"],
+  } as const;
+  for (const [row, path] of [
+    [wrong, "/entries/0/key"],
+    [pair, "/entries/0/peer/key"],
+  ] as const) {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        kind: "capabilities",
+        schemaVersion: "1.0",
+        revision: "fixture",
+        entries: [row],
+      }),
+    );
+    expect(() => decodeDocument(bytes)).toThrowError(
+      expect.objectContaining({ code: "INCOMPATIBLE_KEY_PARAMETERS", path }),
+    );
+    const result = resolveCapability([row], {
+      ...base,
+      alg: row.alg,
+      operation: row.operation,
+      scope: row.scope,
+      lane: row.lane,
+      key: row.key,
+      peer: row.peer,
+    });
+    expect(result.state).toBe("unknown");
+    expect(result.reasons).toContainEqual(
+      expect.objectContaining({
+        id: row.id,
+        code: "INCOMPATIBLE_KEY_PARAMETERS",
+      }),
+    );
+  }
+  const future = { ...wrong, alg: 123456 };
+  expect(
+    resolveCapability([future], {
+      ...base,
+      alg: future.alg,
+      key: future.key,
+      lane: future.lane,
+      scope: future.scope,
+      operation: future.operation,
+    }).state,
+  ).toBe("supported");
+});

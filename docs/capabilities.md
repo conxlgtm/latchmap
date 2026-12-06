@@ -14,6 +14,8 @@ On Linux 7.3.5 x64, `pnpm test:browser` ran at `ea572c0b81f6bdb3599bc6a781a62eb9
 
 Neither test tried credential discovery without an allowlist. The assertion mode records that limit. The backup setting describes the request, not the credential's backup flags. The [fixture tests](../packages/adapters/test/initial-registry.test.ts) distinguish all eight measured claims from other builds, curves, key sizes and modes.
 
+A claimed positive must use compatible key parameters on both paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. For ML-DSA-44, the registry uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) and parameter set `ML-DSA-44`. Unknown algorithm IDs remain available for scoped evidence.
+
 Validate the source copy with `pnpm --silent latchmap validate --input data/registry/initial.json`. The private CLI package also ships `dist/registry.json`. Validation checks the file without testing a device.
 
 ## Decision cases

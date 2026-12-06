@@ -35,6 +35,8 @@ const messages = {
   EVIDENCE_SCOPE_MISMATCH: "Use evidence for the recorded subject and scope.",
   MISSING_PATH_EVIDENCE:
     "Supply dated evidence for the specific claim, or record it as unknown.",
+  INCOMPATIBLE_KEY_PARAMETERS:
+    "Use key parameters compatible with the algorithm for this path.",
   INVALID_AUTHORITY:
     "Identify a valid authority for the same account and date.",
   AUTHORITY_CYCLE: "Record the enrollment source without circular authority.",

@@ -457,7 +457,7 @@ it("binds coexistence and synchronization to the two named paths", () => {
   expect(resolveCapability([coexist], q).state).toBe("supported");
   const alternatives: readonly CapabilityPeer[] = [
     { ...old, alg: 99 },
-    { ...old, key: ec },
+    { ...old, key: { ...oldKey, modulusBits: 3072 } },
     { ...old, lane: "virtual-browser" },
     { ...old, scope: { ...assertionScope, environment: "lab-c" } },
     { ...old, scope: { ...assertionScope, assertionMode: "discoverable" } },
