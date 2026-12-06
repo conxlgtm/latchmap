@@ -1,6 +1,6 @@
 # Phase evidence
 
-An empty row means no claim. Record a phase only after its gate passes. Keep the tested commit separate from the later edit that records it. Link a short receipt with the fixture and toolchain, commands or review method, expected and observed results, limitations, and next phase.
+An empty or pending row makes no claim. Record a completed gate only after it passes. Keep the tested commit separate from the later edit that records it. Link a short receipt with the fixture and toolchain, commands or review method, expected and observed results, limitations, and next phase.
 
 | Phase | Status | Owner and reviewer | Tested commit | Evidence |
 | --- | --- | --- | --- | --- |
@@ -12,9 +12,10 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
-| 9 | Independent review held; corrections in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `27aaca3249dd1c74a234e3da63fc133b5e495eaf` | [Transition checks](#phase-9-guarded-replacement) |
+| 9 | Independent re-review held; corrections in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `0b45bd6ad3da5736e88a7ece269c0c2129fc1e0f` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | | | | |
 | 11 | | | | |
+| 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
 | 13 | | | | |
 | 14 | | | | |
@@ -56,6 +57,12 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 50 | | | | |
 | 51 | | | | |
 | 52 | | | | |
+
+## Phase 11A Supabase Auth pilot
+
+Technical work has not started. The Phase 11A handoff sets its acceptance criteria. The pilot will run a separate read-only exporter on a disposable local database and pass one sanitized snapshot to `latchmap assess --inventory PATH --policy FILE`. It will compare the seven-account demo with independent counts of stored credentials. The 12-account example stays unchanged.
+
+The technical result, external trials, and owner decision remain pending. No invitations have been sent. Phases 21 and 24 retain the broader import work. External trials do not add a release gate.
 
 ## Initial tabletop receipt
 
@@ -172,3 +179,5 @@ At `27aaca3249dd1c74a234e3da63fc133b5e495eaf`, a frozen checkout passed `pnpm ch
 A separate source consumer ran with network access denied. An offer did not open a prompt. Consent opened it once. Registration verification requested storage. Successful storage created a pending credential, not a proven path. The consumer refused premature retirement. It stored a separate verified assertion, then retired only the selected source. These results do not establish browser or database behavior.
 
 Sol Max held this revision. It found six gaps: delayed storage receipts could lose durable facts; proof did not bind the exact enrollment and key; emergency proof did not require independent authority; recovery could rely on a possibly retired credential; challenge checks used the wrong verifier or assurance; and device facts could be lost before storage. The fixes need independent review before Phase 10.
+
+At `0b45bd6ad3da5736e88a7ece269c0c2129fc1e0f`, a frozen checkout passed `pnpm check` (463 tests in 32 files), offline packed installation, and 10,000 generated histories. A network-denied consumer checked write authorization before storage, a delayed commit after a policy change, and refusal of a new stale write. Sol Max confirmed the earlier fixes but held three cases: required challenge verification, settlement of an already active proof, and attribution of loss to an earlier device copy.

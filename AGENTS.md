@@ -16,9 +16,10 @@
 - Use strict type checking. Prefer narrowing over casts. Avoid `any`, non-null assertions, blanket lint exceptions, or ignored compiler errors. If an exception is necessary, limit it to one site and document the invariant that makes it safe.
 - Test observable results with independently derived expectations. Cover boundaries, partial evidence, rejected operations, and affected callers. Never generate a fixture's expected answer from the classifier under test. Keep the first failing case and seed; a retry cannot turn a failed gate into a pass.
 - Review behavior and expectation changes together. Record the exact tested revision and limitations in [the ledger](docs/progress.md).
-- Finish phases in order. At the end of each phase, ask a fresh GPT-6.2 Sol Max agent to review the tested revision against the acceptance criteria. Use GPT-6.2 Astra Max instead for phases 11, 20, 32, 42, and 49. Record the findings, fix material defects, and rerun affected checks before advancing. Explain any declined finding. An AI review cannot replace a required device observation or maintainer authorization.
+- Follow the plan's phase index. Complete Phase 11A after Phase 11 and before Phase 12. The pilot records technical checks, external trials, and the owner's decision separately. It adds no external trial requirement to the release gates.
+- At the end of each phase, ask a fresh GPT-6.2 Sol Max agent to review the tested revision against the acceptance criteria. Use GPT-6.2 Astra Max instead for phases 11, 20, 32, 42, and 49. Record the findings, fix material defects, and rerun affected checks before advancing. Explain any declined finding. An AI review cannot replace a required device observation or maintainer authorization.
 - Block the change for unauthorized acceptance, re-enabling distrusted authority, premature retirement, cross-account effects, successful replay, private-data leaks, silent truncation, false evidence claims, corrupt artifacts, or wrong material counts. Add a regression before closing the defect.
-- Keep commits small. Use a public-safe Git identity and no coauthor trailer. Do not commit either external brief, credentials, generated reports, or lab state. A local commit or configured remote is not approval to push or publish.
+- Keep commits small. Use a public-safe Git identity and no coauthor trailer. Do not commit external briefs or handoffs, credentials, generated reports, or lab state. A local commit or configured remote is not approval to push or publish.
 
 ## Run local checks
 
@@ -29,3 +30,18 @@ Build test fixtures from synthetic values. Keep the fixture workspace private an
 Policy source can import only policy and core. Reference RP source may use core, policy, and its own lab dependencies. Only tests may import fixtures.
 
 Expose public offline result types in `src/public-result.ts`. Across packages, reporting and the harness must use `import type` for these types. The harness may call the reference RP through `src/test-interface.ts`. Do not import a private implementation to reach either interface.
+
+## Use skills by task
+
+The implementation plan and these rules take precedence. Load only the guidance needed for the current work. A skill does not require a new audit, wider test run, architecture change, or dependency.
+
+| Skill | When to load it |
+| --- | --- |
+| TypeScript strict and expert | When designing types, validating inputs, or changing TypeScript. Keep the repo's strict settings and checks. |
+| Trail of Bits `property-based-testing` | When defining invariants, generating histories, or reducing a failure. Keep the first seed and an independent oracle. |
+| OpenAI `security-threat-model` | When adding or changing a trust boundary. Record assets, misuse, safeguards, and remaining risk. |
+| OpenAI `security-best-practices` | When a change needs language-specific security guidance. Read only relevant references. Do not start an unrelated audit. |
+| Supabase `supabase` | For the Phase 11A Auth mapping, supported version, and local smoke test. Keep the exporter outside the CLI. |
+| Supabase `supabase-postgres-best-practices` | For PostgreSQL queries, transactions, roles, or schemas. In Phase 11A use the read-only guidance; do not change the source database. |
+
+Do not install or load Google's Modern Web Guidance passkey skill before Phase 33. Use the current [W3C WebAuthn specification](https://www.w3.org/TR/webauthn-3/), [IANA COSE registry](https://www.iana.org/assignments/cose/cose.xhtml), and [COSE specification](https://www.rfc-editor.org/rfc/rfc9052.html) for protocol and cryptographic behavior. Use official implementation docs for version-specific behavior.

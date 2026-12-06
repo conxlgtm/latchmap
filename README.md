@@ -6,6 +6,8 @@
 
 The Phase 11 target is `latchmap assess --example twelve --policy examples/cutoff.json`. **The assessment command is not implemented yet.** The first fixture has 12 synthetic accounts, including a dormant account, an empty account, and an account with missing records. Every account needs an explanation; totals alone are not enough.
 
+After Phase 11, the [Phase 11A Supabase Auth pilot](docs/progress.md#phase-11a-supabase-auth-pilot) will test the same assessment on a sanitized export. The exporter will run separately. The CLI will still read local files only.
+
 | Outcome | What the reader can conclude |
 | --- | --- |
 | Can sign in directly | A verified target passkey or another eligible direct method works under the policy. Report these two groups separately. |
