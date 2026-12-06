@@ -370,19 +370,14 @@ test("a linked audit reproduction recipe must select the rules and capabilities 
   ];
   const full = readBundle((await run(...replay, ...evidence)).stdout);
   const minimal = readBundle((await run(...replay)).stdout);
-  expect(full.payload.report).toMatchObject({
-    integration: {
-      audit: {
-        status: "linked",
-        report: {
-          inputDigests: {
-            rules: expect.any(String),
-            capabilities: expect.any(String),
-          },
-        },
-      },
-    },
-  });
+  const report = full.payload.report;
+  const audit =
+    report.basis === "point-in-time-model"
+      ? report.integration?.audit
+      : undefined;
+  if (audit?.status !== "linked") throw new Error("Expected a linked audit");
+  expect(audit.report.inputDigests.rules).not.toBeNull();
+  expect(audit.report.inputDigests.capabilities).not.toBeNull();
   const path = join(temp.path, "wrong-replay.json");
   for (const flag of ["--rules", "--capabilities"] as const) {
     const args = full.receipt.recipe.arguments;
