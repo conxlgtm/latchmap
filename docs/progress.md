@@ -15,7 +15,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
-| 11A | Independent review held; evidence subject correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `a0fc202bba80bc3b119098185caa3452e20bd65d` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
+| 11A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `92a1672dc11eb9e05efb17f7e72cf8631f7bd988` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
 | 13 | | | | |
 | 14 | | | | |
@@ -67,8 +67,9 @@ The [operator guide and trial invitation](pilots/supabase.md) explain the source
 - **Auth observation:** The official Auth v2.198.0 binary at `387e91f37e00b64b9060352988066bbb685f6e45` created one ES256 credential in a separate disposable database and subsequently updated its last-use timestamp after sign-in. Chromium 156.0.8078.4 used a consented virtual CTAP2 authenticator. A dedicated role exported that row without treating the last-use column as proof. This verifies the local version and mapping, not hosted Auth, physical devices, or a live retirement.
 - **Guide timing:** After setup and build, the clean-checkout bundled report took 0.26 s. The seven-account export and private aggregate commands took 0.52 s and 0.24 s, respectively. These are local small-fixture timings, not scale or first-time installation benchmarks.
 - **Review correction:** Sol Max held `a0fc202bba80bc3b119098185caa3452e20bd65d`. A newly added proof record could name an unknown credential and pass validation if no row cited it. The enrichment check must resolve new evidence against the scoped account and the appropriate subject type before publication. Existing unrelated evidence in the original is preserved.
+- **Approval:** Sol Max approved `92a1672dc11eb9e05efb17f7e72cf8631f7bd988`. The clean checkout passed `pnpm check` (549 tests in 37 files), packed offline installation, and all three assessments of the preserved PostgreSQL export. Rejections leave the original unchanged, publish no file, and omit the subject alias. The PostgreSQL schema and live Auth checks ran at `123c4db4a7f4f8c6697b276d7a7ca01dead0c1d5`; the exporter is unchanged. At `a0fc202bba80bc3b119098185caa3452e20bd65d`, SIGINT during a blocked query exited 130 without a file or scratch; the server released the connection at its two-second lock timeout.
 - **Work carried forward:** Phase 21 extends the bounded, single-RP JSON path to streaming and larger imports. Phase 24 extends the partial-provider workflow beyond this one authorized Supabase mapping. No CSV, reconciliation, or multi-provider work moved forward.
-- **Product decision:** Technical review is pending. No external team has run or reviewed the pilot, and no invitations were sent. Recommend owner-led trials; demand remains unverified. External trials do not add a release gate.
+- **Product decision:** The technical gate passed. No external team has run or reviewed the pilot, and no invitations were sent. Recommend owner-led trials; demand remains unverified. Continue the implementation phases as directed. External trials do not add a release gate.
 
 ## Initial tabletop receipt
 
