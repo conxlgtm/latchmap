@@ -270,18 +270,8 @@ function simulationWaves(
         if (entry.threshold.result === "not-met") notMet++;
         if (run.firstFailedWave === index) firstFailed++;
       }
-      const continuation =
-        wave.continuation?.kind === "reviewed-schedule"
-          ? `Reviewed schedule: ${wave.continuation.review}`
-          : wave.continuation
-            ? "Counterfactual"
-            : "Not applicable";
       yield [
-        utcLabel(wave.at),
-        wave.stratum,
-        wave.action,
-        wave.pausePrompts ? "Yes" : "No",
-        continuation,
+        index + 1,
         `${range(admittedMin, admittedMax)} of ${wave.stratumAccounts}`,
         `${range(targetMin, targetMax)} of ${wave.threshold.total}`,
         wave.threshold.result === "not-applicable"
@@ -295,21 +285,40 @@ function simulationWaves(
     `${id}-waves`,
     "Rollout reviews",
     table(
-      "Scheduled rollout and review results",
+      "Scheduled rollout",
       [
+        "Wave",
         "Time (UTC)",
         "Stratum",
         "Action",
         "Prompts paused",
         "Continuation",
-        "Admitted accounts",
-        "Verified target accounts",
-        "Review result",
-        "First failed review (replicates)",
       ],
-      rows(),
-      [5, 6, 8],
-    ),
+      reference.waves.map((wave, index) => [
+        index + 1,
+        utcLabel(wave.at),
+        wave.stratum,
+        wave.action,
+        wave.pausePrompts ? "Yes" : "No",
+        wave.continuation?.kind === "reviewed-schedule"
+          ? `Reviewed schedule: ${wave.continuation.review}`
+          : wave.continuation
+            ? "Counterfactual"
+            : "Not applicable",
+      ]),
+    ) +
+      table(
+        "Rollout review results",
+        [
+          "Wave",
+          "Admitted accounts",
+          "Verified target accounts",
+          "Review result",
+          "First failed review (replicates)",
+        ],
+        rows(),
+        [1, 2, 4],
+      ),
     "h3",
   );
 }
@@ -458,16 +467,11 @@ function assumptionsDetails(assumptions: Assumptions): string {
     capabilities,
     granularity,
   } = assumptions;
-  function* rows(): Iterable<Row> {
-    for (const { id, profile } of [defaultProfile, ...strata]) {
-      yield [
-        id,
-        activityLabel(profile.activity),
-        enrollmentLabel(profile.enrollment),
-        recoveryLabel(profile.recovery),
-        percent(profile.independentDirectBps),
-      ];
-    }
+  function profileRow({ id, profile }: Assumptions["defaultProfile"]): Row {
+    return [
+      id,
+      `Returns: ${activityLabel(profile.activity)}. Enrollment: ${enrollmentLabel(profile.enrollment)}. Recovery: ${recoveryLabel(profile.recovery)}. Independent direct sign-in rate: ${percent(profile.independentDirectBps)}.`,
+    ];
   }
   return (
     facts([
@@ -494,14 +498,8 @@ function assumptionsDetails(assumptions: Assumptions): string {
     ]) +
     table(
       "Activity, enrollment, and recovery assumptions",
-      [
-        "Profile",
-        "Returns",
-        "Enrollment",
-        "Recovery",
-        "Independent direct sign-in rate",
-      ],
-      rows(),
+      ["Profile", "Model assumptions"],
+      [profileRow(defaultProfile), ...strata.map(profileRow)],
     ) +
     (outages.length
       ? table(
