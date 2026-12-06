@@ -177,6 +177,10 @@ test.each([
   ['{"kind":["inventory"]}', false],
   ['{"kind" "inventory"}', false],
   ['{"kind"::"inventory"}', false],
+  ['{"other"{},"kind":"inventory"}', false],
+  ['{"other":0, : "kind":"inventory"}', false],
+  ['{"other":0,// "kind":"inventory"\n "kind":"policy"}', false],
+  ['{"other":0,/*"kind":"inventory"*/"kind":"policy"}', false],
   ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
 ] as const)(
   "probes only the root kind across byte boundaries: %s",
