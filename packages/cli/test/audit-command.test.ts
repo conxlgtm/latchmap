@@ -383,6 +383,10 @@ test("competing mapped SQL declarations do not establish migration order across 
     "ALTER EXTENSION fixture_extension UPDATE;",
     "ALTER TABLE aux.parent ATTACH PARTITION public.synthetic_credentials DEFAULT;",
     "DROP TABLE aux.parent CASCADE;",
+    "ALTER TABLE IF EXISTS aux.parent ATTACH PARTITION public.synthetic_credentials DEFAULT;",
+    "ALTER TABLE ONLY aux.parent ALTER total TYPE numeric(10), DROP COLUMN related CASCADE;",
+    "IMPORT FOREIGN SCHEMA source FROM SERVER fixture INTO public;",
+    "SELECT signature_wire INTO TABLE public.synthetic_credentials FROM imported;",
   ]) {
     writeFileSync(second, statement);
     const changed = await assessPair();

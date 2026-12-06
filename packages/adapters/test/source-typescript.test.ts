@@ -376,6 +376,21 @@ test("strict directives keep block functions from shadowing later browser calls"
   });
 });
 
+test("a lexical declaration can prevent legacy block-function hoisting", () => {
+  const result = scan(
+    `{
+  { function navigator() {} }
+  let navigator;
+}
+${browserCall};`,
+    { language: "javascript" },
+  );
+  expect(result).toMatchObject({
+    observations: [{ value: [-7] }],
+    gaps: [],
+  });
+});
+
 test("does not resolve the browser global inside a merged namespace", () => {
   const browser =
     "navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7}]}});";
@@ -448,11 +463,29 @@ test.each([
   `navigator.credentials[("create")]`,
   `navigator[("credentials")][("create")]`,
   `navigator.credentials[method]`,
+  `navigator[key].create`,
 ])("reports computed member calls as uncovered: %s", (callee) => {
   const result = scan(`${callee}(${browserOptions});`);
   expect(result).toMatchObject({
     observations: [],
     gaps: [{ pattern: "webauthn-offers", reason: "unsupported-syntax" }],
+  });
+});
+
+test("an unknown member of the known server package cannot clear either pattern", () => {
+  const call = `api[method](${options});`;
+  expect(
+    scan(`import * as api from '@simplewebauthn/server';\n${call}`),
+  ).toMatchObject({
+    observations: [],
+    gaps: [
+      { pattern: "webauthn-offers", reason: "unsupported-syntax" },
+      { pattern: "verifier-allowlist", reason: "unsupported-syntax" },
+    ],
+  });
+  expect(scan(`import * as api from 'other';\n${call}`)).toEqual({
+    observations: [],
+    gaps: [],
   });
 });
 

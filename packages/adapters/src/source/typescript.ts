@@ -223,17 +223,11 @@ function enclosingScope(
 ): Scope {
   if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
     if (node.name) {
-      const outer = variableScope(scope);
-      const block = outer !== scope;
       bind(
         scope,
         node.name,
-        ts.isClassDeclaration(node) || (scope.strict && block)
-          ? lexical
-          : local,
+        ts.isClassDeclaration(node) || !scope.variable ? lexical : local,
       );
-      if (!scope.strict && block && ts.isFunctionDeclaration(node))
-        bind(outer, node.name);
     }
   } else if (ts.isEnumDeclaration(node)) {
     bind(scope, node.name);
@@ -327,7 +321,11 @@ function callSite(target: ts.Expression, scope: Scope): Site | undefined {
   if (access.name !== undefined && access.name !== "create") return undefined;
   const receiver = unwrap(access.base);
   const credentials = member(receiver);
-  if (credentials?.name !== "credentials") return undefined;
+  if (
+    !credentials ||
+    (credentials.name !== undefined && credentials.name !== "credentials")
+  )
+    return undefined;
   const owner = unwrap(credentials.base);
   const directOwner = ts.isIdentifier(owner) && owner.text === "navigator";
   const ownerAccess = member(owner);
@@ -365,6 +363,12 @@ function forEachCallSite(
   report: (pattern: ConfigPattern, kind: Site["kind"]) => void,
 ): boolean {
   let seen = 0;
+  function publish(pattern: ConfigPattern, kind: Site["kind"]): void {
+    const bit = pattern === "webauthn-offers" ? 1 : 2;
+    if ((seen & bit) !== 0) return;
+    seen |= bit;
+    report(pattern, kind);
+  }
   function visit(node: ts.Expression, indirect: boolean): void {
     charge();
     const expr = unwrap(node);
@@ -373,12 +377,20 @@ function forEachCallSite(
     if (ts.isFunctionLike(expr) || ts.isClassLike(expr)) return;
     const site = callSite(node, scope);
     if (site) {
-      const bit = site.pattern === "webauthn-offers" ? 1 : 2;
-      if ((seen & bit) === 0) {
-        seen |= bit;
-        report(site.pattern, indirect ? "unsupported" : site.kind);
-      }
+      publish(site.pattern, indirect ? "unsupported" : site.kind);
       return;
+    }
+    if (ts.isElementAccessExpression(expr)) {
+      const base = unwrap(expr.expression);
+      if (
+        ts.isIdentifier(base) &&
+        lookup(scope, base.text)?.kind === "namespace" &&
+        !ts.isStringLiteralLike(unwrap(expr.argumentExpression))
+      ) {
+        publish("webauthn-offers", "unsupported");
+        publish("verifier-allowlist", "unsupported");
+        return;
+      }
     }
     // A known API within an indirect callee is a gap, not a literal match.
     ts.forEachChild(expr, (child) => {
@@ -705,6 +717,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       }
   )[] = [];
   const varLists: { node: ts.VariableDeclarationList; scope: Scope }[] = [];
+  const legacyHoists: { name: ts.Identifier; enclosing: Scope }[] = [];
   const root = createScope(
     undefined,
     true,
@@ -726,6 +739,14 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     if (misplacedImport) return;
     charge();
     if (depth > maxDepth) throw new SourceScanLimit();
+    if (
+      ts.isFunctionDeclaration(node) &&
+      node.name &&
+      !outer.strict &&
+      !outer.variable &&
+      outer.parent
+    )
+      legacyHoists.push({ name: node.name, enclosing: outer.parent });
     // Body variables are not visible to parameter initializers.
     const scope =
       ts.isBlock(node) && parent && ts.isFunctionLike(parent)
@@ -787,6 +808,12 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
   }
   visit(file, root, 0);
   if (misplacedImport) return invalidSource(nodeSpan(misplacedImport));
+  // Annex B adds a legacy var binding only if it does not cross a lexical declaration.
+  for (const { name, enclosing } of legacyHoists) {
+    if (varConflict(enclosing, name)) continue;
+    const owner = variableScope(enclosing);
+    if (!owner.names.has(name.text)) bind(owner, name);
+  }
   // Check each var's hoisting path after all bindings are known.
   for (const { node, scope } of varLists) {
     for (const { name } of node.declarations) {

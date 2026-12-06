@@ -317,6 +317,38 @@ test.each([
   ],
   ["DROP TABLE aux.parent CASCADE;", "unsupported-syntax"],
   ["ALTER TABLE aux.parent DROP COLUMN related CASCADE;", "unsupported-syntax"],
+  [
+    "ALTER TABLE IF EXISTS aux.parent ATTACH PARTITION app.records DEFAULT;",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER TABLE IF EXISTS aux.parent DETACH PARTITION app.records;",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER TABLE ONLY aux.parent DROP COLUMN related CASCADE;",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER FOREIGN TABLE aux.parent DROP COLUMN related CASCADE;",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER TABLE aux.parent ALTER total TYPE numeric(10), DROP COLUMN related CASCADE;",
+    "unsupported-syntax",
+  ],
+  [
+    "IMPORT FOREIGN SCHEMA source FROM SERVER fixture INTO app;",
+    "unsupported-syntax",
+  ],
+  [
+    "SELECT payload INTO TABLE app.records FROM imported;",
+    "unsupported-syntax",
+  ],
+  [
+    "WITH available AS (SELECT 1) SELECT * INTO TABLE app.records FROM available;",
+    "unsupported-syntax",
+  ],
   ["DROP TABLE known, catalog.app.records.extra;", "parse-error"],
 ])(
   "withholds limits when selected DDL has unknown table scope: %s",

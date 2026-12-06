@@ -464,13 +464,33 @@ function parseStatement(
   readonly createsTable?: true;
   readonly reason?: Reason;
 } {
-  const cursor = new Cursor(tokens, 1, tokens.length);
   const create = word(first, "create");
   const alter = word(first, "alter");
   const drop = word(first, "drop");
-  if (word(first, "do") || word(first, "execute") || word(first, "call"))
+  if (
+    word(first, "do") ||
+    word(first, "execute") ||
+    word(first, "call") ||
+    word(first, "import")
+  )
     return unscopedChange;
-  if (!create && !alter && !drop) return { changes: [] };
+  if (!create && !alter && !drop)
+    return (word(first, "select") || word(first, "with")) &&
+      tokens.some((token) => token.depth === 0 && word(token, "into"))
+      ? unscopedChange
+      : { changes: [] };
+  // Inspect the whole statement before a modifier or unknown clause can stop parsing.
+  if (
+    tokens.some(
+      (token, index) =>
+        token.depth === 0 &&
+        (word(token, "cascade") ||
+          ((word(token, "attach") || word(token, "detach")) &&
+            word(tokens[index + 1], "partition"))),
+    )
+  )
+    return unscopedChange;
+  const cursor = new Cursor(tokens, 1, tokens.length);
   let special =
     (create &&
       (cursor.takeWord("temp") ||
@@ -514,10 +534,9 @@ function parseStatement(
       if (!next) return { changes: [], ...malformed };
       changes.push(blocker("physical" in next ? next.physical : next));
     }
-    const cascade = cursor.takeWord("cascade");
-    if (!cascade) cursor.takeWord("restrict");
+    cursor.takeWord("restrict");
     if (cursor.token) return { changes: [], ...malformed };
-    return cascade ? unscopedChange : { changes, ...unsupported };
+    return { changes, ...unsupported };
   }
   if (alter && cursor.takeWord("rename")) {
     if (cursor.takeWord("to")) {
