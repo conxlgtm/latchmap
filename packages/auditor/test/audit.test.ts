@@ -228,13 +228,39 @@ test("rule, scope, and evidence order do not depend on input order", () => {
     ["DATA-CONFIG", "a", "configuration_registration_registration-offers"],
     ["DATA-CONFIG", "z", "configuration_registration_registration-offers"],
     ["DATA-ROSTER", null, "omitted-roster-accounts"],
-    ["DATA-SOURCE", "a", "source-a-source-verifier-allowlist"],
-    ["DATA-SOURCE", "a", "source-a-source-webauthn-offers"],
+    ["DATA-SOURCE", "a", "source-pattern-verifier-allowlist-a-source"],
+    ["DATA-SOURCE", "a", "source-pattern-webauthn-offers-a-source"],
   ]);
   expect(result.outcomes[0]?.evidence.map(({ id }) => id)).toEqual([
     "current",
     "cap-a",
     "cap-b",
+  ]);
+});
+
+test("source conditions distinguish a file alias from a pattern on a shorter alias", () => {
+  const result = report({
+    environment: {
+      ...environment,
+      components: [component("a", "authentication")],
+      sources: [
+        { id: "app-length-guard", component: "a", language: "typescript" },
+        {
+          id: "app",
+          component: "a",
+          language: "typescript",
+          patterns: ["length-guard"],
+        },
+      ],
+    },
+  });
+  expect(
+    result.outcomes
+      .filter(({ rule }) => rule === "DATA-SOURCE")
+      .map(({ condition, status }) => [condition, status]),
+  ).toEqual([
+    ["source-file-app-length-guard", "not-applicable"],
+    ["source-pattern-length-guard-app", "not-evaluated"],
   ]);
 });
 

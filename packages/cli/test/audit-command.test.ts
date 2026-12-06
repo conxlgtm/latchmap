@@ -249,16 +249,18 @@ test("competing mapped SQL declarations do not establish migration order across 
     }),
     { mode: 0o600 },
   );
-  const result = report(
-    await audit(
-      "--environment",
-      manifest,
-      "--source",
-      `example-ddl=${first}`,
-      "--source",
-      `second-ddl=${second}`,
-    ),
-  );
+  const assessPair = async () =>
+    report(
+      await audit(
+        "--environment",
+        manifest,
+        "--source",
+        `example-ddl=${first}`,
+        "--source",
+        `second-ddl=${second}`,
+      ),
+    );
+  const result = await assessPair();
   expect(
     result.sources.map((entry) =>
       entry.state === "inspected" ? entry.patterns[0] : null,
@@ -283,16 +285,7 @@ test("competing mapped SQL declarations do not establish migration order across 
     second,
     "ALTER TABLE public.synthetic_credentials ALTER signature_wire TYPE text;\n",
   );
-  const withUnsupported = report(
-    await audit(
-      "--environment",
-      manifest,
-      "--source",
-      `example-ddl=${first}`,
-      "--source",
-      `second-ddl=${second}`,
-    ),
-  );
+  const withUnsupported = await assessPair();
   expect(withUnsupported.sources).toMatchObject([
     {
       patterns: [
@@ -313,6 +306,38 @@ test("competing mapped SQL declarations do not establish migration order across 
       ],
     },
   ]);
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...environment,
+      sources: [
+        ddl,
+        { id: "second-ddl", component: ddl.component, language: "postgresql" },
+      ],
+    }),
+  );
+  writeFileSync(
+    second,
+    "ALTER TABLE synthetic_credentials DROP COLUMN signature_wire;\n",
+  );
+  const withoutSelector = await assessPair();
+  expect(withoutSelector.sources[0]).toMatchObject({
+    patterns: [
+      {
+        status: "uncovered",
+        matches: 0,
+        gaps: [{ reason: "ambiguous-order" }],
+      },
+    ],
+  });
+  writeFileSync(
+    second,
+    "ALTER TABLE other.synthetic_credentials DROP COLUMN signature_wire;\n",
+  );
+  const separateSchema = await assessPair();
+  expect(separateSchema.sources[0]).toMatchObject({
+    patterns: [{ status: "matched", matches: 1, gaps: [] }],
+  });
 });
 
 test("oversized sources and links escaping the selected directory do not publish", async () => {

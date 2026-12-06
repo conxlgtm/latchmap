@@ -106,7 +106,9 @@ CREATE RULE r AS ON INSERT TO other DO ALSO (SELECT 'irrelevant;'; SELECT 1);
 CREATE TABLE records (unused text DEFAULT E'literal \';', payload varchar(6));`;
   const result = inspect(text);
   expect(result.observations).toMatchObject([{ limit: 6 }]);
-  expect(result.gaps).toEqual([]);
+  expect(result.gaps).toMatchObject([
+    { reason: "unsupported-syntax", span: { startLine: 6 } },
+  ]);
 });
 
 test.each([
@@ -139,7 +141,22 @@ test.each(["0", "10485761", "9007199254740993"])(
   (width) => {
     const result = inspect(`CREATE TABLE records (payload varchar(${width}));`);
     expect(result.observations).toEqual([]);
-    expect(result.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+    expect(result.gaps).toMatchObject([{ reason: "parse-error" }]);
+  },
+);
+
+test.each([
+  ["varchar(0)", "parse-error"],
+  ["varchar(width)", "dynamic-value"],
+  ["text(32)", "unsupported-syntax"],
+] as const)(
+  "withholds a mapped column when a sibling modifier is %s",
+  (type, reason) => {
+    const result = inspect(
+      `CREATE TABLE records (payload varchar(64), unmapped ${type});`,
+    );
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([{ reason }]);
   },
 );
 

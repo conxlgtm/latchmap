@@ -301,7 +301,11 @@ function relation(cursor: Cursor): Relation | undefined {
 
 type Width =
   | { readonly limit: number }
-  | { readonly reason: "unsupported-syntax" | "dynamic-value" };
+  | {
+      readonly reason: "unsupported-syntax" | "dynamic-value";
+      readonly unknownModifier?: true;
+    };
+type Mutation = (relation: Relation | null, column: string | null) => void;
 interface Change extends Range {
   readonly relation: Relation;
   readonly column: string | null;
@@ -318,6 +322,7 @@ function columnType(cursor: Cursor): (Width & Range) | undefined {
   if (first.kind === "word" && nonNames.has(first.value)) return undefined;
   cursor.i++;
   let variable = word(first, "varchar");
+  let character = variable || word(first, "character") || word(first, "char");
   if (word(first, "character") || word(first, "char")) {
     variable = cursor.takeWord("varying") && word(first, "character");
   } else if (word(first, "double") && !cursor.takeWord("precision")) {
@@ -326,6 +331,7 @@ function columnType(cursor: Cursor): (Width & Range) | undefined {
   while (cursor.takeSymbol(".")) {
     if (cursor.takeName() === undefined) return undefined;
     variable = false;
+    character = false;
   }
 
   let width: Width = unsupported;
@@ -335,24 +341,21 @@ function columnType(cursor: Cursor): (Width & Range) | undefined {
     const firstArg = cursor.i;
     const close = cursor.close(open.depth, ")");
     if (close === firstArg || !cursor.takeSymbol(")")) return undefined;
-    if (variable) {
-      if (arg?.kind === "integer" && close === firstArg + 1) {
-        const limit = Number(arg.value);
-        if (
-          Number.isSafeInteger(limit) &&
-          limit > 0 &&
-          limit <= maxVarcharWidth
-        )
-          width = { limit };
-      } else {
-        width = { reason: "dynamic-value" };
-      }
+    if (!character) {
+      width = { ...unsupported, unknownModifier: true };
+    } else if (arg?.kind === "integer" && close === firstArg + 1) {
+      const limit = Number(arg.value);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > maxVarcharWidth)
+        return undefined;
+      if (variable) width = { limit };
+    } else {
+      width = { reason: "dynamic-value", unknownModifier: true };
     }
   }
   while (cursor.takeSymbol("[")) {
     if (cursor.token?.kind === "integer") cursor.i++;
     if (!cursor.takeSymbol("]")) return undefined;
-    width = unsupported;
+    if ("limit" in width) width = unsupported;
   }
   return {
     ...width,
@@ -451,6 +454,8 @@ function parseStatement(
   const create = word(first, "create");
   const alter = word(first, "alter");
   const drop = word(first, "drop");
+  if (word(first, "do") || word(first, "execute") || word(first, "call"))
+    return { changes: [], ...unsupported };
   if (!create && !alter && !drop) return { changes: [] };
   let special =
     create &&
@@ -458,6 +463,7 @@ function parseStatement(
       cursor.takeWord("temporary") ||
       cursor.takeWord("unlogged") ||
       cursor.takeWord("foreign"));
+  if (word(cursor.token, "schema")) return { changes: [], ...unsupported };
   if (!cursor.takeWord("table")) return { changes: [] };
   if (cursor.takeWord("if")) {
     if ((create && !cursor.takeWord("not")) || !cursor.takeWord("exists")) {
@@ -475,7 +481,9 @@ function parseStatement(
     width: unsupported,
     ...range,
   });
-  const uncertain = (reason: "unsupported-syntax" | "parse-error") => ({
+  const uncertain = (
+    reason: "unsupported-syntax" | "parse-error" | "dynamic-value",
+  ) => ({
     reason,
     changes: reason === "parse-error" ? [] : [blocker(target)],
   });
@@ -618,6 +626,7 @@ function parseStatement(
     }
     const type = columnType(item);
     if (!type) return uncertain("parse-error");
+    if ("reason" in type && type.unknownModifier) return uncertain(type.reason);
     const reason = create
       ? simpleConstraints(item)
       : item.token
@@ -641,7 +650,10 @@ function parseStatement(
   return { changes };
 }
 
-export function inspectPostgres(input: SourceScanInput): SourceScan {
+export function inspectPostgres(
+  input: SourceScanInput,
+  onMutation?: Mutation,
+): SourceScan {
   if (!input.patterns.includes(pattern)) return { observations: [], gaps: [] };
   if (input.text.length > 2 * 1024 * 1024) throw new SourceScanLimit();
   const bindings = input.fields.flatMap((field) =>
@@ -676,7 +688,10 @@ export function inspectPostgres(input: SourceScanInput): SourceScan {
       const result = parseStatement(tokens, first, last);
       if (result.reason)
         addGap(result.reason, { start: first.start, end: last.end });
+      if (result.reason && result.changes.length === 0)
+        onMutation?.(null, null);
       for (const change of result.changes) {
+        onMutation?.(change.relation, change.column);
         let bound = false;
         const { schema, table } = change.relation;
         const candidates = byTable.get(table);
@@ -706,6 +721,7 @@ export function inspectPostgres(input: SourceScanInput): SourceScan {
     });
   } catch (error) {
     if (!(error instanceof SqlFault)) throw error;
+    onMutation?.(null, null);
     return {
       observations: [],
       gaps: [

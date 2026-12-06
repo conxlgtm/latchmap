@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | | | | |
+| 28 | In review | Implementing assistant; independent review pending | `558aa3e2b1608c925e4781d20c14fad1212c6c85` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -527,3 +527,19 @@ All 11 exact sizes passed one unit below and at their inclusive limit. All 11 pr
 The first review held `7aac0ac80a30e98340dfb807254d79d1d75a6dc5`. The repairs prevent a partial envelope measurement from proving fit or fixed-width undersize, retain competing known limits even when another limit is null, and keep incomplete component scope visible after a field passes. Five original CLI reports matched after the repairs. Three extra CLI runs exercised the repaired cases. Inputs stayed unchanged, outputs had mode `0600`, and the socket traces were empty. Actual RP and database round trips remain in Phase 41.
 
 Exact revision `cf46898e744394dbb86f6778b12087df2964501a` passed `pnpm check` (1,059 tests, 74 files) and `pnpm test:compat:offline`. Focused run: 90 tests in five files. Package SHA-256: `75b8271f3c4fcd30ead18ef24601d956d4d8654a614b052108ed01ac3ed495af`. A fresh independent Sol Max reviewer approved the repaired revision.
+
+## Phase 28 selected source inspection
+
+The [source inspection](file-contracts.md#selected-source-inspection) parses only explicitly selected JS, TS and PostgreSQL files. It records the file alias, digest and spans, not host paths or snippets. It does not load a project or resolve imports. Code and SQL are never executed.
+
+| Labeled synthetic inputs | Expected | Observed |
+| --- | --- | --- |
+| Direct library and browser offers; verifier allowlist | Three literal matches | Three matches |
+| Mapped byte guard; mapped SQL `CREATE` and `ALTER` | Three literal matches | Three matches |
+| Comments and unrelated object literals | Two negatives | No matches |
+| Computed values, spreads, malformed TS, competing SQL, unknown column type and invalid UTF-8 | Six uncovered | Six gaps, no matches |
+| Direct offer in a file with an inert side-effect marker | One match; no execution | One match; no marker |
+
+All 15 labels agreed. Three extra runs rejected a symbolic link, an oversized file and an over-deep path without publication. The traced runs used private `0600` outputs, left input digests unchanged and made no network calls. The no-color PTY displayed the scope and coverage denominator. This worksheet measures only the named examples, not general parser accuracy. Aliases, dynamic expressions, search paths, migration order and deployed limits need separate evidence.
+
+Exact revision `558aa3e2b1608c925e4781d20c14fad1212c6c85` passed `pnpm check` (1,157 tests, 76 files) and `pnpm test:compat:offline`. Tarball SHA-256: `6bdb03ada6b2a4bba3f03bfcb33f5e39b982ebe821d036b1acfb9e7857391a33`. The first candidate gate caught a format error; the corrected revision passed both checks. Independent Sol Max review is pending.

@@ -154,6 +154,8 @@ function enclosingScope(node: ts.Node, scope: Scope, sloppy: boolean): Scope {
     if (node.name) bind(scope, node.name);
   } else if (ts.isModuleBlock(node) || ts.isClassStaticBlockDeclaration(node)) {
     scope = createScope(scope, true);
+    // Namespace declarations can merge with other blocks or files.
+    if (ts.isModuleBlock(node)) scope.dynamic = true;
   } else if (
     ts.isBlock(node) ||
     ts.isCaseBlock(node) ||
@@ -207,6 +209,13 @@ interface Site {
 
 function callSite(target: ts.Expression, scope: Scope): Site | undefined {
   const expression = unwrap(target);
+  if (
+    ts.isBinaryExpression(expression) &&
+    expression.operatorToken.kind === ts.SyntaxKind.CommaToken
+  ) {
+    const last = callSite(expression.right, scope);
+    return last && { pattern: last.pattern, kind: "unsupported" };
+  }
   if (ts.isIdentifier(expression)) {
     const binding = lookup(scope, expression.text);
     const pattern = binding?.pattern ?? configPattern(expression.text);
@@ -530,6 +539,11 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     readonly parseDiagnostics: readonly ts.Diagnostic[];
   };
   const first = parseDiagnostics[0];
+  function invalidSource(safeSpan: SourceGap["span"]): SourceScan {
+    for (const pattern of patterns)
+      gaps.push({ pattern, reason: "parse-error", span: safeSpan });
+    return { observations, gaps };
+  }
   if (first) {
     const { start, length } = first;
     const safeSpan =
@@ -540,9 +554,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       start + length <= input.text.length
         ? span(start, start + length)
         : null;
-    for (const pattern of patterns)
-      gaps.push({ pattern, reason: "parse-error", span: safeSpan });
-    return { observations, gaps };
+    return invalidSource(safeSpan);
   }
 
   const fields = new Map<string, IdentifierField | null>();
@@ -574,14 +586,29 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
   const root = createScope(undefined, true);
   const sloppy = !ts.isExternalModule(file);
   let count = 0;
+  let misplacedImport: ts.ImportDeclaration | undefined;
   function charge(): void {
     if (++count > maxNodes) throw new SourceScanLimit();
   }
-  function visit(node: ts.Node, outer: Scope, depth: number): void {
+  function visit(
+    node: ts.Node,
+    outer: Scope,
+    depth: number,
+    parent?: ts.Node,
+  ): void {
+    if (misplacedImport) return;
     charge();
     if (depth > maxDepth) throw new SourceScanLimit();
-    const scope = enclosingScope(node, outer, sloppy);
+    // Body variables are not visible to parameter initializers.
+    const scope =
+      ts.isBlock(node) && parent && ts.isFunctionLike(parent)
+        ? createScope(outer, true)
+        : enclosingScope(node, outer, sloppy);
     if (ts.isImportDeclaration(node)) {
+      if (parent !== file && !(parent && ts.isModuleBlock(parent))) {
+        misplacedImport = node;
+        return;
+      }
       bindImport(scope, node);
     } else if (ts.isCatchClause(node) && node.variableDeclaration) {
       bind(scope, node.variableDeclaration.name);
@@ -613,9 +640,10 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       if (expression)
         candidates.push({ kind: "alias", node: expression, scope });
     }
-    ts.forEachChild(node, (child) => visit(child, scope, depth + 1));
+    ts.forEachChild(node, (child) => visit(child, scope, depth + 1, node));
   }
   visit(file, root, 0);
+  if (misplacedImport) return invalidSource(nodeSpan(misplacedImport));
 
   function reserve(): void {
     if (gaps.length + observations.length >= maxResults)

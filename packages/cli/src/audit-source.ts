@@ -37,8 +37,17 @@ const sourceExtensions: Readonly<
 const maxSourceBytes = 16 * 1024 * 1024;
 const maxFileBytes = 2 * 1024 * 1024;
 const maxPathDepth = 32;
+const maxSqlMutations = 1024;
 const maxScanItems = 4096;
 const decoder = new TextDecoder("utf-8", { fatal: true });
+
+interface SqlMutations {
+  readonly tables: ReadonlyMap<
+    string,
+    ReadonlyMap<string | null, ReadonlySet<string | undefined>>
+  >;
+  readonly unscoped: boolean;
+}
 
 interface InspectedFile {
   readonly declaration: AuditSourceSelection;
@@ -47,6 +56,7 @@ interface InspectedFile {
   readonly sha256: string;
   readonly patterns: readonly AuditSourcePattern[];
   readonly scan: SourceScan | null;
+  readonly sqlMutations?: SqlMutations;
   readonly ambiguous: Set<SourceObservation>;
 }
 
@@ -88,56 +98,81 @@ async function inspect(
     patterns,
     fields: declaration.fields ?? [],
   };
+  if (declaration.language === "postgresql") {
+    const tables = new Map<
+      string,
+      Map<string | null, Set<string | undefined>>
+    >();
+    let unscoped = false;
+    let count = 0;
+    const scan = inspectPostgres(input, (relation, column) => {
+      if (!relation) {
+        unscoped = true;
+        return;
+      }
+      let columns = tables.get(relation.table);
+      if (!columns) {
+        columns = new Map<string | null, Set<string | undefined>>();
+        tables.set(relation.table, columns);
+      }
+      let schemas = columns.get(column);
+      if (!schemas) {
+        schemas = new Set<string | undefined>();
+        columns.set(column, schemas);
+      }
+      if (schemas.has(relation.schema)) return;
+      if (++count > maxSqlMutations) throw new SourceScanLimit();
+      schemas.add(relation.schema);
+    });
+    return { ...artifact, scan, sqlMutations: { tables, unscoped } };
+  }
   // Load the compiler only for a selected JS or TS file.
-  const parse =
-    declaration.language === "postgresql"
-      ? inspectPostgres
-      : (await import("@latchmap/adapters/source-typescript"))
-          .inspectTypescript;
-  return { ...artifact, scan: parse(input) };
+  const { inspectTypescript } =
+    await import("@latchmap/adapters/source-typescript");
+  return { ...artifact, scan: inspectTypescript(input) };
 }
 
 function findAmbiguousColumns(files: ReadonlyMap<string, InspectedFile>): void {
-  type Candidate = {
-    file: InspectedFile;
-    schema: string | undefined;
-    observation: SourceObservation | null;
-  };
-  const columns = new Map<string, Candidate[]>();
-  for (const file of files.values()) {
-    if (!file.patterns.includes("postgres-column")) continue;
-    const uncovered =
-      !file.scan ||
-      file.scan.gaps.some(({ pattern }) => pattern === "postgres-column");
-    const observations = new Map<string, SourceObservation>();
-    for (const item of file.scan?.observations ?? [])
-      if (item.kind === "schema-limit" && item.pattern === "postgres-column")
-        observations.set(item.field, item);
-    for (const binding of file.declaration.fields ?? []) {
-      if (binding.kind !== "column") continue;
-      const observation = observations.get(binding.field) ?? null;
-      if (!observation && !uncovered) continue;
-      const key = `${file.component.id}:${binding.table}:${binding.column}`;
-      const group = columns.get(key);
-      const candidate = { file, schema: binding.schema, observation };
-      if (group) group.push(candidate);
-      else columns.set(key, [candidate]);
-    }
+  function matchesSchema(
+    schemas: ReadonlySet<string | undefined> | undefined,
+    schema: string | undefined,
+  ) {
+    return (
+      schemas !== undefined &&
+      (schema === undefined || schemas.has(undefined) || schemas.has(schema))
+    );
   }
-  // File order and the search path do not establish applied schema state.
-  for (const group of columns.values()) {
-    for (const { file, schema, observation } of group) {
+  for (const file of files.values()) {
+    for (const observation of file.scan?.observations ?? []) {
       if (
-        observation &&
-        group.some(
-          (other) =>
-            other.file !== file &&
-            (schema === undefined ||
-              other.schema === undefined ||
-              other.schema === schema),
-        )
+        observation.kind !== "schema-limit" ||
+        observation.pattern !== "postgres-column"
       )
-        file.ambiguous.add(observation);
+        continue;
+      const binding = file.declaration.fields?.find(
+        ({ field }) => field === observation.field,
+      );
+      if (!binding || binding.kind !== "column") continue;
+      for (const other of files.values()) {
+        if (
+          other === file ||
+          other.component.id !== file.component.id ||
+          other.declaration.language !== "postgresql"
+        )
+          continue;
+        const otherMutations = other.sqlMutations;
+        const columns = otherMutations?.tables.get(binding.table);
+        // Unqualified names can refer to the same column under a search path.
+        if (
+          !other.scan ||
+          otherMutations?.unscoped ||
+          matchesSchema(columns?.get(null), binding.schema) ||
+          matchesSchema(columns?.get(binding.column), binding.schema)
+        ) {
+          file.ambiguous.add(observation);
+          break;
+        }
+      }
     }
   }
 }

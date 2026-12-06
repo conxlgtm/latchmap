@@ -221,6 +221,65 @@ ${browser}`;
   ]);
 });
 
+test("a malformed block import invalidates otherwise recognizable source", () => {
+  const malformed = `${serverImport}
+generateRegistrationOptions(${options});
+if (enabled) {
+  import { verifyRegistrationResponse } from '@simplewebauthn/server';
+  verifyRegistrationResponse(${options});
+}`;
+  const result = scan(malformed);
+  expect(result.observations).toEqual([]);
+  expect(
+    result.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+  ).toEqual(Array.from({ length: 3 }, () => ["parse-error", 4]));
+});
+
+test("does not resolve the browser global inside a merged namespace", () => {
+  const browser =
+    "navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7}]}});";
+  const result = scan(`namespace Box { export const navigator = local; }
+namespace Box { ${browser} }
+${browser}`);
+  expect(result.observations.map(({ span }) => span.startLine)).toEqual([3]);
+  expect(result.gaps).toMatchObject([
+    {
+      pattern: "webauthn-offers",
+      reason: "unsupported-syntax",
+      span: { startLine: 2 },
+    },
+  ]);
+});
+
+test("keeps body variables separate from default parameter initializers", () => {
+  const result = scan(`const credential = outerValue;
+function inspect(value = (() => { if (credential.byteLength > 16) throw 0; })()) {
+  var credential = bodyValue;
+  if (credential.byteLength > 32) throw 0;
+}`);
+  expect(result.observations).toEqual([]);
+  expect(
+    result.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+  ).toEqual([
+    ["unbound-field", 2],
+    ["unbound-field", 4],
+  ]);
+});
+
+test("a comma-wrapped verifier call is uncovered", () => {
+  const result = scan(
+    `${serverImport}\n(0, verifyRegistrationResponse)(${options});`,
+  );
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([
+    {
+      pattern: "verifier-allowlist",
+      reason: "unsupported-syntax",
+      span: { startLine: 2 },
+    },
+  ]);
+});
+
 test("reports exact size limits with manifest-compatible units and constraints", () => {
   const found = scan(`function check(credential: Uint8Array, encoded: string) {
   if (credential.byteLength > 1_024) { throw new Error('too large'); }

@@ -34,7 +34,7 @@ function evaluate({ input: { environment, sourceReviews } }: AuditContext) {
     if (patterns.length === 0) {
       checks.push(
         notApplicable(
-          { component, condition: `source-${id}`, requiredFacts },
+          { component, condition: `source-file-${id}`, requiredFacts },
           "No supported pattern applies to this declaration.",
         ),
       );
@@ -44,7 +44,7 @@ function evaluate({ input: { environment, sourceReviews } }: AuditContext) {
     for (const pattern of patterns) {
       const target = {
         component,
-        condition: `source-${id}-${pattern}`,
+        condition: `source-pattern-${pattern}-${id}`,
         requiredFacts,
       };
       const result = reviewed?.find((item) => item.pattern === pattern);
