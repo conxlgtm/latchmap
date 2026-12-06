@@ -158,6 +158,67 @@ test("stores a pending key first, then proves it, and keeps modeled evidence out
     buckets: { T: 1, O: 0 },
     pendingProof: 0,
   });
+  const startMetrics = view(run.views, start).metrics;
+  expect(startMetrics).toMatchObject({
+    included: 1,
+    targetCoverage: { numerator: 0, denominator: 1, unknownOutcomes: 0 },
+    retireNow: { buckets: { N: 1 } },
+    transitions: { O: { N: 1 } },
+    directLoss: { certain: 1, possible: 0, withoutDirect: { min: 1, max: 1 } },
+    qualifyingVerification: { importedSyntheticPaths: 1, modeledPaths: 0 },
+  });
+  expect(startMetrics.reasons.retireNow).toContainEqual({
+    code: "REFUSED_ALGORITHM",
+    status: "no",
+    accounts: 1,
+  });
+  const completion = view(run.views, proven);
+  expect(completion.metrics).toMatchObject({
+    activity: { recentlyActive: 1, device: { supported: 1 } },
+    targetCoverage: { numerator: 1, denominator: 1, unknownOutcomes: 0 },
+    targetPaths: {
+      existing: 0,
+      modeledReplacements: 1,
+      both: 0,
+      accountsWithFirstNewProof: 1,
+      mappedReplacementRows: 1,
+      distinctMappedSources: 1,
+    },
+    campaign: {
+      alreadyTarget: 0,
+      newlyQualified: 1,
+      netTargetChange: 1,
+      gainsRetainedUnderRefusal: { numerator: 1, denominator: 1 },
+    },
+    qualifyingVerification: { importedSyntheticPaths: 0, modeledPaths: 2 },
+  });
+  expect(completion.progress).toMatchObject({ persisted: 1, proved: 1 });
+  expect(view(run.views, first).progress).toMatchObject({
+    persisted: 1,
+    proved: 0,
+  });
+  for (const point of run.views) {
+    expect(
+      Object.values(point.buckets).reduce((total, value) => total + value, 0),
+    ).toBe(1);
+    expect(
+      Object.values(point.metrics.retireNow.buckets).reduce(
+        (total, value) => total + value,
+        0,
+      ),
+    ).toBe(1);
+    expect(
+      Object.values(point.metrics.active.current.buckets).reduce(
+        (total, value) => total + value,
+        0,
+      ),
+    ).toBe(point.metrics.activity.recentlyActive);
+    expect(
+      Object.values(point.metrics.transitions)
+        .flatMap((row) => Object.values(row))
+        .reduce((total, value) => total + value, 0),
+    ).toBe(1);
+  }
   expect(view(run.views, cutoffAt, "after-boundary").buckets.T).toBe(1);
   expect(run.counts).toEqual({
     returns: 1,
@@ -183,6 +244,185 @@ test("stores a pending key first, then proves it, and keeps modeled evidence out
     { at: proven, reason: "PROOF_STORED" },
   ]);
   expect(JSON.stringify(input.population)).toBe(original);
+});
+
+test("the noon cutoff reconciles the paired view before the boundary and the actual view after it", () => {
+  const noon = "2027-02-01T12:00:00.000Z";
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...baselineProfile,
+          activity: { kind: "never" },
+          enrollment: { mode: "disabled" },
+        },
+        policy: {
+          ...cutoff,
+          revisions: cutoff.revisions.map((row) =>
+            row.id === "r2" ? { ...row, effective: noon } : row,
+          ),
+        },
+        scenario: {
+          strategy: { kind: "no-change" },
+          rollout: [],
+          observe: [noon],
+        },
+      }),
+    ),
+  );
+  const before = view(run.views, noon, "before-boundary");
+  const after = view(run.views, noon, "after-boundary");
+  expect(before.evaluatesAt).toBe("2027-02-01T11:59:59.999Z");
+  expect(before.metrics).toMatchObject({
+    transitions: { O: { N: 1 } },
+    directLoss: { certain: 1 },
+    sources: {
+      registered: 1,
+      allowedByPolicy: { yes: 1 },
+      reachability: { yes: 1 },
+      solelyDependent: 1,
+    },
+  });
+  expect(after.metrics).toMatchObject({
+    transitions: { N: { N: 1 } },
+    directLoss: { certain: 0, alreadyWithoutDirect: 1 },
+    campaign: { baselineTransitions: { O: { N: 1 } } },
+    sources: {
+      registered: 1,
+      allowedByPolicy: { no: 1 },
+      reachability: { yes: 1 },
+      solelyDependent: 0,
+    },
+  });
+});
+
+test("first target coverage attainment remains distinct from sustained attainment after proof expires", () => {
+  const ageMs = 15 * 86_400_000;
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        policy: {
+          ...cutoff,
+          profiles: cutoff.profiles.map((profile) => ({
+            ...profile,
+            requirements: {
+              ...profile.requirements,
+              authenticate: {
+                ...profile.requirements.authenticate,
+                maxAgeMs: ageMs,
+              },
+            },
+          })),
+        },
+        scenario: {
+          goal: {
+            metric: "targetCoverage",
+            basisPoints: 10000,
+            denominator: "snapshotAccounts",
+          },
+        },
+      }),
+    ),
+  );
+  expect(run.goal.first).toEqual({
+    status: "reached",
+    at: proven,
+    phase: "observation",
+    earlierUncertain: false,
+  });
+  expect(run.goal.sustained.status).toBe("not-reached-by-end");
+  expect(view(run.views, cutoffAt).metrics.targetCoverage).toMatchObject({
+    numerator: 0,
+    denominator: 1,
+    unknownOutcomes: 0,
+  });
+  expect(view(run.views, cutoffAt).metrics.targetPaths).toMatchObject({
+    accountsWithFirstNewProof: 1,
+    modeledReplacements: 0,
+  });
+});
+
+test("a restored existing target and a newly proved replacement share one account bucket", () => {
+  const initial = cutoff.revisions[0];
+  const final = cutoff.revisions[1];
+  const existing = template.credentials.find((row) => row.alg === -257);
+  if (!initial || !final || !existing)
+    throw new Error("Missing the known policies and existing target");
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        population: {
+          ...small,
+          accountTotal: 1,
+          strata: [
+            {
+              ...template,
+              count: 1,
+              credentials: [source, existing],
+              methods: [],
+            },
+          ],
+        },
+        policy: {
+          ...cutoff,
+          revisions: [
+            { ...initial, authenticate: [-7] },
+            { ...initial, id: "restore-target", effective: proven },
+            final,
+          ],
+        },
+      }),
+    ),
+  );
+  expect(
+    view(run.views, proven, "after-boundary").metrics.targetPaths,
+  ).toMatchObject({
+    existing: 1,
+    modeledReplacements: 0,
+    both: 0,
+  });
+  expect(view(run.views, proven)).toMatchObject({
+    buckets: { T: 1, O: 0 },
+    metrics: {
+      targetCoverage: { numerator: 1, denominator: 1 },
+      targetPaths: {
+        existing: 1,
+        modeledReplacements: 1,
+        both: 1,
+        accountsWithFirstNewProof: 1,
+      },
+    },
+  });
+});
+
+test("a zero population has no denominator or goal attainment", () => {
+  const [run] = simulate(
+    fixture({
+      population: { ...small, accountTotal: 0, strata: [] },
+      trace: false,
+    }),
+  ).replicates;
+  expect(run?.views[0]?.metrics).toMatchObject({
+    included: 0,
+    targetCoverage: {
+      numerator: 0,
+      denominator: 0,
+      unknownOutcomes: 0,
+      reason: "zero-denominator",
+    },
+    campaign: {
+      campaignSuccess: { denominator: 0, reason: "zero-denominator" },
+    },
+  });
+  expect(run?.goal).toMatchObject({
+    first: { status: "unknown" },
+    sustained: { status: "unknown" },
+  });
+  expect(run?.activity.peaks).toEqual({
+    returningAccounts: null,
+    promptedAccounts: null,
+    offers: null,
+  });
 });
 
 test("neither zero returns nor the no-change strategy can start enrollment", () => {
@@ -389,6 +629,15 @@ test("the scheduled return wins its phase tie with an earlier queued retry", () 
     persisted: 1,
     proved: 1,
   });
+  expect(run.activity.days).toContainEqual(
+    expect.objectContaining({
+      day: "2027-01-15",
+      returnEvents: 2,
+      returningAccounts: 1,
+      offers: 2,
+      promptedAccounts: 1,
+    }),
+  );
   expect(
     run.trace.events.filter(
       ({ at, event }) =>

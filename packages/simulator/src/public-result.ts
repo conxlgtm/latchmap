@@ -32,6 +32,154 @@ export interface WaveReview {
   };
 }
 
+type Tally<Key extends string> = Readonly<Record<Key, number>>;
+
+export interface SimulationRate {
+  readonly numerator: number;
+  readonly denominator: number;
+  readonly basis:
+    | "included-accounts"
+    | "recently-active-accounts"
+    | "known-initially-eligible-source-accounts"
+    | "known-initially-source-bearing-accounts";
+  readonly unknownOutcomes: number;
+  readonly reason: "zero-denominator" | null;
+}
+
+export interface SimulationProgressCounts {
+  readonly returns: number;
+  readonly offers: number;
+  readonly consented: number;
+  readonly created: number;
+  readonly persisted: number;
+  readonly proved: number;
+  readonly retired: number;
+  readonly censored: number;
+}
+
+export interface SimulationPromptDay {
+  readonly day: string;
+  readonly observedMs: number;
+  readonly returnEvents: number;
+  readonly returningAccounts: number;
+  readonly offers: number;
+  readonly promptedAccounts: number;
+}
+
+export interface SimulationPromptWorkload {
+  readonly days: readonly SimulationPromptDay[];
+  readonly peaks: Readonly<
+    Record<
+      "returningAccounts" | "promptedAccounts" | "offers",
+      RecoveryPeak | null
+    >
+  >;
+}
+
+export type SimulationGoalOutcome =
+  | {
+      readonly status: "reached";
+      readonly at: string;
+      readonly phase: ObservationPoint["phase"];
+      readonly earlierUncertain: boolean;
+    }
+  | { readonly status: "not-reached-by-end" | "unknown" };
+
+export interface SimulationGoal {
+  readonly metric: "targetCoverage";
+  readonly basisPoints: number;
+  readonly basis: "observed-points";
+  readonly first: SimulationGoalOutcome;
+  readonly sustained: SimulationGoalOutcome;
+}
+
+interface AccessTallies {
+  readonly buckets: Tally<Bucket>;
+  readonly direct: Tally<Status>;
+  readonly recovery: Tally<Status>;
+  readonly uncertainty: Tally<"directOnly" | "recoveryOnly" | "both">;
+}
+
+interface AccessReason {
+  readonly code: string;
+  readonly status: "no" | "unknown";
+  readonly accounts: number;
+}
+
+export interface SimulationObservationMetrics {
+  readonly included: number;
+  readonly targetCoverage: SimulationRate;
+  readonly currentUncertainty: AccessTallies["uncertainty"];
+  readonly retireNow: AccessTallies & {
+    readonly targetCoverage: SimulationRate;
+  };
+  readonly transitions: Readonly<Record<Bucket, Tally<Bucket>>>;
+  readonly directLoss: {
+    readonly certain: number;
+    readonly possible: number;
+    readonly alreadyWithoutDirect: number;
+    readonly withoutDirect: { readonly min: number; readonly max: number };
+  };
+  readonly activity: {
+    readonly recentlyActive: number;
+    readonly dormant: number;
+    readonly unknown: number;
+    readonly device: Tally<"supported" | "unsupported" | "unknown">;
+  };
+  readonly active: {
+    readonly current: AccessTallies & {
+      readonly targetCoverage: SimulationRate;
+    };
+    readonly retireNow: AccessTallies & {
+      readonly targetCoverage: SimulationRate;
+    };
+  };
+  readonly campaign: {
+    readonly baselineTransitions: Readonly<Record<Bucket, Tally<Bucket>>>;
+    readonly alreadyTarget: number;
+    readonly newlyQualified: number;
+    readonly retained: number;
+    readonly lost: number;
+    readonly netTargetChange: number;
+    readonly excluded: number;
+    readonly unknownEligibility: number;
+    readonly campaignSuccess: SimulationRate;
+    readonly gainsRetainedUnderRefusal: SimulationRate;
+    readonly allInitiallySourceBearing: SimulationRate;
+  };
+  readonly targetPaths: {
+    readonly existing: number;
+    readonly modeledReplacements: number;
+    readonly both: number;
+    readonly accountsWithFirstNewProof: number;
+    readonly mappedReplacementRows: number;
+    readonly distinctMappedSources: number;
+  };
+  readonly sources: {
+    readonly registered: number;
+    readonly allowedByPolicy: Tally<Status>;
+    readonly reachability: Tally<Status>;
+    readonly lastProofAge: Tally<
+      "withinDay" | "withinWindow" | "older" | "unknown"
+    >;
+    readonly accountsWithUnknownLineage: number;
+    readonly solelyDependent: number;
+    readonly uncertainDependence: number;
+  };
+  readonly alternatives: {
+    readonly confirmedAccounts: number;
+    readonly onlyConfirmedDirect: number;
+    readonly recoveryEligibleAccounts: number;
+  };
+  readonly qualifyingVerification: Tally<
+    "importedSyntheticPaths" | "modeledPaths"
+  >;
+  readonly reasons: {
+    readonly current: readonly AccessReason[];
+    readonly retireNow: readonly AccessReason[];
+  };
+}
+
 export interface SimulationView {
   readonly at: string;
   readonly evaluatesAt: string;
@@ -42,6 +190,8 @@ export interface SimulationView {
   readonly recovery: Readonly<Record<Status, number>>;
   readonly pendingProof: number;
   readonly sessionImpact: SessionImpact;
+  readonly metrics: SimulationObservationMetrics;
+  readonly progress: SimulationProgressCounts;
 }
 
 export interface SimulationTraceEvent {
@@ -147,21 +297,22 @@ export interface SimulationResult {
   readonly accounts: number;
   readonly start: string;
   readonly endExclusive: string;
+  readonly analysis: {
+    readonly snapshot: string;
+    readonly activeWindowMs: number;
+    readonly refusal: readonly number[];
+    readonly sampling: "reported-observations";
+  };
   readonly replicates: readonly {
     readonly replicate: number;
     readonly views: readonly SimulationView[];
     readonly waves: readonly WaveReview[];
     /** Zero-based wave index. Null means no review missed its threshold. */
     readonly firstFailedWave: number | null;
-    readonly counts: {
-      readonly returns: number;
-      readonly offers: number;
-      readonly consented: number;
-      readonly created: number;
-      readonly persisted: number;
-      readonly proved: number;
-      readonly retired: number;
-      readonly censored: number;
+    readonly counts: SimulationProgressCounts;
+    readonly activity: SimulationPromptWorkload;
+    readonly goal: SimulationGoal & {
+      readonly denominator: "snapshotAccounts" | "inScopeAccounts";
     };
     readonly faults: SimulationFaults;
     readonly recoveryWorkload?: RecoveryWorkload;

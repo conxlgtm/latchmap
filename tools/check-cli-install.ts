@@ -252,6 +252,17 @@ for (const [example, strategy, at] of [
     basis: "modeled",
     accounts: 8,
     boundary: { at },
+    replicates: [
+      {
+        goal: {
+          basis: "observed-points",
+          first:
+            example === "deadline"
+              ? { status: "reached", at: "2027-01-03T00:01:00.000Z" }
+              : { status: "not-reached-by-end" },
+        },
+      },
+    ],
     disposition: {
       execution: "complete",
       evidence: "not-applicable",

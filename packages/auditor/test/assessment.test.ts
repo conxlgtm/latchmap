@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
-import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
+import {
+  accountAccess,
+  accountAccessWithEvidence,
+  modeledContext,
+} from "@latchmap/auditor/account-view";
 import { expect, test } from "vitest";
 import campaign from "../../../examples/twelve-campaign.json" with { type: "json" };
 import { decodeAccountInventory } from "../../adapters/src/account-model.ts";
@@ -326,6 +330,8 @@ test("aggregate output shows RP scope but omits subject aliases and bounds local
     const limited = explanation(input, "C", limit);
     for (const view of ["current", "retireNow"] as const) {
       expect(full[view].paths.length).toBeGreaterThan(1);
+      for (const path of full[view].paths)
+        expect(path).not.toHaveProperty("pathType");
       expect(limited[view].paths).toEqual(full[view].paths.slice(0, limit));
       expect(limited[view].omittedPaths).toBe(full[view].paths.length - limit);
       expect(limited[view]).toMatchObject({
@@ -418,6 +424,49 @@ test("H gains a direct path only when the persisted target has proof", () => {
     numerator: 3,
     denominator: 8,
   });
+});
+
+test("account evidence distinguishes path types with the same alias", () => {
+  const { inventory, policy } = input;
+  const bundle = inventory.accounts.find(
+    ({ account }) => account.account === "H",
+  );
+  assert(bundle);
+  const credential = bundle.credentials.find(
+    (row) => row.credential === "H-target",
+  );
+  const method = bundle.methods.find((row) => row.method === "H-recovery");
+  assert(credential && method);
+  const reasons: string[] = [];
+  const paths: string[] = [];
+  const access = accountAccessWithEvidence(
+    {
+      ...bundle,
+      coverage: {
+        credentials: "partial",
+        alternatives: "complete",
+        recovery: "unknown",
+      },
+      credentials: [{ ...credential, state: "pendingProof" }],
+      methods: [
+        { ...method, method: credential.credential, status: "unavailable" },
+      ],
+    },
+    new Map(),
+    modeledContext(policy, asOf),
+    {
+      onReason: (status, reason) => reasons.push(`${status}:${reason}`),
+      onPath: ({ pathType, subject }) => paths.push(`${pathType}:${subject}`),
+    },
+  );
+  expect(paths).toEqual(["credential:H-target", "method:H-target"]);
+  expect(reasons).toEqual([
+    "unknown:CREDENTIAL_LIST_INCOMPLETE",
+    "unknown:RECOVERY_LIST_INCOMPLETE",
+    "no:PENDING_PROOF",
+    "no:METHOD_UNAVAILABLE",
+  ]);
+  expect(access).toMatchObject({ direct: "unknown", recovery: "unknown" });
 });
 
 test("modeled proof requires an explicit context and exact scope", () => {

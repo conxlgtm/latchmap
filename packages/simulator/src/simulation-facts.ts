@@ -314,13 +314,13 @@ export function makeAccount(
   const evidence = new Map<string, Evidence>(
     data.evidence.map((row) => [row.id, row]),
   );
-  const bundle: AccountBundle = {
+  const bundle = {
     account,
     credentials,
     methods,
     sessions: data.sessions,
     coverage: account.coverage,
-  };
+  } satisfies AccountBundle;
   const baseline = credentials.some(
     ({ authority }) => authority?.kind === "credential",
   )

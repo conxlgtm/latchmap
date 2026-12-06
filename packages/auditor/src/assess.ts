@@ -1,6 +1,12 @@
 import { policyInstant } from "@latchmap/core/policy-history";
 import { schemaRevision } from "@latchmap/core/vocabulary";
-import { accountAccess } from "./account-view.ts";
+import {
+  accountAccess,
+  accountAccessWithEvidence,
+  directRefusalLoss,
+  type AssessmentContext,
+  type RefusalChange,
+} from "./account-view.ts";
 import {
   AssessmentError,
   campaignAlgorithmsMatch,
@@ -8,13 +14,6 @@ import {
   type AssessmentInput,
 } from "./assessment-plan.ts";
 import type { AccountBundle, Evidence } from "./inventory-input.ts";
-import {
-  aRefusedAlgorithmMayWork,
-  credentialPossibilities,
-  type AssessmentContext,
-  type PathEvaluation,
-  type RefusalChange,
-} from "./path-status.ts";
 import type {
   AccountExplanation,
   AssessmentResult,
@@ -28,11 +27,6 @@ import type {
 export { AssessmentError } from "./assessment-plan.ts";
 export type { AssessmentInput } from "./assessment-plan.ts";
 
-const coverageReasons = {
-  credentials: "CREDENTIAL_LIST_INCOMPLETE",
-  alternatives: "DIRECT_METHOD_LIST_INCOMPLETE",
-  recovery: "RECOVERY_LIST_INCOMPLETE",
-} as const;
 const coverageKeys = ["credentials", "alternatives", "recovery"] as const;
 
 function buckets() {
@@ -85,25 +79,10 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
           entry.lastAccount = index;
         }
       }
-      for (const list of coverageKeys)
-        if (bundle.coverage[list] !== "complete")
-          note("unknown", coverageReasons[list]);
-      const cohort = bundle.account.cohort ?? null;
-      const couldUseRefused =
-        change !== undefined &&
-        aRefusedAlgorithmMayWork(change, context, cohort);
-      const exposure = change && { change, couldUseRefused, cohort };
-      let refusalExposure = false;
-      const flags = accountAccess(
-        bundle,
-        evidence,
-        context,
-        ({ status, reason, refusalExposure: exposed }) => {
-          refusalExposure ||= exposed === true;
-          if (status !== "yes") note(status, reason);
-        },
-        exposure,
-      );
+      const flags = accountAccessWithEvidence(bundle, evidence, context, {
+        ...(change && { change }),
+        onReason: note,
+      });
       counts[flags.bucket]++;
       direct[flags.direct]++;
       recovery[flags.recovery]++;
@@ -113,24 +92,7 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
         else uncertainty.directOnly++;
       }
       if (flags.target === "unknown") targetUnknown++;
-      if (change && flags.direct === "unknown" && !refusalExposure) {
-        const incomplete =
-          bundle.coverage.credentials !== "complete" ||
-          bundle.coverage.alternatives !== "complete";
-        if (incomplete) {
-          const possible = credentialPossibilities(
-            context,
-            bundle.account.cohort ?? null,
-          );
-          refusalExposure =
-            couldUseRefused ||
-            (change.incidents.length > 0 &&
-              (bundle.coverage.alternatives !== "complete" ||
-                possible.target ||
-                possible.other));
-        }
-      }
-      return { ...flags, refusalExposure };
+      return flags;
     },
     result(included: number): AssessmentView {
       return {
@@ -407,15 +369,9 @@ export function assess(input: AssessmentInput): AssessmentResult {
     const after = retireNow.count(bundle, evidence, included);
     campaign.count(bundle.account.account, before.target, after.target);
     transitions[before.bucket][after.bucket]++;
-    if (before.direct === "yes" && after.direct === "no") certain++;
-    else if (
-      before.direct !== "no" &&
-      after.direct !== "yes" &&
-      (before.direct === "yes" ||
-        after.direct === "no" ||
-        before.refusalExposure)
-    )
-      possible++;
+    const loss = directRefusalLoss(before, after);
+    if (loss === "certain") certain++;
+    else if (loss === "possible") possible++;
   }
   const before = current.result(included);
   const after = retireNow.result(included);
@@ -486,11 +442,19 @@ export function explainAccount(
     (kind) => bundle.coverage[kind] !== "complete",
   );
   const view = (context: AssessmentContext): AccountExplanation["current"] => {
-    const paths: PathEvaluation[] = [];
+    const paths: AccountExplanation["current"]["paths"][number][] = [];
     let omittedPaths = 0;
     const flags = accountAccess(bundle, evidence, context, (path) => {
-      if (paths.length < limit) paths.push(path);
-      else omittedPaths++;
+      if (paths.length < limit) {
+        const { kind, subject, status, reason, candidates } = path;
+        paths.push({
+          kind,
+          subject,
+          status,
+          reason,
+          ...(candidates === undefined ? {} : { candidates }),
+        });
+      } else omittedPaths++;
     });
     return { ...flags, paths, omittedPaths, incompleteLists };
   };

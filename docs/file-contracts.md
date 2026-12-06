@@ -101,6 +101,26 @@ For profiles with recovery enabled, `firstNeeds` counts distinct accounts with c
 
 The simulator folds each account into UTC day boundaries and requested observations. Fixed bins add separate points. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
 
+### Time series metrics
+
+Each view uses the same account facts for `buckets` (current policy) and `metrics.retireNow` (additional refusal of the named sources). Both apply effective incident history from the scenario at that instant. The paired view does not apply future policy revisions or future enrollments. Campaign comparisons start from `analysis.snapshot`. The overall denominator is the fixed synthetic population; the active view uses accounts with recorded activity in the preceding `analysis.activeWindowMs`, including modeled returns. Older or missing activity is separate.
+
+| Field | What it counts |
+| --- | --- |
+| `metrics.targetCoverage`, `metrics.retireNow.targetCoverage`, `metrics.active` | Exact numerators, denominators and unknown outcomes. A zero denominator has reason `zero-denominator` and no rate. |
+| `metrics.transitions`, `metrics.campaign.baselineTransitions` | Current-to-refusal and snapshot-to-current account counts. Each row is an origin bucket. Columns are destinations. |
+| `metrics.directLoss`, `metrics.currentUncertainty` | Certain and additional possible direct losses; pre-existing gaps; direct, recovery, or combined uncertainty. |
+| `metrics.campaign` | Baseline target coverage, known gains, clear losses, net change, and rates on the fixed initially source-bearing or eligible populations. Eligibility needs known source presence and confirmed absence of a qualifying target at baseline. |
+| `metrics.targetPaths`, `metrics.qualifyingVerification` | Existing and new qualifying target paths by account with an explicit overlap. First new proof counts an account once. Mapped replacement rows and distinct sources are separate. Qualifying paths use either imported synthetic evidence or a modeled verification. |
+| `metrics.sources`, `sessionImpact` | Persisted source rows, policy permission apart from local reachability, age of the latest source proof, unknown lineage, and incident effects on sessions. Refusal dependence is measured on the same facts; a stored source row does not prove dependence. |
+| `metrics.alternatives`, `metrics.reasons` | Verified independent direct paths, accounts with no other confirmed or unresolved direct path, recovery eligibility, and deduplicated counts by reason. One account can have several reasons. |
+| `metrics.activity.device` | Model compatibility and the exact capability catalogue at this time. An explicit incompatibility draw can classify a known device profile as unsupported. Missing templates, profiles or enrollment assumptions stay unknown. |
+| `progress`, replicate `faults` and `recoveryWorkload` | Cumulative enrollment events and horizon censoring, stage faults, and optional daily recovery workload. A recorded creation or commit is not proof. |
+
+Progress counters add events to the next observation in order and carry them forward. A view before the boundary does not include an action at that boundary. `activity.days` separates offers and returns from distinct accounts per UTC day. `observedMs` exposes partial days. The report does not estimate activity outside the modeled window. Peaks use the earliest tied day.
+
+The goal reports the first confirmed crossing and the earliest point in the final unbroken series of confirmed crossings. These are claims about the reported points, not continuous attainment between them. A later unknown outcome can prevent a sustained result. `earlierUncertain` means an earlier point might also have met the goal. Goal comparisons use integer bounds and never round before deciding.
+
 One run has at most 32,768 observation and wave rows across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
 
 The simulator checks expanded credential ancestry before it generates accounts. It accepts at most 4,096 snapshot ancestor links per account and 10 million across all replicates. These limits are separate from the inventory row count. A limit failure returns no forecast.

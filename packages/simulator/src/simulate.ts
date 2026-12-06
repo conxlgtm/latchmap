@@ -15,6 +15,7 @@ import { decisionDraw, succeedsAt, winsDecision as win } from "./draw.ts";
 import { compareEventOrder, type EventOrder } from "./event-order.ts";
 import { generatePopulation, type PopulationBundle } from "./generate.ts";
 import type {
+  SimulationProgressCounts,
   SimulationResult,
   SimulationTraceEvent,
   SimulationView,
@@ -43,6 +44,12 @@ import {
 } from "./simulation-plan.ts";
 import { accountRecovery, type RecoveryTurn } from "./simulation-recovery.ts";
 import {
+  activeWindowMs,
+  beginTimelineAccount,
+  observationMetrics,
+} from "./timeline-metrics.ts";
+import { createProgressTimeline, simulationGoal } from "./timeline-progress.ts";
+import {
   opportunities,
   PendingEvents,
   type ActivityOpportunity,
@@ -54,21 +61,6 @@ type EventBody<T> = T extends ReplacementEvent
   ? Omit<T, "rp" | "account" | "id" | "at" | "version">
   : never;
 type Body = EventBody<ReplacementEvent>;
-type Counts = {
-  -readonly [
-    K in keyof SimulationResult["replicates"][number]["counts"]
-  ]: number;
-};
-const newCounts = (): Counts => ({
-  returns: 0,
-  offers: 0,
-  consented: 0,
-  created: 0,
-  persisted: 0,
-  proved: 0,
-  retired: 0,
-  censored: 0,
-});
 
 type Slot = { opportunityIndex: number; attemptIndex: number };
 type Attempt = Slot & {
@@ -95,7 +87,13 @@ type Turn = EventOrder &
 
 type MutableView = Omit<
   SimulationView,
-  "buckets" | "direct" | "recovery" | "pendingProof" | "sessionImpact"
+  | "buckets"
+  | "direct"
+  | "recovery"
+  | "pendingProof"
+  | "sessionImpact"
+  | "metrics"
+  | "progress"
 > & {
   buckets: { T: number; O: number; R: number; N: number; U: number };
   direct: { yes: number; no: number; unknown: number };
@@ -125,6 +123,15 @@ function initialViews(plan: SimulationPlan): MutableView[] {
 }
 
 type WaveCounts = { stratumAccounts: number; admittedAccounts: number };
+
+interface ReplicateTallies {
+  readonly views: MutableView[];
+  readonly metrics: readonly ReturnType<typeof observationMetrics>[];
+  readonly waveCounts: WaveCounts[];
+  readonly progress: ReturnType<typeof createProgressTimeline>;
+  readonly faults: FaultCounts;
+  readonly workload: ReturnType<typeof createRecoveryWorkload> | undefined;
+}
 
 function waveReviews(
   plan: SimulationPlan,
@@ -181,14 +188,12 @@ function runAccount(
   plan: SimulationPlan,
   data: PopulationBundle,
   replicate: number,
-  views: MutableView[],
-  waveCounts: WaveCounts[],
-  counts: Counts,
-  faults: FaultCounts,
-  workload: ReturnType<typeof createRecoveryWorkload> | undefined,
+  tally: ReplicateTallies,
   charge: () => void,
   trace: SimulationTraceEvent[] | undefined,
 ) {
+  const { views, metrics, waveCounts, progress, faults, workload } = tally;
+  progress.startAccount();
   const { scenario, scenarioDigest, policy } = plan.input;
   const { profile, id: profileId } = plan.profileFor(data);
   const enrollment =
@@ -234,6 +239,21 @@ function runAccount(
   let secondaryDeviceAvailable: boolean | undefined;
   if (win(draw, { kind: "alternative" }, profile.independentDirectBps))
     model.addDirectAlternative();
+  const timeline = beginTimelineAccount(
+    model,
+    plan,
+    enrollment
+      ? win(
+          draw,
+          { kind: "compatible", device: account.deviceProfile },
+          enrollment.compatibleBps,
+        )
+      : null,
+  );
+
+  function count(atMs: number, event: keyof SimulationProgressCounts) {
+    progress.record(observationIndex, atMs, event);
+  }
 
   function note(
     at: number,
@@ -254,7 +274,7 @@ function runAccount(
   }
   function enqueue(next: Stage | RecoveryTurn, cause: EventOrder) {
     if (queue.schedule(next, cause) !== null) return;
-    counts.censored++;
+    count(cause.atMs, "censored");
     note(cause.atMs, cause.phase, next.kind, "CENSORED_BY_HORIZON");
   }
   function blocked(stage: SimulationStage, event: EventOrder) {
@@ -493,12 +513,15 @@ function runAccount(
       note(atMs, event.phase, "return", "NO_RETURN");
       return;
     }
-    counts.returns++;
+    count(atMs, "returns");
+    timeline.lastActivityMs = atMs;
     if (blocked("opportunity", event)) return;
     const at = new Date(atMs).toISOString();
     const { source, target, authenticated, authorizer } = returnPaths(atMs, at);
-    if (authenticated && account.environment !== null)
+    if (authenticated && account.environment !== null) {
       model.refresh(authenticated, at, plan.capabilitiesAt(atMs));
+      (timeline.modeledProofs ??= new Set()).add(authenticated.subject);
+    }
     note(
       atMs,
       event.phase,
@@ -555,11 +578,7 @@ function runAccount(
       (authority === "independent-authority" &&
         !independentAuthority(authorizer, source.subject)) ||
       !authorityPresent(rows, account, authorizer, at) ||
-      !win(
-        draw,
-        { kind: "compatible", device: account.deviceProfile },
-        config.compatibleBps,
-      )
+      !timeline.modeledCompatible
     ) {
       note(
         event.atMs,
@@ -593,7 +612,7 @@ function runAccount(
             config,
           )
         ) {
-          counts.offers++;
+          count(event.atMs, "offers");
           nextStage(event, "consent", {
             ...event.slot,
             op,
@@ -698,7 +717,7 @@ function runAccount(
           finishOrRetry(event, attempt, config, false);
           return;
         }
-        counts.consented++;
+        count(atMs, "consented");
         if (attemptDraw("abandon", attempt, config.abandonBps ?? 0)) {
           faults.abandonedPrompts++;
           note(atMs, event.phase, "consent", "MODELED_PROMPT_ABANDONED");
@@ -733,7 +752,7 @@ function runAccount(
           finishOrRetry(event, attempt, config, false);
           return;
         }
-        counts.created++;
+        count(atMs, "created");
         if (
           attemptDraw(
             "local-overwrite",
@@ -835,7 +854,9 @@ function runAccount(
           )
         )
           throw new TypeError("SIMULATION_STORAGE_NOT_CONFIRMED");
-        counts.persisted++;
+        count(atMs, "persisted");
+        (timeline.replacements ??= new Set()).add(candidate.subject);
+        (timeline.mappedSources ??= new Set()).add(source);
         model.storePending(candidate, at, { ...identity, subject: authorizer });
         if (config.visibilityDelaySeconds > config.proofDelaySeconds) {
           faults.visibilityWaits++;
@@ -927,7 +948,9 @@ function runAccount(
           )
         )
           throw new TypeError("SIMULATION_PROOF_NOT_CONFIRMED");
-        counts.proved++;
+        count(atMs, "proved");
+        timeline.firstNewProofAt ??= atMs;
+        (timeline.modeledProofs ??= new Set()).add(candidate.subject);
         model.activate(assurance);
         updateRecovery(event);
         if (config.retirementConsentBps !== undefined)
@@ -996,7 +1019,7 @@ function runAccount(
           )
         )
           throw new TypeError("SIMULATION_RETIREMENT_NOT_CONFIRMED");
-        counts.retired++;
+        count(atMs, "retired");
         model.retire(source);
         return;
       }
@@ -1035,9 +1058,10 @@ function runAccount(
     charge();
     if (next.kind === "observation") {
       const view = views[next.index];
-      if (!view || !point)
+      const counter = metrics[next.index];
+      if (!view || !point || !counter)
         throw new TypeError("SIMULATION_OBSERVATION_MISSING");
-      const access = accountAccess(model.bundle, model.evidence, point.view);
+      const access = counter.count(timeline);
       if (point.recoverySample) recovery?.observe(access.direct, next);
       view.buckets[access.bucket]++;
       view.direct[access.direct]++;
@@ -1108,7 +1132,14 @@ export function simulate(
       stratumAccounts: 0,
       admittedAccounts: 0,
     }));
-    const counts = newCounts();
+    const metrics = plan.observations.map((point) =>
+      observationMetrics(plan, point),
+    );
+    const progress = createProgressTimeline(
+      plan.observations,
+      policyInstant(scenario.start),
+      plan.endMs,
+    );
     const faults = newFaultCounts();
     const workload = plan.recoveryEnabled
       ? createRecoveryWorkload(
@@ -1117,22 +1148,19 @@ export function simulate(
           scenario.capacity,
         )
       : undefined;
+    const tally: ReplicateTallies = {
+      views,
+      metrics,
+      waveCounts,
+      progress,
+      faults,
+      workload,
+    };
     let trace: SimulationResult["replicates"][number]["trace"];
     for (const data of generatePopulation(population, input.populationDigest)) {
       const traceEvents: SimulationTraceEvent[] | undefined =
         data.account.account === input.traceAccount ? [] : undefined;
-      runAccount(
-        plan,
-        data,
-        replicate,
-        views,
-        waveCounts,
-        counts,
-        faults,
-        workload,
-        charge,
-        traceEvents,
-      );
+      runAccount(plan, data, replicate, tally, charge, traceEvents);
       if (traceEvents)
         trace = {
           rp: data.account.rp,
@@ -1146,12 +1174,29 @@ export function simulate(
     const failed = waves.findIndex(
       (wave) => wave.threshold.result === "not-met",
     );
+    const { byView, activity } = progress.finish();
+    const counts = byView.at(-1);
+    if (!counts) throw new TypeError("SIMULATION_HORIZON_MISSING");
+    const timeline = views.map((view, index): SimulationView => {
+      const counter = metrics[index];
+      const progressCounts = byView[index];
+      if (!counter || !progressCounts)
+        throw new TypeError("SIMULATION_OBSERVATION_MISSING");
+      return { ...view, metrics: counter.finish(), progress: progressCounts };
+    });
+    function* goalSamples() {
+      for (const { at, phase, metrics } of timeline)
+        yield { at, phase, targetCoverage: metrics.targetCoverage };
+    }
+    const goal = simulationGoal(goalSamples(), scenario.goal.basisPoints);
     replicates.push({
       replicate,
-      views,
+      views: timeline,
       waves,
       firstFailedWave: failed < 0 ? null : failed,
       counts,
+      activity,
+      goal: { ...goal, denominator: scenario.goal.denominator },
       faults: {
         ...faults,
         uncommittedDeviceCreations: counts.created - counts.persisted,
@@ -1182,6 +1227,12 @@ export function simulate(
     accounts: population.accountTotal,
     start: scenario.start,
     endExclusive: scenario.endExclusive,
+    analysis: {
+      snapshot: scenario.snapshot,
+      activeWindowMs,
+      refusal: input.policy.document.sources,
+      sampling: "reported-observations",
+    },
     replicates,
   };
 }

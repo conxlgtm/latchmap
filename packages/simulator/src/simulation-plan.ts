@@ -207,6 +207,8 @@ export function prepareSimulation(
   return {
     input,
     observations,
+    baseline: modeledContext(policy, scenario.snapshot),
+    refusedSources: new Set(policy.document.sources),
     endMs: policyInstant(scenario.endExclusive),
     campaign,
     rollout,

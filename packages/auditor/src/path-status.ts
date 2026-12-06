@@ -49,6 +49,7 @@ export interface RefusalChange {
 }
 
 export interface PathEvaluation {
+  readonly pathType: "credential" | "method";
   readonly kind: "target" | "other" | "recovery" | "credential-unknown";
   readonly status: "yes" | "no" | "unknown";
   readonly reason: string;
@@ -825,6 +826,7 @@ export function* evaluatePaths(
       exposure,
     );
     yield {
+      pathType: "credential",
       kind,
       subject: row.credential,
       ...outcome,
@@ -836,6 +838,7 @@ export function* evaluatePaths(
     const kind = row.kind === "direct" ? "other" : "recovery";
     const outcome = methodOutcome(bundle, row, evidence, context, exposure);
     yield {
+      pathType: "method",
       kind,
       subject: row.method,
       ...outcome,

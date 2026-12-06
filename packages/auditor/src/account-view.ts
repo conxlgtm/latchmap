@@ -3,10 +3,12 @@ import type { CompiledPolicy } from "@latchmap/core/policy-types";
 import { revisionAt } from "@latchmap/policy/actions";
 import type { AccountBundle, Evidence } from "./inventory-input.ts";
 import {
+  aRefusedAlgorithmMayWork,
   credentialPossibilities,
   evaluatePaths,
   type AssessmentContext,
   type PathEvaluation,
+  type RefusalChange,
   type RefusalExposure,
 } from "./path-status.ts";
 import type { AccountExplanation, Status } from "./public-result.ts";
@@ -17,7 +19,11 @@ export type {
   Evidence,
   Method,
 } from "./inventory-input.ts";
-export type { AssessmentContext, PathEvaluation } from "./path-status.ts";
+export type {
+  AssessmentContext,
+  PathEvaluation,
+  RefusalChange,
+} from "./path-status.ts";
 export {
   credentialLineage as credentialPolicyLineage,
   keyFor as credentialPolicyKey,
@@ -31,6 +37,13 @@ export type AccountAccess = Omit<
 export type ModeledContext = AssessmentContext & { readonly mode: "modeled" };
 
 const noneRefused: ReadonlySet<number> = new Set();
+
+const coverageReasons = {
+  credentials: "CREDENTIAL_LIST_INCOMPLETE",
+  alternatives: "DIRECT_METHOD_LIST_INCOMPLETE",
+  recovery: "RECOVERY_LIST_INCOMPLETE",
+} as const;
+const coverageKeys = ["credentials", "alternatives", "recovery"] as const;
 
 export function modeledContext(
   policy: CompiledPolicy,
@@ -104,4 +117,67 @@ export function accountAccess(
             ? "N"
             : "U";
   return { bucket, target, other, direct, recovery };
+}
+
+export function accountAccessWithEvidence(
+  bundle: AccountBundle,
+  evidence: ReadonlyMap<string, Evidence>,
+  context: AssessmentContext,
+  options: {
+    readonly change?: RefusalChange;
+    readonly onPath?: (path: PathEvaluation) => void;
+    readonly onReason?: (status: "no" | "unknown", reason: string) => void;
+  },
+): AccountAccess & { readonly refusalExposure: boolean } {
+  const { change, onPath, onReason } = options;
+  if (onReason) {
+    for (const list of coverageKeys)
+      if (bundle.coverage[list] !== "complete")
+        onReason("unknown", coverageReasons[list]);
+  }
+  const cohort = bundle.account.cohort ?? null;
+  const couldUseRefused =
+    change !== undefined && aRefusedAlgorithmMayWork(change, context, cohort);
+  const exposure = change && { change, couldUseRefused, cohort };
+  let refusalExposure = false;
+  const flags = accountAccess(
+    bundle,
+    evidence,
+    context,
+    (path) => {
+      refusalExposure ||= path.refusalExposure === true;
+      if (path.status !== "yes") onReason?.(path.status, path.reason);
+      onPath?.(path);
+    },
+    exposure,
+  );
+  if (change && flags.direct === "unknown" && !refusalExposure) {
+    const incompleteCredentials = bundle.coverage.credentials !== "complete";
+    const incompleteAlternatives = bundle.coverage.alternatives !== "complete";
+    if (incompleteCredentials || incompleteAlternatives) {
+      if (couldUseRefused) refusalExposure = true;
+      else if (change.incidents.length > 0) {
+        if (incompleteAlternatives) refusalExposure = true;
+        else {
+          const possible = credentialPossibilities(context, cohort);
+          refusalExposure = possible.target || possible.other;
+        }
+      }
+    }
+  }
+  return { ...flags, refusalExposure };
+}
+
+export function directRefusalLoss(
+  before: { readonly direct: Status; readonly refusalExposure: boolean },
+  after: { readonly direct: Status },
+): "certain" | "possible" | "none" {
+  if (before.direct === "yes" && after.direct === "no") return "certain";
+  if (
+    before.direct !== "no" &&
+    after.direct !== "yes" &&
+    (before.direct === "yes" || after.direct === "no" || before.refusalExposure)
+  )
+    return "possible";
+  return "none";
 }
