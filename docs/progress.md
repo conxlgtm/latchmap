@@ -38,7 +38,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 30 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` | [Saved results](#phase-30-saved-results) |
 | 31 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` | [Offline HTML](#phase-31-offline-html) |
 | 32 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `cfae9da1ad10fbdb485667a7f59f5bbe29f62083` | [Comparison and CI gates](#phase-32-comparison-and-ci-gates) |
-| 33 | | | | |
+| 33 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8234aa2aafbd671408908d7eaa783dcd6645e27a` | [Local lab isolation](#phase-33-local-lab-isolation) |
 | 34 | | | | |
 | 35 | | | | |
 | 36 | | | | |
@@ -675,3 +675,15 @@ A fresh unguided Sol Max agent used `./latchmap` and the public files from `0c8f
 On `cfae9da1ad10fbdb485667a7f59f5bbe29f62083`, `pnpm check` passed 1,315 tests in 85 files, and `pnpm test:compat:offline` passed. Tarball SHA-256: `dae612002d45133b64902bff3fe46fe3eba2164b048a3ba774fe76780659cbb0`. The installed CLI reproduced the same exit 1, 2 and 3 cases. Only exit 1 published a new result.
 
 Three Astra Max attempts timed out without a verdict. A fresh isolated GPT-6.2 Astra Max review approved the exact content-bound revision for private offline use. It found no material defects. This does not establish live readiness, cutoff authority or release approval.
+
+## Phase 33 local lab isolation
+
+The [local lab](local-lab.md) starts outside the assessment CLI. It has a named disposable PostgreSQL directory, a private Unix socket and separate runtime and controller roles. The RP ID is `localhost`; HTTP binds only to `127.0.0.1` and checks the exact Host and supplied origin. There is no clock or fault override in ordinary startup.
+
+On `8234aa2aafbd671408908d7eaa783dcd6645e27a`, frozen offline lockfile validation, `pnpm check` (1,315 tests in 85 files), `pnpm test:lab:isolation` on PostgreSQL 17.12 and `pnpm test:compat:offline` passed. The offline CLI tarball matched Phase 32. The isolation test verified clean setup, inspect, stop, restart and scoped reset. It rejected a foreign marker, external binding, wrong Host or origin, proxy and cross-site headers, ambient production and test settings, and reset without confirmation. The runtime can read the marker but cannot write it, create objects there or read restricted server settings.
+
+Chromium 158.0.8127.36 opened the live lab in a disposable profile at 320, 390 and 1,440 pixels. The page did not overflow. Keyboard navigation reached the skip link and the live health response. The browser reported a secure context and made no non-loopback page requests. The profile and database were removed. No passkey ceremony, device capability, or cross-account behavior was tested.
+
+Google's Modern Web Guidance passkey skill was installed outside the checkout at `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`. The lab follows the primary WebAuthn and Secure Contexts specifications for the RP ID and origin. Same-user processes remain trusted; this is not OS privilege isolation or a deployable identity provider.
+
+A fresh independent GPT-6.2 Sol Max reviewer approved the exact tested revision and found no material defects in scope.
