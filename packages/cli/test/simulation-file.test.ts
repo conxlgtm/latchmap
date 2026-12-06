@@ -178,6 +178,25 @@ test("runs a JSON grid and reports matched seeds and distinct arm counts", async
       },
     ],
   });
+  const bundled = join(temp.path, "bundle.json");
+  expect(
+    await run("--scenario", gridFile, "--bundle", "--out", bundled),
+  ).toMatchObject({
+    exitCode: 0,
+    stderr: "",
+  });
+  const html = await runCommand(
+    ["report", "--input", bundled, "--format", "html"],
+    new AbortController().signal,
+  );
+  expect(html).toMatchObject({ exitCode: 0, stderr: "" });
+  for (const role of ["Control", "Variant"]) {
+    const content = html.stdout
+      .split(`<h4>${role} assumptions</h4>`)[1]
+      ?.split("</section>")[0];
+    expect(content).toContain("<dt>Strategy</dt><dd>deadline-driven</dd>");
+    expect(content).toContain("Activity, enrollment, and recovery assumptions");
+  }
 });
 
 test("records an equivalent private expanded override without changing results", async () => {

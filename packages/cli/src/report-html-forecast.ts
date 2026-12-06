@@ -443,12 +443,12 @@ function enrollmentLabel(
       >["assumptions"]["profiles"][number]["enrollment"],
 ): string {
   if (enrollment.mode === "disabled") return "Disabled";
-  return `Compatibility ${percent(enrollment.compatibleBps)}, consent ${percent(enrollment.consentBps)}, creation ${percent(enrollment.createBps)}, commit ${percent(enrollment.commitBps)}, proof ${percent(enrollment.proveBps)}. Proof delay ${enrollment.proofDelaySeconds} s. Visibility delay ${enrollment.visibilityDelaySeconds} s. Coexistence: ${enrollment.coexistence === "capabilities" ? "uses capability evidence" : "assumed"}.`;
+  return `Compatibility ${percent(enrollment.compatibleBps)}, consent ${percent(enrollment.consentBps)}, creation ${percent(enrollment.createBps)}, commit ${percent(enrollment.commitBps)}, proof ${percent(enrollment.proveBps)}. Proof delay ${enrollment.proofDelaySeconds} s. Visibility delay ${enrollment.visibilityDelaySeconds} s. Coexistence: ${enrollment.coexistence === "capabilities" ? "uses capability evidence" : "assumed"}`;
 }
 
 function recoveryLabel(recovery: Profile["recovery"]): string {
   if (recovery.mode === "disabled") return "Disabled";
-  return `Eligibility ${percent(recovery.eligibleBps)}, contact ${percent(recovery.contactBps)}, completion ${percent(recovery.completeBps)}. Contact delay ${recovery.contactDelaySeconds} s. Completion delay ${recovery.completionDelaySeconds} s.`;
+  return `Eligibility ${percent(recovery.eligibleBps)}, contact ${percent(recovery.contactBps)}, completion ${percent(recovery.completeBps)}. Contact delay ${recovery.contactDelaySeconds} s. Completion delay ${recovery.completionDelaySeconds} s`;
 }
 
 function retryLabel(retry: Assumptions["retry"]["enrollment"]): string {
@@ -658,7 +658,9 @@ function memberDetails(
         ),
         [1, 2],
       ) +
-      `<details><summary>${escape(role)} assumptions</summary>${strategyFacts(arm.strategy)}${assumptionsDetails(arm.assumptions)}</details>`,
+      `<h4>${escape(role)} assumptions</h4>` +
+      strategyFacts(arm.strategy) +
+      assumptionsDetails(arm.assumptions),
     "h3",
   );
 }

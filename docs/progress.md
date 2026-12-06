@@ -634,3 +634,21 @@ The fifth review found that two replicates could claim different stratum sizes f
 Exact repaired revision `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` passed `pnpm check` (1,302 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `0f7b7c2b0504c21ba4d597f63975291b9c2f649ad8555fc067eac4722576db78`. The 21 standard example bundles and five additional valid controls passed. All 28 invalid bundles exited 2 without publication. Independent totals, digests, input preservation, narrow terminal, pipe and socket isolation still passed.
 
 A fresh independent GPT-6.2 Sol Max reviewer approved that exact revision after checking the fixed-stratum repair and Phase 30 evidence. The approval covers saved reports, not live readiness, release, or authority to change an account.
+
+## Phase 31 offline HTML
+
+`report --format html` renders private saved results. It does not reopen their inputs. `--share` creates a separate limited copy. The copy omits the full breakdown if any positive count falls below the minimum cell size. It contains no private evidence or recipe.
+
+| Check | Result |
+| --- | --- |
+| 26 private files | Rendered 21 saved examples, one with instruction-like text and a 96-character alias, and four withheld copies. No sockets, input changes, external resources or invalid fragment targets. Files were `0600`. |
+| Disclosure | Four different withheld inputs produced identical copies. A synthetic 11-plus-1 distribution withheld both cells. A count of 10 can appear at threshold 10, but not 11. The CLI rejected 9 and rejected HTML as a saved input. |
+| Offline browser | Chromium 158.0.8127.36 opened six views at 1,440, 390 and 320 CSS pixels, and at 720 CSS pixels with 2× pixel density. No remote requests or horizontal page overflow. The instruction-like text stayed text. |
+| Access | Tab and Enter moved to the main section, to an outcome's reason and back to the outcome link. The accessibility tree named the chart and its exact-value table. Minimum contrast was 6.72:1 for text and 4.21:1 for boundaries. No screen reader app was tested. |
+| Print | Printed Letter and A4 without background colors. Verified the outcome counts, warnings, times and repeated headers. The forecast and rollout now use separate tables so narrow print columns do not split short labels. |
+
+An early check caught a change to the legacy unsupported-format diagnostic. The repair preserved that diagnostic. The HTML test also confirms that an earlier unknown sign-in outcome is not counted as a known prior eligible method.
+
+Exact revision `470d864a5cea15701c29e43c580e15463a5407f8` passed `pnpm check` (1,308 tests, 84 files) and `pnpm test:compat:offline`. Tarball SHA-256: `ef08afe5d4f6a229010bec384de59692e9e60322db915409e1db33d1813d5b73`. Browser and print artifacts stay private.
+
+The first independent Sol Max review held because a default print hid experiment assumptions in closed disclosures. The repair puts each control or variant's strategy and profiles beside its results in the reading and print order.
