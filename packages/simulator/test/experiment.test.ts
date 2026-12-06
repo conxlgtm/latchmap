@@ -4,6 +4,7 @@ import {
 } from "@latchmap/adapters/contracts";
 import { expect, test } from "vitest";
 import { sensitivityExample } from "../../../examples/sensitivity-example.ts";
+import { prepareExperiment } from "../src/experiment-plan.ts";
 import { simulateExperiment } from "../src/experiment.ts";
 import { simulateWithinBudget, type SimulationInput } from "../src/simulate.ts";
 import type { ExperimentRun } from "../src/public-result.ts";
@@ -191,6 +192,56 @@ test("refuses a different horizon and a schedule with a different matched return
       path: "/settings/0/variant",
     }),
   );
+});
+
+test("the grid deadline takes precedence over a mismatch late in a return schedule", () => {
+  const fixture = pairedFixture();
+  const first = Date.parse("2027-01-15T12:00:00.000Z");
+  const times = Array.from({ length: 1_024 }, (_, i) =>
+    new Date(first + i * 1_000).toISOString(),
+  );
+  const schedule = (opportunities: string[]) => ({
+    ...fixture.control.scenario.defaultProfile,
+    profile: {
+      ...fixture.control.scenario.defaultProfile.profile,
+      activity: { kind: "schedule" as const, opportunities, returnBps: 5_000 },
+    },
+  });
+  const scenario = {
+    ...fixture.control.scenario,
+    defaultProfile: schedule(times),
+  };
+  const scenarioDigest = payloadDigest("scenario", scenario);
+  const control = { ...fixture.control, scenario, scenarioDigest };
+  const settings = {
+    ...fixture.settings,
+    control: { ...fixture.settings.control, digest: scenarioDigest },
+  };
+  fixture.scenariosByFile.set(settings.control.file, control);
+  const changed = setVariant(
+    { ...fixture, control, settings },
+    {
+      defaultProfile: schedule([
+        ...times.slice(0, -1),
+        new Date(first + 1_023_001).toISOString(),
+      ]),
+    },
+  );
+  const grid = { ...changed, limits: { ...changed.limits, maxWallSeconds: 1 } };
+  expect(() =>
+    prepareExperiment(grid, fixture.scenariosByFile, undefined, () => 0),
+  ).toThrow(
+    expect.objectContaining({ code: "SCENARIO_GRID_INCOMPATIBLE_PAIR" }),
+  );
+  let monotonic = 0;
+  expect(() =>
+    prepareExperiment(
+      grid,
+      fixture.scenariosByFile,
+      undefined,
+      () => (monotonic += 100),
+    ),
+  ).toThrow("SCENARIO_GRID_TIME_LIMIT");
 });
 
 test("records an exhausted arm as missing, not no access or a censored goal", () => {

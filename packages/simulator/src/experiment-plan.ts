@@ -56,7 +56,7 @@ function comparable(a: SimulationInput, b: SimulationInput): boolean {
   );
 }
 
-function sameReturns(a: Profile, b: Profile): boolean {
+function sameReturns(a: Profile, b: Profile, checkpoint: () => void): boolean {
   if (a === b) return true;
   if (a.independentDirectBps !== b.independentDirectBps) return false;
   const left = opportunities(a.activity);
@@ -65,6 +65,7 @@ function sameReturns(a: Profile, b: Profile): boolean {
     const first = left.next();
     const second = right.next();
     if (first.done || second.done) return first.done === second.done;
+    if (first.value.opportunityIndex % 64 === 0) checkpoint();
     if (
       first.value.atMs !== second.value.atMs ||
       first.value.returnBps !== second.value.returnBps
@@ -91,6 +92,7 @@ function matchedReturns(
       !sameReturns(
         simulationProfile(a.scenario, subject).profile,
         simulationProfile(b.scenario, subject).profile,
+        checkpoint,
       )
     )
       return false;
@@ -115,15 +117,15 @@ export function prepareExperiment(
   value: unknown,
   inputs: ReadonlyMap<string, SimulationInput>,
   signal: AbortSignal | undefined,
+  now: () => number = () => performance.now(),
 ) {
-  const started = performance.now();
+  const started = now();
   signal?.throwIfAborted();
   const grid = validateScenarioGrid(value);
   const deadline = started + grid.limits.maxWallSeconds * 1_000;
   function checkpoint() {
     signal?.throwIfAborted();
-    if (performance.now() >= deadline)
-      throw new RangeError("SCENARIO_GRID_TIME_LIMIT");
+    if (now() >= deadline) throw new RangeError("SCENARIO_GRID_TIME_LIMIT");
   }
 
   let basis: SimulationInput | undefined;
@@ -136,13 +138,15 @@ export function prepareExperiment(
     if (!input || input.scenarioDigest !== reference.digest)
       throw new ScenarioGridError("SCENARIO_GRID_ARTIFACT_MISMATCH", path);
     if (!checked.has(input)) {
-      if (
+      const unbound =
         payloadDigest("scenario", input.scenario) !== reference.digest ||
         !isCompiledPolicy(input.policy) ||
         input.policy.policyDigest !== input.scenario.policy.digest ||
         input.populationDigest !== input.scenario.population.digest ||
-        payloadDigest("population", input.population) !== input.populationDigest
-      )
+        payloadDigest("population", input.population) !==
+          input.populationDigest;
+      checkpoint();
+      if (unbound)
         throw new ScenarioGridError("SCENARIO_GRID_ARTIFACT_MISMATCH", path);
       if (
         input.scenario.limits.replicates !== 1 ||
@@ -178,7 +182,11 @@ export function prepareExperiment(
       variant === undefined
         ? undefined
         : resolve(variant, `/settings/${index}/variant`);
-    if (comparison && !matchedReturns(baseline, comparison, checkpoint))
+    const matching =
+      comparison === undefined ||
+      matchedReturns(baseline, comparison, checkpoint);
+    checkpoint();
+    if (!matching)
       throw new ScenarioGridError(
         "SCENARIO_GRID_INCOMPATIBLE_PAIR",
         `/settings/${index}/variant`,
@@ -186,9 +194,11 @@ export function prepareExperiment(
     return { id, baseline, comparison };
   });
   if (!basis) throw new Error("Missing normalized experiment basis");
+  const gridDigest = payloadDigest("scenario-grid", grid);
+  checkpoint();
   return {
     grid,
-    gridDigest: payloadDigest("scenario-grid", grid),
+    gridDigest,
     settings,
     basis,
     deadline,
