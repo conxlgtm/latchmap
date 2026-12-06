@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdtempDisposableSync,
@@ -224,7 +225,9 @@ test("records an equivalent private expanded override without changing results",
     overrides: [
       {
         role: "expanded-inventory",
-        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        sha256: createHash("sha256")
+          .update(readFileSync(expanded))
+          .digest("hex"),
       },
     ],
   });
