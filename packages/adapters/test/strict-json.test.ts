@@ -173,7 +173,7 @@ test("does not expose input names or values in diagnostics", () => {
 test.each([
   ['{"kind":"policy","extra":{"kind":"inventory"}}', false],
   ['{"extra":{"kind":"inventory"},"kind":"policy"}', false],
-  ['{"extra":"\\\"kind\\\":\\\"inventory\\\"","kind":"policy"}', false],
+  [JSON.stringify({ extra: '"kind":"inventory"', kind: "policy" }), false],
   ['{"kind":["inventory"]}', false],
   ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
 ] as const)(
