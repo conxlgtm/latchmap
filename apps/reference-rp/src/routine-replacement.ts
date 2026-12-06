@@ -78,7 +78,7 @@ type ReplacementView =
       readonly operation: string;
       readonly canAct: boolean;
       readonly canRetest: boolean;
-      readonly proofAt: string | null;
+      readonly proofReceipt: string | null;
     }
   | null;
 
@@ -173,7 +173,7 @@ export function routineReplacement(
         kind: "proved",
         ...change,
         canRetest,
-        proofAt: target?.provedAt?.toISOString() ?? null,
+        proofReceipt: target?.proofReceipt ?? null,
       };
     }
     if (!fresh) return { kind: "held", reason: "sign_in_again" };
@@ -444,6 +444,7 @@ export function routineReplacement(
         ? issued
         : ({
             kind: "options",
+            proofReceipt: issued.receipt,
             options: await makeAssertionOptions(issued.nonce, [
               target.credentialId,
             ]),
@@ -510,6 +511,7 @@ export function routineReplacement(
             proof,
             session.at,
             pending ? "proof" : "retest",
+            claim.id,
           ))
         )
           return denied;

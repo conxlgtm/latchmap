@@ -386,7 +386,6 @@ function replacementConsent(data, notice) {
 
 function replacementProof(data, notice) {
   const retest = data.replacement.kind === "proved";
-  const priorProof = retest ? data.replacement.proofAt : null;
   render(
     retest ? "Test the new passkey again" : "Test the new passkey",
     retest
@@ -405,13 +404,9 @@ function replacementProof(data, notice) {
     ),
     actions(
       button("Continue to browser", () =>
-        runPasskey(
-          "migrations/proof",
-          {
-            operation: data.replacement.operation,
-          },
-          priorProof,
-        ),
+        runPasskey("migrations/proof", {
+          operation: data.replacement.operation,
+        }),
       ),
       button("Back to passkeys", () => account(data, notice), "secondary"),
       signOutButton(),
@@ -595,7 +590,7 @@ async function refresh({
   }
 }
 
-async function runPasskey(operation, optionsBody, priorProof = null) {
+async function runPasskey(operation, optionsBody) {
   const login = operation === "authentication";
   const replacementCreate = operation === "migrations";
   const replacementProof = operation === "migrations/proof";
@@ -607,6 +602,7 @@ async function runPasskey(operation, optionsBody, priorProof = null) {
   const { signal } = controller;
   let signOutAfterCancel = false;
   let challenge;
+  let proofReceipt;
   let askedToCreate = false;
   let sentFinish = false;
   let completed = false;
@@ -642,8 +638,13 @@ async function runPasskey(operation, optionsBody, priorProof = null) {
       login ? undefined : csrfCookie(),
     );
     if (!response.ok) throw new Error();
-    const { options, operation: issued } = await response.json();
+    const {
+      options,
+      operation: issued,
+      proofReceipt: issuedProof,
+    } = await response.json();
     if (replacementCreate) migration = issued;
+    if (replacementProof) proofReceipt = issuedProof;
     challenge = options.challenge;
     signal.throwIfAborted();
 
@@ -729,9 +730,8 @@ async function runPasskey(operation, optionsBody, priorProof = null) {
           current?.operation === migration &&
           current.kind === "proved" &&
           (completed ||
-            (current.proofAt !== null &&
-              (priorProof === null ||
-                Date.parse(current.proofAt) > Date.parse(priorProof))))
+            (proofReceipt !== undefined &&
+              current.proofReceipt === proofReceipt))
         ) {
           replacementReady(data);
         } else {

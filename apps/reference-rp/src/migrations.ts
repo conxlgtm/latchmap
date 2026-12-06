@@ -11,6 +11,7 @@ const files = [
   "0003-authority.sql",
   "0004-webauthn.sql",
   "0005-routine-replacement.sql",
+  "0006-proof-receipts.sql",
 ] as const;
 const journal = "latchmap_lab_meta.schema_migrations";
 

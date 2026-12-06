@@ -53,16 +53,17 @@ export async function recordAssertion(
   facts: VerifiedAssertion,
   at: Date,
   purpose: "proof" | "login" | "retest",
+  receipt: string | null = null,
 ): Promise<boolean> {
   const { rowCount } = await client.query(
     `UPDATE latchmap_rp.credentials
      SET signature_counter = $5, backup_state = $6, version = version + 1,
          proved_at = CASE WHEN $8 <> 'login' THEN $7 ELSE proved_at END,
+         proof_receipt = CASE WHEN $8 = 'login' THEN proof_receipt ELSE $15::uuid END,
          lifecycle = CASE WHEN $8 = 'proof' THEN 'active' ELSE lifecycle END
      WHERE rp_id = $1 AND account_id = $2 AND credential_ref = $3 AND version = $4
        AND lifecycle = CASE WHEN $8 = 'proof' THEN 'pending' ELSE 'active' END
        AND created_at <= $7 AND (proved_at IS NULL OR proved_at <= $7)
-       AND ($8 <> 'retest' OR proved_at < $7)
        AND cose_algorithm = $9 AND backup_eligible = $10 AND signature_counter = $11 AND public_key = $12
        AND credential_id = $13 AND EXISTS (SELECT FROM latchmap_rp.accounts a
          WHERE (a.rp_id,a.account_id) = (latchmap_rp.credentials.rp_id,latchmap_rp.credentials.account_id)
@@ -82,6 +83,7 @@ export async function recordAssertion(
       key.publicKey,
       key.credentialId,
       key.userHandle,
+      receipt,
     ],
   );
   return rowCount === 1;

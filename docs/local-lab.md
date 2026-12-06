@@ -87,4 +87,4 @@ Run `pnpm test:lab:webauthn` with the pinned Playwright Chromium installed. The 
 
 Run `pnpm test:lab:replacement` for the signed software lane. It checks the old-only hold, consent, cancel, a discarded response, wrong-key refusal, proof expiry, retest and explicit retirement on disposable PostgreSQL. The controlled preflight verifies both paths and does not save its probe key to the relying party.
 
-Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It checks consent, separate proof and explicit retirement. It also checks that a canceled test does not look successful and that a lost reply does not hide a saved test.
+Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It checks consent, separate proof and explicit retirement. After a lost reply, only the saved result for that test confirms success. An earlier test does not count.

@@ -390,7 +390,10 @@ export function handleAuthorityHttp(
           operation,
         );
         return result.kind === "options"
-          ? reply(200, { options: result.options })
+          ? reply(200, {
+              options: result.options,
+              proofReceipt: result.proofReceipt,
+            })
           : fail(decisionErrors[result.kind], result.kind);
       }
       if (path === "/migrations/proof/finish") {

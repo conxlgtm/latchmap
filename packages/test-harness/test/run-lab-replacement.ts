@@ -363,7 +363,7 @@ async function exercise(scenario: "expiry" | "retirement") {
           canAct: false,
           canRetest: true,
         });
-        assert(Number.isFinite(Date.parse(string(result.proofAt))));
+        string(result.proofReceipt);
       } else {
         assert.deepEqual(result, { kind, operation, canAct: true });
       }
@@ -529,9 +529,7 @@ async function exercise(scenario: "expiry" | "retirement") {
         "active",
         "active",
       ]);
-      assert(
-        Date.parse(string(after.proofAt)) > Date.parse(string(before.proofAt)),
-      );
+      assert.notEqual(after.proofReceipt, before.proofReceipt);
       const afterRetest = await sessionHeaders(
         await login(destination, candidate.id),
       );

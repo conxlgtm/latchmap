@@ -30,6 +30,7 @@ export interface RoutineKey {
   readonly lifecycle: "pending" | "active" | "quarantined" | "retired";
   readonly createdAt: Date;
   readonly provedAt: Date | null;
+  readonly proofReceipt: string | null;
   readonly credentialId: Buffer;
   readonly root: boolean;
 }
@@ -90,11 +91,12 @@ export async function routineKey(
     lifecycle: RoutineKey["lifecycle"];
     created_at: Date;
     proved_at: Date | null;
+    proof_receipt: string | null;
     credential_id: Buffer;
     root: boolean;
   }>(
     `SELECT k.cose_algorithm AS algorithm, k.key_parameters AS parameters, k.lifecycle, k.created_at,
-            k.proved_at, k.credential_id, (o.purpose = 'first_enrollment' AND o.state = 'completed') IS TRUE AS root
+            k.proved_at, k.proof_receipt, k.credential_id, (o.purpose = 'first_enrollment' AND o.state = 'completed') IS TRUE AS root
      FROM latchmap_rp.credentials k
      LEFT JOIN latchmap_rp.operations o ON (o.rp_id,o.account_id,o.operation_id) = (k.rp_id,k.account_id,k.enrollment_operation)
      WHERE k.rp_id = $1 AND k.account_id = $2 AND k.credential_ref = $3`,
@@ -109,6 +111,7 @@ export async function routineKey(
     lifecycle: row.lifecycle,
     createdAt: row.created_at,
     provedAt: row.proved_at,
+    proofReceipt: row.proof_receipt,
     credentialId: row.credential_id,
     root: row.root,
   };

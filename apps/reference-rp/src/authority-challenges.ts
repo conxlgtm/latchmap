@@ -314,7 +314,12 @@ export function authorityChallenges(
           SELECT $1,$2,$3, ref FROM unnest($4::uuid[]) AS ref`,
             [rpId, account, challenge, credentials],
           );
-        return { kind: "issued", nonce, expiresAt } as const;
+        return {
+          kind: "issued",
+          nonce,
+          expiresAt,
+          receipt: challenge,
+        } as const;
       });
     },
     claim(input: ClaimInput) {

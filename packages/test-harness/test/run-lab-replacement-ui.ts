@@ -221,6 +221,53 @@ async function checkReplacementUi(): Promise<void> {
       0,
     );
     await button("Back to passkeys").click();
+
+    stage = "interrupted retest from a stale view";
+    await button("Test the new passkey again").click();
+    lab.advance(1);
+    // Record a separate genuine proof without refreshing the view that is already open.
+    const otherProof: unknown = await page.evaluate(`(async () => {
+      const { replacement } = await (await fetch("/credentials")).json();
+      const { operation } = replacement;
+      const cookie = "__Host-latchmap_csrf=";
+      const csrf = document.cookie.split("; ").find((value) => value.startsWith(cookie)).slice(cookie.length);
+      const send = (path, body) => fetch("/migrations/proof/" + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-latchmap-csrf": csrf },
+        body: JSON.stringify(body),
+      });
+      const issue = await send("options", { operation });
+      if (!issue.ok) return false;
+      const { options, proofReceipt } = await issue.json();
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options);
+      const credential = await navigator.credentials.get({ publicKey });
+      const saved = await send("finish", { operation, credential: credential.toJSON() });
+      const status = await (await fetch("/credentials")).json();
+      return saved.ok && status.replacement.proofReceipt === proofReceipt;
+    })()`);
+    assert.equal(otherProof, true);
+    let aborted = false;
+    await page.route(
+      `${lab.origin}/migrations/proof/finish`,
+      (route) => {
+        aborted = true;
+        return route.abort();
+      },
+      { times: 1 },
+    );
+    await button("Continue to browser").click();
+    await visible("The test did not confirm the new passkey.");
+    assert(aborted);
+    assert.equal(
+      await page
+        .getByRole("heading", {
+          name: "Your new passkey is ready",
+          exact: true,
+        })
+        .count(),
+      0,
+    );
+    await keyState("Original passkey", "Ready to sign in");
     await button("Sign out").click();
 
     stage = "fresh sign-in and explicit retirement";
@@ -243,6 +290,7 @@ async function checkReplacementUi(): Promise<void> {
         viewport: 390,
         canceledRetest: "no new proof shown",
         lostReply: "reconciled from saved proof",
+        staleView: "no credit from another test",
         keptUntilExplicitRetirement: true,
         nonLoopback,
       }),
