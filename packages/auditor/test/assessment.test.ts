@@ -1235,7 +1235,8 @@ test("a known target excludes an account even if its source inventory is incompl
       },
     }).migration,
   ).toMatchObject({
-    unknownEligibility: 0,
+    // L is absent from the baseline. A's known target adds no uncertainty.
+    unknownEligibility: 1,
     campaignSuccess: { numerator: 2, denominator: 8 },
   });
 });

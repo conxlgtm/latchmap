@@ -335,3 +335,5 @@ Both modeled populations had eight accounts, with no recovery-only or unresolved
 The independent golden series SHA-256 is `95afb84e27ee696b00567535621723bd4fd565ef6eacda9602f0391dac63ff9d`. All reported partitions reconciled. Both network-denied strategy runs matched across two timezone and locale settings. These observations describe a synthetic model, not continuous coverage or customer outcomes.
 
 The independent Sol Max review held `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a`. It found that the sole-fallback count treated some incomplete lists as negative evidence, and that an account already known to have a target could be counted as eligibility unknown. The correction covers both in a six-account fixture.
+
+An assessment regression first expected zero unknown eligibility. The hand-labeled baseline omits L, so one account remains unknown. The revised assertion preserves L without adding the account already known to have a target.
