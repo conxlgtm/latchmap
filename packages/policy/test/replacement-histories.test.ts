@@ -873,7 +873,7 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
       );
       assert.deepEqual(observed, facts.stages);
       for (const { id, deviceLoss, enrollment } of state.attempts) {
-        check = "loss before persistence";
+        check = "attempt device observation";
         assert.deepEqual(deviceLoss, facts.deviceLoss[id]);
         check = "enrollment identity and lineage";
         assert.deepEqual(enrollment, facts.enrollments[id]);
@@ -1259,6 +1259,10 @@ it("requires fresh independent proof authority after an emergency cutoff", () =>
         assert.ok(facts.target);
         facts.target.usable = "no";
         facts.target.lossAt = replacementAt(ms);
+        facts.deviceLoss[events.offer.op] = {
+          at: replacementAt(ms),
+          usable: "no",
+        };
       },
     },
   );

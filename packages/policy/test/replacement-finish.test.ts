@@ -1140,9 +1140,13 @@ it.each(["missing", "different enrollment"] as const)(
       effects: [],
       state: resumed.state,
     });
+    const incomplete: ReplacementCredential = {
+      ...original,
+      persistedAt: null,
+    };
     for (const [row, eligibility] of [
       [original, "no"],
-      [{ ...original, persistedAt: null }, "unknown"],
+      [incomplete, "unknown"],
       [laterEnrollment, "yes"],
     ] as const) {
       const reread = replaceCredential(resumed.state, row);
