@@ -140,6 +140,64 @@ test("a lower bound can prove incompatibility but cannot prove fit at or below e
   ]);
 });
 
+test.each(["maximum", "fixed-width"] as const)(
+  "a partial envelope cannot establish fit or exact undersize for %s",
+  (constraint) => {
+    const fields = {
+      operation: "registration",
+      representation: "registration-envelope",
+      encoding: "json",
+    } as const;
+    const limit = capacity(1000, { ...fields, constraint });
+    const partial = measured(900, { ...fields, coverage: "partial" });
+    const boundary = (sample: AuditSizeObservation) =>
+      check([limit, sample]).find(({ condition }) =>
+        condition.includes("registration-envelope"),
+      );
+    expect(boundary(partial)).toMatchObject({
+      status: "not-evaluated",
+      missingReasons: ["size-lower-bound-only"],
+    });
+    expect(boundary({ ...partial, length: 1001 })?.status).toBe(
+      "confirmed-finding",
+    );
+  },
+);
+
+test("unknown records cannot mask a conflict between known limits at the same time", () => {
+  for (const id of ["a-unknown", "z-unknown"]) {
+    expect(
+      stored([
+        capacity(10),
+        capacity(12, { id: "competing-limit" }),
+        capacity(null, { id }),
+        measured(11),
+      ]),
+    ).toMatchObject({
+      status: "potential-finding",
+      missingReasons: ["size-limit-conflict"],
+    });
+  }
+});
+
+test("a known passing field does not clear partial component coverage", () => {
+  const checks = check([capacity(10), measured(10)], undefined, {
+    ...component,
+    coverage: "partial",
+    operations: ["persistence"],
+  });
+  expect(
+    checks.find(({ condition }) => condition.startsWith("capacity"))?.status,
+  ).toBe("pass");
+  expect(
+    checks.find(({ condition }) => condition === "size-scope"),
+  ).toMatchObject({
+    status: "not-evaluated",
+    applicability: "unknown",
+    missingReasons: ["operations-unknown"],
+  });
+});
+
 test("does not turn foreign-build, incomparable, or conflicting evidence into a pass", () => {
   expect(
     stored([
@@ -396,6 +454,10 @@ test("a shorter round trip retains its unknown cause and explicitly observed lea
         original[0] === 0 && shortened[0] !== 0 ? "lost" : "not-tested",
     }),
   ).toMatchObject({ status: "confirmed-finding", missingReasons: [] });
+  expect(roundTrip({ ...observation, coverage: "partial" })).toMatchObject({
+    status: "potential-finding",
+    missingReasons: ["size-round-trip-unknown"],
+  });
   expect(roundTrip({ ...observation, after: original.length })).toMatchObject({
     status: "not-evaluated",
   });

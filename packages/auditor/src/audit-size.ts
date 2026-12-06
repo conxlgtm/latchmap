@@ -45,6 +45,12 @@ const sizedOperations: ReadonlySet<AuditOperation> = new Set([
 type CapacityFact = AuditSizeLimit | AuditSizeObservation;
 type PublishedSize = Extract<AuditEvidence, { kind: "published-size" }>;
 
+function hasExactLength(observation: AuditSizeObservation): boolean {
+  return (
+    observation.bound === "measured" && observation.coverage === "complete"
+  );
+}
+
 function sameVersion(
   component: AuditComponent,
   fact: CapacityFact | AuditRoundTrip,
@@ -113,7 +119,7 @@ function selectLimit(entries: readonly AuditSizeLimit[]) {
       latest = limit;
   }
   if (!latest) return { kind: "absent" } as const;
-  let conflict = false;
+  let known: AuditSizeLimit | undefined;
   let unknown = false;
   for (const entry of entries) {
     if (
@@ -122,18 +128,21 @@ function selectLimit(entries: readonly AuditSizeLimit[]) {
         entry.provenance.kind !== "observed")
     )
       continue;
-    if (entry.limit === null) unknown = true;
-    else if (
-      latest.limit !== null &&
-      (entry.limit !== latest.limit ||
-        entry.boundary !== latest.boundary ||
-        (entry.constraint ?? "maximum") !== (latest.constraint ?? "maximum"))
+    if (entry.limit === null) {
+      unknown = true;
+      continue;
+    }
+    if (
+      known &&
+      (entry.limit !== known.limit ||
+        entry.boundary !== known.boundary ||
+        (entry.constraint ?? "maximum") !== (known.constraint ?? "maximum"))
     )
-      conflict = true;
+      return { kind: "conflict" } as const;
+    known ??= entry;
   }
-  if (conflict) return { kind: "conflict" } as const;
-  if (unknown || latest.limit === null) return { kind: "unknown" } as const;
-  return { kind: "known", fact: latest, limit: latest.limit } as const;
+  if (unknown || known?.limit == null) return { kind: "unknown" } as const;
+  return { kind: "known", fact: known, limit: known.limit } as const;
 }
 
 function capacity(
@@ -218,7 +227,7 @@ function capacity(
     else sizes.fits = true;
   }
   for (const sample of observations)
-    compare(sample.length, sample.bound === "measured");
+    compare(sample.length, hasExactLength(sample));
   for (const size of reference) compare(size.length, true);
   const { oversize, undersize, fits } = sizes;
   if (oversize !== null || undersize !== null) {
@@ -272,6 +281,7 @@ function roundTrip(
   const missing: AuditMissingReason[] = [];
   if (!knownMetric(fact)) missing.push("size-encoding-or-unit-unknown");
   if (
+    fact.coverage !== "complete" ||
     fact.before === null ||
     fact.after === null ||
     fact.integrity === "unknown" ||
@@ -285,6 +295,10 @@ function roundTrip(
     fact.integrity === "changed" ||
     (knownMetric(fact) && differentLengths)
   ) {
+    const confirmed =
+      fact.leadingZero === "lost" ||
+      fact.integrity === "changed" ||
+      fact.coverage === "complete";
     const reason =
       fact.leadingZero === "lost"
         ? "The recorded round trip lost a leading zero octet."
@@ -293,8 +307,8 @@ function roundTrip(
           : "The recorded round trip changed the value without establishing the cause.";
     return evaluated(
       target,
-      "confirmed-finding",
-      "high",
+      confirmed ? "confirmed-finding" : "potential-finding",
+      confirmed ? "high" : "medium",
       reason,
       evidence,
       missing,
@@ -365,8 +379,7 @@ function evaluate({ input: { environment, policy } }: AuditContext) {
     if (
       fact.representation === envelopeFor(result.component, fact.operation) &&
       fact.kind === "size-observation" &&
-      fact.bound === "measured" &&
-      fact.coverage === "complete" &&
+      hasExactLength(fact) &&
       fact.length !== null &&
       knownMetric(fact) &&
       sameVersion(result.component, fact)
@@ -412,7 +425,7 @@ function evaluate({ input: { environment, policy } }: AuditContext) {
           ),
         );
     }
-    if (!included) {
+    if (!included || component.coverage !== "complete") {
       const target = {
         component: component.id,
         condition: "size-scope",
