@@ -18,6 +18,8 @@ type Account = Owner &
     cohort: string;
     criticality?: string | null;
     deviceProfile: string | null;
+    sessionCoverage?: "complete";
+    operationalGroup?: string | null;
   };
 type CredentialAuthority =
   | (Owner & { kind: "credential"; credential: string; at: string })
@@ -92,8 +94,6 @@ export interface PopulationBundle {
   methods: Method[];
   evidence: Evidence[];
   sessions: Session[];
-  sessionsKnown: boolean;
-  operationalGroup: string | null;
 }
 
 export type PopulationRecord =
@@ -450,6 +450,9 @@ function* accountRecords(
       lastActivity: group.lastActivity,
     };
     if (group.criticality !== undefined) row.criticality = group.criticality;
+    if (group.sessions !== undefined) row.sessionCoverage = "complete";
+    if (group.operationalGroup !== undefined)
+      row.operationalGroup = group.operationalGroup;
     yield { table: "accounts", row };
   }
   for (const plan of plans.credentials) {
@@ -554,10 +557,7 @@ function* groups(
       !plans.sessions.length
     )
       continue;
-    yield {
-      group,
-      rows: groupRecords(definition, group, plans, projection),
-    };
+    yield groupRecords(definition, group, plans, projection);
   }
 }
 
@@ -612,12 +612,7 @@ export function generatePopulation(
   return bundles();
 
   function* bundles() {
-    for (const { group, rows } of groups(
-      definition,
-      strata,
-      "all",
-      populationDigest,
-    )) {
+    for (const rows of groups(definition, strata, "all", populationDigest)) {
       for (const accountRows of rows) {
         const first = accountRows.next();
         if (first.done || first.value.table !== "accounts") {
@@ -629,8 +624,6 @@ export function generatePopulation(
           methods: [],
           evidence: [],
           sessions: [],
-          sessionsKnown: group.sessions !== undefined,
-          operationalGroup: group.operationalGroup ?? null,
         };
         for (const record of accountRows) {
           if (record.table === "credentials") {
@@ -664,12 +657,7 @@ export function populationRecords(
       "evidence",
       "sessions",
     ] as const) {
-      for (const { rows } of groups(
-        definition,
-        strata,
-        table,
-        populationDigest,
-      ))
+      for (const rows of groups(definition, strata, table, populationDigest))
         for (const accountRows of rows) yield* accountRows;
     }
   }

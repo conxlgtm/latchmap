@@ -352,32 +352,29 @@ test("round-trips grouped sessions and separate enrollment and assertion evidenc
   const data = decodeLines(stream);
   expect(data.snapshot.coverage.sessions).toBe("partial");
   const bundles = [...generatePopulation(source, sourceDigest)];
-  expect(
-    bundles.find(({ account }) => account.cohort === "dormant"),
-  ).toMatchObject({
-    sessions: [],
-    sessionsKnown: false,
-    operationalGroup: null,
-  });
+  const dormant = bundles.find(({ account }) => account.cohort === "dormant");
+  expect(dormant?.sessions).toEqual([]);
+  expect(dormant?.account).not.toHaveProperty("sessionCoverage");
+  expect(dormant?.account).not.toHaveProperty("operationalGroup");
   const empty = bundles.find(({ account }) => account.cohort === "empty");
   expect(empty).toMatchObject({
-    account: { criticality: null },
+    account: {
+      criticality: null,
+      sessionCoverage: "complete",
+      operationalGroup: null,
+    },
     sessions: [],
-    sessionsKnown: true,
-    operationalGroup: null,
   });
   const modeled = bundles.filter(
     ({ account }) => account.cohort === populated.id,
   );
-  expect(
-    modeled.map(({ sessionsKnown, operationalGroup }) => [
-      sessionsKnown,
-      operationalGroup,
-    ]),
-  ).toEqual([
-    [true, "blue"],
-    [true, "blue"],
-  ]);
+  expect(bundles.map(({ account }) => account)).toEqual(data.accounts);
+  for (const { account } of modeled) {
+    expect(account).toMatchObject({
+      sessionCoverage: "complete",
+      operationalGroup: "blue",
+    });
+  }
   const owners = ["a14-target-overlap-0000000", "a14-target-overlap-0000001"];
   expect(
     data.accounts

@@ -1,6 +1,7 @@
 import {
   payloadDigest,
   type ScenarioDocument,
+  validatePopulationDefinition,
 } from "@latchmap/adapters/contracts";
 import {
   type ModeledContext,
@@ -129,7 +130,11 @@ export function prepareSimulation(
   checkpoint: () => void,
 ) {
   checkpoint();
-  const { scenario, population, policy } = input;
+  const { scenario, policy } = input;
+  const population =
+    input.population.allocation === undefined
+      ? input.population
+      : validatePopulationDefinition(input.population);
   if (
     !isCompiledPolicy(policy) ||
     policy.policyDigest !== scenario.policy.digest ||
@@ -154,7 +159,7 @@ export function prepareSimulation(
   const waves = scenario.strategy.kind === "phased" ? rollout.waves : [];
   if (input.traceAccount !== undefined && scenario.limits.replicates !== 1)
     throw new RangeError("SIMULATION_TRACE_REPLICATE_REQUIRED");
-  const { accounts } = populationSize(population);
+  const { accounts, allocationReceipt } = populationSize(population);
   if (accounts > scenario.limits.maxAccounts)
     throw new RangeError("SIMULATION_ACCOUNT_LIMIT");
   checkLineageBudget(population, scenario.limits.replicates, checkpoint);
@@ -208,6 +213,8 @@ export function prepareSimulation(
     scenario.strata.some(({ profile }) => profile.recovery.mode === "enabled");
   return {
     input,
+    population,
+    allocationReceipt,
     observations,
     baseline: modeledContext(policy, scenario.snapshot),
     refusedSources: new Set(policy.document.sources),
@@ -228,7 +235,7 @@ export function prepareSimulation(
         capabilities.findLast((snapshot) => snapshot.atMs <= atMs)?.rows ?? []
       );
     },
-    profileFor({ account, operationalGroup }: PopulationBundle) {
+    profileFor({ account }: PopulationBundle) {
       return (
         scenario.strata.find(
           ({ selector }) =>
@@ -238,7 +245,7 @@ export function prepareSimulation(
             (selector.criticality === undefined ||
               selector.criticality === account.criticality) &&
             (selector.operationalGroup === undefined ||
-              selector.operationalGroup === operationalGroup),
+              selector.operationalGroup === account.operationalGroup),
         ) ?? scenario.defaultProfile
       );
     },

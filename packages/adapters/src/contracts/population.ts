@@ -7,8 +7,9 @@ import {
 } from "@latchmap/core/population";
 import { accountActivities } from "@latchmap/core/vocabulary";
 import { z } from "zod";
-import { compareAliases } from "./canonical.ts";
+import { compareAliases, payloadDigest } from "./canonical.ts";
 import { validated } from "./checked.ts";
+import { cohortMarginals } from "./cohort-marginals.ts";
 import type { ContractCode } from "./error.ts";
 import {
   algId,
@@ -264,10 +265,9 @@ export const population = z
       .strictObject({
         kind: z.literal("assumed-pair-overlap"),
         marginalsDigest: sha256Hex,
-        reportedSource: z.enum(["synthetic", "authorized-aggregate"]),
-        left: z.strictObject({ id: alias, accounts: count }),
-        right: z.strictObject({ id: alias, accounts: count }),
-        relation: z.enum(["unmeasured", "declared-disjoint"]),
+        report: cohortMarginals,
+        left: alias,
+        right: alias,
         overlap: count,
       })
       .optional(),
@@ -280,6 +280,20 @@ export const population = z
   .superRefine((definition, ctx) => {
     function issue(message: ContractCode, ...path: (string | number)[]) {
       ctx.addIssue({ code: "custom", message, path });
+    }
+    if (ctx.issues.length !== 0) return;
+    const { allocation } = definition;
+    if (
+      allocation &&
+      payloadDigest("cohort-marginals", allocation.report) !==
+        allocation.marginalsDigest
+    ) {
+      issue(
+        "COHORT_MARGINALS_DIGEST_MISMATCH",
+        "allocation",
+        "marginalsDigest",
+      );
+      return;
     }
     try {
       populationSize(definition satisfies PopulationDefinition);

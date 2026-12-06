@@ -47,6 +47,8 @@ const account = z.strictObject({
   criticality: alias.nullish(),
   deviceProfile: alias.nullish(),
   environment: alias.nullish(),
+  sessionCoverage: z.literal("complete").optional(),
+  operationalGroup: alias.nullish(),
 });
 
 const authority = z.discriminatedUnion("kind", [

@@ -293,46 +293,47 @@ test.each([
         neither: profile,
       },
     });
-    const simulation = simulate(
-      fixture({
-        population,
-        profile: {
-          ...baselineProfile,
-          activity: { kind: "never" },
-          enrollment: { mode: "disabled" },
+    const runInput = fixture({
+      population,
+      profile: {
+        ...baselineProfile,
+        activity: { kind: "never" },
+        enrollment: { mode: "disabled" },
+      },
+      scenario: {
+        limits: {
+          ...scenarioSample.limits,
+          maxAccounts: 100,
+          maxExecutedEvents: 100_000,
         },
-        scenario: {
-          limits: {
-            ...scenarioSample.limits,
-            maxAccounts: 100,
-            maxExecutedEvents: 100_000,
+        rollout: [
+          {
+            action: "expand",
+            at: start,
+            stratum: "both",
+            basisPoints: 10_000,
           },
-          rollout: [
-            {
-              action: "expand",
-              at: start,
-              stratum: "both",
-              basisPoints: 10_000,
-            },
-          ],
-          strata: [
-            {
-              id: "both",
-              priority: 1,
-              selector: { cohort: "both" },
-              profile: baselineProfile,
-            },
-          ],
-        },
-        trace: false,
-      }),
-    );
+        ],
+        strata: [
+          {
+            id: "both",
+            priority: 1,
+            selector: { cohort: "both" },
+            profile: baselineProfile,
+          },
+        ],
+      },
+      trace: false,
+    });
+    const simulation = simulate(runInput);
     expect(simulation.analysis.populationAllocation).toMatchObject({
       kind: "assumed-pair-overlap",
       marginalsDigest: payloadDigest("cohort-marginals", input),
       left: { accounts: 60 },
       right: { accounts: 60 },
       relation: "unmeasured",
+      reportedSource: "synthetic",
+      bounds: { min: 20, max: 60 },
       overlap,
       counts,
     });
@@ -370,6 +371,42 @@ test.each([
         ),
       }),
     ).toThrow(expect.objectContaining({ code: "INVALID_COHORT_ALLOCATION" }));
+    const allocation = population.allocation;
+    if (!allocation) throw new Error("Missing source report");
+    const forged = {
+      ...population,
+      allocation: {
+        ...allocation,
+        report: {
+          ...allocation.report,
+          sourceClass: "authorized-aggregate" as const,
+        },
+      },
+    };
+    const populationDigest = payloadDigest("population", forged);
+    const scenario = {
+      ...runInput.scenario,
+      population: {
+        ...runInput.scenario.population,
+        digest: populationDigest,
+      },
+    };
+    const digestFailure = expect.objectContaining({
+      code: "COHORT_MARGINALS_DIGEST_MISMATCH",
+      path: "/allocation/marginalsDigest",
+    });
+    expect(() => decodeDocument(Buffer.from(JSON.stringify(forged)))).toThrow(
+      digestFailure,
+    );
+    expect(() =>
+      simulate({
+        ...runInput,
+        population: forged,
+        populationDigest,
+        scenario,
+        scenarioDigest: payloadDigest("scenario", scenario),
+      }),
+    ).toThrow(digestFailure);
   },
 );
 

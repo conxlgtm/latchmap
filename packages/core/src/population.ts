@@ -87,13 +87,30 @@ export const cohortCells = [
 ] as const;
 export type CohortCell = (typeof cohortCells)[number];
 
+export interface CohortMarginalsDefinition {
+  readonly kind: "cohort-marginals";
+  readonly schemaVersion: "1.0";
+  readonly sourceClass: "synthetic" | "authorized-aggregate";
+  readonly rp: string;
+  readonly asOf: string;
+  readonly population: number;
+  readonly marginals: readonly {
+    readonly id: string;
+    readonly accounts: number;
+  }[];
+  readonly pairs: readonly {
+    readonly left: string;
+    readonly right: string;
+    readonly relation: "unmeasured" | "declared-disjoint";
+  }[];
+}
+
 export interface AssumedCohortAllocation {
   readonly kind: "assumed-pair-overlap";
   readonly marginalsDigest: string;
-  readonly reportedSource: "synthetic" | "authorized-aggregate";
-  readonly left: { readonly id: string; readonly accounts: number };
-  readonly right: { readonly id: string; readonly accounts: number };
-  readonly relation: "unmeasured" | "declared-disjoint";
+  readonly report: CohortMarginalsDefinition;
+  readonly left: string;
+  readonly right: string;
   readonly overlap: number;
 }
 
@@ -117,26 +134,43 @@ export function cohortOverlapBounds(
   return { min: Math.max(0, left + right - total), max: Math.min(left, right) };
 }
 
-export function assumedCohortCounts(
-  total: number,
-  { left, right, relation, overlap }: AssumedCohortAllocation,
-): Readonly<Record<CohortCell, number>> {
-  const bounds = cohortOverlapBounds(total, left.accounts, right.accounts);
+export function assumedCohortReceipt(allocation: AssumedCohortAllocation) {
+  const { report, overlap } = allocation;
+  const left = report.marginals.find(({ id }) => id === allocation.left);
+  const right = report.marginals.find(({ id }) => id === allocation.right);
+  const pair = report.pairs.find(
+    (row) => row.left === allocation.left && row.right === allocation.right,
+  );
+  if (!left || !right || !pair || left.id >= right.id)
+    throw new RangeError("INVALID_COHORT_ALLOCATION");
+  const { population, sourceClass } = report;
+  const bounds = cohortOverlapBounds(population, left.accounts, right.accounts);
   if (
-    left.id >= right.id ||
     !Number.isSafeInteger(overlap) ||
     overlap < bounds.min ||
     overlap > bounds.max ||
-    (relation === "declared-disjoint" && overlap !== 0)
+    (pair.relation === "declared-disjoint" && overlap !== 0)
   )
     throw new RangeError("INVALID_COHORT_ALLOCATION");
   return {
-    both: overlap,
-    "left-only": left.accounts - overlap,
-    "right-only": right.accounts - overlap,
-    neither: total - left.accounts - right.accounts + overlap,
-  };
+    kind: allocation.kind,
+    marginalsDigest: allocation.marginalsDigest,
+    reportedSource: sourceClass,
+    left,
+    right,
+    relation: pair.relation,
+    bounds,
+    overlap,
+    counts: {
+      both: overlap,
+      "left-only": left.accounts - overlap,
+      "right-only": right.accounts - overlap,
+      neither: population - left.accounts - right.accounts + overlap,
+    } satisfies Record<CohortCell, number>,
+  } as const;
 }
+
+export type CohortAllocationReceipt = ReturnType<typeof assumedCohortReceipt>;
 
 export interface PopulationDefinition {
   readonly kind: "population";
@@ -181,13 +215,23 @@ export function populationSize(definition: PopulationDefinition) {
     definition.strata.length !== 1
   )
     throw new PopulationSizeError("INVALID_POPULATION_IDENTITY", ["identity"]);
-  let assumed: ReturnType<typeof assumedCohortCounts> | undefined;
-  if (definition.allocation) {
+  const { allocation } = definition;
+  let allocationReceipt: CohortAllocationReceipt | undefined;
+  if (allocation) {
+    for (const [field, value] of [
+      ["population", definition.accountTotal],
+      ["rp", definition.rp],
+      ["asOf", definition.asOf],
+    ] as const) {
+      if (allocation.report[field] !== value)
+        throw new PopulationSizeError("INVALID_COHORT_ALLOCATION", [
+          "allocation",
+          "report",
+          field,
+        ]);
+    }
     try {
-      assumed = assumedCohortCounts(
-        definition.accountTotal,
-        definition.allocation,
-      );
+      allocationReceipt = assumedCohortReceipt(allocation);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       throw new PopulationSizeError("INVALID_COHORT_ALLOCATION", [
@@ -196,6 +240,7 @@ export function populationSize(definition: PopulationDefinition) {
       ]);
     }
   }
+  const assumed = allocationReceipt?.counts;
   const seenCells = assumed ? new Set<CohortCell>() : undefined;
   let accounts = 0;
   let credentials = 0;
@@ -269,5 +314,13 @@ export function populationSize(definition: PopulationDefinition) {
       "accountTotal",
     ]);
   }
-  return { accounts, credentials, methods, sessions, evidence, rows };
+  return {
+    accounts,
+    credentials,
+    methods,
+    sessions,
+    evidence,
+    rows,
+    allocationReceipt,
+  };
 }

@@ -42,12 +42,12 @@ function stratum(id: string) {
   return match;
 }
 
-function expandedInventory() {
-  const records = [...populationRecords(definition, digest)];
+function expandedInventory(source = definition, sourceDigest = digest) {
+  const records = [...populationRecords(source, sourceDigest)];
   return {
     kind: "inventory",
     schemaVersion: "1.0",
-    snapshot: populationSnapshot(definition),
+    snapshot: populationSnapshot(source),
     accounts: records
       .filter((item) => item.table === "accounts")
       .map(({ row }) => row),
@@ -66,8 +66,8 @@ function expandedInventory() {
   };
 }
 
-function expandedBytes() {
-  return Buffer.from(JSON.stringify(expandedInventory()));
+function expandedBytes(source = definition, sourceDigest = digest) {
+  return Buffer.from(JSON.stringify(expandedInventory(source, sourceDigest)));
 }
 
 test("replays the generated identities and facts without copying bundles", () => {
@@ -185,6 +185,61 @@ test("valid expanded rows cannot override cohort facts or omit a witness", () =>
   expect(() =>
     materializePopulation(definition, digest, withoutWitness),
   ).toThrow(expect.objectContaining({ code: "UNKNOWN_EVIDENCE" }));
+});
+
+test("checks account claims even when both cohorts have no session rows", () => {
+  const empty = stratum("empty");
+  const left = { ...empty, id: "left" };
+  const next = { ...empty, id: "next" };
+  const source = validatePopulationDefinition({
+    ...definition,
+    accountTotal: 2,
+    strata: [
+      { ...left, sessions: [], operationalGroup: "blue" },
+      { ...next, operationalGroup: null },
+    ],
+  });
+  const sourceDigest = payloadDigest("population", source);
+  const bytes = expandedBytes(source, sourceDigest);
+  const handle = materializePopulation(source, sourceDigest, bytes);
+  const [known, unknown] = [
+    ...replayMaterializedPopulation(handle, sourceDigest),
+  ];
+
+  expect(known).toMatchObject({
+    account: {
+      cohort: "left",
+      sessionCoverage: "complete",
+      operationalGroup: "blue",
+    },
+    sessions: [],
+  });
+  expect(unknown).toMatchObject({
+    account: { cohort: "next", operationalGroup: null },
+    sessions: [],
+  });
+  expect(unknown?.account).not.toHaveProperty("sessionCoverage");
+
+  for (const strata of [
+    [
+      { ...left, operationalGroup: "blue" },
+      { ...next, sessions: [], operationalGroup: null },
+    ],
+    [
+      { ...left, sessions: [], operationalGroup: null },
+      { ...next, operationalGroup: "blue" },
+    ],
+  ]) {
+    const swapped = validatePopulationDefinition({ ...source, strata });
+    expect(populationSnapshot(swapped)).toEqual(populationSnapshot(source));
+    expect(() =>
+      materializePopulation(
+        swapped,
+        payloadDigest("population", swapped),
+        bytes,
+      ),
+    ).toThrow("EXPANDED_POPULATION_MISMATCH: accounts");
+  }
 });
 
 test("decimal aliases are unpadded and emitted in byte order without collisions", () => {

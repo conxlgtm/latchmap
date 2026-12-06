@@ -1,5 +1,5 @@
 import {
-  assumedCohortCounts,
+  assumedCohortReceipt,
   cohortCells,
   type AssumedCohortAllocation,
   type CohortCell,
@@ -29,25 +29,17 @@ export function assumedCohortPopulation(
 ): PopulationDefinition {
   const document = validateCohortMarginals(reported);
   const { left, right, overlap } = options;
-  const pair = document.pairs.find(
-    (row) => row.left === left && row.right === right,
-  );
-  const first = document.marginals.find((row) => row.id === left);
-  const second = document.marginals.find((row) => row.id === right);
-  if (!pair || !first || !second)
-    throw new ContractError("INVALID_COHORT_ALLOCATION", "/allocation");
   const allocation: AssumedCohortAllocation = {
     kind: "assumed-pair-overlap",
     marginalsDigest: payloadDigest("cohort-marginals", document),
-    reportedSource: document.sourceClass,
-    left: first,
-    right: second,
-    relation: pair.relation,
+    report: document,
+    left,
+    right,
     overlap,
   };
-  let counts: ReturnType<typeof assumedCohortCounts>;
+  let counts: ReturnType<typeof assumedCohortReceipt>["counts"];
   try {
-    counts = assumedCohortCounts(document.population, allocation);
+    counts = assumedCohortReceipt(allocation).counts;
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new ContractError("INVALID_COHORT_ALLOCATION", "/allocation/overlap");

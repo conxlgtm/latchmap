@@ -1,7 +1,6 @@
 import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { PolicyAssurance } from "@latchmap/core/policy-types";
-import { assumedCohortCounts } from "@latchmap/core/population";
 import type {
   Candidate,
   Effect,
@@ -1073,7 +1072,8 @@ function runAccount(
       view.direct[access.direct]++;
       view.recovery[access.recovery]++;
       view.pendingProof += model.pendingProof;
-      if (!data.sessionsKnown) view.sessionImpact.accountsWithoutInventory++;
+      if (data.account.sessionCoverage !== "complete")
+        view.sessionImpact.accountsWithoutInventory++;
       observeSessions?.(view.sessionImpact, point.view);
       if (point.labels.includes("rollout-milestone")) {
         const wave = plan.rollout.at(profileId, next.atMs);
@@ -1115,7 +1115,7 @@ export function simulate(
   input: SimulationInput,
   signal?: AbortSignal,
 ): SimulationResult {
-  const { scenario, population } = input;
+  const { scenario } = input;
   const deadline = performance.now() + scenario.limits.maxWallSeconds * 1_000;
   let events = 0;
   function checkExecution() {
@@ -1124,6 +1124,7 @@ export function simulate(
       throw new RangeError("SIMULATION_TIME_LIMIT");
   }
   const plan = prepareSimulation(input, checkExecution);
+  const { population, allocationReceipt } = plan;
   const expanded =
     input.materializedPopulation === undefined
       ? undefined
@@ -1246,17 +1247,9 @@ export function simulate(
       activeWindowMs,
       refusal: input.policy.document.sources,
       sampling: "reported-observations",
-      ...(population.allocation === undefined
+      ...(allocationReceipt === undefined
         ? {}
-        : {
-            populationAllocation: {
-              ...population.allocation,
-              counts: assumedCohortCounts(
-                population.accountTotal,
-                population.allocation,
-              ),
-            },
-          }),
+        : { populationAllocation: allocationReceipt }),
     },
     replicates,
   };

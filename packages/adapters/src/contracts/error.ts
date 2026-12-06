@@ -38,8 +38,12 @@ const messages = {
     "Use decimal ordinal identities only with one stratum.",
   INVALID_COHORT_ALLOCATION:
     "Use one explicit overlap within the bounds and match its disjoint cell counts.",
+  COHORT_MARGINALS_DIGEST_MISMATCH:
+    "Use the digest of the embedded normalized cohort marginals report.",
   CONTRADICTORY_COHORT_CLAIMS:
     "Reconcile disjoint groups whose reported totals exceed the population.",
+  COHORT_DISJOINTNESS_UNVERIFIED:
+    "Supply joint counts or remove the disjoint claims.",
   INVALID_BACKUP_FLAGS:
     "A credential cannot be backed up if it is not backup eligible.",
   INVALID_PROOF_STATE:

@@ -86,8 +86,6 @@ export function materializePopulation(
       methods: expected.methods.map((row) => take("methods", row)),
       evidence: expected.evidence.map((row) => take("evidence", row)),
       sessions: expected.sessions.map((row) => take("sessions", row)),
-      sessionsKnown: expected.sessionsKnown,
-      operationalGroup: expected.operationalGroup,
     };
     freezeOwned(bundle);
     bundles.push(bundle);

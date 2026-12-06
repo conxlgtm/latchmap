@@ -137,10 +137,11 @@ test.each([
 });
 
 test("rejects an overfull mutually disjoint group, not a chain of disjoint pairs", () => {
-  const marginals = ["a", "b", "c"].map((id) => ({ id, accounts: 40 }));
+  const marginals = ["a", "b", "c", "d"].map((id) => ({ id, accounts: 40 }));
   const pairs = [
     { left: "a", right: "b", relation: "declared-disjoint" },
     { left: "b", right: "c", relation: "declared-disjoint" },
+    { left: "c", right: "d", relation: "declared-disjoint" },
   ] as const;
   expect(document({ ...specimen, marginals, pairs }).kind).toBe(
     "cohort-marginals",
@@ -158,6 +159,129 @@ test("rejects an overfull mutually disjoint group, not a chain of disjoint pairs
     expect.objectContaining({
       code: "CONTRADICTORY_COHORT_CLAIMS",
       path: "/pairs",
+    }),
+  );
+});
+
+const ringPairs: CohortMarginalsDocument["pairs"] = (
+  [
+    ["a", "b"],
+    ["b", "c"],
+    ["c", "d"],
+    ["d", "e"],
+    ["a", "e"],
+  ] as const
+).map(([left, right]) => ({ left, right, relation: "declared-disjoint" }));
+const ringMarginals = ["a", "b", "c", "d", "e"].map((id) => ({
+  id,
+  accounts: 1,
+}));
+
+test("rejects a two-account odd ring and accepts the same claims in three", () => {
+  const input = {
+    ...specimen,
+    population: 3,
+    marginals: ringMarginals,
+    pairs: ringPairs,
+  };
+  const reordered = {
+    ...input,
+    marginals: [...input.marginals].reverse(),
+    pairs: input.pairs
+      .map(({ left, right, relation }) => ({
+        left: right,
+        right: left,
+        relation,
+      }))
+      .reverse(),
+  };
+  expect(summaryFor(reordered)).toEqual(summaryFor(input));
+  for (const order of [input, reordered]) {
+    expect(() => document({ ...order, population: 2 })).toThrowError(
+      expect.objectContaining({
+        code: "CONTRADICTORY_COHORT_CLAIMS",
+        path: "/pairs",
+      }),
+    );
+  }
+});
+
+test("accepts a weighted odd ring that needs more than first fit in alias order", () => {
+  const summary = summaryFor({
+    ...specimen,
+    population: 5,
+    marginals: [
+      { id: "a", accounts: 1 },
+      { id: "b", accounts: 2 },
+      { id: "c", accounts: 2 },
+      { id: "d", accounts: 2 },
+      { id: "e", accounts: 3 },
+    ],
+    pairs: ringPairs,
+  });
+  expect(summary.pairs).toContainEqual({
+    left: "d",
+    right: "e",
+    relation: "declared-disjoint",
+    min: 0,
+    max: 2,
+  });
+});
+
+test("accepts a bipartite ring that fails first fit in alias order", () => {
+  const ring = ["a", "c", "d", "b", "e", "f", "a"];
+  const summary = summaryFor({
+    ...specimen,
+    population: 2,
+    marginals: [...ringMarginals, { id: "f", accounts: 1 }],
+    pairs: [
+      ...ring.slice(1).map((right, index) => ({
+        left: ring[index]!,
+        right,
+        relation: "declared-disjoint" as const,
+      })),
+      { left: "a", right: "d", relation: "unmeasured" },
+    ],
+  });
+  expect(summary.pairs).toContainEqual({
+    left: "a",
+    right: "d",
+    relation: "unmeasured",
+    min: 0,
+    max: 1,
+  });
+});
+
+test("requires a witness for non-ring claims that pass the clique checks", () => {
+  const input: CohortMarginalsDocument = {
+    ...specimen,
+    population: 3,
+    marginals: [...ringMarginals, { id: "hub", accounts: 1 }],
+    pairs: [
+      ...ringPairs,
+      ...ringMarginals.map(({ id }) => ({
+        left: id,
+        right: "hub",
+        relation: "declared-disjoint" as const,
+      })),
+    ],
+  };
+  expect(() => document(input)).toThrowError(
+    expect.objectContaining({
+      code: "COHORT_DISJOINTNESS_UNVERIFIED",
+      path: "/pairs",
+    }),
+  );
+  const summary = summaryFor({ ...input, population: 4 });
+  const report = {
+    ...savedReport(),
+    ...validationFacts(summary, []),
+    summary: { ...summary, input: { ...summary.input, population: 3 } },
+  };
+  expect(() => document(report)).toThrowError(
+    expect.objectContaining({
+      code: "COHORT_DISJOINTNESS_UNVERIFIED",
+      path: "/summary/input/pairs",
     }),
   );
 });
