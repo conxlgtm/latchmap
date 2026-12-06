@@ -7,7 +7,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
 | 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
 | 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
-| 4 | In progress: versioned files, schema parity, and independent digest vectors | Implementing assistant | | |
+| 4 | Implemented and tested; independent review pending | Implementing assistant | `65d5c8adfb1fadb7ae855d4a64df7d9229ee8e86` | [File contracts](file-contracts.md) · [Conformance](#phase-4-conformance) |
 | 5 | | | | |
 | 6 | | | | |
 | 7 | | | | |
@@ -111,3 +111,9 @@ The exit reviewer held Phase 2 for three further cases: removing only the fixtur
 ## Phase 3 review
 
 The independent reviewer cleared Phase 4 after checking the code and the [compatibility receipt](compatibility.md#phase-3-observations) at `402e5b8c8dd7f74c813729c6b971e2754df538f9`. The review requested a separate notice for the lab browser. The [component table](compatibility.md#pinned-components) now identifies the notices from the tested Chrome for Testing build.
+
+## Phase 4 conformance
+
+At `65d5c8adfb1fadb7ae855d4a64df7d9229ee8e86`, a clean frozen install passed `pnpm check` (85 tests, none skipped) and `pnpm test:compat:offline`. Ajv 8.20.0 checked the six published draft 2020-12 schemas against the runtime decoders on structural examples. Tests cover future versions, calendar errors, duplicate labels, byte and depth limits, and redaction. Changing the generated receipt schema in a temporary checkout made `pnpm check:schemas` exit 1.
+
+`python tools/reference-contract-digests.py` passed with Python 3.14.10 and `rfc8785` 0.1.4. All 23 committed payload, domain, and stream vectors matched. The [version policy](file-contracts.md) lists which bodies this reader accepts and separates raw artifact hashes from semantic hashes.
