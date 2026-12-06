@@ -11,8 +11,8 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 5 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP05Astra`) | `c83ee812307306c90ffb73e02490300ae86d0305` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
-| 8 | Implemented; independent review in progress | Implementing assistant | `d2876fbbc50c8e50665f972701a9e7b0c9b19c06` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
-| 9 | | | | |
+| 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
+| 9 | In progress: guarded replacement transitions | Implementing assistant | | |
 | 10 | | | | |
 | 11 | | | | |
 | 12 | | | | |
@@ -158,3 +158,9 @@ The independent reviewer held six evidence issues. Re-review also found an impos
 A frozen checkout at `d2876fbbc50c8e50665f972701a9e7b0c9b19c06` passed `pnpm check` (374 tests in 27 files) and the offline packed installation. The [policy oracle](../packages/policy/test/policy-examples.test.ts) checks every action immediately before, at, and after the synthetic cutoff and incident boundaries. The property cases change, remove, and reorder incident history. They also check the effect of an unknown or earlier incident start.
 
 An independent Python check reproduced both policy digests and the emergency incident head. With network access denied, the direct consumer allowed the source before planned refusal and denied it at cutoff. It allowed an independent target during the incident, denied a suspect target, and refused a restored old policy under the incident anchor. These are synthetic policy decisions. They do not verify an RP operation or grant authority over a real account.
+
+Sol Max held eight issues. The next revision (`3809e7d6719a5f2ad66a67e0e29d5074514f9913`) fixed live trust and binding, scoped enrollment and retirement, recovery independence, family scope, and boundary coverage. Re-review still held unchanged alternate histories and unreachable registration preferences.
+
+At `4eb56c72078714bb95a7fec5ee2683ebd0c87bc9`, each preference requires an overlapping authorizer and enough time for later proof and sign-in in the same cohort. A known full-family cutoff cannot be bypassed by labeling its ID unresolved. A fork must change the pinned baseline. The frozen checkout passed 398 tests, the offline installation, the independent digest check, and 12 network-denied policy decisions.
+
+Re-review found that future proof could outlast the trust of its enrollment authority. At `968b234b576aa9b75e2efe3ae45ac074bbde3748`, compilation and the exact offer check account for that lineage. Sol Max closed the last finding. The frozen run passed `pnpm check` (400 tests), offline packed installation, independent digests, and the 12 network-denied decisions.
