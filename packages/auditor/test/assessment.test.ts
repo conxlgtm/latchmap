@@ -612,6 +612,95 @@ test("reapplying an existing source denial does not place an opaque method at ri
   expect(result.loss).toMatchObject({ certain: 0, possible: 0 });
 });
 
+test("possible loss uses each exact method witness, including a known UV denial", () => {
+  const original = planned.profiles.find(
+    (profile) => profile.id === "standard",
+  );
+  assert(original);
+  const policy = compilePolicy(
+    {
+      ...planned,
+      profiles: [
+        ...planned.profiles,
+        {
+          ...original,
+          id: "no-uv-required",
+          requirements: {
+            ...original.requirements,
+            authenticate: {
+              ...original.requirements.authenticate,
+              requireUV: false,
+            },
+          },
+        },
+      ],
+      revisions: planned.revisions.map((revision) =>
+        revision.id === "r1"
+          ? {
+              ...revision,
+              restrictions: [
+                {
+                  alg: -7,
+                  actions: ["authenticate"],
+                  cohorts: null,
+                  from: null,
+                  until: null,
+                  requireUV: true,
+                },
+              ],
+            }
+          : revision,
+      ),
+    },
+    policyDigests,
+  );
+  for (const [outcome, secondProof, possible] of [
+    ["negative", false, 1],
+    ["inconclusive", false, 2],
+    ["negative", true, 2],
+  ] as const) {
+    const snapshot = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "D");
+      const method = graph.methods.find((row) => row.method === "D-direct");
+      const proof = graph.evidence.find(
+        (row) => row.id === "D-direct-verify-method",
+      );
+      const uv = graph.evidence.find(
+        (row) => row.id === "D-direct-user-verification",
+      );
+      const phishing = graph.evidence.find(
+        (row) => row.id === "D-direct-phishing-resistance",
+      );
+      assert(account && method && proof && uv && phishing);
+      graph.credentials = graph.credentials.filter(
+        (row) => row.account !== "D",
+      );
+      graph.evidence = graph.evidence.filter(
+        (row) => row.account !== "D" || row.subject === method.method,
+      );
+      account.assurance = "no-uv-required";
+      method.algorithms = null;
+      uv.outcome = outcome;
+      phishing.outcome = "inconclusive";
+      if (secondProof) {
+        const witness = {
+          ...proof,
+          id: "D-direct-second-verification",
+          artifactDigest: "8".repeat(64),
+        };
+        graph.evidence.push(witness);
+        method.evidence.push(witness.id);
+      }
+    });
+    const request = { ...snapshot, policy };
+    expect(explanation(request, "D")).toMatchObject({
+      current: { direct: "unknown" },
+      retireNow: { direct: "unknown" },
+    });
+    expect(assess(request).loss.possible).toBe(possible);
+  }
+});
+
 function leaveOnlyUnprovenTarget(graph: Graph) {
   graph.credentials = graph.credentials.filter(
     (row) => row.account !== "F" || row.alg === -257,
