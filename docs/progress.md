@@ -17,8 +17,8 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
 | 11A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `92a1672dc11eb9e05efb17f7e72cf8631f7bd988` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `66852bc2b88b115e6f248489e1db95cf6fe74d5e` | [Scenario and generation checks](#phase-12-scenario-files-and-synthetic-generation) |
-| 13 | In progress: indexed draws and event order | Implementing assistant | | |
-| 14 | | | | |
+| 13 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276` | [Draw and replay checks](#phase-13-indexed-draws) |
+| 14 | In progress: ordinary replacement in virtual time | Implementing assistant | | |
 | 15 | | | | |
 | 16 | | | | |
 | 17 | | | | |
@@ -234,3 +234,9 @@ Independent Sol Max reviews held both surfaces. Scenarios inferred omitted setti
 Sol Max approved `66852bc2b88b115e6f248489e1db95cf6fe74d5e`. The frozen checkout passed `pnpm check` (594 tests in 40 files) and `pnpm test:compat:offline`. The same JSON and YAML scenario gave semantic SHA-256 `33424e48db2dd0a53540ef14b74b1af5c5dd985b514b5720dffca94d4d9b3f3f`.
 
 The two 33,708-byte inventories matched the [authored histogram](../examples/population-small-oracle.json) and used mode `0600`. Their SHA-256 was `11b8bc2082934562efabd4511ae47131167baefd25176f7e121062d418d7bf87`. The installed command made no network calls. This phase validates scenario declarations and generates synthetic facts. It does not forecast outcomes or import line inventories.
+
+## Phase 13 indexed draws
+
+Sol Max approved `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276`. The frozen checkout passed `pnpm check` (629 tests in 42 files) and `pnpm test:compat:offline`. The [draw vectors](../examples/draw-v1-vectors.json) cover the reference digest, scope and replicate changes, and exact thresholds at zero, one, and equality. Event order tests cover both cutoff observations and stable ties.
+
+The [Python oracle](../tools/reference-simulation-draws.py) and Node replay returned identical bytes after reversing account order, changing batch size, and inserting an unused draw. The Node replay also matched in `en-US`/UTC and `tr-TR`/Pacific/Kiritimati. The 128-account control returned T/O/N of `78/31/19` for planned refusal and `0/71/57` for immediate refusal. Its summary SHA-256 was `6ccf6ba21e4a8de91df6d248def4adde8ac533dcd0da259ec9409439882ccbeb`. This checks the draw protocol, not the event engine, million-account fixture, or real outcomes.
