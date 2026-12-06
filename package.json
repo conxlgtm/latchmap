@@ -22,6 +22,7 @@
     "test:lab:webauthn": "node packages/test-harness/test/run-lab-webauthn.ts",
     "test:lab:replacement": "node packages/test-harness/test/run-lab-replacement.ts",
     "test:lab:replacement-ui": "node packages/test-harness/test/run-lab-replacement-ui.ts",
+    "test:lab:incident": "node packages/test-harness/test/run-lab-incident.ts",
     "test:browser": "node packages/test-harness/test/compat/webauthn.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",

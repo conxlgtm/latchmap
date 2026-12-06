@@ -52,6 +52,14 @@ This flow needs the checked ordinary policy and evidence from separate test auth
 
 The software lane uses ES256 and RS256 to test mechanics. It does not recommend either algorithm as an upgrade or prove that any physical device can preserve both passkeys.
 
+## Exercise emergency distrust
+
+Use a disposable synthetic run. `pnpm --silent lab distrust-es256 "$run" --confirm` applies the checked incident. It denies ES256 and credentials that depend on affected or unverified authority. Earlier sessions and unfinished operations cannot resume. A fresh sign-in with an independently enrolled, proved RS256 passkey still works. The incident freezes enrollment and does not authorize recovery or deletion.
+
+Keep the run's private controller files outside database backups. If a database restore loses the checked incident, the lab refuses to serve. Leave its trusted anchor in place. Run `pnpm --silent lab reconcile-incident "$run"` on the same running database, then start `serve` again. Reconciliation reapplies the trusted distrust. It cannot clear it. If the anchor is missing or does not match the run, do not recreate it from the database.
+
+If an account has no independently trusted credential, it cannot sign in during this incident. This does not establish recovery eligibility. The lab has no support recovery command.
+
 ## Stop or reset the run
 
 1. Press Ctrl-C in the terminal running `serve`. This closes the HTTP port.
@@ -68,6 +76,8 @@ If init or shutdown fails, do not assume the database stopped. Use `inspect` on 
 ## Upgrade the schema
 
 Stop `serve` before an upgrade. Start only the database for the named run, then run `pnpm --silent lab migrate "$run"`. The controller checks the run marker before it applies missing migrations. Upgrades preserve existing data. An unknown or changed migration record is an error, not a request to reset. If a commit result is unconfirmed, inspect by rerunning `migrate` on the same run. It reads the committed migration records first.
+
+Runs created before the separate incident anchor cannot serve under this version. Inspect or stop those runs without altering their evidence. Create a new disposable run for the incident drill.
 
 The lab keeps policy history and the active epoch separately from accounts, credentials, operations, challenges, sessions and events. Credentials and digests use `bytea`. Events contain scoped references, state changes and reason codes, not keys, challenges or session tokens.
 
@@ -88,3 +98,5 @@ Run `pnpm test:lab:webauthn` with the pinned Playwright Chromium installed. The 
 Run `pnpm test:lab:replacement` for the signed software lane. It checks the old-only hold, consent, cancel, a discarded response, wrong-key refusal, proof expiry, retest and explicit retirement on disposable PostgreSQL. The controlled preflight verifies both paths and does not save its probe key to the relying party.
 
 Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It checks consent, separate proof and explicit retirement. After a lost reply, only the saved result for that test confirms success. An earlier test does not count.
+
+Run `pnpm test:lab:incident` on PostgreSQL 17. It uses signed software credentials. The drill checks interrupted enrollment, dependent proof, session refusal, independent sign-in, and recovery of trusted incident history after a stale database restore.

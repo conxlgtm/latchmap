@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import type { Client } from "pg";
-import { checkPolicyDocument } from "../../../packages/core/src/policy-history.ts";
+import {
+  checkPolicyDocument,
+  policyInstant,
+} from "../../../packages/core/src/policy-history.ts";
 import type {
   PolicyDigests,
   PolicyDocument,
+  PolicyIncident,
 } from "../../../packages/core/src/policy-types.ts";
 import { compilePolicy } from "../../../packages/policy/src/compile.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
@@ -16,8 +20,19 @@ const kind = "ordinary";
 export const routineEpoch = 2;
 const routineRevision = "lab-ordinary-replacement";
 const routineEffective = "2026-01-01T00:00:00.000Z";
+export const incidentEpoch = 3;
+const incidentRevision = "lab-emergency-es256-distrust";
+const incidentAlgorithms = [-257] as const;
+const unknownAlgorithms: readonly number[] = [];
 export const baselineRegistrationAlgorithms = [-7, -257] as const;
 export const baselineAuthenticationAlgorithms = baselineRegistrationAlgorithms;
+
+export function authenticationAlgorithms(epoch: number): readonly number[] {
+  if (epoch === incidentEpoch) return incidentAlgorithms;
+  if (epoch === initialEpoch || epoch === routineEpoch)
+    return baselineAuthenticationAlgorithms;
+  return unknownAlgorithms;
+}
 const fresh = {
   requireUV: true,
   requirePhishingResistance: true,
@@ -89,7 +104,11 @@ function policyDigest(document: string): Buffer {
 
 const digests: PolicyDigests = {
   policy: (document) => policyDigest(JSON.stringify(document)).toString("hex"),
-  incident: unsupportedDigest,
+  incident: (rp, entry) =>
+    createHash("sha256")
+      .update("latchmap:local-incident:v1\n")
+      .update(JSON.stringify([rp, entry]))
+      .digest("hex"),
 };
 
 const routineText = JSON.stringify(routine);
@@ -106,10 +125,6 @@ export const routinePolicy = {
 
 let checked: { readonly document: string; readonly digest: Buffer } | undefined;
 
-function unsupportedDigest(): never {
-  throw new LabFault("LAB_POLICY_INIT_INVALID", 3);
-}
-
 function checkedInitialPolicy() {
   if (checked !== undefined) return checked;
   if (checkPolicyDocument(initial, digests) !== null)
@@ -119,20 +134,192 @@ function checkedInitialPolicy() {
   return checked;
 }
 
+export function baselinePolicyDigest(): string {
+  return checkedInitialPolicy().digest.toString("hex");
+}
+
+interface IncidentSeal {
+  readonly document: string;
+  readonly digest: Buffer;
+  readonly head: string;
+}
+
+function sealedIncident(effective: string): IncidentSeal | undefined {
+  const at = policyInstant(effective);
+  const ordinary = routine.revisions[0];
+  if (
+    !Number.isFinite(at) ||
+    at <= Date.parse(routineEffective) ||
+    new Date(at).toISOString() !== effective ||
+    ordinary === undefined
+  )
+    return undefined;
+  const incident: PolicyIncident = {
+    id: incidentRevision,
+    effective,
+    suspectedSince: null,
+    selector: { kind: "algorithm", alg: -7 },
+    priorDigest: null,
+    rationale: "Synthetic ES256 emergency distrust.",
+  };
+  const policy: PolicyDocument = {
+    ...routine,
+    revisions: [
+      ordinary,
+      {
+        id: incidentRevision,
+        effective,
+        mode: "freeze",
+        register: [],
+        authenticate: incidentAlgorithms,
+        deprecatedForRegistration: [-7],
+        distrust: [-7],
+        restrictions: [],
+        eligibleCohorts: null,
+        retirement: "disabled",
+      },
+    ],
+    incidents: [incident],
+  };
+  if (checkPolicyDocument(policy, digests) !== null) return undefined;
+  const document = JSON.stringify(policy);
+  return {
+    document,
+    digest: policyDigest(document),
+    head: digests.incident(rpId, incident),
+  };
+}
+
+export function incidentPolicyPin(
+  effective: string,
+): { readonly head: string; readonly digest: string } | undefined {
+  const seal = sealedIncident(effective);
+  return seal === undefined
+    ? undefined
+    : { head: seal.head, digest: seal.digest.toString("hex") };
+}
+
+function ordinaryValues(epoch: number) {
+  const baseline = checkedInitialPolicy();
+  return epoch === initialEpoch
+    ? [
+        rpId,
+        initialEpoch,
+        revision,
+        baseline.digest,
+        effective,
+        kind,
+        baseline.document,
+        null,
+      ]
+    : [
+        rpId,
+        routineEpoch,
+        routineRevision,
+        routineDigest,
+        routineEffective,
+        kind,
+        routineText,
+        baseline.digest,
+      ];
+}
+
+function incidentValues(effective: string, seal: IncidentSeal) {
+  return [
+    rpId,
+    incidentEpoch,
+    incidentRevision,
+    seal.digest,
+    effective,
+    "incident",
+    seal.document,
+    routineDigest,
+  ];
+}
+
+const exactHistory = `
+  history.rp_id = $1 AND history.epoch = $2 AND history.revision = $3
+  AND history.digest = $4 AND history.effective_at = $5
+  AND history.kind = $6 AND history.document = $7::jsonb
+  AND history.prior_digest IS NOT DISTINCT FROM $8`;
+
+export async function matchesOrdinaryPrefix(
+  client: Client,
+  epoch: number,
+): Promise<boolean> {
+  if (
+    epoch !== initialEpoch &&
+    epoch !== routineEpoch &&
+    epoch !== incidentEpoch
+  )
+    return false;
+  const count = await client.query(
+    "SELECT 1 FROM latchmap_rp.policy_history WHERE rp_id = $1 HAVING count(*) = $2::integer",
+    [rpId, epoch],
+  );
+  if (count.rows.length !== 1) return false;
+  for (let i = initialEpoch; i <= Math.min(epoch, routineEpoch); i++) {
+    const result = await client.query(
+      `SELECT 1 FROM latchmap_rp.policy_history AS history WHERE ${exactHistory}`,
+      ordinaryValues(i),
+    );
+    if (result.rows.length !== 1) return false;
+  }
+  return true;
+}
+
+async function appendPolicy(owner: Client, values: unknown[]): Promise<void> {
+  await owner.query(
+    `INSERT INTO latchmap_rp.policy_history (rp_id,epoch,revision,digest,effective_at,kind,document,prior_digest)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    values,
+  );
+  await owner.query(
+    "UPDATE latchmap_rp.policy_state SET epoch = $2, head_revision = $3, head_digest = $4 WHERE rp_id = $1",
+    values.slice(0, 4),
+  );
+}
+
+// The owner must hold the exclusive policy lock and validate the old prefix.
+export async function appendIncidentPolicy(
+  owner: Client,
+  epoch: number,
+  effective: string,
+): Promise<void> {
+  const seal = sealedIncident(effective);
+  if (seal === undefined || (epoch !== initialEpoch && epoch !== routineEpoch))
+    throw new LabFault("LAB_DISTRUST_HISTORY_MISMATCH", 3);
+  if (epoch === initialEpoch)
+    await appendPolicy(owner, ordinaryValues(routineEpoch));
+  await appendPolicy(owner, incidentValues(effective, seal));
+}
+
 export async function matchesLabPolicyHead(
   client: Client,
   epoch: number,
   at: Date,
+  pinnedIncidentEffective?: string,
 ): Promise<boolean> {
-  if (epoch !== initialEpoch && epoch !== routineEpoch) return false;
-  const baseline = checkedInitialPolicy();
-  const entry =
-    epoch === initialEpoch
-      ? baseline
-      : { document: routineText, digest: routineDigest };
-  const selectedRevision = epoch === initialEpoch ? revision : routineRevision;
-  const selectedEffective =
-    epoch === initialEpoch ? effective : routineEffective;
+  let values: unknown[];
+  if (epoch === initialEpoch || epoch === routineEpoch)
+    values = ordinaryValues(epoch);
+  else if (epoch === incidentEpoch) {
+    let effective = pinnedIncidentEffective;
+    if (effective === undefined) {
+      const { rows } = await client.query<{ effective: string }>(
+        `SELECT to_char(effective_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS effective
+         FROM latchmap_rp.policy_history WHERE rp_id = $1 AND epoch = $2`,
+        [rpId, incidentEpoch],
+      );
+      effective = rows[0]?.effective;
+    }
+    if (effective === undefined) return false;
+    const seal = sealedIncident(effective);
+    if (seal === undefined || !(await matchesOrdinaryPrefix(client, epoch)))
+      return false;
+    values = incidentValues(effective, seal);
+  } else return false;
+  if (!Number.isFinite(at.getTime())) return false;
   const result = await client.query(
     `
     SELECT 1
@@ -140,21 +327,8 @@ export async function matchesLabPolicyHead(
     JOIN latchmap_rp.policy_history AS history
       ON history.rp_id = state.rp_id AND history.epoch = state.epoch
       AND history.revision = state.head_revision AND history.digest = state.head_digest
-    WHERE state.rp_id = $1 AND state.epoch = $2 AND state.restore_state = 'verified'
-      AND history.revision = $3 AND history.digest = $4 AND history.effective_at = $5
-      AND history.kind = $6 AND history.document = $7::jsonb
-      AND history.prior_digest IS NOT DISTINCT FROM $9 AND history.effective_at <= $8`,
-    [
-      rpId,
-      epoch,
-      selectedRevision,
-      entry.digest,
-      selectedEffective,
-      kind,
-      entry.document,
-      at,
-      epoch === initialEpoch ? null : baseline.digest,
-    ],
+    WHERE ${exactHistory} AND state.restore_state = 'verified' AND history.effective_at <= $9`,
+    [...values, at],
   );
   return result.rows.length === 1;
 }
@@ -181,39 +355,29 @@ export async function installInitialPolicy(owner: Client): Promise<void> {
 export async function activateRoutinePolicy(
   owner: Client,
   now: () => Date,
+  checkFloor?: () => Promise<void>,
 ): Promise<void> {
-  const prior = checkedInitialPolicy().digest;
   const outcome = await inTransaction(postgresControl(owner), async () => {
     const state = await owner.query<{ epoch: number }>(
       "SELECT epoch FROM latchmap_rp.policy_state WHERE rp_id = $1 FOR UPDATE",
       [rpId],
     );
+    await checkFloor?.();
     const epoch = state.rows[0]?.epoch;
     const at = now();
-    if (epoch === undefined || !(await matchesLabPolicyHead(owner, epoch, at)))
+    if (
+      (epoch !== initialEpoch && epoch !== routineEpoch) ||
+      !(await matchesLabPolicyHead(owner, epoch, at)) ||
+      !(await matchesOrdinaryPrefix(owner, epoch))
+    )
       return false;
     if (epoch === routineEpoch) return true;
     if (at < new Date(routineEffective)) return false;
-    await owner.query(
-      `INSERT INTO latchmap_rp.policy_history (rp_id,epoch,revision,digest,prior_digest,effective_at,kind,document)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [
-        rpId,
-        routineEpoch,
-        routineRevision,
-        routineDigest,
-        prior,
-        routineEffective,
-        kind,
-        routineText,
-      ],
-    );
-    await owner.query(
-      `UPDATE latchmap_rp.policy_state SET epoch = $2, head_revision = $3, head_digest = $4 WHERE rp_id = $1`,
-      [rpId, routineEpoch, routineRevision, routineDigest],
-    );
+    await appendPolicy(owner, ordinaryValues(routineEpoch));
     return true;
   });
+  if (outcome.kind === "rolled-back" && outcome.failure instanceof LabFault)
+    throw outcome.failure;
   if (outcome.kind !== "committed" || !outcome.value)
     throw new LabFault("LAB_ROUTINE_POLICY_UNAVAILABLE", 3);
 }

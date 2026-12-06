@@ -167,9 +167,14 @@ async function checkRealSerializationRetry(
     access((client, control) => {
       const attempt = ++connections;
       return action(client, async (statement) => {
+        if (attempt === 1 && statement === "BEGIN") {
+          // BEGIN checks the lab anchor before it returns, so set isolation first.
+          await client.query(
+            "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+          );
+        }
         const result = await control(statement);
         if (attempt === 1 && statement === "BEGIN") {
-          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
           await client.query(
             "SELECT version FROM latchmap_rp.accounts WHERE rp_id = $1 AND account_id = $2",
             [rp, input.account],

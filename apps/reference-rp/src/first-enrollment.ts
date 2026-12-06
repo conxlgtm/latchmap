@@ -187,7 +187,14 @@ export function firstEnrollment(
         );
         if (
           current === undefined ||
-          !(await recordAssertion(client, key, facts, current.at, "proof"))
+          !(await recordAssertion(
+            client,
+            key,
+            facts,
+            current.at,
+            "proof",
+            claim.id,
+          ))
         )
           return denied;
         await transitionCeremony(

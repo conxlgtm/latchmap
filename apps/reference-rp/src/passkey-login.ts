@@ -19,6 +19,8 @@ import {
   transitionCeremony,
   type StoredKey,
 } from "./credential-store.ts";
+import { permitsIncidentCredential } from "./incident-provenance.ts";
+import { authenticationAlgorithms, incidentEpoch } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 import {
@@ -136,7 +138,17 @@ async function claim(
     "active",
     scope.account,
   );
-  if (key === undefined || !key.userHandle.equals(input.userHandle))
+  if (
+    key === undefined ||
+    !key.userHandle.equals(input.userHandle) ||
+    !authenticationAlgorithms(epoch).includes(key.algorithm) ||
+    (epoch === incidentEpoch &&
+      !(await permitsIncidentCredential(
+        client,
+        { ...scope, at },
+        key.reference,
+      )))
+  )
     return denied;
 
   const operation = randomUUID();
@@ -224,14 +236,20 @@ async function finish(
     [rpId, account, key.reference],
   );
   const at = now();
-  if (!(await isEffective(client, epoch, at))) return denied;
+  const current = { account, epoch, at };
+  if (
+    !authenticationAlgorithms(epoch).includes(key.algorithm) ||
+    !(await isEffective(client, epoch, at)) ||
+    (epoch === incidentEpoch &&
+      !(await permitsIncidentCredential(client, current, key.reference)))
+  )
+    return denied;
   const spent = await client.query(
     `UPDATE latchmap_rp.challenges SET state = 'consumed', consumed_at = $5
      WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND challenge_id = $4 AND claimed_at <= $5 AND expires_at > $5`,
     [rpId, account, operation, challenge, at],
   );
   if (spent.rowCount !== 1) return denied;
-  const current = { account, epoch, at };
   if (
     facts === undefined ||
     !(await recordAssertion(client, key, facts, at, "login"))

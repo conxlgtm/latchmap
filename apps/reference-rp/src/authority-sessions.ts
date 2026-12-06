@@ -8,8 +8,10 @@ import {
   type AuthorityStorageFailure,
 } from "./authority-scope.ts";
 import { authorityLifetime, newToken, tokenDigest } from "./authority-token.ts";
+import { independentlyEnrolledSql } from "./incident-provenance.ts";
 import {
-  baselineAuthenticationAlgorithms,
+  authenticationAlgorithms,
+  incidentEpoch,
   initialEpoch,
 } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
@@ -137,7 +139,8 @@ async function readActiveSession(
         OR EXISTS (SELECT FROM latchmap_rp.credentials c
           WHERE (c.rp_id, c.account_id, c.credential_ref) = (s.rp_id, s.account_id, s.authenticating_credential)
             AND s.assurance = 'uv' AND c.lifecycle = 'active' AND c.proved_at <= $4
-            AND c.cose_algorithm = ANY($7::integer[]))
+            AND c.cose_algorithm = ANY($7::integer[])
+            ${epoch === incidentEpoch ? `AND ${independentlyEnrolledSql("c", "$4")}` : ""})
       )`,
       [
         rpId,
@@ -146,7 +149,7 @@ async function readActiveSession(
         at,
         sessionId,
         origin,
-        baselineAuthenticationAlgorithms,
+        authenticationAlgorithms(epoch),
       ],
     )
   ).rows[0];

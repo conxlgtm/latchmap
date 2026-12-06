@@ -14,6 +14,8 @@ const help = `Usage: pnpm --silent lab COMMAND
   inspect DIR                    Check the named run and its database marker.
   migrate DIR                    Upgrade the named running database if needed.
   bootstrap DIR                  Write one private first-enrollment code for a new synthetic account.
+  distrust-es256 DIR --confirm    Apply the irreversible synthetic ES256 incident.
+  reconcile-incident DIR          Reapply this run's trusted incident after a restore.
   serve DIR [--port PORT]        Serve the lab at http://localhost:${defaultPort} by default.
   stop-db DIR                    Stop the named local database.
   reset DIR --confirm            Remove the named disposable run.
@@ -28,7 +30,14 @@ type Command =
   | { readonly kind: "init" | "help" }
   | {
       readonly kind:
-        "start-db" | "inspect" | "migrate" | "bootstrap" | "stop-db" | "reset";
+        | "start-db"
+        | "inspect"
+        | "migrate"
+        | "bootstrap"
+        | "stop-db"
+        | "reset"
+        | "distrust-es256"
+        | "reconcile-incident";
       readonly directory: string;
     }
   | {
@@ -49,9 +58,15 @@ function argumentsFor(args: readonly string[]): Command {
       command === "inspect" ||
       command === "migrate" ||
       command === "bootstrap" ||
+      command === "reconcile-incident" ||
       command === "stop-db")
   )
     return { kind: command, directory };
+  if (command === "distrust-es256") {
+    if (args.length !== 3 || flag !== "--confirm")
+      throw new LabFault("LAB_CONFIRM_DISTRUST");
+    return { kind: command, directory };
+  }
   if (command === "reset") {
     if (args.length !== 3 || flag !== "--confirm")
       throw new LabFault("LAB_CONFIRM_RESET");
@@ -153,6 +168,14 @@ async function main() {
       process.stdout.write(`${path}\n`);
       break;
     }
+    case "distrust-es256":
+      await database.activateLabIncident(command.directory, () => new Date());
+      process.stdout.write('{"state":"es256_distrusted"}\n');
+      break;
+    case "reconcile-incident":
+      await database.reconcileLabIncident(command.directory, () => new Date());
+      process.stdout.write('{"state":"incident_reconciled"}\n');
+      break;
     case "stop-db":
       await database.stopLab(command.directory);
       break;

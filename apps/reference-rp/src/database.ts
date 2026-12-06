@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, readlinkSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,6 +11,12 @@ import {
   activateRoutinePolicy,
   installInitialPolicy,
 } from "./initial-policy.ts";
+import {
+  activateIncident,
+  checkIncidentAnchor,
+  initializeIncidentAnchor,
+  reconcileIncident,
+} from "./incident-control.ts";
 import {
   LabFault,
   requireLabEnvironment,
@@ -36,7 +42,11 @@ import {
   labMigrations,
   verifyLabSchema,
 } from "./migrations.ts";
-import { postgresControl, type StorageAccess } from "./transaction.ts";
+import {
+  inTransaction,
+  postgresControl,
+  type StorageAccess,
+} from "./transaction.ts";
 
 const database = "latchmap_lab";
 const admin = "latchmap_admin";
@@ -79,7 +89,9 @@ function pgEnv(directory: string): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: directory, LC_ALL: "C", TZ: "UTC" };
 }
 
-function pgTool(name: "initdb" | "postgres"): string {
+function pgTool(
+  name: "initdb" | "postgres" | "pg_dump" | "pg_restore",
+): string {
   const bindir = process.env.PG17_BINDIR;
   if (bindir === undefined) return name;
   if (!isAbsolute(bindir)) throw new LabFault("LAB_POSTGRES_TOOLCHAIN");
@@ -479,7 +491,7 @@ export async function createLab(
       });
       const { dev, ino } = await privateDirectory(data);
       const lab: LabMetadata = {
-        version: 1,
+        version: 2,
         directory,
         runId: randomBytes(16).toString("hex"),
         runtimePassword: randomBytes(32).toString("hex"),
@@ -493,6 +505,7 @@ export async function createLab(
       await startServer(directory, async () => {
         await bootstrap(lab, password, prepare);
         await verifyRuntime(lab);
+        await initializeIncidentAnchor(lab);
         await writeFile(
           join(directory, "lab.json"),
           `${JSON.stringify(lab)}\n`,
@@ -569,12 +582,93 @@ export function activateRoutineLab(
   directory: string,
   now: () => Date,
 ): Promise<void> {
-  return withLabOwner(directory, (owner) => activateRoutinePolicy(owner, now));
+  return withLabOwner(directory, (owner, lab) =>
+    activateRoutinePolicy(owner, now, () => checkIncidentAnchor(owner, lab)),
+  );
+}
+
+export function activateLabIncident(
+  directory: string,
+  now: () => Date,
+): Promise<void> {
+  return withLabOwner(directory, (owner, lab) =>
+    activateIncident(owner, lab, now),
+  );
+}
+
+export function reconcileLabIncident(
+  directory: string,
+  now: () => Date,
+): Promise<void> {
+  return withLabOwner(directory, (owner, lab) =>
+    reconcileIncident(owner, lab, now),
+  );
+}
+
+// Only the synthetic drill uses this fixed backup in its own run directory.
+export function incidentCheckpoint(
+  directory: string,
+  action: "save" | "restore",
+): Promise<void> {
+  return withLabOwner(directory, async (_, lab) => {
+    const file = join(lab.directory, "incident-checkpoint.dump");
+    const connection = [
+      "--host",
+      socketPath(directory),
+      "--port",
+      String(port),
+      "--username",
+      admin,
+      "--dbname",
+      database,
+      "--no-password",
+    ];
+    const env = {
+      ...pgEnv(directory),
+      PGPASSWORD: await controllerPassword(lab),
+    };
+    if (action === "save") {
+      await writeFile(file, "", { mode: 0o600, flag: "wx" });
+      await runFile(
+        pgTool("pg_dump"),
+        [
+          ...connection,
+          "--format=custom",
+          "--schema=latchmap_rp",
+          "--schema=latchmap_lab_meta",
+          "--file",
+          file,
+        ],
+        { env, timeout: 15_000, maxBuffer: 65_536 },
+      );
+    } else {
+      const saved = await lstat(file);
+      if (
+        !saved.isFile() ||
+        saved.nlink !== 1 ||
+        saved.uid !== process.getuid?.() ||
+        (saved.mode & 0o7777) !== 0o600
+      )
+        throw new LabFault("LAB_INVALID_CHECKPOINT");
+      await runFile(
+        pgTool("pg_restore"),
+        [
+          ...connection,
+          "--clean",
+          "--if-exists",
+          "--single-transaction",
+          "--exit-on-error",
+          file,
+        ],
+        { env, timeout: 15_000, maxBuffer: 65_536 },
+      );
+    }
+  });
 }
 
 async function withLabOwner(
   directory: string,
-  action: (owner: Client) => Promise<void>,
+  action: (owner: Client, lab: LabMetadata) => Promise<void>,
 ): Promise<void> {
   await withDirectory(directory, async (lab) => {
     await checkConfig(directory);
@@ -583,7 +677,7 @@ async function withLabOwner(
     try {
       await checkSession(owner, admin);
       await checkMarker(owner, lab);
-      await action(owner);
+      await action(owner, lab);
     } finally {
       await owner.end();
     }
@@ -618,7 +712,12 @@ export async function labStorage(directory: string): Promise<StorageAccess> {
     safely(async () => {
       const { client } = await openRuntime(lab);
       try {
-        return await action(client, postgresControl(client));
+        const control = postgresControl(client);
+        return await action(client, async (statement) => {
+          const result = await control(statement);
+          if (statement === "BEGIN") await checkIncidentAnchor(client, lab);
+          return result;
+        });
       } finally {
         await client.end();
       }
@@ -626,11 +725,36 @@ export async function labStorage(directory: string): Promise<StorageAccess> {
 }
 
 export async function openLabDatabase(directory: string): Promise<LabDatabase> {
-  const { client, verify } = await safely(async () =>
-    openRuntime(await checkedDirectory(directory)),
+  const lab = await checkedDirectory(directory);
+  const { client, verify: verifyRuntime } = await safely(() =>
+    openRuntime(lab),
   );
+  async function verifyAnchor(): Promise<void> {
+    const checked = await inTransaction(postgresControl(client), () =>
+      checkIncidentAnchor(client, lab),
+    );
+    if (checked.kind === "committed") return;
+    if (checked.kind === "rolled-back" && checked.failure instanceof LabFault)
+      throw checked.failure;
+    throw new LabFault("LAB_DISTRUST_HISTORY_MISMATCH", 3);
+  }
+  let checking: Promise<void> | undefined;
+  function verify(): Promise<void> {
+    return (checking ??= safely(async () => {
+      await verifyRuntime();
+      await verifyAnchor();
+    }).finally(() => {
+      checking = undefined;
+    }));
+  }
+  try {
+    await verifyAnchor();
+  } catch (error) {
+    await client.end();
+    throw error;
+  }
   return {
-    verify: () => safely(verify),
+    verify,
     close: () => safely(() => client.end()),
   };
 }

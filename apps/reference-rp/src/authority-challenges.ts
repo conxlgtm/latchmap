@@ -14,7 +14,7 @@ import {
   newToken,
   tokenDigest,
 } from "./authority-token.ts";
-import { baselineAuthenticationAlgorithms } from "./initial-policy.ts";
+import { authenticationAlgorithms } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 
@@ -188,7 +188,7 @@ async function lockCeremony(
 
 async function permittedCredentials(
   client: Client,
-  account: string,
+  session: ActiveSession,
   options: ChallengeOptions,
   target: string | null,
   lifecycle: "pending" | "active",
@@ -208,7 +208,13 @@ async function permittedCredentials(
     WHERE rp_id = $1 AND account_id = $2 AND credential_ref = ANY($3::uuid[]) AND lifecycle = $4
       AND cose_algorithm = ANY($5::integer[])
     ORDER BY credential_ref`,
-    [rpId, account, wanted, lifecycle, baselineAuthenticationAlgorithms],
+    [
+      rpId,
+      session.account,
+      wanted,
+      lifecycle,
+      authenticationAlgorithms(session.epoch),
+    ],
   );
   return rows.length === wanted.length
     ? rows.map((row) => row.credential_ref)
@@ -255,7 +261,7 @@ export function authorityChallenges(
           return denied;
         const credentials = await permittedCredentials(
           client,
-          session.account,
+          session,
           options,
           target,
           ceremony.lifecycle,

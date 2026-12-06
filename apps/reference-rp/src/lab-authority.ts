@@ -6,6 +6,7 @@ import {
 } from "./authority-sessions.ts";
 import { authorityLifetime } from "./authority-token.ts";
 import { firstEnrollment } from "./first-enrollment.ts";
+import { incidentEpoch } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import { passkeyLogin } from "./passkey-login.ts";
 import type { ReadCoexistence } from "./routine-evidence.ts";
@@ -84,6 +85,9 @@ export function labAuthority(
               rows.length === 1 &&
               rows[0]?.lifecycle === "pending",
             replacement,
+            ...(session.epoch === incidentEpoch
+              ? ({ enrollment: "frozen" } as const)
+              : {}),
           },
         } as const;
       });

@@ -15,7 +15,7 @@ import { LabFault, requireLabEnvironment } from "./lab-boundary.ts";
 const prefix = "/tmp/latchmap-lab-";
 
 export interface LabMetadata {
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly directory: string;
   readonly runId: string;
   readonly runtimePassword: string;
@@ -122,7 +122,7 @@ export async function loadMetadata(directory: string): Promise<LabMetadata> {
     typeof value !== "object" ||
     value === null ||
     !("version" in value) ||
-    value.version !== 1 ||
+    (value.version !== 1 && value.version !== 2) ||
     !("directory" in value) ||
     value.directory !== directory ||
     !("runId" in value) ||
@@ -144,7 +144,7 @@ export async function loadMetadata(directory: string): Promise<LabMetadata> {
     unsafe();
   await privateDirectory(join(directory, "socket"));
   return {
-    version: 1,
+    version: value.version,
     directory,
     runId: value.runId,
     runtimePassword: value.runtimePassword,

@@ -93,7 +93,7 @@ function signIn() {
 function signInFailed() {
   render(
     "Sign-in did not finish",
-    `Try signing in again. ${help}`,
+    "Try a passkey the lab still accepts. If you have none, ask the lab operator about recovery.",
     button("Back to sign-in", signIn),
   );
 }
@@ -244,6 +244,9 @@ function account(data, notice) {
       }
     } else if (replacement) {
       description = replacementActions(data, notice, content, controls);
+    } else if (data.enrollment === "frozen") {
+      description =
+        "Use the passkey that signed you in. The lab cannot add passkeys during this incident.";
     } else if (passkeys.some(({ state }) => state === "active")) {
       description = "Use your first passkey the next time you sign in.";
     } else {
