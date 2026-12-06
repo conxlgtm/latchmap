@@ -74,6 +74,7 @@ function workspaceRule(owner, peers, external = false) {
 }
 
 const simulatorDraw = "^packages/simulator/src/draw\\.ts$";
+const scenarioTypes = publicEntry(["packages/adapters"], "contracts/index");
 
 module.exports = {
   forbidden: [
@@ -123,6 +124,14 @@ module.exports = {
     {
       ...workspaceRule("simulator", ["core", "policy"]),
       from: { path: "^packages/simulator/src/", pathNot: simulatorDraw },
+      to: {
+        pathNot: [
+          packageCode("simulator", "core", "policy"),
+          publicEntry(["packages/auditor"], "account-view"),
+          publicEntry(["packages/auditor"], "public-result"),
+          scenarioTypes,
+        ],
+      },
     },
     {
       name: "simulator-draw-workspace-imports",
@@ -134,6 +143,12 @@ module.exports = {
           "^(?:node:)?crypto$",
         ],
       },
+    },
+    {
+      name: "simulator-imports-only-scenario-types-from-adapters",
+      severity: "error",
+      from: { path: "^packages/simulator/src/" },
+      to: { path: scenarioTypes, dependencyTypesNot: ["pre-compilation-only"] },
     },
     workspaceRule("auditor", ["core", "policy"]),
     {

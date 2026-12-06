@@ -78,6 +78,37 @@ test("a last usable path needs exact pair evidence before an explicit consent ca
   expect(stale.state.credentials).toEqual([source]);
 });
 
+test("modeled coexistence cannot replace exact pair evidence in execute mode", () => {
+  const fixture = makeReplacementFixture({ lastPath: true });
+  const { offer } = replacementEvents(fixture);
+  const context: ReplacementContext = {
+    ...fixture.context,
+    capabilities: [],
+    modeledCoexistence: "guaranteed",
+  };
+  const execute = transitionReplacement(
+    fixture.state,
+    replacementEvent(fixture.state, offer, 1),
+    context,
+  );
+  expect(execute).toMatchObject({
+    result: "declined",
+    reason: "CREATION_CONTINUITY_UNCONFIRMED",
+    effects: [],
+  });
+  const model = { ...fixture.state, mode: "model" } as const;
+  const simulated = transitionReplacement(
+    model,
+    replacementEvent(model, offer, 1),
+    context,
+  );
+  expect(simulated).toMatchObject({
+    result: "applied",
+    reason: "CREATION_OFFERED",
+    effects: [],
+  });
+});
+
 test("a current independent credential does not fill an unobserved required context", () => {
   const fixture = makeReplacementFixture();
   const state = {

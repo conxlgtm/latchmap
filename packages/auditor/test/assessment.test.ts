@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
+import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
 import { expect, test } from "vitest";
 import campaign from "../../../examples/twelve-campaign.json" with { type: "json" };
 import { decodeAccountInventory } from "../../adapters/src/account-model.ts";
@@ -417,6 +418,76 @@ test("H gains a direct path only when the persisted target has proof", () => {
     numerator: 3,
     denominator: 8,
   });
+});
+
+test("modeled proof requires an explicit context and exact scope", () => {
+  const request = mutation((graph) => addHProof(graph, "demo"));
+  const { inventory, policy } = request;
+  const bundle = inventory.accounts.find(
+    ({ account }) => account.account === "H",
+  );
+  assert(bundle);
+  const evidence = inventory.evidence.map((record) =>
+    record.id.startsWith("demo-H-proof-")
+      ? { ...record, class: "modeled-outcome" as const, subtype: null }
+      : record,
+  );
+  const ordinary = { ...request, inventory: { ...inventory, evidence } };
+  expect(explanation(ordinary, "H").current).toMatchObject({
+    bucket: "O",
+    target: "unknown",
+  });
+
+  const linked = new Map(
+    evidence.map((record) => [record.id, record] as const),
+  );
+  const context = modeledContext(policy, asOf);
+  expect(accountAccess(bundle, linked, context)).toMatchObject({
+    bucket: "T",
+    target: "yes",
+  });
+
+  const assertion = linked.get("demo-H-proof-assert");
+  assert(assertion);
+  for (const record of [
+    { ...assertion, account: "C" },
+    { ...assertion, account: undefined },
+    { ...assertion, subject: "C-target" },
+    { ...assertion, scope: { ...assertion.scope, rp: "other" } },
+    { ...assertion, scope: { ...assertion.scope, environment: "other" } },
+  ]) {
+    linked.set(record.id, record);
+    expect(accountAccess(bundle, linked, context).target).toBe("unknown");
+  }
+
+  linked.set(assertion.id, assertion);
+  const uv = linked.get("demo-H-proof-user-verification");
+  assert(uv);
+  linked.set(uv.id, { ...uv, source: "other" });
+  expect(accountAccess(bundle, linked, context).target).toBe("unknown");
+});
+
+test("modeled independence cannot complete lineage in ordinary assessments", () => {
+  const { retirement, inventory } = emergencyInput;
+  assert(retirement?.kind === "emergency");
+  const bundle = inventory.accounts.find(
+    ({ account }) => account.account === "A",
+  );
+  assert(bundle);
+  const evidence = inventory.evidence.map((record) =>
+    record.id === "A-target-independent-authority"
+      ? { ...record, class: "modeled-outcome" as const, subtype: null }
+      : record,
+  );
+  const ordinary = { ...emergencyInput, inventory: { ...inventory, evidence } };
+  expect(explanation(ordinary, "A").retireNow.target).toBe("unknown");
+
+  const linked = new Map(
+    evidence.map((record) => [record.id, record] as const),
+  );
+  const context = modeledContext(retirement.policy, "2027-01-31T23:59:59Z");
+  expect(context.asOf).toBe(asOf);
+  expect(accountAccess(bundle, linked, context).bucket).toBe("T");
 });
 
 test("a separate verification record cannot supply assurance for H's assertion", () => {

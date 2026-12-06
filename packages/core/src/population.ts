@@ -21,6 +21,7 @@ export interface PopulationCredential {
   readonly createdAt: string | null;
   readonly userVerified: boolean | null;
   readonly phishingResistant: boolean | null;
+  readonly independentAuthority?: boolean | null | undefined;
   readonly lastAssertion: string | null;
   readonly assurance: string | null;
 }
@@ -114,6 +115,7 @@ export function populationSize(definition: PopulationDefinition) {
       witnesses += Number(credential.lastAssertion !== null);
       witnesses += Number(credential.userVerified !== null);
       witnesses += Number(credential.phishingResistant !== null);
+      witnesses += Number(credential.independentAuthority != null);
     }
     for (const method of stratum.methods) {
       witnesses += Number(method.status === "approved");

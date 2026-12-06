@@ -298,6 +298,7 @@ export interface ReplacementContext {
   readonly capabilities: readonly CapabilityEntry[];
   readonly maxCapabilityAgeMs: number;
   readonly verifier: "simplewebauthn-14.1.0" | null;
+  readonly modeledCoexistence?: "guaranteed";
 }
 
 export type Effect =

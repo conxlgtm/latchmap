@@ -4,9 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./generate": "./src/generate.ts"
+    "./generate": "./src/generate.ts",
+    "./simulate": "./src/simulate.ts",
+    "./public-result": "./src/public-result.ts"
   },
   "dependencies": {
-    "@latchmap/core": "workspace:*"
+    "@latchmap/auditor": "workspace:*",
+    "@latchmap/core": "workspace:*",
+    "@latchmap/policy": "workspace:*"
+  },
+  "devDependencies": {
+    "@latchmap/adapters": "workspace:*"
   }
 }

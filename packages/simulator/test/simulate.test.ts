@@ -1,0 +1,601 @@
+import {
+  decodeDocument,
+  payloadDigest,
+  policyDigests,
+  type ScenarioDocument,
+} from "@latchmap/adapters/contracts";
+import { compilePolicy } from "@latchmap/policy/compile";
+import { expect, test } from "vitest";
+import cutoff from "../../../examples/cutoff.json" with { type: "json" };
+import small from "../../../examples/population-small.json" with { type: "json" };
+import scenarioSample from "../../../examples/scenario-small.json" with { type: "json" };
+import capabilitySample from "../../../examples/simulation-capabilities.json" with { type: "json" };
+import type { SimulationResult, SimulationView } from "../src/public-result.ts";
+import { simulate, type SimulationInput } from "../src/simulate.ts";
+
+const start = "2027-01-01T00:00:00.000Z";
+const first = "2027-01-15T12:00:00.000Z";
+const proven = "2027-01-15T12:01:00.000Z";
+const cutoffAt = "2027-02-01T00:00:00.000Z";
+const alias = "a14-target-overlap-0000000";
+const template = small.strata.find((row) => row.id === "target-overlap");
+if (!template) throw new Error("Missing known synthetic stratum");
+const source = template.credentials.find((row) => row.alg === -7);
+if (!source) throw new Error("Missing known synthetic source credential");
+const catalogEntry = capabilitySample.entries[0];
+if (!catalogEntry) throw new Error("Missing synthetic catalogue entry");
+
+const baselineProfile = {
+  ...scenarioSample.defaultProfile.profile,
+  activity: { kind: "oneOpportunity", opportunityAt: first, returnBps: 10000 },
+  enrollment: {
+    ...scenarioSample.defaultProfile.profile.enrollment,
+    compatibleBps: 10000,
+    consentBps: 10000,
+    createBps: 10000,
+    commitBps: 10000,
+    proveBps: 10000,
+  },
+  independentDirectBps: 0,
+};
+
+function fixture(
+  options: {
+    scenario?: Record<string, unknown>;
+    profile?: unknown;
+    population?: unknown;
+    capabilities?: unknown;
+    capabilityChanges?: readonly { at: string; asset: unknown }[];
+    policy?: unknown;
+  } = {},
+): SimulationInput {
+  const read = (value: unknown) =>
+    decodeDocument(Buffer.from(JSON.stringify(value)));
+  const bases = read(
+    options.population ?? {
+      ...small,
+      accountTotal: 1,
+      strata: [{ ...template, count: 1, credentials: [source], methods: [] }],
+    },
+  );
+  const policy = read(options.policy ?? cutoff);
+  if (bases.kind !== "population" || policy.kind !== "policy")
+    throw new Error("Invalid simulation fixture kind");
+  function capability(asset: unknown) {
+    const doc = read(asset);
+    if (doc.kind !== "capabilities")
+      throw new Error("Invalid capability fixture kind");
+    return {
+      file: "context.json",
+      digest: payloadDigest("capabilities", doc),
+      kind: doc.kind,
+      entries: doc.entries,
+    };
+  }
+  const initial = capability(options.capabilities ?? capabilitySample);
+  const later =
+    options.capabilityChanges?.map(({ at, asset }) => ({
+      at,
+      ...capability(asset),
+    })) ?? [];
+  const populationDigest = payloadDigest("population", bases);
+  const compiled = compilePolicy(policy, policyDigests);
+  const scenario = read({
+    ...scenarioSample,
+    population: { file: "population.json", digest: populationDigest },
+    policy: { file: "cutoff.json", digest: compiled.policyDigest },
+    capabilities: {
+      file: initial.file,
+      digest: initial.digest,
+      kind: initial.kind,
+    },
+    observe: [first, proven, cutoffAt],
+    defaultProfile: {
+      id: "baseline",
+      profile: options.profile ?? baselineProfile,
+    },
+    strata: [],
+    capabilityChanges: later.map(({ at, file, digest, kind }) => ({
+      at,
+      capabilities: { file, digest, kind },
+    })),
+    ...options.scenario,
+  });
+  if (scenario.kind !== "scenario") throw new Error("Unexpected fixture kind");
+  return {
+    scenario,
+    scenarioDigest: payloadDigest("scenario", scenario),
+    population: bases,
+    populationDigest,
+    policy: compiled,
+    capabilities: [initial, ...later],
+    traceAccount: alias,
+  };
+}
+
+function firstReplicate(result: SimulationResult) {
+  const run = result.replicates[0];
+  if (!run?.trace) throw new Error("Expected the requested synthetic trace");
+  return { ...run, trace: run.trace };
+}
+
+function view(
+  views: readonly SimulationView[],
+  at: string,
+  phase: SimulationView["phase"] = "observation",
+) {
+  const row = views.find(
+    (candidate) => candidate.at === at && candidate.phase === phase,
+  );
+  if (!row) throw new Error(`Missing observation ${at} ${phase}`);
+  return row;
+}
+
+test("stores a pending key first, then proves it, and keeps modeled evidence out of the input", () => {
+  const input = fixture();
+  const original = JSON.stringify(input.population);
+  const result = simulate(input);
+  const run = firstReplicate(result);
+  expect(result).toMatchObject({
+    basis: "modeled",
+    sourceClass: "synthetic",
+    accounts: 1,
+    strategy: "opportunistic",
+  });
+  expect(view(run.views, start).buckets).toEqual({
+    T: 0,
+    O: 1,
+    R: 0,
+    N: 0,
+    U: 0,
+  });
+  expect(view(run.views, first)).toMatchObject({
+    buckets: { T: 0, O: 1 },
+    pendingProof: 1,
+  });
+  expect(view(run.views, proven)).toMatchObject({
+    buckets: { T: 1, O: 0 },
+    pendingProof: 0,
+  });
+  expect(view(run.views, cutoffAt, "after-boundary").buckets.T).toBe(1);
+  expect(run.counts).toEqual({
+    returns: 1,
+    offers: 1,
+    consented: 1,
+    created: 1,
+    persisted: 1,
+    proved: 1,
+    retired: 0,
+    censored: 0,
+  });
+  expect(
+    run.trace.events.filter(({ reason }) =>
+      [
+        "CREATION_OFFERED",
+        "REGISTRATION_STORED_PENDING",
+        "PROOF_STORED",
+      ].includes(reason),
+    ),
+  ).toMatchObject([
+    { at: first, reason: "CREATION_OFFERED" },
+    { at: first, reason: "REGISTRATION_STORED_PENDING" },
+    { at: proven, reason: "PROOF_STORED" },
+  ]);
+  expect(JSON.stringify(input.population)).toBe(original);
+});
+
+test("neither zero returns nor the no-change strategy can start enrollment", () => {
+  const zero = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...baselineProfile,
+          activity: { ...baselineProfile.activity, returnBps: 0 },
+        },
+      }),
+    ),
+  );
+  const unchanged = firstReplicate(
+    simulate(
+      fixture({ scenario: { strategy: { kind: "no-change" }, rollout: [] } }),
+    ),
+  );
+  expect(zero.counts).toMatchObject({ returns: 0, offers: 0, proved: 0 });
+  expect(unchanged.counts).toMatchObject({ returns: 1, offers: 0, proved: 0 });
+  for (const run of [zero, unchanged]) {
+    expect(view(run.views, cutoffAt, "before-boundary").buckets.O).toBe(1);
+    expect(view(run.views, cutoffAt, "after-boundary").buckets.N).toBe(1);
+  }
+});
+
+test("no-change keeps known empty accounts distinct from unresolved evidence", () => {
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        population: small,
+        scenario: { strategy: { kind: "no-change" }, rollout: [] },
+      }),
+    ),
+  );
+  expect(view(run.views, start).buckets).toEqual({
+    T: 2,
+    O: 1,
+    R: 0,
+    N: 1,
+    U: 2,
+  });
+  expect(view(run.views, cutoffAt, "after-boundary").buckets).toEqual({
+    T: 2,
+    O: 0,
+    R: 0,
+    N: 2,
+    U: 2,
+  });
+});
+
+test("a qualifying return can refresh an accepted non-source credential without starting a campaign", () => {
+  const observed = "2027-01-01T00:02:00.000Z";
+  const policy = {
+    ...cutoff,
+    revisions: cutoff.revisions.map((revision) => ({
+      ...revision,
+      authenticate: [...revision.authenticate, -35],
+    })),
+    profiles: cutoff.profiles.map((entry) => ({
+      ...entry,
+      requirements: {
+        ...entry.requirements,
+        authenticate: { ...entry.requirements.authenticate, maxAgeMs: 120_000 },
+      },
+    })),
+  };
+  const population = {
+    ...small,
+    accountTotal: 1,
+    strata: [
+      {
+        ...template,
+        count: 1,
+        methods: [],
+        lastActivity: "2026-12-31T23:59:30Z",
+        credentials: [
+          {
+            ...source,
+            alg: -35,
+            curve: 2,
+            lastAssertion: "2026-12-31T23:59:30Z",
+          },
+        ],
+      },
+    ],
+  };
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        scenario: {
+          strategy: { kind: "no-change" },
+          rollout: [],
+          observe: [observed],
+        },
+        profile: {
+          ...baselineProfile,
+          activity: {
+            ...baselineProfile.activity,
+            opportunityAt: "2027-01-01T00:00:30.000Z",
+          },
+        },
+        population,
+        policy,
+      }),
+    ),
+  );
+  expect(run.counts).toMatchObject({ returns: 1, offers: 0 });
+  expect(view(run.views, observed).buckets.O).toBe(1);
+});
+
+test("a proof at the exact cutoff cannot use the refused source as authority", () => {
+  const returnAt = "2027-01-31T23:59:00.000Z";
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...baselineProfile,
+          activity: { ...baselineProfile.activity, opportunityAt: returnAt },
+        },
+      }),
+    ),
+  );
+  expect(view(run.views, cutoffAt, "before-boundary")).toMatchObject({
+    evaluatesAt: "2027-01-31T23:59:59.999Z",
+    buckets: { O: 1 },
+    pendingProof: 1,
+  });
+  expect(view(run.views, cutoffAt, "after-boundary")).toMatchObject({
+    buckets: { N: 1 },
+    pendingProof: 1,
+  });
+  expect(view(run.views, cutoffAt)).toMatchObject({
+    buckets: { N: 1, T: 0 },
+    pendingProof: 1,
+  });
+  expect(run.counts).toMatchObject({ persisted: 1, proved: 0, retired: 0 });
+  expect(
+    run.trace.events.some(
+      ({ at, event, reason }) =>
+        at === cutoffAt &&
+        event === "issue-proof" &&
+        reason.startsWith("PROOF_AUTHORIZER_"),
+    ),
+  ).toBe(true);
+  const returned = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...baselineProfile,
+          activity: { ...baselineProfile.activity, opportunityAt: cutoffAt },
+        },
+      }),
+    ),
+  );
+  expect(returned.counts).toMatchObject({ returns: 1, offers: 0, created: 0 });
+  expect(view(returned.views, cutoffAt).buckets.N).toBe(1);
+});
+
+test("proof at the exclusive end stays censored and pending at the last observation", () => {
+  const run = firstReplicate(
+    simulate(fixture({ scenario: { endExclusive: proven, observe: [first] } })),
+  );
+  const end = view(run.views, "2027-01-15T12:00:59.999Z");
+  expect(end).toMatchObject({
+    labels: ["horizon"],
+    buckets: { O: 1, T: 0 },
+    pendingProof: 1,
+  });
+  expect(run.counts).toMatchObject({ persisted: 1, proved: 0, censored: 1 });
+  expect(run.views.some(({ at }) => at >= proven)).toBe(false);
+});
+
+test("the scheduled return wins its phase tie with an earlier queued retry", () => {
+  const retryAt = "2027-01-15T12:00:01.000Z";
+  // Independent SHA-256 prefixes for slot 0, attempts 0 and 1 cross the 5000 bps boundary in opposite directions.
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        scenario: {
+          seed: "phase14-retry",
+          retry: {
+            enrollment: { mode: "bounded", maxAttempts: 2, cooldownSeconds: 1 },
+            recovery: { mode: "disabled" },
+          },
+        },
+        profile: {
+          ...baselineProfile,
+          activity: {
+            kind: "schedule",
+            opportunities: [first, retryAt],
+            returnBps: 10000,
+          },
+          enrollment: { ...baselineProfile.enrollment, createBps: 5000 },
+        },
+      }),
+    ),
+  );
+  expect(run.counts).toMatchObject({
+    returns: 2,
+    offers: 2,
+    consented: 2,
+    created: 1,
+    persisted: 1,
+    proved: 1,
+  });
+  expect(
+    run.trace.events.filter(
+      ({ at, event }) =>
+        at === retryAt && (event === "return" || event === "offer"),
+    ),
+  ).toMatchObject([
+    { event: "return" },
+    { event: "offer", reason: "CREATION_OFFERED" },
+    { event: "offer", reason: "ATTEMPT_NOT_AVAILABLE" },
+  ]);
+});
+
+test("deferring or failing commit leaves a trusted source and no proven target", () => {
+  for (const enrollment of [
+    { ...baselineProfile.enrollment, consentBps: 0 },
+    { ...baselineProfile.enrollment, commitBps: 0 },
+  ]) {
+    const run = firstReplicate(
+      simulate(fixture({ profile: { ...baselineProfile, enrollment } })),
+    );
+    expect(view(run.views, proven)).toMatchObject({
+      buckets: { T: 0, O: 1 },
+      pendingProof: 0,
+    });
+    expect(run.counts).toMatchObject({
+      offers: 1,
+      persisted: 0,
+      proved: 0,
+      retired: 0,
+    });
+    if (enrollment.consentBps === 0)
+      expect(run.counts).toMatchObject({ consented: 0, created: 0 });
+  }
+});
+
+test.each([
+  { entries: [], expected: "DEVICE_SUPPORT_CHANGED" },
+  {
+    entries: [
+      { ...catalogEntry, id: "target-only", operation: "assert", peer: null },
+    ],
+    expected: "AUTHORITY_DEVICE_CHANGED",
+  },
+])(
+  "withholds proof when scoped support changes: $expected",
+  ({ entries, expected }) => {
+    const run = firstReplicate(
+      simulate(
+        fixture({
+          capabilityChanges: [
+            {
+              at: "2027-01-15T12:00:30.000Z",
+              asset: { ...capabilitySample, revision: "removed", entries },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(view(run.views, proven)).toMatchObject({
+      buckets: { T: 0, O: 1 },
+      pendingProof: 1,
+    });
+    expect(run.counts).toMatchObject({ persisted: 1, proved: 0, retired: 0 });
+    expect(
+      run.trace.events.some(
+        ({ event, reason }) => event === "proof" && reason === expected,
+      ),
+    ).toBe(true);
+  },
+);
+
+test("only a separately consented, independently authorized modeled retirement proceeds", () => {
+  const returnAt = "2027-01-01T00:01:00.000Z";
+  const profile = {
+    ...baselineProfile,
+    activity: { ...baselineProfile.activity, opportunityAt: returnAt },
+    enrollment: { ...baselineProfile.enrollment, retirementConsentBps: 10000 },
+  };
+  const cap = {
+    ...capabilitySample,
+    entries: [
+      catalogEntry,
+      {
+        ...catalogEntry,
+        id: "unaffected-device-key",
+        alg: -35,
+        operation: "assert",
+        key: { type: "EC2", curve: "P-384" },
+        peer: null,
+      },
+    ],
+  };
+  const policy = {
+    ...cutoff,
+    revisions: cutoff.revisions.map((revision) => ({
+      ...revision,
+      authenticate: [...revision.authenticate, -35],
+    })),
+  };
+  function population(independentAuthority: boolean) {
+    return {
+      ...small,
+      accountTotal: 1,
+      strata: [
+        {
+          ...template,
+          count: 1,
+          methods: [],
+          credentials: [
+            source,
+            {
+              ...source,
+              id: "independent",
+              alg: -35,
+              curve: 2,
+              independentAuthority,
+              lastAssertion: "2026-12-31T23:59:00Z",
+            },
+          ],
+        },
+      ],
+    };
+  }
+  const permitted = firstReplicate(
+    simulate(
+      fixture({
+        profile,
+        capabilities: cap,
+        policy,
+        population: population(true),
+      }),
+    ),
+  );
+  expect(permitted.counts).toMatchObject({ proved: 1, retired: 1 });
+  const missing = firstReplicate(
+    simulate(
+      fixture({
+        profile,
+        capabilities: cap,
+        policy,
+        population: population(false),
+      }),
+    ),
+  );
+  expect(missing.counts).toMatchObject({ proved: 1, retired: 0 });
+  const declined = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...profile,
+          enrollment: { ...profile.enrollment, retirementConsentBps: 0 },
+        },
+        capabilities: cap,
+        policy,
+        population: population(true),
+      }),
+    ),
+  );
+  expect(declined.counts).toMatchObject({ proved: 1, retired: 0 });
+});
+
+test("rejects an unbound artifact, unsupported strategy, aborted run, and exhausted event budget", () => {
+  const input = fixture();
+  expect(() =>
+    simulate({ ...input, populationDigest: "0".repeat(64) }),
+  ).toThrow("SIMULATION_ARTIFACT_MISMATCH");
+  expect(() => simulate({ ...input, capabilities: [] })).toThrow(
+    "CAPABILITY_DIGEST_MISMATCH",
+  );
+  expect(() =>
+    simulate(
+      fixture({ scenario: { strategy: { kind: "phased", campaign: "wave" } } }),
+    ),
+  ).toThrow("UNSUPPORTED_SIMULATION_STRATEGY");
+  const limits: ScenarioDocument["limits"] = {
+    ...input.scenario.limits,
+    maxExecutedEvents: 8,
+  };
+  expect(() =>
+    simulate(
+      fixture({ scenario: { observe: [first], endExclusive: proven, limits } }),
+    ),
+  ).toThrow("SIMULATION_EVENT_LIMIT");
+  expect(() =>
+    simulate(input, AbortSignal.abort(new Error("CONTROLLED_INTERRUPT"))),
+  ).toThrow("CONTROLLED_INTERRUPT");
+  expect(() =>
+    simulate(
+      fixture({
+        scenario: {
+          endExclusive: "2027-01-01T01:00:00.000Z",
+          observe: [start],
+          granularity: { kind: "fixedBins", seconds: 1 },
+          limits: { ...input.scenario.limits, replicates: 16 },
+        },
+        profile: {
+          ...baselineProfile,
+          activity: { kind: "never" },
+          enrollment: { mode: "disabled" },
+        },
+      }),
+    ),
+  ).toThrow("SIMULATION_VIEW_LIMIT");
+  expect(() =>
+    simulate(
+      fixture({
+        scenario: { limits: { ...input.scenario.limits, replicates: 2 } },
+      }),
+    ),
+  ).toThrow("SIMULATION_TRACE_REPLICATE_REQUIRED");
+});

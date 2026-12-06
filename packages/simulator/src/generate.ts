@@ -20,7 +20,11 @@ type Account = Owner &
 type Credential = Owner &
   Omit<
     PopulationCredential,
-    "id" | "persistedAt" | "userVerified" | "phishingResistant"
+    | "id"
+    | "persistedAt"
+    | "userVerified"
+    | "phishingResistant"
+    | "independentAuthority"
   > & {
     credential: string;
     evidence: string[];
@@ -40,6 +44,7 @@ type Claim =
   | "persist-credential"
   | "reachable-credential"
   | "assert"
+  | "independent-authority"
   | "approve-method"
   | "independent-method"
   | "available-method"
@@ -210,8 +215,16 @@ function pathPlans(
           artifactDigest: null,
         });
       }
-      if (row.lastAssertion !== null)
+      if (row.lastAssertion !== null) {
         proof(witnesses, row, "assert", row.lastAssertion);
+        if (row.independentAuthority != null)
+          witnesses.push({
+            claim: "independent-authority",
+            at: row.lastAssertion,
+            outcome: row.independentAuthority ? "positive" : "negative",
+            artifactDigest: digest,
+          });
+      }
       if (projection === "evidence" && witnesses.length === 0) continue;
       credentials.push({
         suffix: `-c${String(i).padStart(4, "0")}`,

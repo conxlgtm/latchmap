@@ -49,6 +49,7 @@ const credential = z.strictObject({
   lastAssertion: utc.nullable(),
   userVerified: z.boolean().nullable(),
   phishingResistant: z.boolean().nullable(),
+  independentAuthority: z.boolean().nullish(),
   assurance: alias.nullable(),
 });
 const method = z.strictObject({
@@ -178,7 +179,9 @@ export const population = z
         }
         if (
           lastAssertion === null &&
-          (row.userVerified !== null || row.phishingResistant !== null)
+          (row.userVerified !== null ||
+            row.phishingResistant !== null ||
+            row.independentAuthority != null)
         ) {
           issue(
             "INVALID_PROOF_STATE",

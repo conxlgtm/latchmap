@@ -27,7 +27,8 @@ export type DrawDecision =
   | { readonly kind: "compatible"; readonly device: string | null }
   | { readonly kind: "rollout"; readonly campaign: string }
   | (Attempt & {
-      readonly kind: "consent" | "create" | "commit" | "prove";
+      readonly kind:
+        "consent" | "create" | "commit" | "prove" | "retirement-consent";
       readonly device: string | null;
     })
   | { readonly kind: "recovery-eligible"; readonly method: string | null }
@@ -111,6 +112,7 @@ export function decisionDraw(
     case "create":
     case "commit":
     case "prove":
+    case "retirement-consent":
       return indexedDraw(
         account,
         decision.device,

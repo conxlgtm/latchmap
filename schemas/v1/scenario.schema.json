@@ -520,6 +520,16 @@
                     "coexistence": {
                       "type": "string",
                       "enum": ["assumedGuaranteed", "capabilities"]
+                    },
+                    "maxCapabilityAgeSeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 63072000
+                    },
+                    "retirementConsentBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
                     }
                   },
                   "required": [
@@ -787,6 +797,16 @@
                       "coexistence": {
                         "type": "string",
                         "enum": ["assumedGuaranteed", "capabilities"]
+                      },
+                      "maxCapabilityAgeSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 63072000
+                      },
+                      "retirementConsentBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
                       }
                     },
                     "required": [

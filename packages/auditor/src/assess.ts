@@ -1,5 +1,6 @@
 import { policyInstant } from "@latchmap/core/policy-history";
 import { schemaRevision } from "@latchmap/core/vocabulary";
+import { accountAccess } from "./account-view.ts";
 import {
   AssessmentError,
   campaignAlgorithmsMatch,
@@ -10,11 +11,9 @@ import type { AccountBundle, Evidence } from "./inventory-input.ts";
 import {
   aRefusedAlgorithmMayWork,
   credentialPossibilities,
-  evaluatePaths,
   type AssessmentContext,
   type PathEvaluation,
   type RefusalChange,
-  type RefusalExposure,
 } from "./path-status.ts";
 import type {
   AccountExplanation,
@@ -48,70 +47,11 @@ function coverage() {
   return { complete: 0, partial: 0, unknown: 0 };
 }
 
-function either(left: Status, right: Status): Status {
-  if (left === "yes" || right === "yes") return "yes";
-  return left === "unknown" || right === "unknown" ? "unknown" : "no";
-}
-
 function scopedEvidence(inventory: AssessmentInput["inventory"], rp: string) {
   const evidence = new Map<string, Evidence>();
   for (const record of inventory.evidence)
     if (record.scope.rp === rp) evidence.set(record.id, record);
   return evidence;
-}
-
-function access(
-  bundle: AccountBundle,
-  evidence: ReadonlyMap<string, Evidence>,
-  context: AssessmentContext,
-  onPath: (path: PathEvaluation) => void,
-  exposure?: RefusalExposure,
-): Omit<
-  AccountExplanation["current"],
-  "paths" | "omittedPaths" | "incompleteLists"
-> {
-  const cohort = bundle.account.cohort ?? null;
-  const incomplete = bundle.coverage.credentials !== "complete";
-  const possible = incomplete
-    ? credentialPossibilities(context, cohort)
-    : undefined;
-  let target: Status = possible?.target ? "unknown" : "no";
-  let other: Status =
-    bundle.coverage.alternatives !== "complete" || possible?.other
-      ? "unknown"
-      : "no";
-  let recovery: Status =
-    bundle.coverage.recovery !== "complete" ? "unknown" : "no";
-  for (const path of evaluatePaths(bundle, evidence, context, exposure)) {
-    switch (path.kind) {
-      case "target":
-        target = either(target, path.status);
-        break;
-      case "other":
-        other = either(other, path.status);
-        break;
-      case "recovery":
-        recovery = either(recovery, path.status);
-        break;
-      case "credential-unknown":
-        if (path.candidates?.target) target = either(target, path.status);
-        if (path.candidates?.other) other = either(other, path.status);
-        break;
-    }
-    onPath(path);
-  }
-  const direct = either(target, other);
-  const bucket =
-    target === "yes"
-      ? "T"
-      : other === "yes"
-        ? "O"
-        : direct === "no" && recovery === "yes"
-          ? "R"
-          : direct === "no" && recovery === "no"
-            ? "N"
-            : "U";
-  return { bucket, target, other, direct, recovery };
 }
 
 function viewCounter(context: AssessmentContext, change?: RefusalChange) {
@@ -154,7 +94,7 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
         aRefusedAlgorithmMayWork(change, context, cohort);
       const exposure = change && { change, couldUseRefused, cohort };
       let refusalExposure = false;
-      const flags = access(
+      const flags = accountAccess(
         bundle,
         evidence,
         context,
@@ -548,7 +488,7 @@ export function explainAccount(
   const view = (context: AssessmentContext): AccountExplanation["current"] => {
     const paths: PathEvaluation[] = [];
     let omittedPaths = 0;
-    const flags = access(bundle, evidence, context, (path) => {
+    const flags = accountAccess(bundle, evidence, context, (path) => {
       if (paths.length < limit) paths.push(path);
       else omittedPaths++;
     });

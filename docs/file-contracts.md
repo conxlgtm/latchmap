@@ -38,7 +38,7 @@ Use the first eight digest bytes as an unsigned big-endian integer `x`. At `b` b
 | `alternative` | `account` | `0` | `0` |
 | `compatible` | Device profile alias | `0` | `0` |
 | `rollout` | Campaign alias | `0` | `0` |
-| `consent`, `create`, `commit`, `prove` | Device profile alias | Scheduled slot | Attempt in the slot |
+| `consent`, `create`, `commit`, `prove`, `retirement-consent` | Device profile alias | Scheduled slot | Attempt in the slot |
 | `recovery-eligible` | Method alias | `0` | `0` |
 | `recovery-contact`, `recovery-complete` | Method alias | Scheduled recovery slot | Attempt in the slot |
 
@@ -47,6 +47,18 @@ The rollout event kind reserves a separate namespace. Expanding a campaign compa
 At the same instant, order events by phase, then by RP, account, subject, and ordinal. Compare aliases by byte order. An absent account or subject sorts first. The phases are before-boundary observation, boundary changes, after-boundary observation, opportunity, authority, consent, creation, commit, proof, retirement, and normal observation.
 
 [Independent draw vectors](../examples/draw-v1-vectors.json) pin encoding, selected draw values, thresholds, and a small replay. The replay checks the draw protocol, not the event engine or real behavior.
+
+## Ordinary simulation
+
+The simulator takes a validated synthetic population and the artifacts named by its scenario. The caller supplies the checked digests. The simulator does not open files, use authenticators, or write account state. It supports opportunistic migration and a no-change control under the same policy history.
+
+An enrollment profile with `coexistence: capabilities` requires `maxCapabilityAgeSeconds`. `assumedGuaranteed` applies only in a model. It does not establish device support. The catalogue supplies the exact modeled device and key scope. A capability change can stop a pending attempt without erasing a completed storage step.
+
+Storage creates a pending path. A later qualifying assertion can activate it. A separate `retirementConsentBps` can enable modeled retirement evaluation. With no value, the simulator requests no retirement. An independent credential must still authorize retirement. A synthetic credential can declare `independentAuthority` only with a dated proof.
+
+The simulator folds each account into UTC bins and requested observations. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
+
+One run has at most 32,768 views across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
 
 ## Command-line files
 

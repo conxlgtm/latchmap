@@ -84,6 +84,8 @@ const enrollment = z.discriminatedUnion("mode", [
     proofDelaySeconds: delay,
     visibilityDelaySeconds: count.max(horizonDays * 86_400),
     coexistence: z.enum(["assumedGuaranteed", "capabilities"]),
+    maxCapabilityAgeSeconds: delay.optional(),
+    retirementConsentBps: basisPoints.optional(),
   }),
 ]);
 const recovery = z.discriminatedUnion("mode", [
@@ -322,6 +324,12 @@ export const scenario = scenarioWire
       hasEnrollment ||= enrollment.mode === "enabled";
       hasRecovery ||= recovery.mode === "enabled";
       if (
+        enrollment.mode === "enabled" &&
+        enrollment.coexistence === "capabilities" &&
+        enrollment.maxCapabilityAgeSeconds === undefined
+      )
+        issue([...path, "enrollment", "maxCapabilityAgeSeconds"]);
+      if (
         activity.kind === "oneOpportunity" &&
         !inWindow(activity.opportunityAt)
       )
@@ -450,6 +458,8 @@ export const scenario = scenarioWire
     return doc;
   });
 
+export type ScenarioDocument = z.output<typeof scenario>;
+
 // Match complete paths and report only fixed field names and array indices.
 const integerFields = [
   ["goal", "basisPoints"],
@@ -481,6 +491,8 @@ const integerFields = [
       "proveBps",
       "proofDelaySeconds",
       "visibilityDelaySeconds",
+      "maxCapabilityAgeSeconds",
+      "retirementConsentBps",
     ].map((key) => [...prefix, "enrollment", key]),
     ...[
       "eligibleBps",

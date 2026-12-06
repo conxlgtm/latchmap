@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./account-view": "./src/account-view.ts",
     "./assess": "./src/assess.ts",
     "./public-result": "./src/public-result.ts"
   },

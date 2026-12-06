@@ -17,19 +17,27 @@ function matchesDimension<T extends string | number>(
   );
 }
 
-function local(record: Evidence) {
+function local(record: Evidence, modeled: boolean) {
   return (
-    record.class === "observed" || record.class === "imported-account-fact"
+    record.class === "observed" ||
+    record.class === "imported-account-fact" ||
+    (modeled && record.class === "modeled-outcome")
   );
 }
 
-export function credentialScope(row: Credential, record: Evidence) {
+export function credentialScope(
+  row: Credential,
+  record: Evidence,
+  modeled: boolean,
+) {
   return (
-    local(record) &&
+    local(record, modeled) &&
     record.scope.rp === row.rp &&
     record.subject === row.credential &&
-    // This subject names exactly one credential owner within the RP.
-    (record.account === undefined || record.account === row.account) &&
+    (record.class === "modeled-outcome"
+      ? record.account === row.account &&
+        record.scope.environment === row.environment
+      : record.account === undefined || record.account === row.account) &&
     typeof record.scope.environment === "string" &&
     matchesCredential(record, row)
   );
@@ -45,12 +53,14 @@ export function evidenceForAlgorithm(
   return evidence.every(matches) ? evidence : evidence.filter(matches);
 }
 
-export function methodScope(row: Method, record: Evidence) {
+export function methodScope(row: Method, record: Evidence, modeled: boolean) {
   return (
-    local(record) &&
+    local(record, modeled) &&
     record.scope.rp === row.rp &&
     record.subject === row.method &&
     record.account === row.account &&
+    (record.class !== "modeled-outcome" ||
+      typeof record.scope.environment === "string") &&
     record.scope.alg !== null &&
     typeof record.scope.alg === "object"
   );
@@ -61,12 +71,13 @@ export function linkedEvidence<
 >(
   row: Row,
   evidence: ReadonlyMap<string, Evidence>,
-  inScope: (row: Row, record: Evidence) => boolean,
+  inScope: (row: Row, record: Evidence, modeled: boolean) => boolean,
+  modeled: boolean,
 ): readonly Evidence[] {
   const linked: Evidence[] = [];
   for (const id of row.evidence) {
     const record = evidence.get(id);
-    if (record && inScope(row, record)) linked.push(record);
+    if (record && inScope(row, record, modeled)) linked.push(record);
   }
   return linked;
 }
@@ -162,6 +173,7 @@ export function companion(
 ): boolean | null {
   if (record.account === undefined || record.artifactDigest === null)
     return null;
+  const modeled = record.class === "modeled-outcome";
   const fact = latestFact(
     evidence,
     claim,
@@ -170,6 +182,7 @@ export function companion(
       item.artifactDigest === record.artifactDigest &&
       item.source === record.source &&
       item.at === record.at &&
+      (item.class === "modeled-outcome") === modeled &&
       item.account === record.account &&
       matchesDimension(item.scope.alg, record.scope.alg) &&
       matchesDimension(item.scope.environment, record.scope.environment),

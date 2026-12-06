@@ -551,11 +551,10 @@ export function canOpenCreation(
       state.credentials.some(
         (row) =>
           usableIn(state, context, row, environment, at) &&
-          (independentOfDevice(
-            state,
-            row,
-            attempt.candidate.device.failureDomain,
-          ) ||
+          ((state.mode === "model" &&
+            context.modeledCoexistence === "guaranteed" &&
+            device.scope.environment === environment) ||
+            independentOfDevice(state, row, device.failureDomain) ||
             canCoexist(row, attempt, context, environment, at)),
       ),
     )

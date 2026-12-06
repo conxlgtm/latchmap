@@ -34,6 +34,7 @@ import {
 } from "./path-evidence.ts";
 
 export interface AssessmentContext {
+  readonly mode?: "modeled";
   readonly policy: CompiledPolicy;
   readonly revision: PolicyRevision | undefined;
   readonly asOf: string;
@@ -100,7 +101,7 @@ const curves: Readonly<Partial<Record<number, string>>> = {
   8: "secp256k1",
 };
 
-function keyFor(row: Credential): PolicyKey {
+export function keyFor(row: Credential): PolicyKey {
   return {
     alg: row.alg,
     type:
@@ -133,17 +134,18 @@ function keyGap(row: Credential, key: PolicyKey): string | undefined {
 function independentAuthority(
   row: Credential,
   records: ReadonlyMap<string, Evidence>,
-  now: number,
+  context: AssessmentContext,
   key: PolicyKey,
 ): boolean {
   if (row.authority?.kind !== "independent") return false;
   const witness = records.get(row.authority.evidence);
   const at = policyInstant(row.authority.at);
+  const modeled = context.mode === "modeled";
   if (
     !witness ||
-    !credentialScope(row, witness) ||
+    !credentialScope(row, witness, modeled) ||
     !positiveWitness(witness, "independent-authority", at) ||
-    !currentWitness(witness, now)
+    !currentWitness(witness, context.now)
   )
     return false;
   const alg = witness.scope.alg;
@@ -156,7 +158,7 @@ function independentAuthority(
   )
     return false;
   // The authority field itself is a validated evidence link.
-  const linked = linkedEvidence(row, records, credentialScope);
+  const linked = linkedEvidence(row, records, credentialScope, modeled);
   const evidence = row.evidence.includes(witness.id)
     ? linked
     : [...linked, witness];
@@ -164,7 +166,7 @@ function independentAuthority(
   const independence = latestFact(
     evidence,
     "independent-authority",
-    now,
+    context.now,
     (record) => record.scope.alg === alg && sameEnvironment(record),
   );
   return independence.status === "yes" && independence.at === at;
@@ -174,7 +176,7 @@ function credentialLineage(
   row: Credential,
   find: (subject: string) => Credential | undefined,
   evidence: ReadonlyMap<string, Evidence>,
-  now: number,
+  context: AssessmentContext,
   subjectKey: PolicyKey,
 ): PolicyLineage {
   const links: Link[] = [];
@@ -204,7 +206,7 @@ function credentialLineage(
   }
   return {
     ...request,
-    complete: independentAuthority(current, evidence, now, currentKey),
+    complete: independentAuthority(current, evidence, context, currentKey),
     links,
   };
 }
@@ -446,7 +448,12 @@ function credentialOutcome(
   const recordedKey = keyFor(row);
   if (contradictoryPolicyKey(recordedKey))
     return { status: "no", reason: "CONTRADICTORY_KEY" };
-  const linked = linkedEvidence(row, evidence, credentialScope);
+  const linked = linkedEvidence(
+    row,
+    evidence,
+    credentialScope,
+    state.mode === "modeled",
+  );
   const created =
     row.createdAt ??
     (row.authority?.kind !== "unknown" ? row.authority?.at : null);
@@ -459,7 +466,7 @@ function credentialOutcome(
   function assessKey(key: PolicyKey, records: readonly Evidence[]): Outcome {
     const request: Request = { ...identity, key, action: "authenticate" };
     const authority: PolicyLineage = state.incidents.length
-      ? credentialLineage(row, find, evidence, state.now, key)
+      ? credentialLineage(row, find, evidence, state, key)
       : { ...identity, complete: true, links: [] };
     if (state.incidents.length) {
       const incident = modelPath(bundle, request, authority, state);
@@ -654,7 +661,12 @@ function methodOutcome(
   };
   const dependency = dependencyGap(row, scope, state);
   if (dependency?.status === "no") return dependency;
-  const linked = linkedEvidence(row, evidence, methodScope);
+  const linked = linkedEvidence(
+    row,
+    evidence,
+    methodScope,
+    state.mode === "modeled",
+  );
   const negative = scopedNegative(
     linked,
     "verify-method",
@@ -742,7 +754,7 @@ function credentialExposed(
     )
   )
     return true;
-  const lineage = credentialLineage(row, find, evidence, context.now, key);
+  const lineage = credentialLineage(row, find, evidence, context, key);
   return change.incidents.some(
     (incident) =>
       incidentLineageMembership(incident, lineage, context.now) !== false,
@@ -796,6 +808,8 @@ export function* evaluatePaths(
     return bySubject.get(subject);
   }
   for (const row of bundle.credentials) {
+    if (row.rp !== bundle.account.rp || row.account !== bundle.account.account)
+      continue;
     const kind =
       row.alg === null
         ? "credential-unknown"
@@ -817,6 +831,8 @@ export function* evaluatePaths(
     };
   }
   for (const row of bundle.methods) {
+    if (row.rp !== bundle.account.rp || row.account !== bundle.account.account)
+      continue;
     const kind = row.kind === "direct" ? "other" : "recovery";
     const outcome = methodOutcome(bundle, row, evidence, context, exposure);
     yield {
