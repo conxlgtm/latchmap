@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdtempDisposableSync,
   readFileSync,
@@ -353,4 +354,33 @@ test("JSON inventory uses its own byte budget without raising the configuration 
   const refused = await run("validate", "--input", input, "--limits", limits);
   expect(refused).toMatchObject({ exitCode: 3, stdout: "" });
   expect(parse(refused.stderr)).toMatchObject({ code: "input-byte-limit" });
+});
+
+test("validation requires owner-only inventories in both encodings, not public configuration", async () => {
+  using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-import-"));
+  const json = join(tmp.path, "exposed.json");
+  const lines = join(tmp.path, "exposed.ndjson");
+  const config = join(tmp.path, "config.json");
+  const output = join(tmp.path, "never.json");
+  for (const [path, body] of [
+    [json, JSON.stringify(example)],
+    [lines, base],
+    [config, JSON.stringify(gate)],
+  ] as const) {
+    write(path, body);
+    chmodSync(path, 0o644);
+  }
+  expect(await run("validate", "--input", config)).toMatchObject({
+    exitCode: 0,
+    stderr: "",
+  });
+  for (const input of [json, lines]) {
+    const result = await run("validate", "--input", input, "--out", output);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(parse(result.stderr)).toMatchObject({
+      source: "input",
+      code: "non-private-input",
+    });
+    expect(existsSync(output)).toBe(false);
+  }
 });

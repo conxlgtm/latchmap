@@ -74,6 +74,7 @@ export function decodeDocument(
     maxBytes?: number;
     maxDepth?: number;
     maxInventoryBytes?: number;
+    beforeInventory?: () => void;
   },
 ): DecodedDocument {
   const maxBytes = jsonLimit(options?.maxBytes, defaultLimits.maxInputBytes);
@@ -84,6 +85,7 @@ export function decodeDocument(
   const text = readJsonText(bytes, Math.max(maxBytes, maxInventoryBytes));
   const header = peekJsonHeader(text);
   if (header.kind === "inventory") {
+    options?.beforeInventory?.();
     if (bytes.byteLength > maxInventoryBytes)
       throw new InventoryLimitError("INPUT_TOO_LARGE", "");
     return decodeInventoryText(text, header.schemaVersion, options);

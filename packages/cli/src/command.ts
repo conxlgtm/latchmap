@@ -1,6 +1,9 @@
 import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { InventoryLimitError } from "@latchmap/adapters/account-model";
+import {
+  InventoryLimitError,
+  inventoryLineMemoryLimits,
+} from "@latchmap/adapters/account-model";
 import {
   canonicalInventoryLines,
   ContractError,
@@ -14,7 +17,10 @@ import {
   publishFile,
   publishLines,
 } from "@latchmap/adapters/local-files";
-import { normalizeInventory } from "@latchmap/adapters/normalized-inventory";
+import {
+  inventoryTables,
+  normalizeInventory,
+} from "@latchmap/adapters/normalized-inventory";
 import {
   assess,
   AssessmentError,
@@ -273,11 +279,25 @@ export async function runCommand(
     if (options.kind === "normalize") {
       source = "input";
       const input = await readInventory(options.input, limits, signal);
-      const normalized = normalizeInventory(input);
+      const rows = inventoryTables.reduce(
+        (total, table) => total + input[table].length,
+        0,
+      );
       source = "output";
+      if (rows > inventoryLineMemoryLimits.maxRows)
+        throw new InventoryLimitError("INVENTORY_MEMORY_LIMIT", "");
+      const normalized = normalizeInventory(input);
+      const outputLimits = {
+        maxRecordBytes: limits.maxRecordBytes,
+        // The header and every record use exactly one LF delimiter.
+        maxStreamBytes: Math.min(
+          limits.maxStreamBytes,
+          inventoryLineMemoryLimits.maxPayloadBytes + rows + 1,
+        ),
+      };
       await setImmediate();
       checkSignal(signal);
-      await publishLines(options.out, normalized.lines(), limits, signal);
+      await publishLines(options.out, normalized.lines(), outputLimits, signal);
       return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (options.kind === "generate") {

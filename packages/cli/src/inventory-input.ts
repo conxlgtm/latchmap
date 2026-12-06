@@ -7,6 +7,7 @@ import {
   forEachLocalLine,
   LocalFileFault,
   readLocalFile,
+  readLocalFileWithPrivacy,
 } from "@latchmap/adapters/local-files";
 import { readDocument } from "./document-input.ts";
 
@@ -73,9 +74,12 @@ export async function readValidationInput(
 ) {
   if (isLineInventory(name)) return readInventoryLines(name, limits, signal);
   if (/\.ya?ml$/iu.test(name)) return readDocument(name, limits, signal, true);
-  const bytes = await readLocalFile(
+  const { bytes, ownerOnly } = await readLocalFileWithPrivacy(
     name,
-    Math.max(limits.maxInputBytes, limits.maxInventoryBytes),
+    {
+      publicBytes: limits.maxInputBytes,
+      privateBytes: Math.max(limits.maxInputBytes, limits.maxInventoryBytes),
+    },
     signal,
   );
   signal.throwIfAborted();
@@ -86,6 +90,9 @@ export async function readValidationInput(
       maxInventoryBytes: limits.maxInventoryBytes,
       maxRows: limits.maxRows,
       maxAccounts: limits.maxAccounts,
+      beforeInventory() {
+        if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
+      },
     });
   } catch (error) {
     // Mixed document validation selects the byte ceiling after reading the kind.

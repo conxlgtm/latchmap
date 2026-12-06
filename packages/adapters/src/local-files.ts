@@ -214,6 +214,12 @@ async function checkUnchanged(
   }
 }
 
+function isOwnerOnly(info: BigIntStats): boolean {
+  return (
+    Number(info.uid) === process.geteuid?.() && (info.mode & 0o077n) === 0n
+  );
+}
+
 async function withPinnedFile<T>(
   name: string,
   signal: AbortSignal,
@@ -226,11 +232,7 @@ async function withPinnedFile<T>(
     try {
       const info = await pin.stat({ bigint: true });
       if (!info.isFile()) throw new LocalFileFault(2, "invalid-path");
-      if (
-        options.ownerOnly &&
-        (Number(info.uid) !== process.geteuid?.() ||
-          (info.mode & 0o077n) !== 0n)
-      )
+      if (options.ownerOnly && !isOwnerOnly(info))
         throw new LocalFileFault(2, "non-private-input");
       await checkFileSystem(pin);
       const file = await open(fdPath(pin), constants.O_RDONLY);
@@ -254,6 +256,24 @@ export async function readLocalFile(
   return withPinnedFile(name, signal, options, (file, info) =>
     readObservedFile(file, info, maxBytes, signal),
   );
+}
+
+/** Return permissions from the same pinned observation used for the bytes. */
+export function readLocalFileWithPrivacy(
+  name: string,
+  limits: { readonly publicBytes: number; readonly privateBytes: number },
+  signal: AbortSignal,
+) {
+  return withPinnedFile(name, signal, {}, async (file, info) => {
+    const ownerOnly = isOwnerOnly(info);
+    const bytes = await readObservedFile(
+      file,
+      info,
+      ownerOnly ? limits.privateBytes : limits.publicBytes,
+      signal,
+    );
+    return { bytes, ownerOnly };
+  });
 }
 
 // The callback must consume the payload before it returns. The reader reuses its buffers.

@@ -70,8 +70,8 @@ ${contract}
 Example (local npm install):
   latchmap validate --input ${packageData}/examples/cutoff.json --format json
 
-Use a supported JSON document, an owner-only .ndjson or .jsonl inventory, or
-a restricted YAML scenario. Inventory validation checks every row and reference.
+Use a local JSON document, a .ndjson or .jsonl inventory, or a restricted YAML
+scenario. Inventories must be owner-only. Validation checks every inventory row.
 Manifest validation checks declarations, not the named table contents.
 For reported cohort counts, validate examples/cohort-marginals.json in a checkout
 or ${packageData}/examples/cohort-marginals.json in an install.
