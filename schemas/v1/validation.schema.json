@@ -787,7 +787,7 @@
             },
             "savedEvidence": {
               "type": "string",
-              "enum": ["complete", "partial"]
+              "enum": ["complete", "partial", "not-applicable"]
             }
           },
           "required": ["basis", "command", "payloadDigest", "savedEvidence"],

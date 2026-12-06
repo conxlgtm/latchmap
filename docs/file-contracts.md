@@ -368,7 +368,7 @@ Use the `EXAMPLES` path from the [audit quickstart](#environment-audit). The inp
 
 | Field | Meaning |
 | --- | --- |
-| `.disposition` | The saved execution, evidence, decision and gate states. A completed result can be partial. A valid bundle does not authorize a cutoff. |
+| `.disposition` | The original execution, evidence, decision and gate states. A modeled result can have `not-applicable` evidence. This is not complete evidence or approval. |
 | `.payload.report` | Aggregate output from the original command without its top-level disposition. It retains basis, uncertainty, denominators, assumptions, and linked evidence where applicable. |
 | `.payload.provenance` | Product version, evidence cut, resolved limits and available semantic input digests. |
 | `.payloadDigest` | Canonical `result` SHA-256 of `{disposition, payload}`. The receipt is not hashed. Identical inputs and settings give the same digest even when runtime measurements change. |

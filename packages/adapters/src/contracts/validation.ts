@@ -17,7 +17,7 @@ const savedResultSummary = z.strictObject({
   basis: z.literal("saved-result"),
   command: z.enum(["assess", "audit", "simulate"]),
   payloadDigest: sha256Hex,
-  savedEvidence: z.enum(["complete", "partial"]),
+  savedEvidence: z.enum(["complete", "partial", "not-applicable"]),
 });
 
 const fingerprintSummary = structure.extend({ semanticDigest: sha256Hex });

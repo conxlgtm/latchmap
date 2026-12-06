@@ -211,9 +211,9 @@ function formatValidation(
     lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if (summary.basis === "saved-result") {
     lines.push(
-      summary.savedEvidence === "partial"
-        ? "Saved assessment evidence: partial."
-        : "Saved evidence: complete for the stated model.",
+      summary.savedEvidence === "not-applicable"
+        ? "Saved evidence: not applicable to this modeled run."
+        : `Saved evidence: ${summary.savedEvidence}.`,
     );
     lines.push(
       `Saved command: ${summary.command}. Payload SHA-256: ${summary.payloadDigest}`,

@@ -469,7 +469,9 @@ export function auditHasVisibleEvidenceGap(report: AuditFields) {
     global.evaluated < global.applicableOrUnresolved ||
     outcomes.some((item) => item.missingReasons.length > 0) ||
     (population !== undefined &&
-      (population.coverage !== "complete" || (population.omitted ?? 0) > 0))
+      (population.coverage !== "complete" ||
+        population.declared === null ||
+        population.omitted !== 0))
   );
 }
 
@@ -483,6 +485,9 @@ function checkAudit(report: AuditFields, ctx: z.RefinementCtx) {
     population &&
     (population.rp !== rp ||
       population.asOf !== asOf ||
+      (population.coverage === "complete" &&
+        population.omitted !== null &&
+        population.omitted > 0) ||
       (population.declared === null
         ? population.omitted !== null
         : population.declared < population.included ||

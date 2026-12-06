@@ -223,7 +223,9 @@ export function runAudit(input: AuditInput): AuditResult {
       (component) => component.coverage !== "complete",
     ) ||
     (population !== undefined &&
-      (population.coverage !== "complete" || (population.omitted ?? 0) > 0));
+      (population.coverage !== "complete" ||
+        population.declared === null ||
+        population.omitted !== 0));
 
   return {
     kind: "result",

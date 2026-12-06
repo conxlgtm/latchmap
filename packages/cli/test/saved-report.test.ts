@@ -209,6 +209,88 @@ test("rehashing a complete-evidence claim cannot hide unknown account paths", as
   });
 });
 
+test("a saved illustrative run does not gain evidence from being bundled", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const file = join(temp.path, "modeled.json");
+  const output = await run(
+    "simulate",
+    "--example",
+    "deadline",
+    "--bundle",
+    "--out",
+    file,
+  );
+  expect(output).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  const bundle = readBundle(readFileSync(file));
+  expect(bundle.disposition).toMatchObject({
+    execution: "complete",
+    evidence: "not-applicable",
+  });
+  const verified = await run("validate", "--input", file);
+  expect(verified).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(verified.stdout)).toMatchObject({
+    summary: { savedEvidence: "not-applicable" },
+  });
+});
+
+test("rehashed audit provenance must agree with absent and linked artifacts", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const environment = ["--environment", "examples/audit-environment.json"];
+  const inventory = join(temp.path, "inventory.json");
+  writeFileSync(inventory, readFileSync("examples/provider-inventory.json"), {
+    mode: 0o600,
+  });
+  const standalone = readBundle(
+    (await run("audit", ...environment, "--bundle")).stdout,
+  );
+  const integrated = readBundle(
+    (
+      await run(
+        "assess",
+        "--inventory",
+        inventory,
+        "--policy",
+        policy,
+        ...environment,
+        "--bundle",
+      )
+    ).stdout,
+  );
+  for (const [index, { bundle, role }] of [
+    { bundle: standalone, role: "audit-inventory" },
+    { bundle: integrated, role: "audit-inventory" },
+    { bundle: integrated, role: "audit-policy" },
+  ].entries()) {
+    const { provenance } = bundle.payload;
+    const payload = {
+      ...bundle.payload,
+      provenance: {
+        ...provenance,
+        semanticInputs: [
+          ...provenance.semanticInputs.filter((input) => input.role !== role),
+          { role, sha256: "0".repeat(64) },
+        ],
+      },
+    };
+    const file = join(temp.path, `contradiction-${index}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...bundle,
+        payload,
+        payloadDigest: resultPayloadDigest(bundle.disposition, payload),
+      }),
+      { mode: 0o600 },
+    );
+    const result = await run("report", "--input", file);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      code: "INCONSISTENT_RESULT",
+      path: "/payload/provenance/semanticInputs",
+    });
+  }
+});
+
 test("provider totals remain partial and cannot manufacture an account denominator", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
   const input = join(temp.path, "provider.json");

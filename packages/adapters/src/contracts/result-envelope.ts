@@ -116,11 +116,15 @@ const payload = z.strictObject({
   report,
 });
 
+const savedDisposition = nestedDisposition.extend({
+  evidence: z.enum(["complete", "partial", "not-applicable"]),
+});
+
 export const resultEnvelope = z
   .strictObject({
     kind: z.literal("result"),
     schemaVersion,
-    disposition: nestedDisposition,
+    disposition: savedDisposition,
     payload,
     payloadDigest: sha256Hex,
     receipt: bundleReceipt,
@@ -168,7 +172,25 @@ export const resultEnvelope = z
       provenance.semanticInputs.map(({ role, sha256 }) => [role, sha256]),
     );
     function inputMatches(role: string, digest: string | null) {
-      if (digest !== null && semantic.get(role) !== digest)
+      if (semantic.get(role) !== (digest ?? undefined))
+        reject(["payload", "provenance", "semanticInputs"]);
+    }
+    const linkedAudit =
+      report.basis === "declared-evidence"
+        ? report
+        : report.basis === "point-in-time-model" &&
+            report.integration?.audit.status === "linked"
+          ? report.integration.audit.report
+          : undefined;
+    if (linkedAudit)
+      for (const [role, digest] of Object.entries(linkedAudit.inputDigests))
+        inputMatches(`audit-${role}`, digest);
+    for (const role of semantic.keys()) {
+      if (
+        role.startsWith("audit-") &&
+        (!linkedAudit ||
+          !Object.hasOwn(linkedAudit.inputDigests, role.slice(6)))
+      )
         reject(["payload", "provenance", "semanticInputs"]);
     }
     if (report.kind === "simulation") {
@@ -180,16 +202,13 @@ export const resultEnvelope = z
     } else if (report.kind === "simulation-experiment") {
       inputMatches("grid", report.gridDigest);
       inputMatches("population", report.populationDigest);
-    } else if (report.basis === "declared-evidence") {
-      for (const [role, digest] of Object.entries(report.inputDigests))
-        inputMatches(`audit-${role}`, digest);
     } else if (report.basis === "point-in-time-model") {
       inputMatches("policy", report.policy.current.digest);
       if (report.integration)
         inputMatches("inventory", report.integration.inventoryDigest);
       else if (!semantic.has("inventory"))
         reject(["payload", "provenance", "semanticInputs"]);
-    } else {
+    } else if (report.basis === "provider-algorithm-totals") {
       inputMatches("provider-totals", report.inputDigest);
       inputMatches(
         "policy",
@@ -200,8 +219,19 @@ export const resultEnvelope = z
       if (report.command === "simulate")
         inputMatches("scenario", report.scenarioDigest);
     }
+    const illustrative =
+      (report.kind === "simulation" && !("population" in report)) ||
+      report.kind === "simulation-experiment";
+    const missingRuns =
+      report.kind === "simulation-experiment" && report.runs.missing > 0;
+    if (
+      bundle.disposition.evidence === "not-applicable" &&
+      (!illustrative || missingRuns)
+    )
+      reject(["disposition", "evidence"]);
     if (bundle.disposition.evidence === "complete") {
       const gap =
+        illustrative ||
         report.basis === "provider-algorithm-totals" ||
         (report.basis === "point-in-time-model" &&
           (assessmentModelIsPartial(report) ||
@@ -209,7 +239,6 @@ export const resultEnvelope = z
               attachmentEvidenceIsPartial(report.integration)))) ||
         (report.basis === "declared-evidence" &&
           auditHasVisibleEvidenceGap(report)) ||
-        (report.kind === "simulation-experiment" && report.runs.missing > 0) ||
         (report.kind === "simulation" &&
           "population" in report &&
           frozenHasVisibleEvidenceGap(report));

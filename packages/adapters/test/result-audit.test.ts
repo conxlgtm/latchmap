@@ -98,6 +98,45 @@ function report() {
   };
 }
 
+test("the roster cannot be complete with omissions or establish a known denominator from null", () => {
+  const value = report();
+  const omitted = {
+    ...value,
+    population: { ...value.population, declared: 4, omitted: 1 },
+  };
+  expect(auditPayload.safeParse(omitted).error?.issues).toContainEqual(
+    expect.objectContaining({
+      path: ["population"],
+      message: "INCONSISTENT_RESULT",
+    }),
+  );
+  const unknown = {
+    ...value,
+    population: { ...value.population, declared: null, omitted: null },
+    outcomes: value.outcomes.map((outcome) => ({
+      ...outcome,
+      missingReasons: [],
+    })),
+  };
+  const disposition = {
+    execution: "complete",
+    evidence: "partial",
+    decision: "unevaluated",
+    gate: "not-requested",
+  };
+  expect(auditReport.safeParse({ ...unknown, disposition }).success).toBe(true);
+  const falseComplete = {
+    ...unknown,
+    disposition: { ...disposition, evidence: "complete" },
+  };
+  expect(auditReport.safeParse(falseComplete).error?.issues).toContainEqual(
+    expect.objectContaining({
+      path: ["disposition", "evidence"],
+      message: "INCONSISTENT_RESULT",
+    }),
+  );
+});
+
 test("recounts audit checks and bounds overlapping impacts", () => {
   const value = report();
   expect(auditPayload.safeParse(value).success).toBe(true);

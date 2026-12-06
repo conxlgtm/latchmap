@@ -335,6 +335,41 @@ test("an independent Draft 2020-12 reader accepts frozen results without overrid
   expect(verify(envelope(withOverride))).toBe(false);
 });
 
+test("known session coverage does not clear unresolved sign-in evidence", () => {
+  const { report, replicate, view } = frozenReport();
+  const configured = {
+    ...report,
+    replicates: [
+      {
+        ...replicate,
+        views: [
+          {
+            ...view,
+            sessionImpact: {
+              ...view.sessionImpact,
+              accountsWithoutInventory: 0,
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const partial = envelope(configured);
+  expect(resultEnvelope.safeParse(partial).success).toBe(true);
+  const disposition = { ...partial.disposition, evidence: "complete" };
+  const complete = {
+    ...partial,
+    disposition,
+    payloadDigest: resultPayloadDigest(disposition, partial.payload),
+  };
+  expect(resultEnvelope.safeParse(complete).error?.issues).toContainEqual(
+    expect.objectContaining({
+      path: ["disposition", "evidence"],
+      message: "INCONSISTENT_RESULT",
+    }),
+  );
+});
+
 const faults = {
   enrollmentRefusals: 0,
   abandonedPrompts: 0,

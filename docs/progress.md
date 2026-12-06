@@ -595,3 +595,22 @@ The initial gate found an unbound method. Exact repaired revision `9447f9547bef3
 The first independent Sol Max review held that revision: a foreign manifest skipped validation of explicitly supplied rule and capability files. The repair validates both before joining. Unmatched source selections remain unopened.
 
 Exact revision `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` passed `pnpm check` (1,276 tests, 79 files) and `pnpm test:compat:offline`. The offline tarball SHA-256 is `16462df09e1d17fbc6c5135e96dca85eae4ecced6ad14e0e02947201b063ba80`. The five private reports and PTY agreed again. Two additional socket-denied runs with invalid attachments each returned 2, showed the affected field, and left no success artifact. A fresh independent Sol Max reviewer approved this revision.
+
+## Phase 30 saved results
+
+The [saved result](file-contracts.md#saved-reports) keeps deterministic content separate from the run receipt. Use `--bundle` with `assess`, `audit`, or `simulate`; direct JSON did not change. Use `validate` or `report` on the private bundle. Neither command reruns the assessment or verifies the original evidence.
+
+| Verification | Observed result |
+| --- | --- |
+| 21 synthetic CLI bundles | An independent Draft 2020-12 reader accepted all 21. Separate arithmetic agreed on account partitions, transition margins, audit coverage, provider totals, experiment totals and all payload digests. |
+| Pipe and 36-column no-color terminal | The pipe returned four confirmed losses. The terminal showed direct access from 10 to 6 of 12 and a private-path placeholder. |
+| Totals-only input | 18 credential rows. Direct and recovery metrics remained unavailable. |
+| Seven invalid files | A wrong digest, rehashed false count, rehashed false completeness, unsupported version, duplicate key, rounded integer and private field all exited 2 without a result. Diagnostics did not echo the private label. |
+
+The socket-denied runs left input hashes unchanged and wrote `0600` outputs. The JSON and terminal snapshots stay private. The twelve-account payload digest is `19996b378abfd8928012eb553dbf8f5c4e397a1cf7fa9929486ff3f531d9d255`; the terminal snapshot SHA-256 is `18459d6c98cd2f69f8812bde2a6d26ff1ed7779527ea66ad2a2f8d8119b793f0`. A digest detects inconsistency, not evidence authenticity.
+
+Earlier checks caught lint errors and nonportable empty tuples in two exported schemas. The repairs retain empty arrays without exporting a disallowed empty `prefixItems`.
+
+Exact revision `b7773e3b334edc629445cf90fb6ec1eb75f77aaf` passed `pnpm check` (1,293 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `53b96b178fe368bf843d165a62a21adfc041089b6ec3e82fce9d3ba6ddc1a758`.
+
+The first independent Sol Max review held for four issues: modeled evidence labels, contradictory audit roster declarations, unresolved frozen paths hidden by a complete label, and mismatched audit provenance. The repair preserves the original evidence label and rejects contradictions even when a caller recalculates the digest.

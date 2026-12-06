@@ -134,12 +134,7 @@ export function beginResultCapture(options: BundleOptions) {
     aggregate: AggregateReport,
     limits: InventoryLimits,
   ): ResultEnvelope {
-    const { disposition: original, ...report } = aggregate;
-    const disposition = {
-      ...original,
-      evidence:
-        original.evidence === "not-applicable" ? "complete" : original.evidence,
-    } as const;
+    const { disposition, ...report } = aggregate;
     if (aggregate.kind === "simulation") {
       semantics("scenario", aggregate.scenarioDigest);
       semantics("population", aggregate.populationDigest);

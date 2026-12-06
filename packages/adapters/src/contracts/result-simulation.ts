@@ -1258,7 +1258,14 @@ export function frozenHasVisibleEvidenceGap(
     doc.population.omitted !== 0 ||
     doc.replicates.some(({ views }) =>
       views.some(
-        ({ sessionImpact }) => sessionImpact.accountsWithoutInventory > 0,
+        ({ sessionImpact, direct, recovery, metrics }) =>
+          sessionImpact.accountsWithoutInventory > 0 ||
+          direct.unknown > 0 ||
+          recovery.unknown > 0 ||
+          metrics.targetCoverage.unknownOutcomes > 0 ||
+          metrics.retireNow.direct.unknown > 0 ||
+          metrics.retireNow.recovery.unknown > 0 ||
+          metrics.retireNow.targetCoverage.unknownOutcomes > 0,
       ),
     )
   );
