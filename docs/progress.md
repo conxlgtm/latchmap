@@ -21,7 +21,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 14 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `090eb29ac5af03481a839a714e3113a340094bcf` | [Virtual-time checks](#phase-14-ordinary-replacement-in-virtual-time) |
 | 15 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `1eea1098c116363b3d4b36979a4975f9510deedd` | [Strategy comparisons](#phase-15-strategy-and-incident-comparisons) |
 | 15A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `d40e966cd6476a78290aebecb184542a4663e498` | [Clean consumer trials](#phase-15a-coding-agent-use) |
-| 16 | | | | |
+| 16 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f426a2a1351c86aff20973d0e5563d70a6da0ffd` | [Faults and recovery workload](#phase-16-operational-faults-and-recovery) |
 | 17 | | | | |
 | 18 | | | | |
 | 19 | | | | |
@@ -304,3 +304,13 @@ The first correction run exposed an invalid test fixture: a renamed RP left othe
 The corrected revision `d40e966cd6476a78290aebecb184542a4663e498` passed `pnpm check` (703 tests in 48 files) and `pnpm test:compat:offline`. The installed tarball SHA-256 was `11ab3073ab8315f700c7f0bf1c5aa04e1d719bdf7ee15ad2fc769415d03e1335`. The installed docs resolve their offline schema links. The packed recipe retains the incompatible-baseline reason and its unknown counts. The alias regression enforces private output and rejects duplicate selectors. The corrected package reproduced the five scored assessment and strategy reports and the bad-input rejection byte for byte. Fresh independent Sol Max re-review closed all three findings.
 
 Repeat the discovery and reproducibility check at Phase 20, check failed-gate interpretation at Phase 32, and repeat the clean consumer trial with the shipping package before release.
+
+## Phase 16 operational faults and recovery
+
+Exact revision `f426a2a1351c86aff20973d0e5563d70a6da0ffd` passed `pnpm check` (726 tests in 49 files) and `pnpm test:compat:offline`. The first local check stopped at two unsafe type accesses in tooling and tests; both were corrected. The final install hash was `4084f57ff5a3e7e4347ec513883d306d9a970f0bb069a183c18f982441ab1834`. Independent GPT-6.2 Sol Max review approved the tested revision.
+
+- At the planned cutoff, one modeled source was overwritten while its separate authorizer still qualified. A commit outage blocked the write: five device creations, four persisted and proved, one uncommitted creation, and no retirement. Horizon target/other direct/no path: 5/1/2 of eight accounts.
+- In the two-account recovery case, both needed help but only one initiated contact. One repeat produced two attempts total. The first failed during an outage across the cutoff. The second completed through the same eligible independent route. One need remained unresolved. The capacity comparison counted one new case, not two.
+- The targeted tests covered zero and certain outcomes, secondary-device absence, delayed visibility, retry after an exclusive outage end, proof blocked by source loss, and recovery authority expiring before completion. Adding an intermediate report view did not change contact timing.
+
+The independent-count runner saved a private trace and workload summary with SHA-256 `2ac16aa09f25070802a0637b46500127b173814045bf8972f9f2f19fce03a828`. Two network-denied runs matched byte for byte. These results are synthetic and do not establish device behavior or real recovery capacity.
