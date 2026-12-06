@@ -40,6 +40,11 @@ test.each([
   ["todo", `test.todo(${required})`, "did not pass cleanly"],
   ["removed", "", "Expected one required fixture test, found 0"],
   [
+    "assertion removed",
+    `test(${required}, () => { makeSyntheticInput() })`,
+    "expected any number of assertion, but got none",
+  ],
+  [
     "duplicated",
     `${passing}\n${passing}`,
     "Expected one required fixture test, found 2",

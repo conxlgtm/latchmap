@@ -1,3 +1,5 @@
+const { globSync, readFileSync } = require("node:fs");
+const { dirname, sep } = require("node:path");
 const { names, scopes } = require("./tools/lab-packages.json");
 
 const offline = "^packages/(?!test-harness/)[^/]+/src/";
@@ -8,28 +10,49 @@ const labPackages = [
   ...scopes.map((scope) => `${RegExp.escape(scope)}/[^/]+`),
 ].join("|");
 
+// pnpm can install a workspace as a hard-linked copy instead of a symlink.
+const manifests = globSync([
+  "packages/*/package.json",
+  "apps/*/package.json",
+  "fixtures/package.json",
+]);
+const installedNames = new Map(
+  manifests.map((file) => [
+    dirname(file).split(sep).join("/"),
+    RegExp.escape(JSON.parse(readFileSync(file, "utf8")).name),
+  ]),
+);
+const localNames = [...installedNames.values()].join("|");
+const externalModule = `${nodeModules}(?!\\.pnpm/|(?:${localNames})/)(?!.*?/node_modules/)`;
+
+function ownerRoot(directory) {
+  const name = installedNames.get(directory);
+  return name ? `(?:^${directory}|${nodeModules}${name})` : `^${directory}`;
+}
+
 const code = "(?!.*?/node_modules/)(?:src|dist)/";
 function packageCode(...owners) {
-  return `^packages/(?:${owners.join("|")})/${code}`;
+  const roots = owners.map((owner) => ownerRoot(`packages/${owner}`));
+  return `(?:${roots.join("|")})/${code}`;
 }
 
 const policyCode = packageCode("core", "policy");
 const reportingCode = packageCode("core", "reporting");
-const rpCode = `^apps/reference-rp/${code}`;
-const harnessCode = `^packages/test-harness/${code}`;
+const rpCode = `${ownerRoot("apps/reference-rp")}/${code}`;
+const harnessCode = packageCode("test-harness");
 
-function publicEntry(root, name) {
-  return `^${root}/(?:src/${name}\\.ts|dist/${name}\\.(?:d\\.ts|js))$`;
+function publicEntry(roots, name) {
+  return `(?:${roots.map(ownerRoot).join("|")})/(?:src/${name}\\.ts|dist/${name}\\.(?:d\\.ts|js))$`;
 }
 
 const publicResult = publicEntry(
   "packages/(?:core|policy|adapters|simulator|auditor|reporting|cli)",
   "public-result",
 );
-const labInterface = publicEntry("apps/reference-rp", "test-interface");
+const labInterface = publicEntry(["apps/reference-rp"], "test-interface");
 
 function allowWithExternals(...paths) {
-  return { pathNot: [...paths, nodeModules], dependencyTypesNot: ["core"] };
+  return { pathNot: [...paths, externalModule], dependencyTypesNot: ["core"] };
 }
 
 function workspaceRule(owner, peers, external = false) {
@@ -101,7 +124,7 @@ module.exports = {
       from: { path: "^packages/reporting/src/" },
       to: {
         path: publicResult,
-        pathNot: reportingCode,
+        pathNot: packageCode("reporting"),
         dependencyTypesNot: ["pre-compilation-only"],
       },
     },

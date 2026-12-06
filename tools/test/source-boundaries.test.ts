@@ -1,13 +1,13 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
   mkdtempDisposableSync,
-  symlinkSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import type { ICruiseResult } from "dependency-cruiser";
 import { expect, test } from "vitest";
 
@@ -17,6 +17,7 @@ const policy = "packages/policy/src";
 const reporting = "packages/reporting/src";
 const harness = "packages/test-harness/src";
 const rp = "apps/reference-rp/src";
+const coreResult = `${core}/public-result.ts`;
 const result = "packages/simulator/src/public-result.ts";
 const internal = "packages/simulator/src/private.ts";
 const lab = `${rp}/test-interface.ts`;
@@ -25,6 +26,8 @@ const policyRule = "policy-imports-only-self-and-core";
 const rpRule = "reference-rp-uses-core-and-policy";
 const reportingRule = "reporting-imports-only-public-results";
 const harnessRule = "harness-imports-only-public-interfaces";
+const reportingTypeRule =
+  "reporting-imports-only-types-from-other-offline-peers";
 
 type Probe = [
   fromDirectory: string,
@@ -41,25 +44,24 @@ const probes: Probe[] = [
   [policy, `${policy}/local.ts`, "load"],
   [policy, `${core}/fact.ts`, "load"],
   [rp, fixture, "load", rpRule],
+  [rp, "@probe/fixtures", "load", rpRule],
   [rp, "apps/other/src/local.ts", "load", rpRule],
   [rp, `${core}/fact.ts`, "load"],
   [rp, `${policy}/local.ts`, "load"],
   [rp, "pg", "load"],
   ["apps/reference-rp/test", fixture, "load"],
   [reporting, `${core}/fact.ts`, "load"],
+  [reporting, coreResult, "type"],
+  [reporting, coreResult, "inline", reportingTypeRule],
   [reporting, result, "type"],
   [reporting, "@probe/simulator/result", "type"],
   [reporting, internal, "type", reportingRule],
   [reporting, "ordinary", "load", reportingRule],
-  [
-    reporting,
-    result,
-    "inline",
-    "reporting-imports-only-types-from-other-offline-peers",
-  ],
+  [reporting, result, "inline", reportingTypeRule],
   [harness, result, "type"],
   [harness, lab, "type"],
   [harness, "@playwright/test", "load"],
+  [harness, "@probe/simulator/result", "type"],
   [harness, "@probe/simulator/private", "type", harnessRule],
   [harness, `${rp}/implementation.ts`, "load", harnessRule],
   [harness, `${rp}/implementation.ts`, "type", harnessRule],
@@ -86,15 +88,34 @@ test("source owners can import only their permitted code and interfaces", () => 
     join(root, "tsconfig.json"),
     join(project.path, "tsconfig.json"),
   );
-  write("package.json", JSON.stringify({ type: "module" }));
-  for (const name of ["ordinary", "pg", "@playwright/test"]) {
-    write(`node_modules/${name}/index.js`, "export {};\n");
+  write("package.json", JSON.stringify({ name: "probe", type: "module" }));
+  write(
+    "pnpm-workspace.yaml",
+    "packages: ['apps/*', 'packages/*', fixtures]\ndedupeInjectedDeps: false\n",
+  );
+  function consumer(
+    directory: string,
+    name: string,
+    dependency: string,
+    injected: boolean,
+  ) {
+    write(
+      `${directory}/package.json`,
+      JSON.stringify({
+        name,
+        dependencies: { [dependency]: "workspace:*" },
+        dependenciesMeta: { [dependency]: { injected } },
+      }),
+    );
   }
-  write(`${policy}/node_modules/ordinary/index.js`, "export {};\n");
+  consumer("apps/reference-rp", "rp", "@probe/fixtures", true);
+  consumer("packages/test-harness", "harness", "@probe/simulator", true);
+  consumer("packages/reporting", "reporting", "@probe/simulator", false);
   write(
     "packages/simulator/package.json",
     JSON.stringify({
       name: "@probe/simulator",
+      version: "1.0.0",
       exports: {
         "./result": "./dist/public-result.js",
         "./private": "./dist/private.js",
@@ -106,12 +127,25 @@ test("source owners can import only their permitted code and interfaces", () => 
     write(`packages/simulator/dist/${file}.js`, "export {};\n");
     write(`packages/simulator/dist/${file}.d.ts`, resultType);
   }
-  mkdirSync(join(project.path, "node_modules/@probe"));
-  symlinkSync(
-    join(project.path, "packages/simulator"),
-    join(project.path, "node_modules/@probe/simulator"),
-    "junction",
-  );
+  execSync("pnpm install --offline --ignore-scripts --no-frozen-lockfile", {
+    cwd: project.path,
+    stdio: "pipe",
+  });
+  for (const [consumer, name] of [
+    ["apps/reference-rp", "@probe/fixtures"],
+    ["packages/test-harness", "@probe/simulator"],
+  ] as const) {
+    const installed = realpathSync(
+      join(project.path, consumer, "node_modules", name),
+    );
+    expect(relative(project.path, installed).split(sep)).toContain(
+      "node_modules",
+    );
+  }
+  for (const name of ["ordinary", "pg", "@playwright/test"]) {
+    write(`node_modules/${name}/index.js`, "export {};\n");
+  }
+  write(`${policy}/node_modules/ordinary/index.js`, "export {};\n");
 
   const cases = probes.map(([directory, target, syntax, rule], index) => {
     let specifier = target;
