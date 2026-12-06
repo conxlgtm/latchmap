@@ -1144,12 +1144,12 @@ it.each(["missing", "different enrollment"] as const)(
       ...original,
       persistedAt: null,
     };
-    for (const [row, eligibility] of [
-      [original, "no"],
-      [incomplete, "unknown"],
-      [laterEnrollment, "yes"],
+    for (const [row, eligibility, mode] of [
+      [original, "no", "execute"],
+      [incomplete, "unknown", "model"],
+      [laterEnrollment, "yes", "execute"],
     ] as const) {
-      const reread = replaceCredential(resumed.state, row);
+      const reread = replaceCredential({ ...resumed.state, mode }, row);
       expect(
         apply(
           reread,
@@ -1162,7 +1162,14 @@ it.each(["missing", "different enrollment"] as const)(
           14,
         ),
       ).toMatchObject({
-        effects: [{ kind: "recovery-reviewed", subject: source, eligibility }],
+        effects: [
+          {
+            kind: "recovery-reviewed",
+            subject: source,
+            eligibility,
+            basis: mode,
+          },
+        ],
       });
     }
   },
