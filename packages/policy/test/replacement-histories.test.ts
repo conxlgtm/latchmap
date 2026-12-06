@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import type {
   PolicyIncident,
   PolicyLineage,
-  PolicyPath,
   PolicyRevision,
 } from "@latchmap/core/policy-types";
 import type {
   CompletionEvent,
   CreationEvent,
+  CredentialRecoveryPath,
   Effect,
   Enrollment,
   ReplacementContext,
@@ -1144,7 +1144,7 @@ function emergencyContext(effectiveMs: number, refusedAlgorithm = -7) {
 
 function review(
   p: Plan,
-  path: PolicyPath,
+  path: CredentialRecoveryPath,
   eligibility: Eligibility,
   reason: string,
   context: ReplacementContext,

@@ -6,6 +6,7 @@ import type {
 import type {
   CompletionEvent,
   CreationEvent,
+  CredentialRecoveryPath,
   ReplacementContext,
   ReplacementCredential,
   ReplacementState,
@@ -1172,6 +1173,47 @@ it.each(["missing", "different enrollment"] as const)(
         ],
       });
     }
+    const unknownApproval = {
+      ...laterEnrollment,
+      assurance: {
+        ...laterEnrollment.assurance,
+        approved: null,
+        independent: null,
+      },
+    };
+    const newState = replaceCredential(resumed.state, unknownApproval);
+    for (const [path, reason] of [
+      [original, "RECOVERY_ENROLLMENT_MISMATCH"],
+      [
+        { ...laterEnrollment, assurance: original.assurance },
+        "RECOVERY_CREDENTIAL_UNRESOLVED",
+      ],
+    ] as const) {
+      expect(
+        apply(
+          newState,
+          context,
+          { kind: "review-recovery", method: "credential", path },
+          14,
+        ),
+      ).toMatchObject({
+        result: "unknown",
+        reason,
+        effects: [{ eligibility: "unknown" }],
+      });
+    }
+    expect(
+      apply(
+        newState,
+        context,
+        {
+          kind: "review-recovery",
+          method: "credential",
+          path: laterEnrollment,
+        },
+        14,
+      ),
+    ).toMatchObject({ effects: [{ eligibility: "yes" }] });
   },
 );
 
@@ -1340,25 +1382,25 @@ it("reviews independent recovery without accepting suspect lineage or granting a
   const { context } = fixture;
   const review = (
     state: ReplacementState,
-    path: PolicyPath,
-    method: "credential" | "noncredential" = "credential",
+    event: Extract<CompletionEvent, { kind: "review-recovery" }>,
   ) => {
-    const result = apply(
-      state,
-      context,
-      { kind: "review-recovery", method, path },
-      20,
-    );
+    const result = apply(state, context, event, 20);
     expect(result.state.credentials).toEqual(state.credentials);
     expect(result.state.attempts).toEqual(state.attempts);
     return result;
   };
-  expect(review(fixture.state, fixture.source).effects).toMatchObject([
-    { kind: "recovery-reviewed", eligibility: "no" },
-  ]);
-  expect(review(fixture.state, fixture.fallback).effects).toMatchObject([
-    { kind: "recovery-reviewed", eligibility: "yes" },
-  ]);
+  const reviewCredential = (
+    state: ReplacementState,
+    path: CredentialRecoveryPath,
+  ) => review(state, { kind: "review-recovery", method: "credential", path });
+  const reviewMethod = (state: ReplacementState, path: PolicyPath) =>
+    review(state, { kind: "review-recovery", method: "noncredential", path });
+  expect(reviewCredential(fixture.state, fixture.source).effects).toMatchObject(
+    [{ kind: "recovery-reviewed", eligibility: "no" }],
+  );
+  expect(
+    reviewCredential(fixture.state, fixture.fallback).effects,
+  ).toMatchObject([{ kind: "recovery-reviewed", eligibility: "yes" }]);
   const suspect = {
     ...fixture.fallback,
     authority: {
@@ -1367,12 +1409,14 @@ it("reviews independent recovery without accepting suspect lineage or granting a
     },
   };
   const tainted = { ...fixture.state, credentials: [fixture.source, suspect] };
-  expect(review(tainted, fixture.fallback).effects).toMatchObject([
+  expect(reviewCredential(tainted, fixture.fallback).effects).toMatchObject([
     { eligibility: "no" },
   ]);
   expect(
-    review(fixture.state, { ...fixture.fallback, account: "foreign-account" })
-      .effects,
+    reviewCredential(fixture.state, {
+      ...fixture.fallback,
+      account: "foreign-account",
+    }).effects,
   ).toEqual([]);
 
   const model = { ...fixture.state, mode: "model" } as const;
@@ -1388,22 +1432,21 @@ it("reviews independent recovery without accepting suspect lineage or granting a
     assurance: replacementAssurance(identity.subject, 20),
     authority: { ...identity, complete: true, links: [] },
   };
-  expect(review(model, external, "noncredential").effects).toMatchObject([
+  expect(reviewMethod(model, external).effects).toMatchObject([
     { eligibility: "yes", basis: "model" },
   ]);
-  expect(
-    review(fixture.state, external, "noncredential").effects,
-  ).toMatchObject([{ eligibility: "no" }]);
-  const unknown = review(
-    model,
-    { ...external, assurance: { ...external.assurance, independent: null } },
-    "noncredential",
-  );
+  expect(reviewMethod(fixture.state, external).effects).toMatchObject([
+    { eligibility: "no" },
+  ]);
+  const unknown = reviewMethod(model, {
+    ...external,
+    assurance: { ...external.assurance, independent: null },
+  });
   expect(unknown).toMatchObject({
     result: "unknown",
     effects: [{ eligibility: "unknown" }],
   });
-  expect(review(model, external).effects).toMatchObject([
-    { eligibility: "unknown" },
-  ]);
+  expect(
+    reviewCredential(model, { ...external, persistedAt: null }).effects,
+  ).toMatchObject([{ eligibility: "unknown" }]);
 });

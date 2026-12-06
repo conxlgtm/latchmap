@@ -17,6 +17,7 @@ import type {
 } from "@latchmap/core/policy-types";
 import type {
   Ceremony,
+  CredentialIdentity,
   DeviceContext,
   Effect,
   Enrollment,
@@ -24,7 +25,6 @@ import type {
   ReplacementContext,
   ReplacementCredential,
   ReplacementState,
-  RetirementIdentity,
   StorageGrant,
   StorageReceipt,
   TransitionResult,
@@ -179,15 +179,18 @@ export function sameEnrollment(
 
 const keyFields = ["alg", "type", "curve", "modulusBits", "exponent"] as const;
 
-export function retirementIdentity(
-  row: ReplacementCredential,
-  expected: RetirementIdentity,
+export function credentialIdentity(
+  row: CredentialIdentity,
+  expected: CredentialIdentity,
 ): "same" | "different" | "unknown" {
   const current =
     row.persistedAt === null ? NaN : policyInstant(row.persistedAt);
+  const priorTime =
+    expected.persistedAt === null ? NaN : policyInstant(expected.persistedAt);
   if (
     (Number.isFinite(current) &&
-      current !== policyInstant(expected.persistedAt)) ||
+      Number.isFinite(priorTime) &&
+      current !== priorTime) ||
     (row.enrollment !== undefined &&
       !sameEnrollmentIdentity(row.enrollment, expected.enrollment))
   )
@@ -201,6 +204,7 @@ export function retirementIdentity(
   )
     return "different";
   return Number.isFinite(current) &&
+    Number.isFinite(priorTime) &&
     sameKey(row.key, expected.key) &&
     sameEnrollmentIdentity(row.enrollment, expected.enrollment)
     ? "same"
@@ -253,7 +257,7 @@ export function credentialView(
       current.lifecycle === "lost"
     )
       continue;
-    const match = retirementIdentity(row, stage.sourceIdentity);
+    const match = credentialIdentity(row, stage.sourceIdentity);
     if (match === "same") current = { ...current, lifecycle: "retired" };
     else if (match === "unknown" && current.lifecycle !== "unknown")
       current = { ...current, lifecycle: "unknown" };

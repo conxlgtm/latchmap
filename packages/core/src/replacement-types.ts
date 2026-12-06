@@ -81,12 +81,13 @@ type CheckedProof = {
 };
 type StopReason = "deferred" | "cancelled" | "superseded";
 
-export type RetirementIdentity = Pick<
+export type CredentialIdentity = Pick<
   ReplacementCredential,
-  "key" | "enrollment"
-> & {
-  readonly persistedAt: string;
-};
+  "key" | "enrollment" | "persistedAt"
+>;
+
+type RetirementIdentity = CredentialIdentity & { readonly persistedAt: string };
+export type CredentialRecoveryPath = PolicyPath & CredentialIdentity;
 
 type ClosedAttempt = {
   readonly kind: "closed";
@@ -274,7 +275,12 @@ export type CompletionEvent =
   | {
       readonly kind: "review-recovery";
       readonly path: PolicyPath;
-      readonly method: "noncredential" | "credential";
+      readonly method: "noncredential";
+    }
+  | {
+      readonly kind: "review-recovery";
+      readonly path: CredentialRecoveryPath;
+      readonly method: "credential";
     };
 
 export type ReplacementEvent = EventScope & (CreationEvent | CompletionEvent);

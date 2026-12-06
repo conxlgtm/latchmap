@@ -13,6 +13,7 @@ import type {
 } from "@latchmap/core/replacement-types";
 import {
   continuesWithout,
+  credentialIdentity,
   credentialView,
   decidePath,
   decline,
@@ -24,7 +25,6 @@ import {
   mayBeRetired,
   outcome,
   requestedUV,
-  retirementIdentity,
   sameDevice,
   sameEnrollment,
   sameEnrollmentIdentity,
@@ -576,7 +576,7 @@ function finishRetirementStorage(
   const source = findStoredCredential(state, stage.source);
   const retired =
     source?.lifecycle === "active" &&
-    retirementIdentity(source, stage.sourceIdentity) === "same"
+    credentialIdentity(source, stage.sourceIdentity) === "same"
       ? updateCredential(state, { ...source, lifecycle: "retired" })
       : state;
   return outcome(
@@ -620,16 +620,21 @@ function reviewRecovery(
     event.method === "credential"
       ? findCredential(state, path.subject)
       : undefined;
+  const identity =
+    event.method === "credential"
+      ? row
+        ? credentialIdentity(row, event.path)
+        : "unknown"
+      : "same";
   let eligibility: Availability;
   let reason: string;
-  if (event.method === "credential" && !row) {
+  if (identity !== "same") {
     eligibility = "unknown";
-    reason = "RECOVERY_CREDENTIAL_UNRESOLVED";
-  } else if (
-    row &&
-    (row.usable === "no" ||
-      (row.key !== null && path.key !== null && !sameKey(row.key, path.key)))
-  ) {
+    reason =
+      identity === "different"
+        ? "RECOVERY_ENROLLMENT_MISMATCH"
+        : "RECOVERY_CREDENTIAL_UNRESOLVED";
+  } else if (row?.usable === "no") {
     eligibility = "no";
     reason = "RECOVERY_CREDENTIAL_UNAVAILABLE";
   } else {
@@ -647,11 +652,13 @@ function reviewRecovery(
       decision.verdict === "allow" &&
       (mayBeRetired(state, path.subject) ||
         (row &&
-          (path.key === null ||
-            row.usable === "unknown" ||
+          (row.usable === "unknown" ||
             row.persistedAt === null ||
+            !hasWitnessTime(path.assurance) ||
             !hasObservedReachability(state, context, row) ||
-            !(policyInstant(row.persistedAt) <= policyInstant(event.at)))))
+            !(
+              policyInstant(row.persistedAt) < policyInstant(path.assurance.at)
+            ))))
     ) {
       eligibility = "unknown";
       reason = "RECOVERY_CREDENTIAL_UNRESOLVED";
