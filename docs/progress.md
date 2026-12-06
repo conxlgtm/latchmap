@@ -5,7 +5,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | Phase | Status | Owner and reviewer | Tested commit | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
-| 2 | | | | |
+| 2 | Complete: reproducible workspace | Implementing assistant | `41cb4eddd849060cb29e2b842ba665cc519fbab2` | [Workspace checks](#workspace-checks) |
 | 3 | | | | |
 | 4 | | | | |
 | 5 | | | | |
@@ -73,3 +73,23 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 - **Consent:** In the Figma player, “Do this later” returned to the one original, ready passkey. “Continue to browser” reached the waiting screen. The unsafe last-path case reported no attempt. These are prototype observations, not tests of an authenticator.
 - **Checks:** Markdown lint passed on nine files. All 24 local links and anchors resolved. Both complete PNGs matched their recorded dimensions and digests.
 - **Owner decision:** The formal reader check is no longer required. The [design record](design.md#report-screenshots) keeps the informal feedback and the open spacing issue. Phase 1 makes no usability-study claim.
+
+## Workspace checks
+
+Tested on Linux x64, kernel 7.3.5, with Node.js 26.14.0 and pnpm 10.34.9. A fresh checkout had no installed dependencies or build output. The root and fixture packages were private.
+
+`pnpm install --frozen-lockfile` installed 252 packages. `pnpm build` emitted the synthetic fixture module and its declarations. `pnpm check` passed strict type checking, type-aware ESLint, Prettier, Markdownlint (11 files), import checks, and both fixture tests.
+
+- Tool versions: TypeScript 6.0.3, ESLint 10.16.0, typescript-eslint 8.74.0, Prettier 3.10.2, Markdownlint CLI2 0.24.2, dependency-cruiser 18.9.0, Vitest 5.1.2. [Lockfile](../pnpm-lock.yaml) SHA-256: `5f48c099fec05794683a935b2601789ca7fb3a500f2e802e39de8667bc458cf9`.
+- Input: [two fixed synthetic IDs](../fixtures/src/synthetic-input.ts), no seed. Source SHA-256: `1f136607de96668cfb76c7df11df73f8e83bd8caaca2e1a569c2e1a31280c07c`. Removing an ID from one input left the other unchanged.
+
+Each failure below ran in a disposable checkout of the tested revision. The clean checkout stayed unchanged.
+
+| Change in the copy | Command | Observed result |
+| --- | --- | --- |
+| Import `node:fs` from `packages/core/src/forbidden.ts` | `pnpm check:imports` | Exit 1, `core-plain-typescript`. A relative import of the fixture also failed. An import of a local core module passed. |
+| Change the expected first ID from `account:1` to `account:9` in `fixtures/test/synthetic-input.test.ts` | `pnpm test` | Exit 1, assertion showed expected `:9` and actual `:1`. |
+| Change the root TypeScript pin to `6.0.2` but keep the lockfile | `pnpm install --offline --frozen-lockfile` | Exit 1, `ERR_PNPM_OUTDATED_LOCKFILE`. |
+| Use Node.js 22.23.5 with the pinned pnpm | `pnpm typecheck` | Exit 1, `ERR_PNPM_UNSUPPORTED_ENGINE`. |
+
+Separate probes also rejected an unhandled promise, a string assigned to a number, and format drift. The Phase 1 recount still gave 10 current, 6 planned, and 5 emergency direct-access accounts. This phase tested development tools, not an assessment CLI, device, or database.
