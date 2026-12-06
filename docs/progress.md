@@ -14,8 +14,8 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
-| 11 | Independent review held; correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `3063b3ef99d58803223af79dc881db9af3c0d7da` | [Offline assessment checks](#phase-11-first-assessment-command) |
-| 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
+| 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
+| 11A | In progress: sanitized Supabase Auth pilot | Implementing assistant | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
 | 13 | | | | |
 | 14 | | | | |
@@ -215,3 +215,5 @@ Sol Max approved `33be37507ce285434ccd302d1fc7843499cc3966`. An incompatible ES2
 At `3063b3ef99d58803223af79dc881db9af3c0d7da`, `pnpm check` passed 526 tests in 34 files. The packed example ran twice without a network grant and returned byte-identical JSON. The terminal showed the same counts. Moving the cutoff changed only cutoff and policy metadata. In a disposable build, marking G's recovery route unavailable moved only G from R to N and did not change the direct-loss counts. The private traces gave no stdout, used mode `0600`, and made no network calls.
 
 Astra Max held that revision. The same RP could reuse the bundled campaign baseline after reversing the source and target algorithms. That would give a false success rate. The cutoff assessment can still run with a different compatible policy scope; campaign figures need matching algorithm roles.
+
+Astra Max approved `87967b5853659d9bf2fcfaf173a4f0060eaa7042`. Reversing the roles leaves the cutoff counts valid and marks all three campaign rates unavailable. A matching policy still reports 2/8. The clean checkout passed `pnpm check` (527 tests in 34 files), packed offline installation, and the built command checks for changed cutoff and recovery. The reversed-policy terminal report states why the campaign rate is unavailable.
