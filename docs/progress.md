@@ -22,7 +22,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 15 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `1eea1098c116363b3d4b36979a4975f9510deedd` | [Strategy comparisons](#phase-15-strategy-and-incident-comparisons) |
 | 15A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `d40e966cd6476a78290aebecb184542a4663e498` | [Clean consumer trials](#phase-15a-coding-agent-use) |
 | 16 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f426a2a1351c86aff20973d0e5563d70a6da0ffd` | [Faults and recovery workload](#phase-16-operational-faults-and-recovery) |
-| 17 | Under independent review | Implementing assistant | `b63a8bbd3e9eb8f19d077421129ddf4ace3c889a` | [Time series](#phase-17-time-series-and-goal-attainment) |
+| 17 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `42632d29974f1db3f5a80d8bfb351b30f396106d` | [Time series](#phase-17-time-series-and-goal-attainment) |
 | 18 | | | | |
 | 19 | | | | |
 | 20 | | | | |
@@ -341,3 +341,7 @@ An assessment regression first expected zero unknown eligibility. The hand-label
 The re-review held `9159f2e2dd7994c321ddb48089fa352826f3d993` on a third case: missing direct methods alone could add a possible source loss despite a complete empty credential list. The shared evaluator now keeps both access views unknown without counting algorithm exposure. Added paired cases for complete and incomplete credential lists in both the snapshot and time-series callers.
 
 The first caller check caught the same overcount in the source-only Supabase oracle. It lists six source-bearing accounts and one complete empty credential list. The corrected paired report has zero confirmed and six possible new direct losses. All seven still have unknown direct and recovery access. The enriched and changed-proof cases retain their counts. This changes the source-loss count from the earlier trial, not its hold recommendation.
+
+Correction revision `42632d29974f1db3f5a80d8bfb351b30f396106d` passed `pnpm check` (743 tests in 50 files) and `pnpm test:compat:offline`. Package SHA-256: `a6bfadaaaae91a3e209de3a728a4226fabf97f3d03b8c94cdfd9f6dd5b92abfd`. Both installed strategies reproduced the golden rows with sockets denied. Independent GPT-6.2 Sol Max re-review closed the remaining finding.
+
+Only the affected export question ran again in a clean consumer directory. A fresh unaided Sol Max session used the prepared executable from that package, with no recipe or manual help. It ran `assess --inventory INPUT --policy POLICY --format json`, gave the corrected counts and a hold recommendation, and left input hashes unchanged. It used 12 shell calls, with two unsuccessful exploratory calls. It printed raw synthetic rows despite the public privacy guidance. Interpretation passed; privacy failed. No real data or secrets were used. For sensitive inputs, use an operator-run assessment and share an approved aggregate instead of granting shell access to the inventory.
