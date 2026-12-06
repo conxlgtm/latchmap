@@ -79,6 +79,9 @@ const messages = {
     "Restore the expected incident history before using this policy.",
   POLICY_CONFLICT:
     "Reconcile the conflicting policy rules at the indicated revision.",
+  BASELINE_REQUIRED:
+    "Pin the approved baseline bundle's payloadDigest in this gate.",
+  DUPLICATE_GATE_CONDITION: "Give each condition a distinct id.",
   UNSUPPORTED_VERSION:
     "Use a supported reader or convert a copy. Keep the original.",
   UNKNOWN_KIND: "Use a recognized document kind.",

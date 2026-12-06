@@ -1,0 +1,622 @@
+{
+  "$id": "urn:latchmap:schema:1.0:comparison",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "$ref": "#/$defs/__schema0" },
+    "schemaVersion": { "$ref": "#/$defs/__schema1" },
+    "disposition": { "$ref": "#/$defs/__schema2" },
+    "payload": { "$ref": "#/$defs/__schema3" },
+    "payloadDigest": { "$ref": "#/$defs/__schema5" }
+  },
+  "required": [
+    "kind",
+    "schemaVersion",
+    "disposition",
+    "payload",
+    "payloadDigest"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": { "type": "string", "const": "comparison" },
+    "__schema1": { "type": "string", "const": "1.0" },
+    "__schema2": {
+      "type": "object",
+      "properties": {
+        "execution": { "type": "string", "const": "complete" },
+        "evidence": {
+          "type": "string",
+          "enum": ["complete", "partial", "not-applicable"]
+        },
+        "decision": { "type": "string", "const": "unevaluated" },
+        "gate": { "type": "string", "const": "not-requested" }
+      },
+      "required": ["execution", "evidence", "decision", "gate"],
+      "additionalProperties": false
+    },
+    "__schema3": {
+      "type": "object",
+      "properties": {
+        "before": { "$ref": "#/$defs/__schema4" },
+        "after": { "$ref": "#/$defs/__schema4" },
+        "comparability": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "same-population",
+                "paired-strategies",
+                "changed-population",
+                "same-scope-audit",
+                "incompatible"
+              ]
+            },
+            "accounts": { "type": "boolean" },
+            "findings": { "type": "boolean" },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "scope-changed",
+                  "family-changed",
+                  "account-metrics-unavailable",
+                  "source-class-changed",
+                  "evidence-cut-changed",
+                  "population-unavailable",
+                  "population-changed",
+                  "coverage-denominator-unavailable",
+                  "coverage-denominator-changed",
+                  "forecast-basis-changed",
+                  "forecast-grid-changed",
+                  "forecast-draws-changed",
+                  "audit-unavailable",
+                  "audit-environment-changed",
+                  "audit-catalog-changed",
+                  "audit-check-set-changed",
+                  "audit-coverage-incomplete",
+                  "audit-applicability-changed"
+                ]
+              }
+            }
+          },
+          "required": ["kind", "accounts", "findings", "reasons"],
+          "additionalProperties": false
+        },
+        "changedInputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": { "$ref": "#/$defs/__schema13" },
+              "before": {
+                "anyOf": [{ "$ref": "#/$defs/__schema5" }, { "type": "null" }]
+              },
+              "after": {
+                "anyOf": [{ "$ref": "#/$defs/__schema5" }, { "type": "null" }]
+              }
+            },
+            "required": ["role", "before", "after"],
+            "additionalProperties": false
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "enum": [
+                  "introduced",
+                  "persistent",
+                  "resolved",
+                  "newly-unevaluated",
+                  "expired-waiver"
+                ]
+              },
+              "before": {
+                "anyOf": [{ "$ref": "#/$defs/__schema20" }, { "type": "null" }]
+              },
+              "after": {
+                "anyOf": [{ "$ref": "#/$defs/__schema20" }, { "type": "null" }]
+              },
+              "beforeWaiver": {
+                "anyOf": [{ "$ref": "#/$defs/__schema26" }, { "type": "null" }]
+              },
+              "afterWaiver": {
+                "anyOf": [{ "$ref": "#/$defs/__schema26" }, { "type": "null" }]
+              }
+            },
+            "required": [
+              "change",
+              "before",
+              "after",
+              "beforeWaiver",
+              "afterWaiver"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "deltas": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "currentDirect": {
+                  "anyOf": [
+                    { "$ref": "#/$defs/__schema27" },
+                    { "type": "null" }
+                  ]
+                },
+                "evaluatedDirect": {
+                  "anyOf": [
+                    { "$ref": "#/$defs/__schema27" },
+                    { "type": "null" }
+                  ]
+                },
+                "unresolvedAccounts": { "$ref": "#/$defs/__schema29" },
+                "directLossUpper": { "$ref": "#/$defs/__schema29" },
+                "outcomes": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": ["T", "O", "R", "N", "U"]
+                      },
+                      "additionalProperties": { "$ref": "#/$defs/__schema28" },
+                      "required": ["T", "O", "R", "N", "U"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "credentialRows": { "$ref": "#/$defs/__schema29" },
+                "recoveryAttempts": { "$ref": "#/$defs/__schema29" },
+                "recoveryPeakAttempts": { "$ref": "#/$defs/__schema29" },
+                "recoveryBacklog": { "$ref": "#/$defs/__schema29" },
+                "replicates": {
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "maxItems": 128,
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/__schema30" }
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "currentDirect",
+                "evaluatedDirect",
+                "unresolvedAccounts",
+                "directLossUpper",
+                "outcomes",
+                "credentialRows",
+                "recoveryAttempts",
+                "recoveryPeakAttempts",
+                "recoveryBacklog",
+                "replicates"
+              ],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": [
+        "before",
+        "after",
+        "comparability",
+        "changedInputs",
+        "findings",
+        "deltas"
+      ],
+      "additionalProperties": false
+    },
+    "__schema4": {
+      "type": "object",
+      "properties": {
+        "digest": { "$ref": "#/$defs/__schema5" },
+        "asOf": { "$ref": "#/$defs/__schema6" },
+        "evaluatesAt": { "$ref": "#/$defs/__schema6" },
+        "scope": { "$ref": "#/$defs/__schema7" },
+        "evidence": { "$ref": "#/$defs/__schema8" },
+        "family": { "$ref": "#/$defs/__schema9" },
+        "sourceClass": { "$ref": "#/$defs/__schema10" },
+        "semanticInputs": { "$ref": "#/$defs/__schema11" },
+        "roster": { "$ref": "#/$defs/__schema14" },
+        "results": { "$ref": "#/$defs/__schema17" },
+        "audit": { "$ref": "#/$defs/__schema19" },
+        "testEvidence": { "$ref": "#/$defs/__schema23" },
+        "simulation": { "$ref": "#/$defs/__schema24" }
+      },
+      "required": [
+        "digest",
+        "asOf",
+        "evaluatesAt",
+        "scope",
+        "evidence",
+        "family",
+        "sourceClass",
+        "semanticInputs",
+        "roster",
+        "results",
+        "audit",
+        "testEvidence",
+        "simulation"
+      ],
+      "additionalProperties": false
+    },
+    "__schema5": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]+$"
+    },
+    "__schema6": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+    },
+    "__schema7": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "__schema8": {
+      "type": "string",
+      "enum": ["complete", "partial", "not-applicable"]
+    },
+    "__schema9": {
+      "type": "string",
+      "enum": [
+        "assessment",
+        "provider-totals",
+        "audit",
+        "frozen-forecast",
+        "synthetic-forecast",
+        "experiment"
+      ]
+    },
+    "__schema10": {
+      "anyOf": [
+        { "type": "string", "enum": ["synthetic", "authorized-export"] },
+        { "type": "null" }
+      ]
+    },
+    "__schema11": {
+      "maxItems": 512,
+      "type": "array",
+      "items": { "$ref": "#/$defs/__schema12" }
+    },
+    "__schema12": {
+      "type": "object",
+      "properties": {
+        "role": { "$ref": "#/$defs/__schema13" },
+        "sha256": { "$ref": "#/$defs/__schema5" }
+      },
+      "required": ["role", "sha256"],
+      "additionalProperties": false
+    },
+    "__schema13": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "__schema14": {
+      "type": "object",
+      "properties": {
+        "included": { "$ref": "#/$defs/__schema15" },
+        "declared": { "$ref": "#/$defs/__schema15" },
+        "omitted": { "$ref": "#/$defs/__schema15" },
+        "coverage": {
+          "anyOf": [
+            { "type": "string", "enum": ["complete", "partial", "unknown"] },
+            { "type": "null" }
+          ]
+        },
+        "digest": {
+          "anyOf": [{ "$ref": "#/$defs/__schema5" }, { "type": "null" }]
+        }
+      },
+      "required": ["included", "declared", "omitted", "coverage", "digest"],
+      "additionalProperties": false
+    },
+    "__schema15": {
+      "anyOf": [{ "$ref": "#/$defs/__schema16" }, { "type": "null" }]
+    },
+    "__schema16": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema17": {
+      "type": "object",
+      "properties": {
+        "currentDirect": {
+          "anyOf": [{ "$ref": "#/$defs/__schema18" }, { "type": "null" }]
+        },
+        "evaluatedDirect": {
+          "anyOf": [{ "$ref": "#/$defs/__schema18" }, { "type": "null" }]
+        },
+        "unresolvedAccounts": { "$ref": "#/$defs/__schema15" },
+        "directLossUpper": { "$ref": "#/$defs/__schema15" },
+        "directLossDenominator": { "$ref": "#/$defs/__schema15" },
+        "outcomes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": ["T", "O", "R", "N", "U"]
+              },
+              "additionalProperties": { "$ref": "#/$defs/__schema16" },
+              "required": ["T", "O", "R", "N", "U"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "credentialRows": { "$ref": "#/$defs/__schema15" },
+        "recoveryAttempts": { "$ref": "#/$defs/__schema15" },
+        "recoveryPeakAttempts": { "$ref": "#/$defs/__schema15" },
+        "recoveryBacklog": { "$ref": "#/$defs/__schema15" }
+      },
+      "required": [
+        "currentDirect",
+        "evaluatedDirect",
+        "unresolvedAccounts",
+        "directLossUpper",
+        "directLossDenominator",
+        "outcomes",
+        "credentialRows",
+        "recoveryAttempts",
+        "recoveryPeakAttempts",
+        "recoveryBacklog"
+      ],
+      "additionalProperties": false
+    },
+    "__schema18": {
+      "type": "object",
+      "properties": {
+        "min": { "$ref": "#/$defs/__schema16" },
+        "max": { "$ref": "#/$defs/__schema16" }
+      },
+      "required": ["min", "max"],
+      "additionalProperties": false
+    },
+    "__schema19": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "environment": { "$ref": "#/$defs/__schema7" },
+            "catalog": { "$ref": "#/$defs/__schema7" },
+            "evaluated": { "$ref": "#/$defs/__schema16" },
+            "applicableOrUnresolved": { "$ref": "#/$defs/__schema16" },
+            "excluded": { "$ref": "#/$defs/__schema16" },
+            "checks": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/__schema20" }
+            },
+            "expiredWaivers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "rule": { "$ref": "#/$defs/__schema21" },
+                  "revision": { "$ref": "#/$defs/__schema7" },
+                  "component": { "$ref": "#/$defs/__schema22" },
+                  "condition": { "$ref": "#/$defs/__schema13" },
+                  "id": { "$ref": "#/$defs/__schema7" },
+                  "owner": { "$ref": "#/$defs/__schema7" },
+                  "issue": { "$ref": "#/$defs/__schema7" },
+                  "expiresAt": { "$ref": "#/$defs/__schema6" }
+                },
+                "required": [
+                  "rule",
+                  "revision",
+                  "component",
+                  "condition",
+                  "id",
+                  "owner",
+                  "issue",
+                  "expiresAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "environment",
+            "catalog",
+            "evaluated",
+            "applicableOrUnresolved",
+            "excluded",
+            "checks",
+            "expiredWaivers"
+          ],
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "__schema20": {
+      "type": "object",
+      "properties": {
+        "rule": { "$ref": "#/$defs/__schema21" },
+        "revision": { "$ref": "#/$defs/__schema7" },
+        "component": { "$ref": "#/$defs/__schema22" },
+        "condition": { "$ref": "#/$defs/__schema13" },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "low", "medium", "high", "critical"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "confirmed-finding",
+            "potential-finding",
+            "not-evaluated",
+            "not-applicable"
+          ]
+        },
+        "disposition": {
+          "type": "string",
+          "enum": ["evaluated", "unresolved", "excluded", "not-applicable"]
+        }
+      },
+      "required": [
+        "rule",
+        "revision",
+        "component",
+        "condition",
+        "severity",
+        "status",
+        "disposition"
+      ],
+      "additionalProperties": false
+    },
+    "__schema21": {
+      "type": "string",
+      "enum": [
+        "DATA-ARTIFACTS",
+        "DATA-CONFIG",
+        "DATA-ROSTER",
+        "DATA-SOURCE",
+        "ALG",
+        "ALG-INVENTORY",
+        "REG",
+        "VER",
+        "LIFE",
+        "LIFE-PROOF",
+        "ACCESS",
+        "REC",
+        "POL",
+        "SESSION",
+        "CAP",
+        "SIZE"
+      ]
+    },
+    "__schema22": {
+      "anyOf": [{ "$ref": "#/$defs/__schema7" }, { "type": "null" }]
+    },
+    "__schema23": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "observed": { "type": "string", "const": "untested" },
+            "targets": {
+              "maxItems": 64,
+              "type": "array",
+              "items": { "$ref": "#/$defs/__schema7" }
+            }
+          },
+          "required": ["observed", "targets"],
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "__schema24": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "gridDigest": { "$ref": "#/$defs/__schema5" },
+            "basisDigest": { "$ref": "#/$defs/__schema5" },
+            "strategy": { "$ref": "#/$defs/__schema7" },
+            "strategyDigest": { "$ref": "#/$defs/__schema5" },
+            "drawDigest": { "$ref": "#/$defs/__schema5" },
+            "replicates": {
+              "minItems": 1,
+              "maxItems": 128,
+              "type": "array",
+              "items": { "$ref": "#/$defs/__schema25" }
+            }
+          },
+          "required": [
+            "gridDigest",
+            "basisDigest",
+            "strategy",
+            "strategyDigest",
+            "drawDigest",
+            "replicates"
+          ],
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "__schema25": {
+      "type": "object",
+      "properties": {
+        "replicate": { "maximum": 127, "$ref": "#/$defs/__schema16" },
+        "direct": { "$ref": "#/$defs/__schema16" },
+        "unresolved": { "$ref": "#/$defs/__schema16" }
+      },
+      "required": ["replicate", "direct", "unresolved"],
+      "additionalProperties": false
+    },
+    "__schema26": {
+      "type": "object",
+      "properties": {
+        "rule": { "$ref": "#/$defs/__schema21" },
+        "revision": { "$ref": "#/$defs/__schema7" },
+        "component": { "$ref": "#/$defs/__schema22" },
+        "condition": { "$ref": "#/$defs/__schema13" },
+        "id": { "$ref": "#/$defs/__schema7" },
+        "owner": { "$ref": "#/$defs/__schema7" },
+        "issue": { "$ref": "#/$defs/__schema7" },
+        "expiresAt": { "$ref": "#/$defs/__schema6" },
+        "rp": { "$ref": "#/$defs/__schema7" },
+        "environment": { "$ref": "#/$defs/__schema7" }
+      },
+      "required": [
+        "rule",
+        "revision",
+        "component",
+        "condition",
+        "id",
+        "owner",
+        "issue",
+        "expiresAt",
+        "rp",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "__schema27": {
+      "type": "object",
+      "properties": {
+        "lower": { "$ref": "#/$defs/__schema28" },
+        "upper": { "$ref": "#/$defs/__schema28" }
+      },
+      "required": ["lower", "upper"],
+      "additionalProperties": false
+    },
+    "__schema28": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "__schema29": {
+      "anyOf": [{ "$ref": "#/$defs/__schema28" }, { "type": "null" }]
+    },
+    "__schema30": {
+      "type": "object",
+      "properties": {
+        "replicate": { "maximum": 127, "$ref": "#/$defs/__schema16" },
+        "direct": { "$ref": "#/$defs/__schema28" },
+        "unresolved": { "$ref": "#/$defs/__schema28" }
+      },
+      "required": ["replicate", "direct", "unresolved"],
+      "additionalProperties": false
+    }
+  }
+}

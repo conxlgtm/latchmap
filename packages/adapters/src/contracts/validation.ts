@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defaultLimits } from "./budgets.ts";
+import { reportGate } from "./ci-gate.ts";
 import { marginalSummary } from "./cohort-marginals.ts";
 import { condition, type GateCondition, metricConditions } from "./controls.ts";
 import { inventoryManifest } from "./documents.ts";
@@ -25,7 +26,13 @@ const receiptSummary = structure.extend({
   inputArtifacts: count,
   outputArtifacts: count,
 });
-const gateSummary = structure.extend({ conditionCount: count.min(1).max(2) });
+const gateSummary = z.union([
+  structure.extend({ conditionCount: count.min(1).max(2) }),
+  structure.extend({
+    target: reportGate.shape.target,
+    conditionCount: count.min(1).max(64),
+  }),
+]);
 const declaredCoverage = inventoryManifest.shape.snapshot.shape.coverage;
 const manifestSummary = z
   .strictObject({
@@ -275,6 +282,8 @@ export const validation = z
         "environment",
         "rule-configuration",
         "lab-result",
+        "comparison",
+        "check-result",
       ]),
       summary: fingerprintSummary,
     }),

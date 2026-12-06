@@ -164,7 +164,7 @@ function failure(value: unknown, code: string, path: string) {
   );
 }
 
-test("wire diagnostics distinguish unsupported versions, unavailable kinds and invalid input", () => {
+test("wire diagnostics distinguish unsupported versions, unknown kinds and invalid input", () => {
   failure(
     { ...manifest, schemaVersion: "2.0" },
     "UNSUPPORTED_VERSION",
@@ -182,8 +182,8 @@ test("wire diagnostics distinguish unsupported versions, unavailable kinds and i
   );
   failure(
     { kind: "comparison", schemaVersion: "1.0" },
-    "UNAVAILABLE_KIND",
-    "/kind",
+    "INVALID_DOCUMENT",
+    "/disposition",
   );
   failure(
     { kind: "not-a-kind", schemaVersion: "1.0" },

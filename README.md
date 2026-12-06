@@ -50,6 +50,8 @@ Use `latchmap audit --help` to check a declared environment and its supplied evi
 
 Use `--bundle` with `assess`, `audit`, or `simulate` to save a result with a digest and a run receipt. Use `report` to read it without reopening the original inputs, or add `--format html --out NEW_PATH` to open a confidential report offline. See [saved reports](docs/file-contracts.md#saved-reports).
 
+Use `compare` to review changed inputs before differences between two saved results. Use `check` for exact local CI thresholds. A valid check report can record failure. See [comparison and CI checks](docs/file-contracts.md#compare-results-and-check-ci-thresholds).
+
 ## Use LatchMap with a coding agent
 
 Point your agent at the [LatchMap skill](skills/latchmap/SKILL.md). No plugin or skill installation is needed. In an npm install, point it at `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md` instead. Use an existing `latchmap` executable and tell the agent which local files it may read.

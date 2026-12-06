@@ -19,6 +19,10 @@ export {
   summarizeProviderTotals,
 } from "./provider-totals.ts";
 export { decodeDocument, type DecodedDocument } from "./read.ts";
+export { projectReportFacts, type ReportFacts } from "./report-facts.ts";
+export { compareFacts, type ComparisonDocument } from "./result-comparison.ts";
+export { checkFacts, type CheckResult } from "./result-check.ts";
+export type { ReportCondition, ReportGate } from "./ci-gate.ts";
 export {
   resultPayloadDigest,
   validateResultEnvelope,

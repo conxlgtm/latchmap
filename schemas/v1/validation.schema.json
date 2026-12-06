@@ -669,13 +669,35 @@
         },
         "inputKind": { "type": "string", "const": "gate" },
         "summary": {
-          "type": "object",
-          "properties": {
-            "basis": { "type": "string", "const": "document-structure" },
-            "conditionCount": { "type": "integer", "minimum": 1, "maximum": 2 }
-          },
-          "required": ["basis", "conditionCount"],
-          "additionalProperties": false
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "basis": { "type": "string", "const": "document-structure" },
+                "conditionCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2
+                }
+              },
+              "required": ["basis", "conditionCount"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "basis": { "type": "string", "const": "document-structure" },
+                "target": { "type": "string", "const": "saved-report" },
+                "conditionCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                }
+              },
+              "required": ["basis", "target", "conditionCount"],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": [
@@ -919,7 +941,9 @@
             "scenario-grid",
             "environment",
             "rule-configuration",
-            "lab-result"
+            "lab-result",
+            "comparison",
+            "check-result"
           ]
         },
         "summary": {

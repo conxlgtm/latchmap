@@ -12,7 +12,10 @@ import {
 } from "@latchmap/adapters/contracts";
 import { CliFault } from "./fault.ts";
 
-type Gate = Extract<DecodedDocument, { kind: "gate" }>;
+type Gate = Exclude<
+  Extract<DecodedDocument, { kind: "gate" }>,
+  { target: "saved-report" }
+>;
 type Validation = Extract<DecodedDocument, { kind: "validation" }>;
 
 function withFacts<
@@ -93,6 +96,7 @@ function validation(
     case "gate":
       return withFacts(gate, document.kind, {
         basis: "document-structure",
+        ...("target" in document ? { target: document.target } : {}),
         conditionCount: document.conditions.length,
       });
     case "scenario":
@@ -120,6 +124,14 @@ function validation(
         command: document.payload.report.command,
         payloadDigest: document.payloadDigest,
         savedEvidence: document.disposition.evidence,
+      });
+    case "comparison":
+    case "check-result":
+      if (gate !== undefined)
+        throw new CliFault(2, "RESULT_GATE_UNAVAILABLE", "/gate");
+      return withFacts(undefined, document.kind, {
+        basis: "document-structure",
+        semanticDigest: document.payloadDigest,
       });
     case "limits":
     case "registry":

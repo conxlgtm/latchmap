@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeDocument } from "@latchmap/adapters/contracts";
 import { expect, test } from "vitest";
 import environment from "../../../examples/audit-environment.json" with { type: "json" };
 import rules from "../../../examples/audit-rules.json" with { type: "json" };
@@ -461,8 +462,42 @@ test("oversized sources and links escaping the selected directory do not publish
 test("correcting only the tested verifier build resolves the compatibility gap", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
   const capabilityPath = join(temp.path, "verification.json");
+  const gateFile = join(temp.path, "verifier-gate.json");
+  writeFileSync(
+    gateFile,
+    JSON.stringify({
+      kind: "gate",
+      schemaVersion: "1.0",
+      target: "saved-report",
+      conditions: [
+        {
+          id: "verifier-evidence",
+          scope: "report",
+          metric: "required-rule",
+          rule: "VER",
+          operator: "eq",
+          expected: true,
+          missing: "fail",
+        },
+      ],
+    }),
+    { mode: 0o600 },
+  );
   const synthetic = environment.compatibility[0];
   if (!synthetic) throw new Error("Expected synthetic verifier target");
+  const verifierEnvironment = join(temp.path, "verifier-environment.json");
+  writeFileSync(
+    verifierEnvironment,
+    JSON.stringify({
+      ...environment,
+      components: environment.components
+        .filter(({ id }) => id === synthetic.component)
+        .map((component) => ({ ...component, operations: ["authentication"] })),
+      facts: [],
+      sources: [],
+    }),
+    { mode: 0o600 },
+  );
   const { alg, operation, lane, key, scope, peer } = synthetic.request;
   for (const [verifierBuild, status] of [
     ["example-2", "not-evaluated"],
@@ -499,16 +534,50 @@ test("correcting only the tested verifier build resolves the compatibility gap",
       }),
       { mode: 0o600 },
     );
-    const result = report(
+    const saved = join(temp.path, `verifier-${verifierBuild}.json`);
+    expect(
       await audit(
         "--environment",
-        environmentPath,
+        verifierEnvironment,
         "--capabilities",
         capabilityPath,
+        "--bundle",
+        "--out",
+        saved,
       ),
+    ).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const checked = await runCommand(
+      ["check", "--input", saved, "--gate", gateFile],
+      new AbortController().signal,
     );
+    const pass = status === "pass";
+    expect(checked).toMatchObject({ exitCode: pass ? 0 : 1, stderr: "" });
+    expect(JSON.parse(checked.stdout)).toMatchObject({
+      disposition: {
+        execution: "complete",
+        evidence: "partial",
+        gate: pass ? "pass" : "fail",
+      },
+      payload: {
+        conditions: [
+          pass
+            ? { actual: true, status: "pass" }
+            : {
+                actual: null,
+                status: "unavailable",
+                reason: "RULE_UNEVALUATED",
+              },
+        ],
+      },
+    });
+    const result = decodeDocument(readFileSync(saved));
+    if (
+      result.kind !== "result" ||
+      result.payload.report.basis !== "declared-evidence"
+    )
+      throw new Error("Expected a saved audit");
     expect(
-      result.outcomes.find(
+      result.payload.report.outcomes.find(
         ({ rule, condition }) =>
           rule === "VER" && condition === "target-server-assertion-es256",
       ),

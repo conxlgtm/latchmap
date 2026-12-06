@@ -3,12 +3,15 @@ import { setImmediate } from "node:timers/promises";
 import { InventoryLimitError } from "@latchmap/adapters/account-model";
 import {
   canonicalInventoryLines,
+  checkFacts,
+  compareFacts,
   ContractError,
   defaultLimits,
   normalizeInventory,
   normalizeUtc,
   payloadDigest,
   policyDigests,
+  projectReportFacts,
 } from "@latchmap/adapters/contracts";
 import {
   InventoryInputError,
@@ -72,11 +75,24 @@ import type {
   PrivateAssessmentExplanation,
 } from "./public-result.ts";
 import { beginResultCapture } from "./result-capture.ts";
-import { readSavedReport, renderSavedReport } from "./saved-report.ts";
+import { readSavedArtifact, renderSavedReport } from "./saved-report.ts";
+import {
+  renderComparison,
+  renderReportCheck,
+  renderReviewHtml,
+} from "./comparison-presentation.ts";
 import { runSimulationExample } from "./simulation-example.ts";
 import { renderSimulationFile, runSimulationFile } from "./simulation-file.ts";
 
-type Source = "arguments" | "limits" | "gate" | "input" | "policy" | "output";
+type Source =
+  | "arguments"
+  | "limits"
+  | "gate"
+  | "input"
+  | "before"
+  | "after"
+  | "policy"
+  | "output";
 interface CommandResult {
   exitCode: 0 | 1 | 2 | 3 | 130;
   stdout: string;
@@ -87,6 +103,19 @@ const guidance: Record<string, string> = {
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
   REPORT_INPUT_REQUIRED: "Supply an owner-only saved result with --input.",
+  COMPARISON_INPUT_REQUIRED:
+    "Supply both --before and --after with owner-only bundles.",
+  CHECK_INPUT_REQUIRED:
+    "Supply --input with an owner-only saved result or comparison.",
+  CHECK_GATE_REQUIRED: "Supply --gate with a saved-report gate document.",
+  EXPECTED_REPORT_GATE:
+    "Set the gate target to saved-report and define the required conditions.",
+  EXPECTED_COVERAGE_GATE:
+    "Use an input coverage gate with validate. Use check for saved reports.",
+  CHECK_INPUT_KIND:
+    "Use an original saved result or comparison, not a previous check.",
+  SHARE_RESULT_REQUIRED:
+    "Create a share copy from an original saved result, not a comparison or check.",
   BUNDLE_JSON_REQUIRED: "Use --bundle with JSON, not a terminal format.",
   EXPECTED_RESULT_BUNDLE:
     "Save the aggregate result with --bundle, then use that file.",
@@ -406,7 +435,11 @@ export async function runCommand(
       const sources = [options.limits];
       switch (options.kind) {
         case "validate":
+        case "check":
           sources.push(options.input, options.gate);
+          break;
+        case "compare":
+          sources.push(options.before, options.after);
           break;
         case "report":
           sources.push(options.input);
@@ -527,19 +560,80 @@ export async function runCommand(
       }
       return { exitCode: 0, stdout: "", stderr: "" };
     }
+    if (options.kind === "compare") {
+      source = "before";
+      const before = await readSavedArtifact(options.before, limits, signal);
+      if (before.kind !== "result")
+        throw new CliFault(2, "EXPECTED_RESULT_BUNDLE", "/before");
+      source = "after";
+      const after =
+        options.before === options.after
+          ? before
+          : await readSavedArtifact(options.after, limits, signal);
+      if (after.kind !== "result")
+        throw new CliFault(2, "EXPECTED_RESULT_BUNDLE", "/after");
+      const prior = projectReportFacts(before);
+      const result = compareFacts(
+        prior,
+        after === before ? prior : projectReportFacts(after),
+      );
+      source = "output";
+      return await completeText(
+        renderComparison(result, options.format),
+        limits.maxOutputBytes,
+        signal,
+        options.out,
+      );
+    }
+    if (options.kind === "check") {
+      source = "gate";
+      const gate = await readDocument(options.gate, limits, signal);
+      if (gate.kind !== "gate" || !("target" in gate))
+        throw new CliFault(2, "EXPECTED_REPORT_GATE", "/gate");
+      source = "input";
+      const report = await readSavedArtifact(options.input, limits, signal);
+      if (report.kind === "check-result")
+        throw new CliFault(2, "CHECK_INPUT_KIND", "/input");
+      const checked = checkFacts(
+        report.kind === "result"
+          ? { kind: "result", facts: projectReportFacts(report) }
+          : report,
+        gate,
+      );
+      source = "output";
+      return await completeText(
+        renderReportCheck(checked, options.format),
+        limits.maxOutputBytes,
+        signal,
+        options.out,
+        checked.disposition.gate === "fail",
+      );
+    }
     if (options.kind === "report") {
       source = "input";
-      const bundle = await readSavedReport(options.input, limits, signal);
+      const bundle = await readSavedArtifact(options.input, limits, signal);
+      if (
+        options.format === "html" &&
+        options.shareThreshold !== undefined &&
+        bundle.kind !== "result"
+      )
+        throw new CliFault(2, "SHARE_RESULT_REQUIRED", "/share");
       source = "output";
       const text =
-        options.format === "html"
-          ? renderHtmlReport(bundle, options.shareThreshold)
-          : renderSavedReport(
-              bundle,
-              options.format,
-              options.color,
-              options.detail,
-            );
+        bundle.kind !== "result"
+          ? options.format === "html"
+            ? renderReviewHtml(bundle)
+            : bundle.kind === "comparison"
+              ? renderComparison(bundle, options.format, options.detail)
+              : renderReportCheck(bundle, options.format, options.detail)
+          : options.format === "html"
+            ? renderHtmlReport(bundle, options.shareThreshold)
+            : renderSavedReport(
+                bundle,
+                options.format,
+                options.color,
+                options.detail,
+              );
       return await completeText(
         text,
         limits.maxOutputBytes,
@@ -570,6 +664,8 @@ export async function runCommand(
           : await readDocument(options.gate, limits, signal);
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
+      if (gate !== undefined && "target" in gate)
+        throw new CliFault(2, "EXPECTED_COVERAGE_GATE", "/gate");
       source = "input";
       const indexed = await withIndexedLocalInventory(
         options.input,

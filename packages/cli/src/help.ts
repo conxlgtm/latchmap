@@ -8,6 +8,8 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
   audit     Check scoped algorithm, access, and readiness evidence.
   simulate  Run a local scenario or compare synthetic strategies.
   validate  Check a local document and, optionally, a coverage gate.
+  compare   Show what changed between two private saved results.
+  check     Evaluate required thresholds against a saved result or comparison.
   report    Verify and render a private saved result.
   normalize Convert a validated inventory to private canonical line records.
   generate  Save a synthetic population as a private inventory stream.
@@ -125,6 +127,27 @@ A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.
 ${contract}
 `,
+  compare: `Usage: latchmap compare --before PATH --after PATH [--format terminal|json] [--out NEW_PATH] [--limits PATH] [--no-color]
+
+  latchmap compare --before baseline.json --after candidate.json --format json --out changes.json
+
+Use two owner-only results produced with --bundle. Compare lists changed inputs
+before differences. It does not match people from saved aggregates. Differences
+in population, scope or model can prevent a strict comparison. Use report to
+view the saved comparison, or check to evaluate a configured gate.
+${contract}
+`,
+  check: `Usage: latchmap check --input PATH --gate PATH [--format terminal|json] [--out NEW_PATH] [--limits PATH] [--no-color]
+
+  latchmap check --input candidate.json --gate ${packageData}/examples/release-gate.json --format json
+
+Use an owner-only saved result or comparison, not a limited share copy.
+Use a saved-report gate. Relative conditions must pin the comparison baseline.
+Exit 0: all requested checks passed. Exit 1: a valid run failed a condition;
+it still writes its report. Exit 2: invalid input. Exit 3: failed execution.
+Missing required evidence cannot pass. A pass does not authorize a cutoff.
+${contract}
+`,
   report: `Usage: latchmap report --input PATH [--format terminal|json|html] [--out NEW_PATH] [--detail] [--no-color] [--limits PATH]
        latchmap report --input PATH --format html --share [--min-cell COUNT] [--out NEW_PATH]
 
@@ -132,12 +155,12 @@ Example (local npm install):
   latchmap assess --example twelve --policy ${packageData}/examples/cutoff.json --bundle --out cutoff-result.json
   latchmap report --input cutoff-result.json --format html --out cutoff-report.html
 
-Use an owner-only result from assess, audit or simulate with --bundle.
+Use an owner-only result from --bundle, compare or check.
 The command verifies the schema, digest and totals. It opens no source inputs.
 Use --detail with terminal format for reason IDs and a recipe with placeholders.
 JSON preserves the bundle. --out saves privately and never overwrites.
 HTML opens from disk without scripts or external files. It is confidential.
-Use --share for a separate limited copy. Review it before sharing.
+Use --share with an original bundle for a separate limited copy.
 --min-cell raises the share threshold from 10; it cannot lower it.
 Verification of a saved result does not establish live readiness.
 ${contract}

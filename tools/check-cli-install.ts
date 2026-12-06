@@ -339,6 +339,68 @@ assert.deepEqual(
   installedResult(0, "report", "--input", "saved-assessment.json"),
   saved,
 );
+assert.ok(existsSync(join(dist, "examples/ci-check.sh")));
+const installedComparison = installedResult(
+  0,
+  "compare",
+  "--before",
+  "saved-assessment.json",
+  "--after",
+  "saved-assessment.json",
+);
+assert.partialDeepStrictEqual(installedComparison, {
+  kind: "comparison",
+  payload: {
+    comparability: { kind: "same-population", accounts: true },
+    deltas: { directLossUpper: 0 },
+  },
+});
+writeFileSync(
+  join(consumer, "comparison.json"),
+  JSON.stringify(installedComparison),
+  { mode: 0o600 },
+);
+const gatePath = join(dist, "examples/release-gate.json");
+assert.partialDeepStrictEqual(
+  installedResult(0, "check", "--input", "comparison.json", "--gate", gatePath),
+  {
+    kind: "check-result",
+    disposition: {
+      execution: "complete",
+      decision: "insufficient-evidence",
+      gate: "pass",
+    },
+    payload: { conditions: [{ status: "pass", actual: 5 }] },
+  },
+);
+const strictGate = decodeDocument(readFileSync(gatePath));
+assert.ok(strictGate.kind === "gate" && "target" in strictGate);
+writeFileSync(
+  join(consumer, "strict-gate.json"),
+  JSON.stringify({
+    ...strictGate,
+    conditions: strictGate.conditions.map((condition) => ({
+      ...condition,
+      expected: 4,
+    })),
+  }),
+  { mode: 0o600 },
+);
+assert.partialDeepStrictEqual(
+  installedResult(
+    1,
+    "check",
+    "--input",
+    "comparison.json",
+    "--gate",
+    "strict-gate.json",
+  ),
+  {
+    kind: "check-result",
+    disposition: { execution: "complete", decision: "blocked", gate: "fail" },
+    payload: { conditions: [{ reason: "THRESHOLD_NOT_MET", actual: 5 }] },
+  },
+);
 const installedHtml = (...args: string[]) =>
   execFileSync(
     process.execPath,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defaultLimits } from "./budgets.ts";
+import { reportGate } from "./ci-gate.ts";
 import { schemaVersion } from "./wire.ts";
 
 function budget(ceiling: number) {
@@ -62,7 +63,7 @@ export function metricConditions<
     });
 }
 
-export const gate = z.strictObject({
+export const coverageGate = z.strictObject({
   kind: z.literal("gate"),
   schemaVersion,
   conditions: metricConditions(
@@ -73,3 +74,5 @@ export const gate = z.strictObject({
     1,
   ),
 });
+
+export const gate = z.union([coverageGate, reportGate]);

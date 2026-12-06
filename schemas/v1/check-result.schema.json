@@ -1,0 +1,324 @@
+{
+  "$id": "urn:latchmap:schema:1.0:check-result",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "$ref": "#/$defs/__schema0" },
+    "schemaVersion": { "$ref": "#/$defs/__schema1" },
+    "disposition": { "$ref": "#/$defs/__schema2" },
+    "payload": { "$ref": "#/$defs/__schema3" },
+    "payloadDigest": { "$ref": "#/$defs/__schema4" }
+  },
+  "required": [
+    "kind",
+    "schemaVersion",
+    "disposition",
+    "payload",
+    "payloadDigest"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": { "type": "string", "const": "check-result" },
+    "__schema1": { "type": "string", "const": "1.0" },
+    "__schema2": {
+      "type": "object",
+      "properties": {
+        "execution": { "type": "string", "const": "complete" },
+        "evidence": {
+          "type": "string",
+          "enum": ["complete", "partial", "not-applicable"]
+        },
+        "decision": {
+          "type": "string",
+          "enum": ["blocked", "insufficient-evidence", "meets-stated-criteria"]
+        },
+        "gate": { "type": "string", "enum": ["pass", "fail"] }
+      },
+      "required": ["execution", "evidence", "decision", "gate"],
+      "additionalProperties": false
+    },
+    "__schema3": {
+      "type": "object",
+      "properties": {
+        "inputKind": { "type": "string", "enum": ["result", "comparison"] },
+        "inputDigest": { "$ref": "#/$defs/__schema4" },
+        "baselineDigest": {
+          "anyOf": [{ "$ref": "#/$defs/__schema4" }, { "type": "null" }]
+        },
+        "expectedBaselineDigest": {
+          "anyOf": [{ "$ref": "#/$defs/__schema4" }, { "type": "null" }]
+        },
+        "baselineReason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["BASELINE_MISSING", "BASELINE_MISMATCH"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "safetyBlockers": { "$ref": "#/$defs/__schema5" },
+        "gateDigest": { "$ref": "#/$defs/__schema4" },
+        "conditions": {
+          "minItems": 1,
+          "maxItems": 64,
+          "type": "array",
+          "items": { "$ref": "#/$defs/__schema6" }
+        }
+      },
+      "required": [
+        "inputKind",
+        "inputDigest",
+        "baselineDigest",
+        "expectedBaselineDigest",
+        "baselineReason",
+        "safetyBlockers",
+        "gateDigest",
+        "conditions"
+      ],
+      "additionalProperties": false
+    },
+    "__schema4": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]+$"
+    },
+    "__schema5": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema6": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "scope": { "$ref": "#/$defs/__schema9" },
+                "operator": { "$ref": "#/$defs/__schema10" },
+                "expected": { "$ref": "#/$defs/__schema5" },
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "unknown-accounts",
+                    "direct-loss-upper",
+                    "recovery-attempts",
+                    "recovery-peak-attempts",
+                    "recovery-backlog"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "missing",
+                "scope",
+                "operator",
+                "expected",
+                "metric"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "scope": { "$ref": "#/$defs/__schema9" },
+                "operator": { "$ref": "#/$defs/__schema10" },
+                "expected": { "$ref": "#/$defs/__schema11" },
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "account-coverage",
+                    "audit-coverage",
+                    "unknown-rate",
+                    "direct-loss-rate-upper"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "missing",
+                "scope",
+                "operator",
+                "expected",
+                "metric"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "scope": { "$ref": "#/$defs/__schema9" },
+                "operator": { "$ref": "#/$defs/__schema10" },
+                "expected": { "$ref": "#/$defs/__schema5" },
+                "metric": { "type": "string", "const": "confirmed-findings" },
+                "minimumSeverity": { "$ref": "#/$defs/__schema13" }
+              },
+              "required": [
+                "id",
+                "missing",
+                "scope",
+                "operator",
+                "expected",
+                "metric",
+                "minimumSeverity"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "operator": { "$ref": "#/$defs/__schema10" },
+                "expected": { "$ref": "#/$defs/__schema5" },
+                "scope": { "type": "string", "const": "comparison" },
+                "metric": { "type": "string", "const": "new-blockers" },
+                "minimumSeverity": { "$ref": "#/$defs/__schema13" }
+              },
+              "required": [
+                "id",
+                "missing",
+                "operator",
+                "expected",
+                "scope",
+                "metric",
+                "minimumSeverity"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "scope": { "$ref": "#/$defs/__schema9" },
+                "metric": { "type": "string", "const": "required-rule" },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "DATA-ARTIFACTS",
+                    "DATA-CONFIG",
+                    "DATA-ROSTER",
+                    "DATA-SOURCE",
+                    "ALG",
+                    "ALG-INVENTORY",
+                    "REG",
+                    "VER",
+                    "LIFE",
+                    "LIFE-PROOF",
+                    "ACCESS",
+                    "REC",
+                    "POL",
+                    "SESSION",
+                    "CAP",
+                    "SIZE"
+                  ]
+                },
+                "operator": { "type": "string", "const": "eq" },
+                "expected": { "type": "boolean", "const": true }
+              },
+              "required": [
+                "id",
+                "missing",
+                "scope",
+                "metric",
+                "rule",
+                "operator",
+                "expected"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/__schema7" },
+                "missing": { "$ref": "#/$defs/__schema8" },
+                "scope": { "$ref": "#/$defs/__schema9" },
+                "metric": { "type": "string", "const": "required-test" },
+                "target": { "$ref": "#/$defs/__schema7" },
+                "operator": { "type": "string", "const": "eq" },
+                "expected": { "type": "boolean", "const": true }
+              },
+              "required": [
+                "id",
+                "missing",
+                "scope",
+                "metric",
+                "target",
+                "operator",
+                "expected"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "actual": {
+          "anyOf": [
+            { "$ref": "#/$defs/__schema5" },
+            { "$ref": "#/$defs/__schema11" },
+            { "type": "boolean" },
+            { "type": "null" }
+          ]
+        },
+        "lowerBound": {
+          "anyOf": [{ "$ref": "#/$defs/__schema5" }, { "type": "null" }]
+        },
+        "status": { "type": "string", "enum": ["pass", "fail", "unavailable"] },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "SATISFIED",
+            "THRESHOLD_NOT_MET",
+            "OBSERVATION_MISSING",
+            "ZERO_DENOMINATOR",
+            "AUDIT_MISSING",
+            "INCOMPLETE_FINDING_COUNT",
+            "BASELINE_MISSING",
+            "BASELINE_MISMATCH",
+            "FINDINGS_NOT_COMPARABLE",
+            "RULE_MISSING",
+            "RULE_EXCLUDED",
+            "RULE_UNEVALUATED",
+            "RULE_NOT_APPLICABLE",
+            "TEST_TARGET_UNDECLARED",
+            "TEST_OBSERVATION_MISSING"
+          ]
+        }
+      },
+      "required": ["requested", "actual", "lowerBound", "status", "reason"],
+      "additionalProperties": false
+    },
+    "__schema7": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "__schema8": { "type": "string", "const": "fail" },
+    "__schema9": { "type": "string", "const": "report" },
+    "__schema10": { "type": "string", "enum": ["eq", "lte", "gte"] },
+    "__schema11": {
+      "type": "object",
+      "properties": {
+        "numerator": { "$ref": "#/$defs/__schema5" },
+        "denominator": { "$ref": "#/$defs/__schema12" }
+      },
+      "required": ["numerator", "denominator"],
+      "additionalProperties": false
+    },
+    "__schema12": { "minimum": 1, "$ref": "#/$defs/__schema5" },
+    "__schema13": {
+      "type": "string",
+      "enum": ["info", "low", "medium", "high", "critical"]
+    }
+  }
+}

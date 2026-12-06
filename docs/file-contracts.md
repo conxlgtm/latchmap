@@ -388,3 +388,44 @@ latchmap report --input "$run/cutoff.json" --format html --share --out "$run/sha
 Open the file from disk. It contains no scripts or external resources. The full report is confidential. It shows the saved facts, estimates, gaps, and a recipe with placeholders. It does not change accounts or authorize a cutoff.
 
 The limited copy can show one cutoff outcome table for a complete account roster. It withholds the whole table if any positive cell is below 10, so totals or neighboring counts cannot reveal the hidden values. Use `--min-cell COUNT` with `--share` to raise the threshold. The copy omits private labels, dates, input hashes, and local references. It cannot be used as a saved result. Review it before sharing. Comparing two copies can still disclose information; the copy is not anonymous.
+
+### Compare results and check CI thresholds
+
+Compare two owner-only bundles. `compare` lists changed input roles and digests before count differences. It does not reopen any source file. For example, compare a protected baseline with a candidate built from approved synthetic inputs:
+
+```sh
+run=$(mktemp -d)
+latchmap compare --before "$BASELINE" --after "$CANDIDATE" --format json --out "$run/comparison.json"
+latchmap check --input "$run/comparison.json" --gate "$GATE" --format json --out "$run/check.json"
+```
+
+`--before`, `--after`, `--input`, and `--gate` accept explicit local paths. Use a new output path on every run. [The shell recipe](../examples/ci-check.sh) runs both commands in a new private directory and propagates the check's exit status. In CI, load the executable, baseline, gate, and checked scope from protected configuration. Do not execute unreviewed candidate code or let it choose the gate. Treat candidate files as data and keep only reviewed synthetic artifacts. A digest verifies consistency, not who produced a file or whether its claims are true.
+
+A [comparison](../schemas/v1/comparison.schema.json) gives both scopes, evidence cuts, evaluation times, and roster counts. A point-in-time account difference requires the same normalized inventory, scope, evidence cut and denominator. A different input digest means the population facts differ; it does not identify which accounts changed. Read the counts side by side with their coverage. A paired strategy comparison also requires matching initial facts, policy and capability basis, observation grid, seed, draws, model and workload assumptions. It never matches individual trajectories. `deltas: null` means strict account comparison is unavailable. When counts are ranges, `lower` and `upper` changes subtract the corresponding endpoints; they are not a range of changes.
+
+Audit comparison matches the rule, revision, component, condition, RP and environment. It reports introduced, persistent, resolved and newly unevaluated checks. Less evidence is not a fix. Expired waivers stay visible with their scope and do not hide the underlying finding. A strict new-blocker count requires the same applicable checks and complete coverage in both audits.
+
+A [saved-report gate](../schemas/v1/gate.schema.json) has `target: "saved-report"` and one or more conditions. Each condition has a unique `id`, `scope`, `metric`, `operator`, `expected` and `missing: "fail"`. Conditions use `eq`, `lte`, or `gte`. Use integer counts or an exact `{ "numerator": 5, "denominator": 12 }` fraction. Relative conditions use `scope: "comparison"` and require `baselineDigest` set to the protected baseline bundle's `.payloadDigest`. The gate does not obtain the expected digest from candidate data.
+
+| Metric | Measured value |
+| --- | --- |
+| `account-coverage`, `audit-coverage` | Included accounts over declared accounts; evaluated checks over applicable, unresolved, or excluded checks. |
+| `unknown-accounts`, `unknown-rate` | Unresolved outcomes among included accounts. Rates use the included roster, not the declared scope. Gate roster coverage separately. Forecasts use the maximum across saved replicates. |
+| `direct-loss-upper`, `direct-loss-rate-upper` | Upper bound on newly lost direct access, including any omitted accounts when the scope bounds them. A forecast measures the change from its starting snapshot to its final modeled observation and takes the largest bound across saved replicates. |
+| `recovery-attempts`, `recovery-peak-attempts`, `recovery-backlog` | Modeled total attempts, the largest daily count, and cases still queued at the forecast end. Each uses the maximum over saved replicates; missing workload or capacity data is not zero. |
+| `confirmed-findings`, `new-blockers` | Counts at or above `minimumSeverity`. A confirmed finding newly crosses the requested threshold if it was absent or below it in the matched baseline check. Confirmed critical findings block independently of requested limits. |
+| `required-rule` | All applicable checks for `rule` must be evaluated. This checks coverage, not whether each check passed. Use `operator: "eq"` and `expected: true`. |
+| `required-test` | An observed result is required for `target`. This reader accepts synthetic test samples only; they cannot satisfy this condition. Use `operator: "eq"` and `expected: true`. |
+
+An unavailable observation, zero denominator, or wrong baseline cannot satisfy a required condition. The [example gate](../examples/release-gate.json) allows up to five possible new direct losses (confirmed plus additional possible) in the bundled twelve-account assessment. That limit is for sample data only.
+
+In a [check result](../schemas/v1/check-result.schema.json), inspect `.disposition` and `.payload.conditions`. `execution: "complete"` means the check ran. `gate: "fail"` means at least one requirement was not met or could not be evaluated. `decision` and `evidence` retain their distinct meanings. For example, a threshold of four with `actual: 5` gives `status: "fail"` with `reason: "THRESHOLD_NOT_MET"`:
+
+| Exit | Meaning and next step |
+| --- | --- |
+| 0 | The requested gate passed. Check the evidence limits; a pass does not authorize a cutoff. |
+| 1 | A valid result failed the gate. Read the fresh output and address the named evidence gap or failed threshold. |
+| 2 | Invalid input or flags. Read the diagnostic and correct the indicated input on a new approved copy. |
+| 3 | The run failed. Check the reported limit, file permissions, storage, or installation. |
+
+For exits 2, 3 or 130, do not infer an assessment from a prior file. `report --input` reads a valid saved comparison or check; it renders the recorded failure without rerunning it. Rendering success does not change the recorded verdict. Use `--format html --out NEW_PATH` for a confidential offline letter. Comparison and check letters cannot produce a share copy.

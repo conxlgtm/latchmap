@@ -79,6 +79,7 @@ const styles = `
 *{box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);font:1.125rem/1.5556 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
 .letter{max-inline-size:45rem;margin-inline:auto;padding-block:1.5rem 2rem;width:calc(100% - 4rem)}
+.letter.comparison{max-inline-size:70rem}
 a{color:var(--teal);font-weight:600;text-decoration:underline;text-underline-offset:.15em}
 :focus-visible{outline:3px solid var(--plum);outline-offset:2px}
 .skip{display:inline-flex;align-items:center;min-block-size:3rem;font-size:1rem}
@@ -145,6 +146,7 @@ export function reportDocument(
   title: string,
   classification: string,
   body: string,
+  width: "letter" | "comparison" = "letter",
 ): string {
   const styleHash = createHash("sha256").update(styles).digest("base64");
   return `<!doctype html>
@@ -152,7 +154,7 @@ export function reportDocument(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-${styleHash}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)} | LatchMap</title><style>${styles}</style></head>
-<body><div class="letter"><a class="skip" href="#main">Skip to main content</a>
+<body><div class="letter${width === "comparison" ? " comparison" : ""}"><a class="skip" href="#main">Skip to main content</a>
 <header><p class="brand">LatchMap</p><p class="classification">${escape(classification)}</p></header>
 <main id="main" tabindex="-1">${body}</main>
 <footer>Local, read-only report. This report does not change any accounts.</footer>

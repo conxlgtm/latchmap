@@ -6,7 +6,8 @@ import { defaultLimits, type InventoryCountLimits } from "./budgets.ts";
 import { capabilities, registry } from "./capabilities.ts";
 import { documentKind, validated } from "./checked.ts";
 import { cohortMarginals } from "./cohort-marginals.ts";
-import { gate, limits } from "./controls.ts";
+import { reportGate } from "./ci-gate.ts";
+import { coverageGate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError, InventoryLimitError } from "./error.ts";
 import { decodeInventoryText } from "./inventory.ts";
@@ -29,6 +30,8 @@ import {
   providerTotals,
   providerTotalsIntegerPath,
 } from "./provider-totals.ts";
+import { checkResult } from "./result-check.ts";
+import { comparison } from "./result-comparison.ts";
 import { resultEnvelope } from "./result-envelope.ts";
 import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
 import { scenario, scenarioIntegerPath } from "./scenario.ts";
@@ -140,6 +143,7 @@ export function decodeDocument(
         note("result", path[0] === "receipt" ? "/receipt" : "/payload");
         return;
       }
+      if (path[0] === "conditions") note("gate", "/conditions");
       if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
       const scenarioPath = scenarioIntegerPath(path);
       if (scenarioPath !== undefined) note("scenario", scenarioPath);
@@ -300,7 +304,9 @@ export function decodeDocument(
     (input.inputKind === "cohort-marginals" ||
       input.inputKind === "provider-totals")
       ? `validation:${input.inputKind}`
-      : kind;
+      : declared === "result"
+        ? declared
+        : kind;
   const badCount = unsafe?.get(marker);
   if (badCount !== undefined)
     throw new ContractError("INVALID_NUMBER", badCount);
@@ -308,7 +314,9 @@ export function decodeDocument(
     case "limits":
       return validated(limits, input);
     case "gate":
-      return validated(gate, input);
+      return input !== null && typeof input === "object" && "target" in input
+        ? validated(reportGate, input)
+        : validated(coverageGate, input);
     case "inventory-manifest":
       return validated(inventoryManifest, input);
     case "receipt":
@@ -341,6 +349,10 @@ export function decodeDocument(
       return validated(labResult, input);
     case "result":
       return validated(resultEnvelope, input);
+    case "comparison":
+      return validated(comparison, input);
+    case "check-result":
+      return validated(checkResult, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -354,7 +366,8 @@ export type DecodedDocument =
       | typeof policy
       | typeof policyHistoryAnchor
       | typeof limits
-      | typeof gate
+      | typeof coverageGate
+      | typeof reportGate
       | typeof inventoryManifest
       | typeof receipt
       | typeof validation
@@ -367,4 +380,6 @@ export type DecodedDocument =
       | typeof ruleConfiguration
       | typeof labResult
       | typeof resultEnvelope
+      | typeof comparison
+      | typeof checkResult
     >;

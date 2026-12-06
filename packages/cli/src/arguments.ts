@@ -19,6 +19,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   if (!isCommand(kind)) throw new CliFault(2, "INVALID_ARGUMENTS");
 
   let input: string | undefined;
+  let before: string | undefined;
+  let after: string | undefined;
   let population: string | undefined;
   let inventory: string | undefined;
   let providerTotals: string | undefined;
@@ -86,9 +88,20 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       throw new CliFault(2, "INVALID_ARGUMENTS");
     switch (flag) {
       case "--input":
-        if (kind !== "validate" && kind !== "normalize" && kind !== "report")
+        if (
+          kind !== "validate" &&
+          kind !== "normalize" &&
+          kind !== "report" &&
+          kind !== "check"
+        )
           throw new CliFault(2, "INVALID_ARGUMENTS");
         input = value;
+        break;
+      case "--before":
+      case "--after":
+        if (kind !== "compare") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (flag === "--before") before = value;
+        else after = value;
         break;
       case "--population":
         if (kind !== "generate") throw new CliFault(2, "INVALID_ARGUMENTS");
@@ -186,7 +199,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         out = value;
         break;
       case "--gate":
-        if (kind !== "validate") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "validate" && kind !== "check")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         gate = value;
         break;
       case "--limits":
@@ -295,6 +309,20 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   }
   if (kind === "validate") {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
+    return { kind, ...common, input, gate } as const;
+  }
+  if (kind === "compare") {
+    if (before === undefined)
+      throw new CliFault(2, "COMPARISON_INPUT_REQUIRED", "/before");
+    if (after === undefined)
+      throw new CliFault(2, "COMPARISON_INPUT_REQUIRED", "/after");
+    return { kind, ...common, before, after } as const;
+  }
+  if (kind === "check") {
+    if (input === undefined)
+      throw new CliFault(2, "CHECK_INPUT_REQUIRED", "/input");
+    if (gate === undefined)
+      throw new CliFault(2, "CHECK_GATE_REQUIRED", "/gate");
     return { kind, ...common, input, gate } as const;
   }
   if (kind === "report") {

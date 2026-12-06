@@ -378,3 +378,8 @@ export type AggregateReport =
   | ProviderTotalsSimulation
   | SimulationExampleReport
   | SimulationFileReport;
+
+export type {
+  CheckResult,
+  ComparisonDocument,
+} from "@latchmap/adapters/contracts";

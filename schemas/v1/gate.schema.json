@@ -1,57 +1,338 @@
 {
   "$id": "urn:latchmap:schema:1.0:gate",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "properties": {
-    "kind": { "type": "string", "const": "gate" },
-    "schemaVersion": { "type": "string", "const": "1.0" },
-    "conditions": {
-      "minItems": 1,
-      "maxItems": 2,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "metric": {
-            "type": "string",
-            "enum": ["complete-coverage", "known-account-universe"]
-          },
-          "operator": { "type": "string", "const": "eq" },
-          "expected": { "type": "boolean", "const": true },
-          "scope": {
-            "default": "input-snapshot",
-            "type": "string",
-            "const": "input-snapshot"
-          },
-          "missing": { "default": "fail", "type": "string", "const": "fail" }
-        },
-        "required": ["metric", "operator", "expected"],
-        "additionalProperties": false
-      },
-      "allOf": [
-        {
-          "contains": {
-            "type": "object",
-            "properties": { "metric": { "const": "complete-coverage" } },
-            "required": ["metric"]
-          },
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "gate" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "conditions": {
+          "minItems": 1,
+          "maxItems": 2,
           "type": "array",
-          "minContains": 0,
-          "maxContains": 1
-        },
-        {
-          "contains": {
+          "items": {
             "type": "object",
-            "properties": { "metric": { "const": "known-account-universe" } },
-            "required": ["metric"]
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": {
+                "default": "input-snapshot",
+                "type": "string",
+                "const": "input-snapshot"
+              },
+              "missing": {
+                "default": "fail",
+                "type": "string",
+                "const": "fail"
+              }
+            },
+            "required": ["metric", "operator", "expected"],
+            "additionalProperties": false
           },
-          "type": "array",
-          "minContains": 0,
-          "maxContains": 1
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
         }
-      ]
+      },
+      "required": ["kind", "schemaVersion", "conditions"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "gate" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "target": { "type": "string", "const": "saved-report" },
+        "baselineDigest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "conditions": {
+          "minItems": 1,
+          "maxItems": 64,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "scope": { "type": "string", "const": "report" },
+                  "operator": {
+                    "type": "string",
+                    "enum": ["eq", "lte", "gte"]
+                  },
+                  "expected": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "metric": {
+                    "type": "string",
+                    "enum": [
+                      "unknown-accounts",
+                      "direct-loss-upper",
+                      "recovery-attempts",
+                      "recovery-peak-attempts",
+                      "recovery-backlog"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "scope",
+                  "operator",
+                  "expected",
+                  "metric"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "scope": { "type": "string", "const": "report" },
+                  "operator": {
+                    "type": "string",
+                    "enum": ["eq", "lte", "gte"]
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "numerator": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "denominator": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["numerator", "denominator"],
+                    "additionalProperties": false
+                  },
+                  "metric": {
+                    "type": "string",
+                    "enum": [
+                      "account-coverage",
+                      "audit-coverage",
+                      "unknown-rate",
+                      "direct-loss-rate-upper"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "scope",
+                  "operator",
+                  "expected",
+                  "metric"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "scope": { "type": "string", "const": "report" },
+                  "operator": {
+                    "type": "string",
+                    "enum": ["eq", "lte", "gte"]
+                  },
+                  "expected": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "metric": { "type": "string", "const": "confirmed-findings" },
+                  "minimumSeverity": {
+                    "type": "string",
+                    "enum": ["info", "low", "medium", "high", "critical"]
+                  }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "scope",
+                  "operator",
+                  "expected",
+                  "metric",
+                  "minimumSeverity"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "operator": {
+                    "type": "string",
+                    "enum": ["eq", "lte", "gte"]
+                  },
+                  "expected": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "scope": { "type": "string", "const": "comparison" },
+                  "metric": { "type": "string", "const": "new-blockers" },
+                  "minimumSeverity": {
+                    "type": "string",
+                    "enum": ["info", "low", "medium", "high", "critical"]
+                  }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "operator",
+                  "expected",
+                  "scope",
+                  "metric",
+                  "minimumSeverity"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "scope": { "type": "string", "const": "report" },
+                  "metric": { "type": "string", "const": "required-rule" },
+                  "rule": {
+                    "type": "string",
+                    "enum": [
+                      "DATA-ARTIFACTS",
+                      "DATA-CONFIG",
+                      "DATA-ROSTER",
+                      "DATA-SOURCE",
+                      "ALG",
+                      "ALG-INVENTORY",
+                      "REG",
+                      "VER",
+                      "LIFE",
+                      "LIFE-PROOF",
+                      "ACCESS",
+                      "REC",
+                      "POL",
+                      "SESSION",
+                      "CAP",
+                      "SIZE"
+                    ]
+                  },
+                  "operator": { "type": "string", "const": "eq" },
+                  "expected": { "type": "boolean", "const": true }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "scope",
+                  "metric",
+                  "rule",
+                  "operator",
+                  "expected"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "missing": { "type": "string", "const": "fail" },
+                  "scope": { "type": "string", "const": "report" },
+                  "metric": { "type": "string", "const": "required-test" },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "operator": { "type": "string", "const": "eq" },
+                  "expected": { "type": "boolean", "const": true }
+                },
+                "required": [
+                  "id",
+                  "missing",
+                  "scope",
+                  "metric",
+                  "target",
+                  "operator",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": ["kind", "schemaVersion", "target", "conditions"],
+      "additionalProperties": false
     }
-  },
-  "required": ["kind", "schemaVersion", "conditions"],
-  "additionalProperties": false
+  ]
 }

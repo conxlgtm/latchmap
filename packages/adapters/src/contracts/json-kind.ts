@@ -3,6 +3,9 @@ import { defaultLimits } from "./budgets.ts";
 
 export type JsonInputKind = "inventory" | "result" | "document" | "invalid";
 
+const reportKinds = new Set(["result", "comparison", "check-result"]);
+const kindTokenLimit = 96; // All recognized kinds fit with JSON Unicode escapes.
+
 export function jsonKindByteBudget(
   kind: JsonInputKind,
   documentBytes: number,
@@ -92,11 +95,11 @@ function kindProbe() {
   let literalIndex = 0;
   let number: NumberState | undefined;
 
-  function isToken(value: string): boolean {
-    if (token.length > 64) return false;
+  function tokenValue(): string | undefined {
+    if (token.length > kindTokenLimit) return undefined;
     const scanner = createScanner(token);
     scanner.scan();
-    return scanner.getTokenValue() === value;
+    return scanner.getTokenValue();
   }
 
   function openString(role: NonNullable<typeof quoted>) {
@@ -124,8 +127,7 @@ function kindProbe() {
 
   function stringChar(char: string): boolean {
     if (char.charCodeAt(0) < 32) return false;
-    // Even fully escaped "inventory" fits. Longer tokens cannot match.
-    if (quoted !== "ignore" && token.length <= 64) token += char;
+    if (quoted !== "ignore" && token.length <= kindTokenLimit) token += char;
     if (hex > 0) {
       if (!/[0-9a-f]/i.test(char)) return false;
       codeUnit = (codeUnit << 4) + Number.parseInt(char, 16);
@@ -143,13 +145,15 @@ function kindProbe() {
     } else if (char === "\\") escaped = true;
     else if (needsLowSurrogate) return false;
     else if (char === '"') {
-      if (quoted === "kind")
-        found = isToken("inventory")
-          ? "inventory"
-          : isToken("result")
-            ? "result"
-            : "document";
-      else if (quoted === "member") kindKey = isToken("kind");
+      if (quoted === "kind") {
+        const value = tokenValue();
+        found =
+          value === "inventory"
+            ? "inventory"
+            : value !== undefined && reportKinds.has(value)
+              ? "result"
+              : "document";
+      } else if (quoted === "member") kindKey = tokenValue() === "kind";
       quoted = undefined;
     }
     return true;

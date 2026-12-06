@@ -7,7 +7,7 @@ import { readLocalFile } from "@latchmap/adapters/local-files";
 import { CliFault } from "./fault.ts";
 import type { InventoryLimits } from "./inventory-input.ts";
 
-export async function readSavedReport(
+export async function readSavedArtifact(
   name: string,
   limits: InventoryLimits,
   signal: AbortSignal,
@@ -21,7 +21,11 @@ export async function readSavedReport(
     maxResultBytes: limits.maxOutputBytes,
     maxDepth: limits.maxDepth,
   });
-  if (result.kind !== "result")
+  if (
+    result.kind !== "result" &&
+    result.kind !== "comparison" &&
+    result.kind !== "check-result"
+  )
     throw new CliFault(2, "EXPECTED_RESULT_BUNDLE", "/kind");
   return result;
 }

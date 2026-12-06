@@ -16,6 +16,7 @@ export const documentKinds = [
   "validation",
   "result",
   "comparison",
+  "check-result",
   "rule-configuration",
   "inventory-manifest",
   "receipt",

@@ -1,0 +1,15 @@
+{
+  "kind": "gate",
+  "schemaVersion": "1.0",
+  "target": "saved-report",
+  "conditions": [
+    {
+      "id": "synthetic-direct-loss-budget",
+      "scope": "report",
+      "metric": "direct-loss-upper",
+      "operator": "lte",
+      "expected": 5,
+      "missing": "fail"
+    }
+  ]
+}

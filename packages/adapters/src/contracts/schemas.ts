@@ -11,6 +11,8 @@ import { labResult } from "./lab-result.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import { providerTotals } from "./provider-totals.ts";
+import { checkResult } from "./result-check.ts";
+import { comparison } from "./result-comparison.ts";
 import { resultEnvelope } from "./result-envelope.ts";
 import { scenarioGrid } from "./scenario-grid.ts";
 import { scenario } from "./scenario.ts";
@@ -48,6 +50,8 @@ export const contracts = {
   "rule-configuration": ruleConfiguration,
   "lab-result": labResult,
   result: resultEnvelope,
+  comparison,
+  "check-result": checkResult,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {
@@ -56,7 +60,9 @@ export function exportSchema(name: keyof typeof contracts) {
     ...z.toJSONSchema(contracts[name], {
       target: "draft-2020-12",
       io: "input",
-      ...(name === "result" ? { reused: "ref" } : {}),
+      ...(["result", "comparison", "check-result"].includes(name)
+        ? { reused: "ref" }
+        : {}),
     }),
   };
 }
