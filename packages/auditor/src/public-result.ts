@@ -10,11 +10,14 @@ type RateBasis =
   | "known-initially-eligible-source-accounts"
   | "known-initially-source-bearing-accounts";
 
+export type CampaignUnavailableReason =
+  "missing-baseline" | "incompatible-baseline-policy";
+
 export interface ExactRate {
   readonly numerator: number | null;
   readonly denominator: number | null;
   readonly basis: RateBasis;
-  readonly reason: "missing-baseline" | "zero-denominator" | null;
+  readonly reason: CampaignUnavailableReason | "zero-denominator" | null;
   readonly unknownOutcomes: number | null;
 }
 

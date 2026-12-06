@@ -80,8 +80,10 @@ function assessmentReport(result: AssessmentResult): AssessmentReport {
   };
 }
 
-function rate({ numerator, denominator }: ExactRate): string {
+function rate({ numerator, denominator, reason }: ExactRate): string {
   if (denominator === 0) return "not applicable (no accounts)";
+  if (reason === "incompatible-baseline-policy")
+    return "unavailable (baseline uses different algorithms)";
   return numerator === null || denominator === null
     ? "unavailable"
     : `${numerator}/${denominator}`;

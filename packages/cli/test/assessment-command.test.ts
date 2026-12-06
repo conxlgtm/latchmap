@@ -334,3 +334,43 @@ test("moving the future cutoff changes policy metadata but not snapshot decision
   expect(newPolicy).not.toEqual(oldPolicy);
   expect(movedReport).toEqual(originalReport);
 });
+
+test("a valid reverse policy cannot claim gains from the original campaign baseline", async () => {
+  using dir = workspace();
+  const reversed = document(dir.path, "reverse.json", {
+    ...cutoff,
+    sources: [-257],
+    targets: [-7],
+    revisions: cutoff.revisions.map((revision) => ({
+      ...revision,
+      register: [-7],
+      authenticate: revision.id === "r2" ? [-7] : [-7, -257],
+      deprecatedForRegistration: [-257],
+    })),
+  });
+  const output = await assess(reversed, "--format", "json");
+  expect(output).toMatchObject({ exitCode: 0, stderr: "" });
+  const unavailable = {
+    numerator: null,
+    denominator: null,
+    unknownOutcomes: null,
+    reason: "incompatible-baseline-policy",
+  };
+  expect(JSON.parse(output.stdout)).toMatchObject({
+    cutoff: { kind: "planned", at: scheduled, refused: [-257] },
+    retireNow: { buckets: { T: 9, O: 1, R: 0, N: 1, U: 1 } },
+    migration: {
+      baselineAt: null,
+      newlyQualified: null,
+      retained: null,
+      lost: null,
+      campaignSuccess: unavailable,
+      campaignGainsRetainedUnderRefusal: unavailable,
+      allInitiallySourceBearing: unavailable,
+    },
+  });
+  const terminal = await assess(reversed, "--format", "terminal");
+  expect(terminal.stdout).toContain(
+    "Observed campaign success: unavailable (baseline uses different algorithms)",
+  );
+});

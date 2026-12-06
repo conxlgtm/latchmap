@@ -37,6 +37,8 @@ The snapshot is January 31, 2027 at 23:59:59 UTC. The proposed cutoff is Februar
 - Target coverage is 3/12: one account already had a qualifying target, and two gained one. The observed campaign rate is 2/8 among known source accounts without a qualifying target at baseline. Nine accounts have known source credentials across ten rows. The missing credential list for L limits what the rate can establish.
 - The recorded assertions and method verifications used for the evidence age are 11 hours, 59 minutes, and 59 seconds old at the snapshot. Evidence age is not a readiness measure.
 
+The campaign rate applies only to the example's ES256 source and RS256 target. A policy that changes those roles can still show cutoff impact, but it cannot use this campaign baseline.
+
 For the two recovery-only accounts, check the approved recovery routes before any cutoff decision. Eligibility does not mean recovery occurred. For K, request evidence of approved recovery. K's loss of direct access is already known. For L, request the missing credential list and alternative sign-in and recovery records. Do not count L as locked out. For the two accounts with no eligible method after refusal, arrange an eligible method and verify it. A saved replacement without qualifying proof does not count as direct access.
 
 ## Inspect one synthetic account

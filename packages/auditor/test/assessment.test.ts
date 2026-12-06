@@ -35,6 +35,8 @@ const input: AssessmentInput = {
   campaign: {
     asOf: campaign.asOf,
     aliasNamespace: campaign.aliasNamespace,
+    sources: campaign.sources,
+    targets: campaign.targets,
     accounts: campaign.accounts.map((row) => {
       const { sourceBearing, target } = row;
       assert(sourceBearing === "yes" || sourceBearing === "no");

@@ -2,6 +2,7 @@ import { policyInstant } from "@latchmap/core/policy-history";
 import { schemaRevision } from "@latchmap/core/vocabulary";
 import {
   AssessmentError,
+  campaignAlgorithmsMatch,
   prepareAssessment,
   type AssessmentInput,
 } from "./assessment-plan.ts";
@@ -20,6 +21,7 @@ import type {
   AssessmentResult,
   AssessmentView,
   Bucket,
+  CampaignUnavailableReason,
   ExactRate,
   Status,
 } from "./public-result.ts";
@@ -225,6 +227,7 @@ function rate(
   numerator: number,
   denominator: number | null,
   unknownOutcomes: number,
+  unavailable: CampaignUnavailableReason = "missing-baseline",
 ): ExactRate {
   return {
     numerator: denominator === null ? null : numerator,
@@ -232,7 +235,7 @@ function rate(
     basis,
     reason:
       denominator === null
-        ? "missing-baseline"
+        ? unavailable
         : denominator === 0
           ? "zero-denominator"
           : null,
@@ -241,27 +244,31 @@ function rate(
 }
 
 function campaignCounter(input: AssessmentInput, rp: string) {
-  const { campaign } = input;
-  const facts = new Map<
-    string,
-    NonNullable<AssessmentInput["campaign"]>["accounts"][number]
-  >();
+  const scope = input.inventory.snapshot;
+  const baseline = input.campaign;
+  let facts:
+    | Map<string, NonNullable<AssessmentInput["campaign"]>["accounts"][number]>
+    | undefined;
   let baselineAt: string | null = null;
-  if (campaign) {
-    const date = policyInstant(campaign.asOf);
+  let unavailable: CampaignUnavailableReason = "missing-baseline";
+  if (baseline) {
+    const date = policyInstant(baseline.asOf);
     if (
-      campaign.aliasNamespace !== input.inventory.snapshot.aliasNamespace ||
+      baseline.aliasNamespace !== scope.aliasNamespace ||
       !Number.isFinite(date) ||
-      date > policyInstant(input.inventory.snapshot.asOf)
+      date > policyInstant(scope.asOf)
     )
       throw new AssessmentError("INVALID_CAMPAIGN_BASELINE");
-    baselineAt = new Date(date).toISOString();
-    for (const row of campaign.accounts) {
-      if (row.rp !== rp) continue;
-      if (facts.has(row.account))
-        throw new AssessmentError("INVALID_CAMPAIGN_BASELINE");
-      facts.set(row.account, row);
-    }
+    if (campaignAlgorithmsMatch(input.policy, baseline)) {
+      baselineAt = new Date(date).toISOString();
+      facts = new Map();
+      for (const row of baseline.accounts) {
+        if (row.rp !== rp) continue;
+        if (facts.has(row.account))
+          throw new AssessmentError("INVALID_CAMPAIGN_BASELINE");
+        facts.set(row.account, row);
+      }
+    } else unavailable = "incompatible-baseline-policy";
   }
   let newlyQualified = 0;
   let retained = 0;
@@ -313,7 +320,7 @@ function campaignCounter(input: AssessmentInput, rp: string) {
   }
   return {
     count(account: string, target: Status, targetUnderRefusal: Status) {
-      if (!campaign) return;
+      if (!facts) return;
       const baseline = facts.get(account);
       facts.delete(account);
       count(baseline, target, targetUnderRefusal);
@@ -321,38 +328,42 @@ function campaignCounter(input: AssessmentInput, rp: string) {
     result(refusalDelta: number): AssessmentResult["migration"] {
       const { snapshot, declaredUniverse, observedAccounts } = input.inventory;
       if (
-        facts.size &&
+        facts?.size &&
         (snapshot.coverage.accounts === "complete" ||
           (declaredUniverse !== null &&
             observedAccounts + facts.size > declaredUniverse))
       )
         throw new AssessmentError("INVALID_CAMPAIGN_BASELINE");
-      for (const baseline of facts.values())
-        count(baseline, "unknown", "unknown");
+      if (facts)
+        for (const baseline of facts.values())
+          count(baseline, "unknown", "unknown");
       return {
         baselineAt,
-        baselineAccountsOmitted: campaign ? facts.size : null,
-        newlyQualified: campaign ? newlyQualified : null,
-        retained: campaign ? retained : null,
-        lost: campaign ? lost : null,
-        unknownEligibility: campaign ? unknownEligibility : null,
+        baselineAccountsOmitted: facts?.size ?? null,
+        newlyQualified: facts ? newlyQualified : null,
+        retained: facts ? retained : null,
+        lost: facts ? lost : null,
+        unknownEligibility: facts ? unknownEligibility : null,
         campaignSuccess: rate(
           "known-initially-eligible-source-accounts",
           gains,
-          campaign ? eligible : null,
+          facts ? eligible : null,
           unknownEligibleOutcome,
+          unavailable,
         ),
         campaignGainsRetainedUnderRefusal: rate(
           "known-initially-eligible-source-accounts",
           gainsRetained,
-          campaign ? eligible : null,
+          facts ? eligible : null,
           unknownRetention,
+          unavailable,
         ),
         allInitiallySourceBearing: rate(
           "known-initially-source-bearing-accounts",
           gains,
-          campaign ? sourceBearing : null,
+          facts ? sourceBearing : null,
           unknownSourceOutcome,
+          unavailable,
         ),
         refusalDelta,
       };

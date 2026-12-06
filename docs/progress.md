@@ -14,7 +14,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
-| 11 | In progress: bundled offline assessment | Implementing assistant | | |
+| 11 | Independent review held; correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `3063b3ef99d58803223af79dc881db9af3c0d7da` | [Offline assessment checks](#phase-11-first-assessment-command) |
 | 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
 | 13 | | | | |
@@ -209,3 +209,9 @@ At `014a54c788dc0b1f371f0bf4fc38e6e85d977987`, the frozen checkout passed 510 te
 At `a024426553a4dac2032e64973b4bfe62e9e77a3c`, the frozen checkout passed 511 tests, offline installation, and the network-denied consumer. Sol Max confirmed the three scoped assertion outcomes. It found that an incompatible algorithm-specific independence claim could still close a lineage chain when an ancestor's algorithm was unrecorded.
 
 Sol Max approved `33be37507ce285434ccd302d1fc7843499cc3966`. An incompatible ES256 witness leaves the RSA ancestor's lineage unresolved: B changes from T to U. The compatible RSA control retains B despite an unrelated negative ES256 record. The frozen checkout passed `pnpm check` (512 tests in 33 files), offline packed installation, and the independent network-denied check of all 36 expected labels. These results cover the classifier, not a live sign-in.
+
+## Phase 11 first assessment command
+
+At `3063b3ef99d58803223af79dc881db9af3c0d7da`, `pnpm check` passed 526 tests in 34 files. The packed example ran twice without a network grant and returned byte-identical JSON. The terminal showed the same counts. Moving the cutoff changed only cutoff and policy metadata. In a disposable build, marking G's recovery route unavailable moved only G from R to N and did not change the direct-loss counts. The private traces gave no stdout, used mode `0600`, and made no network calls.
+
+Astra Max held that revision. The same RP could reuse the bundled campaign baseline after reversing the source and target algorithms. That would give a false success rate. The cutoff assessment can still run with a different compatible policy scope; campaign figures need matching algorithm roles.

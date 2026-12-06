@@ -24,10 +24,12 @@ export interface AssessmentInput {
         readonly policy: CompiledPolicy;
         readonly refused?: readonly number[];
       };
-  /** Baseline facts supplied separately for the same RP and alias namespace. */
+  /** Baseline facts for the same RP, alias namespace, and algorithm roles. */
   readonly campaign?: {
     readonly asOf: string;
     readonly aliasNamespace: string;
+    readonly sources: readonly number[];
+    readonly targets: readonly number[];
     readonly accounts: readonly {
       readonly rp: string;
       readonly account: string;
@@ -72,6 +74,16 @@ const readActions = ["authenticate", "recover"] as const;
 function sameSet<T>(left: readonly T[], right: readonly T[]): boolean {
   return (
     left.length === right.length && left.every((value) => right.includes(value))
+  );
+}
+
+export function campaignAlgorithmsMatch(
+  policy: CompiledPolicy,
+  baseline: NonNullable<AssessmentInput["campaign"]>,
+): boolean {
+  return (
+    sameSet(policy.document.sources, baseline.sources) &&
+    sameSet(policy.document.targets, baseline.targets)
   );
 }
 
