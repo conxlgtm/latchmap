@@ -17,7 +17,7 @@ footer{font-size:1rem;color:#495a70;border-top:1px solid #6f7986;margin-top:1rem
 `;
 
 const styleHash = createHash("sha256").update(style).digest("base64");
-export const labPageCsp = `default-src 'none'; style-src 'sha256-${styleHash}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+export const labPageCsp = `default-src 'none'; connect-src 'self'; style-src 'sha256-${styleHash}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 
 export const labPage = `<!doctype html>
 <html lang="en">

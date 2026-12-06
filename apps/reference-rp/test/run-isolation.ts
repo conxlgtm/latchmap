@@ -119,6 +119,7 @@ async function checkHttp(directory: string) {
     assert.equal(page.status, 200);
     assert.match(page.body, /synthetic/iu);
     assert.match(page.csp ?? "", /frame-ancestors 'none'/u);
+    assert.match(page.csp ?? "", /(?:^|;\s*)connect-src 'self';/u);
     assert.equal((await get(port, {}, "/healthz")).status, 200);
     const head = await get(port, { origin: line }, "/healthz", "HEAD");
     assert.equal(head.status, 200);
