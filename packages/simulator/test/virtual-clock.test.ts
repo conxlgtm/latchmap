@@ -87,9 +87,10 @@ test("daily opportunity slots use the declared UTC time and exclude the end", ()
   ]);
 });
 
-test("keeps one view per cutoff phase and no view before a cutoff at start", () => {
+test("merges rollout milestones only into normal views at a policy cutoff", () => {
   const start = "2027-02-01T08:00:00Z";
   const midnight = "2027-02-02T00:00:00Z";
+  const milestone = "2027-02-02T11:00:00Z";
   const cutoff = "2027-02-02T13:00:00Z";
   const endExclusive = "2027-02-03T00:00:00Z";
   expect(
@@ -108,13 +109,38 @@ test("keeps one view per cutoff phase and no view before a cutoff at start", () 
         "2027-02-01T00:00:00Z",
         endExclusive,
       ],
+      {
+        maxPoints: 10,
+        rolloutTimes: [
+          start,
+          midnight,
+          milestone,
+          "2027-02-02T11:00:00.000Z",
+          endExclusive,
+        ],
+      },
     ),
   ).toEqual([
     point(start, "after-boundary", "policy-cutoff"),
-    point(start, "observation", "start", "requested", "policy-cutoff"),
+    point(
+      start,
+      "observation",
+      "start",
+      "requested",
+      "policy-cutoff",
+      "rollout-milestone",
+    ),
     point(midnight, "before-boundary", "policy-cutoff"),
     point(midnight, "after-boundary", "policy-cutoff"),
-    point(midnight, "observation", "daily", "requested", "policy-cutoff"),
+    point(
+      midnight,
+      "observation",
+      "daily",
+      "requested",
+      "policy-cutoff",
+      "rollout-milestone",
+    ),
+    point(milestone, "observation", "rollout-milestone"),
     point(cutoff, "before-boundary", "policy-cutoff"),
     point(cutoff, "after-boundary", "policy-cutoff"),
     point(cutoff, "observation", "policy-cutoff"),

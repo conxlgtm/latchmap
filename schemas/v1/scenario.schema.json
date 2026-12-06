@@ -371,9 +371,44 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 10000
+              },
+              "continuation": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "reviewed-schedule"
+                      },
+                      "review": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      }
+                    },
+                    "required": ["kind", "review"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "counterfactual" }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
-            "required": ["action", "at", "stratum", "basisPoints"],
+            "required": [
+              "action",
+              "at",
+              "stratum",
+              "basisPoints",
+              "continuation"
+            ],
             "additionalProperties": false
           }
         ]

@@ -134,7 +134,7 @@ function keyGap(row: Credential, key: PolicyKey): string | undefined {
 function independentAuthority(
   row: Credential,
   records: ReadonlyMap<string, Evidence>,
-  context: AssessmentContext,
+  context: Pick<AssessmentContext, "now" | "mode">,
   key: PolicyKey,
 ): boolean {
   if (row.authority?.kind !== "independent") return false;
@@ -169,14 +169,14 @@ function independentAuthority(
     context.now,
     (record) => record.scope.alg === alg && sameEnvironment(record),
   );
-  return independence.status === "yes" && independence.at === at;
+  return independence.status === "yes" && independence.at >= at;
 }
 
-function credentialLineage(
+export function credentialLineage(
   row: Credential,
   find: (subject: string) => Credential | undefined,
   evidence: ReadonlyMap<string, Evidence>,
-  context: AssessmentContext,
+  context: Pick<AssessmentContext, "now" | "mode">,
   subjectKey: PolicyKey,
 ): PolicyLineage {
   const links: Link[] = [];

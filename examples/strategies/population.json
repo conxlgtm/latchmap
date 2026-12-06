@@ -1,0 +1,234 @@
+{
+  "kind": "population",
+  "schemaVersion": "1.0",
+  "sourceClass": "synthetic",
+  "aliasNamespace": "strategy-control-v1",
+  "rp": "demo",
+  "asOf": "2027-01-01T00:00:00.000Z",
+  "accountTotal": 8,
+  "strata": [
+    {
+      "activity": "dormant",
+      "lastActivity": "2026-12-31T23:59:00.000Z",
+      "device": "device-d",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "methods": [],
+      "id": "dormant",
+      "count": 2,
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2026-12-31T23:58:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "independent",
+            "at": "2026-11-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "id": "previous-session",
+          "count": 1,
+          "authority": "source",
+          "since": "2026-12-31T23:59:00.000Z",
+          "until": "2027-01-05T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "activity": "active",
+      "lastActivity": "2026-12-31T23:59:00.000Z",
+      "device": "device-d",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "methods": [],
+      "id": "independent",
+      "count": 1,
+      "operationalGroup": "late-authority",
+      "credentials": [
+        {
+          "id": "independent",
+          "alg": -9,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2026-12-31T23:58:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "independent",
+            "at": "2026-11-01T00:00:00.000Z"
+          },
+          "independentAuthority": true
+        },
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2026-12-31T23:58:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "independent",
+            "at": "2026-11-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "sessions": []
+    },
+    {
+      "activity": "active",
+      "lastActivity": "2026-12-31T23:59:00.000Z",
+      "device": "device-d",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "methods": [],
+      "id": "routine",
+      "count": 4,
+      "criticality": "initial-wave",
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2026-12-31T23:58:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "independent",
+            "at": "2026-11-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "id": "previous-session",
+          "count": 1,
+          "authority": "source",
+          "since": "2026-12-31T23:59:00.000Z",
+          "until": "2027-01-05T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "activity": "active",
+      "lastActivity": "2026-12-31T23:59:00.000Z",
+      "device": "device-d",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "methods": [],
+      "id": "tainted",
+      "count": 1,
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00.000Z",
+          "lastAssertion": "2026-12-31T23:58:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "independent",
+            "at": "2026-11-01T00:00:00.000Z"
+          }
+        },
+        {
+          "id": "target",
+          "alg": -257,
+          "keyType": 3,
+          "curve": {
+            "state": "not-applicable"
+          },
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-12-31T23:57:00.000Z",
+          "usable": "yes",
+          "createdAt": "2026-12-31T23:57:00.000Z",
+          "lastAssertion": "2026-12-31T23:59:00.000Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard",
+          "authority": {
+            "kind": "credential",
+            "credential": "source",
+            "at": "2026-12-31T23:57:00.000Z"
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "id": "previous-session",
+          "count": 1,
+          "authority": "target",
+          "since": "2026-12-31T23:59:00.000Z",
+          "until": "2027-01-05T00:00:00.000Z"
+        },
+        {
+          "id": "unknown-origin",
+          "count": 2,
+          "authority": null,
+          "since": "2026-12-31T23:59:00.000Z",
+          "until": "2027-01-05T00:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "kind": "policy",
+  "schemaVersion": "1.0",
+  "rp": "demo",
+  "sources": [-7],
+  "targets": [-257],
+  "profiles": [
+    {
+      "id": "standard",
+      "requirements": {
+        "register": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "authenticate": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 7776000000
+        },
+        "proof": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "enroll-authority": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "sensitive-session": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "retire": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "recover": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 2592000000
+        }
+      }
+    }
+  ],
+  "revisions": [
+    {
+      "id": "r1",
+      "effective": "2026-12-31T00:00:00.000Z",
+      "mode": "ordinary",
+      "register": [-257],
+      "authenticate": [-257, -9, -7],
+      "deprecatedForRegistration": [-7],
+      "distrust": [],
+      "restrictions": [],
+      "eligibleCohorts": null,
+      "retirement": "after-proof"
+    },
+    {
+      "id": "r2",
+      "effective": "2027-01-03T00:00:00.000Z",
+      "mode": "ordinary",
+      "register": [-257],
+      "authenticate": [-257, -9],
+      "deprecatedForRegistration": [-7],
+      "distrust": [],
+      "restrictions": [],
+      "eligibleCohorts": null,
+      "retirement": "after-proof"
+    }
+  ],
+  "incidents": []
+}

@@ -47,6 +47,7 @@ function fixture(
     capabilities?: unknown;
     capabilityChanges?: readonly { at: string; asset: unknown }[];
     policy?: unknown;
+    trace?: false;
   } = {},
 ): SimulationInput {
   const read = (value: unknown) =>
@@ -109,7 +110,7 @@ function fixture(
     populationDigest,
     policy: compiled,
     capabilities: [initial, ...later],
-    traceAccount: alias,
+    ...(options.trace === false ? {} : { traceAccount: alias }),
   };
 }
 
@@ -549,7 +550,7 @@ test("only a separately consented, independently authorized modeled retirement p
   expect(declined.counts).toMatchObject({ proved: 1, retired: 0 });
 });
 
-test("rejects an unbound artifact, unsupported strategy, aborted run, and exhausted event budget", () => {
+test("rejects unbound artifacts, a missing deadline policy, interruption, and event exhaustion", () => {
   const input = fixture();
   expect(() =>
     simulate({ ...input, populationDigest: "0".repeat(64) }),
@@ -559,9 +560,18 @@ test("rejects an unbound artifact, unsupported strategy, aborted run, and exhaus
   );
   expect(() =>
     simulate(
-      fixture({ scenario: { strategy: { kind: "phased", campaign: "wave" } } }),
+      fixture({
+        scenario: {
+          strategy: {
+            kind: "deadline-driven",
+            campaign: "deadline",
+            cutoff: first,
+            lateEnrollment: "disabled",
+          },
+        },
+      }),
     ),
-  ).toThrow("UNSUPPORTED_SIMULATION_STRATEGY");
+  ).toThrow("SIMULATION_DEADLINE_NOT_ENFORCED");
   const limits: ScenarioDocument["limits"] = {
     ...input.scenario.limits,
     maxExecutedEvents: 8,
@@ -577,6 +587,7 @@ test("rejects an unbound artifact, unsupported strategy, aborted run, and exhaus
   expect(() =>
     simulate(
       fixture({
+        trace: false,
         scenario: {
           endExclusive: "2027-01-01T01:00:00.000Z",
           observe: [start],

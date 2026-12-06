@@ -95,6 +95,7 @@ test("validates an explicit daily schedule and a shared outage during a wave hol
         stratum: "baseline",
         at: endExclusive,
         basisPoints: 5000,
+        continuation: { kind: "reviewed-schedule", review: "wave-review" },
       },
     ],
     defaultProfile: {
@@ -117,7 +118,11 @@ test("validates an explicit daily schedule and a shared outage during a wave hol
     rollout: [
       { basisPoints: 2500 },
       { pausePrompts: true },
-      { basisPoints: 5000 },
+      {
+        at: "2027-01-22T00:00:00.000Z",
+        basisPoints: 5000,
+        continuation: { kind: "reviewed-schedule", review: "wave-review" },
+      },
     ],
     outages: [{ strata: ["baseline", "dormant"] }],
   });
@@ -294,6 +299,35 @@ test("rejects impossible times, including the exclusive endpoint", () => {
   );
 });
 
+test.each([
+  ["deadline-driven", "cutoff", "lateEnrollment"],
+  ["emergency", "incidentAt", "replacement"],
+] as const)(
+  "requires the %s boundary within the scenario window",
+  (kind, time, mode) => {
+    const doc = fresh();
+    const atStart = {
+      kind,
+      campaign: "demo",
+      [time]: doc.start.replace(".000Z", "Z"),
+      [mode]: "disabled",
+    };
+    expect(
+      decodeDocument(jsonBytes({ ...doc, strategy: atStart })),
+    ).toMatchObject({ strategy: { [time]: doc.start } });
+    for (const at of [
+      new Date(Date.parse(doc.start) - 1).toISOString(),
+      doc.endExclusive,
+    ]) {
+      rejectJson(
+        { ...doc, strategy: { ...atStart, [time]: at } },
+        `/strategy/${time}`,
+        "INVALID_CHRONOLOGY",
+      );
+    }
+  },
+);
+
 test("permits equal priorities only where higher-priority selectors fully cover the overlap", () => {
   const doc = fresh();
   const profile = doc.defaultProfile.profile;
@@ -395,6 +429,7 @@ test("rejects unknown scopes, ambiguous selector priorities and invalid wave tra
           stratum: doc.defaultProfile.id,
           at: doc.start,
           basisPoints: 10000,
+          continuation: { kind: "counterfactual" },
         },
       ],
     },
@@ -416,6 +451,78 @@ test("rejects unknown scopes, ambiguous selector priorities and invalid wave tra
     },
     "/outages/0/strata/0",
   );
+});
+
+test("requires an explicit, monotone continuation to leave a wave hold", () => {
+  const doc = fresh();
+  const stratum = doc.defaultProfile.id;
+  const held = {
+    ...doc,
+    strategy: { kind: "phased", campaign: "demo" },
+    rollout: [
+      { action: "expand", at: doc.start, stratum, basisPoints: 2500 },
+      {
+        action: "hold",
+        at: "2027-01-10T00:00:00Z",
+        stratum,
+        pausePrompts: false,
+      },
+    ],
+  };
+  const next = {
+    action: "resume",
+    at: "2027-01-15T00:00:00Z",
+    stratum,
+    basisPoints: 5000,
+  };
+  const withNext = (step: unknown) => ({
+    ...held,
+    rollout: [...held.rollout, step],
+  });
+  rejectJson(withNext({ ...next, action: "expand" }), "/rollout/2/action");
+  rejectJson(withNext(next), "/rollout/2/continuation");
+  rejectJson(
+    withNext({ ...next, continuation: { kind: "reviewed-schedule" } }),
+    "/rollout/2/continuation/review",
+  );
+  const continuation = { kind: "counterfactual" };
+  rejectJson(
+    withNext({ ...next, continuation: { ...continuation, review: "review" } }),
+    "/rollout/2/continuation",
+  );
+  rejectJson(
+    withNext({ ...next, continuation, basisPoints: 2499 }),
+    "/rollout/2/basisPoints",
+  );
+
+  const encoded = JSON.stringify(withNext({ ...next, continuation }));
+  for (const decode of [
+    (input: string) => decodeDocument(Buffer.from(input)),
+    decodeYaml,
+  ]) {
+    expect(
+      decode(encoded.replace('"basisPoints":5000', '"basisPoints":50.00e2')),
+    ).toMatchObject({
+      rollout: [
+        { action: "expand" },
+        { action: "hold" },
+        { action: "resume", basisPoints: 5000, continuation },
+      ],
+    });
+    expect(() =>
+      decode(
+        encoded.replace(
+          '"basisPoints":5000',
+          '"basisPoints":5000.00000000000001',
+        ),
+      ),
+    ).toThrowError(
+      expect.objectContaining({
+        code: "INVALID_NUMBER",
+        path: "/rollout/2/basisPoints",
+      }),
+    );
+  }
 });
 
 test("rejects unsafe artifacts and unbounded aliases", () => {

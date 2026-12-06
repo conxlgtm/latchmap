@@ -48,9 +48,23 @@ At the same instant, order events by phase, then by RP, account, subject, and or
 
 [Independent draw vectors](../examples/draw-v1-vectors.json) pin encoding, selected draw values, thresholds, and a small replay. The replay checks the draw protocol, not the event engine or real behavior.
 
-## Ordinary simulation
+## Strategy simulation
 
-The simulator takes a validated synthetic population and the artifacts named by its scenario. The caller supplies the checked digests. The simulator does not open files, use authenticators, or write account state. It supports opportunistic migration and a no-change control under the same policy history.
+The simulator takes a validated synthetic population and the artifacts named by its scenario. The caller supplies the checked digests. The simulator does not open files, use authenticators, or write account state. The [five strategy examples](../examples/strategies) use one population. They are illustrative, not forecasts for real accounts.
+
+| Strategy | Modeled enrollment opportunities |
+| --- | --- |
+| Opportunistic | Returning accounts with qualifying source authority. Policy can still cut off sign-in. |
+| Phased | Returning accounts in enabled waves. A hold keeps the fraction. `pausePrompts` also stops new prompts. |
+| Deadline-driven | Policy must refuse the configured sources at the declared cutoff. After cutoff, use separately established authority only when the scenario permits it. |
+| Emergency | At the declared incident, policy denies affected keys and suspect lineage. Before the incident, the campaign sends no prompts. After it, only verified independent authority can start modeled enrollment. |
+| No change | No campaign prompts. Continue baseline activity under the supplied policy history. |
+
+Each phased milestone reports its scope, membership, target-coverage numerator and denominator, and the exact threshold result at the end of the instant. Membership is stable during a prompt pause. A failed review is visible; it neither edits nor authorizes the authored schedule. After a hold, only an explicit `resume` restarts expansion. It must carry a `reviewed-schedule` reference or a `counterfactual` label. A schedule reference is a claim in the scenario, not evidence that a review took place.
+
+Ordinary rollback can restore policy permission for an active, still-trusted row. No revision can clear cumulative distrust. An emergency with missing history continuity cannot establish that a path is clear. The supplied synthetic emergency example uses a fixed history anchor.
+
+An optional synthetic credential `authority` declares an independent enrollment or a same-account enrollment link with its use time. Omission leaves lineage unknown. An optional group `sessions` list declares the snapshot session inventory; omission is unknown and `[]` is known empty. Session counts distinguish blocked, unaffected, review and expired sessions from accounts with no session inventory. `unaffected` is limited to the modeled incident, not permission to use the session. A session never supplies enrollment authority.
 
 An enrollment profile with `coexistence: capabilities` requires `maxCapabilityAgeSeconds`. `assumedGuaranteed` applies only in a model. It does not establish device support. The catalogue supplies the exact modeled device and key scope. A capability change can stop a pending attempt without erasing a completed storage step.
 
@@ -60,7 +74,7 @@ Storage creates a pending path. A later qualifying assertion can activate it. A 
 
 The simulator folds each account into UTC day boundaries and requested observations. Fixed bins add separate points. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
 
-One run has at most 32,768 views across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
+One run has at most 32,768 observation and wave rows across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
 
 ## Command-line files
 

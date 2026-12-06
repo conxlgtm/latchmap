@@ -10,6 +10,7 @@ import type {
 } from "@latchmap/core/replacement-types";
 import { revisionAt } from "@latchmap/policy/actions";
 import { transitionReplacement } from "@latchmap/policy/replacement";
+import { independentAuthority } from "./campaign-authority.ts";
 import {
   decisionDraw,
   succeedsAt,
@@ -22,7 +23,9 @@ import type {
   SimulationResult,
   SimulationTraceEvent,
   SimulationView,
+  WaveReview,
 } from "./public-result.ts";
+import { sessionImpact, type SessionTotals } from "./session-impact.ts";
 import {
   authorityPresent,
   candidateKeys,
@@ -64,7 +67,12 @@ const newCounts = (): Counts => ({
 });
 
 type Slot = { opportunityIndex: number; attemptIndex: number };
-type Attempt = Slot & { op: string; source: string; candidate: Candidate };
+type Attempt = Slot & {
+  op: string;
+  source: string;
+  authorizer: string;
+  candidate: Candidate;
+};
 type Stage = EventOrder &
   (
     | { kind: "offer"; slot: Slot; source: string }
@@ -82,12 +90,13 @@ type Turn = EventOrder &
 
 type MutableView = Omit<
   SimulationView,
-  "buckets" | "direct" | "recovery" | "pendingProof"
+  "buckets" | "direct" | "recovery" | "pendingProof" | "sessionImpact"
 > & {
   buckets: { T: number; O: number; R: number; N: number; U: number };
   direct: { yes: number; no: number; unknown: number };
   recovery: { yes: number; no: number; unknown: number };
   pendingProof: number;
+  sessionImpact: SessionTotals;
 };
 
 function initialViews(plan: SimulationPlan): MutableView[] {
@@ -100,6 +109,13 @@ function initialViews(plan: SimulationPlan): MutableView[] {
     direct: { yes: 0, no: 0, unknown: 0 },
     recovery: { yes: 0, no: 0, unknown: 0 },
     pendingProof: 0,
+    sessionImpact: {
+      unaffected: 0,
+      blocked: 0,
+      review: 0,
+      expired: 0,
+      accountsWithoutInventory: 0,
+    },
   }));
 }
 
@@ -109,12 +125,65 @@ function win(key: DrawAccount, decision: DrawDecision, rate: number) {
     (rate > 0 && succeedsAt(decisionDraw(key, decision), rate))
   );
 }
+type WaveCounts = { stratumAccounts: number; admittedAccounts: number };
+
+function waveReviews(
+  plan: SimulationPlan,
+  views: readonly MutableView[],
+  waveCounts: readonly WaveCounts[],
+): WaveReview[] {
+  const { goal } = plan.input.scenario;
+  // The supplied population and policy must have exactly the same RP scope.
+  const total = plan.input.population.accountTotal;
+  return plan.waves.map(
+    (
+      {
+        observationIndex,
+        at,
+        stratum,
+        action,
+        basisPoints,
+        pausePrompts,
+        continuation,
+      },
+      index,
+    ) => {
+      const numerator = views[observationIndex]?.buckets.T;
+      const counts = waveCounts[index];
+      if (numerator === undefined || counts === undefined)
+        throw new TypeError("SIMULATION_ROLLOUT_OBSERVATION_MISSING");
+      return {
+        at,
+        stratum,
+        action,
+        basisPoints,
+        pausePrompts,
+        ...(continuation ? { continuation } : {}),
+        ...counts,
+        threshold: {
+          metric: goal.metric,
+          denominator: goal.denominator,
+          numerator,
+          total,
+          basisPoints: goal.basisPoints,
+          result:
+            total === 0
+              ? "not-applicable"
+              : numerator * 10_000 >= total * goal.basisPoints
+                ? "met"
+                : "not-met",
+        },
+      };
+    },
+  );
+}
 
 function runAccount(
   plan: SimulationPlan,
   data: PopulationBundle,
   replicate: number,
   views: MutableView[],
+  waveCounts: WaveCounts[],
   counts: Counts,
   charge: () => void,
   trace: SimulationTraceEvent[] | undefined,
@@ -126,6 +195,22 @@ function runAccount(
   const { account } = data;
   const identity = { rp: account.rp, account: account.account };
   const draw = { ...identity, seed: scenario.seed, replicate };
+  const campaignId = plan.campaign.id;
+  let rolloutDraw: ReturnType<typeof decisionDraw> | undefined;
+  function inRollout(rate: number): boolean {
+    return (
+      campaignId !== null &&
+      (rate === 10_000 ||
+        (rate > 0 &&
+          succeedsAt(
+            (rolloutDraw ??= decisionDraw(draw, {
+              kind: "rollout",
+              campaign: campaignId,
+            })),
+            rate,
+          )))
+    );
+  }
   const start = policyInstant(scenario.start);
   const model = makeAccount(
     data,
@@ -133,6 +218,7 @@ function runAccount(
     scenario.snapshot,
     scenarioDigest,
   );
+  const observeSessions = sessionImpact(data, model.state.credentials);
   const queue = new PendingEvents<Stage>(
     scenario.limits.maxPendingEventsPerAccount,
     plan.endMs,
@@ -271,11 +357,25 @@ function runAccount(
       current,
     );
   }
-  function currentSource(at: string) {
+  function returnPaths(atMs: number, at: string) {
     let source: ReplacementCredential | undefined;
     let other: ReplacementCredential | undefined;
     let target: ReplacementCredential | undefined;
-    const access = accountAccess(
+    let independent: ReplacementCredential | undefined;
+    const mode = plan.campaign.authorityAt(atMs);
+    const legacy =
+      mode === "independent-authority"
+        ? model.state.credentials.find(
+            (row) =>
+              row.lifecycle === "active" &&
+              row.persistedAt !== null &&
+              row.key?.alg != null &&
+              policy.document.sources.includes(row.key.alg) &&
+              (plan.campaign.matchesAffectedSource?.(row.key) ?? true),
+          )
+        : undefined;
+    const rows = plan.capabilitiesAt(atMs);
+    accountAccess(
       model.bundle,
       model.evidence,
       modeledContext(policy, at),
@@ -289,10 +389,34 @@ function runAccount(
         if (path.kind === "other") {
           if (policy.document.sources.includes(row.key.alg)) source ??= row;
           else other ??= row;
+          if (
+            !independent &&
+            legacy &&
+            independentAuthority(row, legacy.subject) &&
+            authorityPresent(rows, account, row, at)
+          )
+            independent = row;
         }
       },
     );
-    return { access, source, target, other };
+    return {
+      target,
+      authenticated: target ?? independent ?? source ?? other,
+      source: mode === "source" ? source : legacy,
+      authorizer: mode === "source" ? source : independent,
+    };
+  }
+  function admitted(atMs: number, phase: EventOrder["phase"]) {
+    const wave = plan.rollout.at(profileId, atMs);
+    if (wave?.pausePrompts) {
+      note(atMs, phase, "rollout", "ROLLOUT_PROMPTS_PAUSED");
+      return false;
+    }
+    if (!inRollout(wave?.basisPoints ?? 0)) {
+      note(atMs, phase, "rollout", "ACCOUNT_NOT_IN_ROLLOUT");
+      return false;
+    }
+    return true;
   }
   function returned(event: Extract<Turn, { kind: "return" }>) {
     const { atMs, slot } = event;
@@ -308,8 +432,7 @@ function runAccount(
     }
     counts.returns++;
     const at = new Date(atMs).toISOString();
-    const { source, target, other } = currentSource(at);
-    const authenticated = target ?? source ?? other;
+    const { source, target, authenticated, authorizer } = returnPaths(atMs, at);
     if (authenticated && account.environment !== null)
       model.refresh(authenticated, at, plan.capabilitiesAt(atMs));
     note(
@@ -320,18 +443,14 @@ function runAccount(
         ? "QUALIFYING_CREDENTIAL_RETURN"
         : "NO_QUALIFYING_SOURCE_RETURN",
     );
-    if (
-      target ||
-      source === undefined ||
-      enrollment === null ||
-      plan.campaign === null
-    )
-      return;
-    const rate = plan.rolloutFor(profileId, atMs);
-    if (!win(draw, { kind: "rollout", campaign: plan.campaign }, rate)) {
-      note(atMs, event.phase, "rollout", "ACCOUNT_NOT_IN_ROLLOUT");
+    const mode = plan.campaign.authorityAt(atMs);
+    if (target || enrollment === null || mode === "disabled") return;
+    if (!source || !authorizer) {
+      if (mode === "independent-authority")
+        note(atMs, event.phase, "offer", "INDEPENDENT_AUTHORITY_REQUIRED");
       return;
     }
+    if (!admitted(atMs, event.phase)) return;
     enqueue(
       {
         ...scope(atMs, "authority", source.subject),
@@ -345,20 +464,24 @@ function runAccount(
   function offer(event: Extract<Stage, { kind: "offer" }>, config: Enrollment) {
     const at = new Date(event.atMs).toISOString();
     if (
+      plan.campaign.authorityAt(event.atMs) === "disabled" ||
+      !admitted(event.atMs, event.phase)
+    )
+      return;
+    if (
       attempts >= 20 ||
       model.state.attempts.some(({ stage }) => stage.kind !== "closed")
     ) {
       note(event.atMs, event.phase, "offer", "ATTEMPT_NOT_AVAILABLE");
       return;
     }
-    if (currentSource(at).access.target === "yes") return;
+    const { source, target, authorizer } = returnPaths(event.atMs, at);
+    if (target) return;
     const rows = plan.capabilitiesAt(event.atMs);
-    const source = model.state.credentials.find(
-      ({ subject }) => subject === event.source,
-    );
     if (
-      !source ||
-      !authorityPresent(rows, account, source, at) ||
+      source?.subject !== event.source ||
+      !authorizer ||
+      !authorityPresent(rows, account, authorizer, at) ||
       !win(
         draw,
         { kind: "compatible", device: account.deviceProfile },
@@ -390,7 +513,7 @@ function runAccount(
               kind: "offer",
               op,
               source: source.subject,
-              authorizer: source.subject,
+              authorizer: authorizer.subject,
               candidate,
             },
             event,
@@ -402,6 +525,7 @@ function runAccount(
             ...event.slot,
             op,
             source: source.subject,
+            authorizer: authorizer.subject,
             candidate,
           });
           return;
@@ -416,10 +540,14 @@ function runAccount(
       return;
     }
     const { attempt, atMs } = event;
-    const { op, candidate, source } = attempt;
+    const { op, candidate, source, authorizer } = attempt;
     const at = new Date(atMs).toISOString();
     const expiresAt = new Date(atMs + 1).toISOString();
     const rows = plan.capabilitiesAt(atMs);
+    if (event.kind === "consent" && !admitted(atMs, event.phase)) {
+      finishOrRetry(event, attempt, config, false);
+      return;
+    }
     const assurance: PolicyAssurance = {
       ...identity,
       subject: candidate.subject,
@@ -438,10 +566,27 @@ function runAccount(
       return;
     }
     if (event.kind !== "retirement") {
-      const authorizer = model.state.credentials.find(
-        (row) => row.subject === source,
+      const actor = model.state.credentials.find(
+        (row) => row.subject === authorizer,
       );
-      if (!authorizer || !authorityPresent(rows, account, authorizer, at)) {
+      const authority = plan.campaign.authorityAt(atMs);
+      if (
+        authority === "disabled" ||
+        (authority === "independent-authority" &&
+          (!actor || !independentAuthority(actor, source)))
+      ) {
+        note(
+          atMs,
+          event.phase,
+          event.kind,
+          authority === "disabled"
+            ? "CAMPAIGN_ENROLLMENT_DISABLED"
+            : "INDEPENDENT_AUTHORITY_REQUIRED",
+        );
+        finishOrRetry(event, attempt, config, false);
+        return;
+      }
+      if (!actor || !authorityPresent(rows, account, actor, at)) {
         note(atMs, event.phase, event.kind, "AUTHORITY_DEVICE_CHANGED");
         finishOrRetry(event, attempt, config, false);
         return;
@@ -567,7 +712,7 @@ function runAccount(
         )
           throw new TypeError("SIMULATION_STORAGE_NOT_CONFIRMED");
         counts.persisted++;
-        model.storePending(candidate, at, { ...identity, subject: source });
+        model.storePending(candidate, at, { ...identity, subject: authorizer });
         nextStage(
           event,
           "proof",
@@ -751,6 +896,21 @@ function runAccount(
       view.direct[access.direct]++;
       view.recovery[access.recovery]++;
       view.pendingProof += model.pendingProof;
+      if (!data.sessionsKnown) view.sessionImpact.accountsWithoutInventory++;
+      observeSessions?.(view.sessionImpact, point.view);
+      if (point.labels.includes("rollout-milestone")) {
+        const wave = plan.rollout.at(profileId, next.atMs);
+        if (wave?.atMs === next.atMs) {
+          const position = plan.wavePositions.get(wave);
+          const tally =
+            position === undefined ? undefined : waveCounts[position];
+          if (tally) {
+            tally.stratumAccounts++;
+            if (enrollment && inRollout(wave.basisPoints))
+              tally.admittedAccounts++;
+          }
+        }
+      }
       note(next.atMs, next.phase, "observation", access.bucket);
       observationIndex++;
     } else if (next.kind === "return") {
@@ -787,12 +947,25 @@ export function simulate(
   for (let replicate = 0; replicate < scenario.limits.replicates; replicate++) {
     checkExecution();
     const views = initialViews(plan);
+    const waveCounts = plan.waves.map(() => ({
+      stratumAccounts: 0,
+      admittedAccounts: 0,
+    }));
     const counts = newCounts();
     let trace: SimulationResult["replicates"][number]["trace"];
     for (const data of generatePopulation(population, input.populationDigest)) {
       const traceEvents: SimulationTraceEvent[] | undefined =
         data.account.account === input.traceAccount ? [] : undefined;
-      runAccount(plan, data, replicate, views, counts, charge, traceEvents);
+      runAccount(
+        plan,
+        data,
+        replicate,
+        views,
+        waveCounts,
+        counts,
+        charge,
+        traceEvents,
+      );
       if (traceEvents)
         trace = {
           rp: data.account.rp,
@@ -802,7 +975,18 @@ export function simulate(
     }
     if (input.traceAccount !== undefined && trace === undefined)
       throw new TypeError("SIMULATION_TRACE_ACCOUNT_UNKNOWN");
-    replicates.push({ replicate, views, counts, ...(trace ? { trace } : {}) });
+    const waves = waveReviews(plan, views, waveCounts);
+    const failed = waves.findIndex(
+      (wave) => wave.threshold.result === "not-met",
+    );
+    replicates.push({
+      replicate,
+      views,
+      waves,
+      firstFailedWave: failed < 0 ? null : failed,
+      counts,
+      ...(trace ? { trace } : {}),
+    });
   }
   checkExecution();
   return {
@@ -812,7 +996,14 @@ export function simulate(
     sourceClass: "synthetic",
     scenario: scenario.id,
     scenarioDigest: input.scenarioDigest,
-    strategy: plan.mode,
+    strategy: scenario.strategy.kind,
+    policy: {
+      digest: input.policy.policyDigest,
+      branch: input.policy.branch,
+      continuity: input.policy.continuity,
+    },
+    populationDigest: input.populationDigest,
+    scope: scenario.scope,
     seed: scenario.seed,
     drawVersion: scenario.drawVersion,
     modelVersion: scenario.modelVersion,

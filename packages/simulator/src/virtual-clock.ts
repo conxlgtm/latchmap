@@ -71,7 +71,13 @@ interface ScenarioTimes {
 }
 
 export type ObservationLabel =
-  "daily" | "fixed-bin" | "requested" | "start" | "horizon" | "policy-cutoff";
+  | "daily"
+  | "fixed-bin"
+  | "requested"
+  | "start"
+  | "horizon"
+  | "policy-cutoff"
+  | "rollout-milestone";
 
 export interface ObservationPoint {
   readonly atMs: number;
@@ -81,25 +87,26 @@ export interface ObservationPoint {
 }
 
 export const maxSimulationViews = 32_768;
-interface ObservationBudget {
+interface ObservationOptions {
   readonly maxPoints?: number;
   readonly checkpoint?: () => void;
+  readonly rolloutTimes?: Iterable<string>;
 }
 
 /**
- * Pass policy boundary times as validated UTC strings. Different spellings of
- * the same millisecond share one point per phase. Normal observations merge labels.
+ * Pass validated UTC strings. Different spellings of the same millisecond
+ * share one point per phase. Rollout milestones label only normal observations.
  */
 export function observationPoints(
   scenarioTimes: ScenarioTimes,
   policyBoundaryTimes: Iterable<string>,
-  budget: ObservationBudget = {},
+  options: ObservationOptions = {},
 ): ObservationPoint[] {
   const { granularity } = scenarioTimes;
   const start = Date.parse(scenarioTimes.start);
   const end = Date.parse(scenarioTimes.endExclusive);
-  const maxPoints = budget.maxPoints ?? maxSimulationViews;
-  const checkpoint = budget.checkpoint;
+  const maxPoints = options.maxPoints ?? maxSimulationViews;
+  const checkpoint = options.checkpoint;
   checkpoint?.();
   let reserved = 0;
   let visited = 0;
@@ -129,6 +136,9 @@ export function observationPoints(
   for (const at of scenarioTimes.observe) mark(Date.parse(at), "requested");
   mark(end - 1, "horizon");
   for (const at of policyBoundaryTimes) mark(Date.parse(at), "policy-cutoff");
+  if (options.rolloutTimes !== undefined)
+    for (const at of options.rolloutTimes)
+      mark(Date.parse(at), "rollout-milestone");
   checkpoint?.();
 
   const points: ObservationPoint[] = [];

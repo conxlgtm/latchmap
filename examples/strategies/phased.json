@@ -1,0 +1,199 @@
+{
+  "kind": "scenario",
+  "schemaVersion": "1.0",
+  "id": "control-phased",
+  "population": {
+    "file": "population.json",
+    "digest": "32d13864238e5cfb4740b4c20f91673a096355c7931e1c900e16a567b1ac1d6d"
+  },
+  "policy": {
+    "file": "planned-policy.json",
+    "digest": "6474fc10e5bdc6d1966a087d6f0c4be58ba5c4cffb6e579a9d6e88b276b2388c"
+  },
+  "capabilities": {
+    "kind": "capabilities",
+    "file": "capabilities.json",
+    "digest": "2ef6b00b5efec102cdd3963ff1097ee67b144a3cf6396b15b1ed3429c8fe2327"
+  },
+  "capabilityChanges": [],
+  "seed": "strategy-control-1",
+  "drawVersion": "1",
+  "modelVersion": "1",
+  "scope": ["demo"],
+  "snapshot": "2027-01-01T00:00:00.000Z",
+  "start": "2027-01-01T00:00:00.000Z",
+  "endExclusive": "2027-01-04T00:00:00.000Z",
+  "preWindow": "matchingSnapshot",
+  "observe": [
+    "2027-01-01T12:00:00.000Z",
+    "2027-01-01T12:01:00.000Z",
+    "2027-01-02T12:00:00.000Z",
+    "2027-01-03T00:00:00.000Z",
+    "2027-01-03T00:01:00.000Z"
+  ],
+  "strategy": {
+    "kind": "phased",
+    "campaign": "shared-strategy"
+  },
+  "goal": {
+    "metric": "targetCoverage",
+    "denominator": "snapshotAccounts",
+    "basisPoints": 7500
+  },
+  "retry": {
+    "enrollment": {
+      "mode": "disabled"
+    },
+    "recovery": {
+      "mode": "disabled"
+    }
+  },
+  "rollout": [
+    {
+      "action": "expand",
+      "at": "2027-01-01T00:00:00.000Z",
+      "stratum": "independent-wave",
+      "basisPoints": 10000
+    },
+    {
+      "action": "expand",
+      "at": "2027-01-01T00:00:00.000Z",
+      "stratum": "late-return",
+      "basisPoints": 10000
+    },
+    {
+      "action": "expand",
+      "at": "2027-01-01T00:00:00.000Z",
+      "stratum": "routine-wave",
+      "basisPoints": 2000
+    },
+    {
+      "action": "hold",
+      "at": "2027-01-02T00:00:00.000Z",
+      "stratum": "routine-wave",
+      "pausePrompts": true
+    }
+  ],
+  "defaultProfile": {
+    "id": "no-return",
+    "profile": {
+      "activity": {
+        "kind": "never"
+      },
+      "enrollment": {
+        "mode": "disabled"
+      },
+      "recovery": {
+        "mode": "disabled"
+      },
+      "independentDirectBps": 0,
+      "dependence": "explicitIndependentDraws"
+    }
+  },
+  "strata": [
+    {
+      "id": "routine-wave",
+      "priority": 3,
+      "selector": {
+        "criticality": "initial-wave"
+      },
+      "profile": {
+        "activity": {
+          "kind": "schedule",
+          "opportunities": [
+            "2027-01-01T12:00:00.000Z",
+            "2027-01-02T12:00:00.000Z"
+          ],
+          "returnBps": 10000
+        },
+        "enrollment": {
+          "mode": "enabled",
+          "compatibleBps": 10000,
+          "consentBps": 10000,
+          "createBps": 10000,
+          "commitBps": 10000,
+          "proveBps": 10000,
+          "proofDelaySeconds": 60,
+          "visibilityDelaySeconds": 0,
+          "coexistence": "assumedGuaranteed"
+        },
+        "recovery": {
+          "mode": "disabled"
+        },
+        "independentDirectBps": 0,
+        "dependence": "explicitIndependentDraws"
+      }
+    },
+    {
+      "id": "independent-wave",
+      "priority": 2,
+      "selector": {
+        "operationalGroup": "late-authority"
+      },
+      "profile": {
+        "activity": {
+          "kind": "oneOpportunity",
+          "opportunityAt": "2027-01-03T00:00:00.000Z",
+          "returnBps": 10000
+        },
+        "enrollment": {
+          "mode": "enabled",
+          "compatibleBps": 10000,
+          "consentBps": 10000,
+          "createBps": 10000,
+          "commitBps": 10000,
+          "proveBps": 10000,
+          "proofDelaySeconds": 60,
+          "visibilityDelaySeconds": 0,
+          "coexistence": "assumedGuaranteed"
+        },
+        "recovery": {
+          "mode": "disabled"
+        },
+        "independentDirectBps": 0,
+        "dependence": "explicitIndependentDraws"
+      }
+    },
+    {
+      "id": "late-return",
+      "priority": 1,
+      "selector": {
+        "cohort": "dormant"
+      },
+      "profile": {
+        "activity": {
+          "kind": "oneOpportunity",
+          "opportunityAt": "2027-01-03T00:00:00.000Z",
+          "returnBps": 10000
+        },
+        "enrollment": {
+          "mode": "enabled",
+          "compatibleBps": 10000,
+          "consentBps": 10000,
+          "createBps": 10000,
+          "commitBps": 10000,
+          "proveBps": 10000,
+          "proofDelaySeconds": 60,
+          "visibilityDelaySeconds": 0,
+          "coexistence": "assumedGuaranteed"
+        },
+        "recovery": {
+          "mode": "disabled"
+        },
+        "independentDirectBps": 0,
+        "dependence": "explicitIndependentDraws"
+      }
+    }
+  ],
+  "outages": [],
+  "granularity": {
+    "kind": "observations"
+  },
+  "limits": {
+    "maxAccounts": 32,
+    "maxPendingEventsPerAccount": 16,
+    "maxExecutedEvents": 2500,
+    "maxWallSeconds": 10,
+    "replicates": 1
+  }
+}

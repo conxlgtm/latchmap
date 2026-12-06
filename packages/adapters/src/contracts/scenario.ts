@@ -131,6 +131,10 @@ const strategy = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("no-change") }),
 ]);
+const rolloutContinuation = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("reviewed-schedule"), review: alias }),
+  z.strictObject({ kind: z.literal("counterfactual") }),
+]);
 const rollout = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("expand"),
@@ -149,6 +153,7 @@ const rollout = z.discriminatedUnion("action", [
     at: utc,
     stratum: alias,
     basisPoints,
+    continuation: rolloutContinuation,
   }),
 ]);
 const capacity = z.strictObject({

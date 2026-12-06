@@ -4,6 +4,7 @@ export const maxPopulationAccounts = 2_000_000;
 export const maxPopulationRows = 10_000_000;
 export const maxPopulationChildren = 4_096;
 export const maxPopulationTemplateAliasLength = 64;
+export const maxPopulationSessionCount = 1_000_000;
 
 type Truth = "yes" | "no" | "unknown";
 type KeyParameter = number | null | { readonly state: "not-applicable" };
@@ -22,6 +23,14 @@ export interface PopulationCredential {
   readonly userVerified: boolean | null;
   readonly phishingResistant: boolean | null;
   readonly independentAuthority?: boolean | null | undefined;
+  readonly authority?:
+    | {
+        readonly kind: "credential";
+        readonly credential: string;
+        readonly at: string;
+      }
+    | { readonly kind: "independent"; readonly at: string }
+    | undefined;
   readonly lastAssertion: string | null;
   readonly assurance: string | null;
 }
@@ -42,6 +51,14 @@ export interface PopulationMethod {
   readonly factors: readonly string[] | null;
 }
 
+export interface PopulationSession {
+  readonly id: string;
+  readonly authority: string | null;
+  readonly count: number;
+  readonly since: string | null;
+  readonly until: string | null;
+}
+
 export interface PopulationStratum {
   readonly id: string;
   readonly count: number;
@@ -50,6 +67,8 @@ export interface PopulationStratum {
   readonly device: string | null;
   readonly environment: string | null;
   readonly assurance: string;
+  readonly criticality?: string | null | undefined;
+  readonly operationalGroup?: string | null | undefined;
   readonly coverage: {
     readonly credentials: Coverage;
     readonly alternatives: Coverage;
@@ -57,6 +76,7 @@ export interface PopulationStratum {
   };
   readonly credentials: readonly PopulationCredential[];
   readonly methods: readonly PopulationMethod[];
+  readonly sessions?: readonly PopulationSession[] | undefined;
 }
 
 export interface PopulationDefinition {
@@ -94,6 +114,7 @@ export function populationSize(definition: PopulationDefinition) {
   let accounts = 0;
   let credentials = 0;
   let methods = 0;
+  let sessions = 0;
   let evidence = 0;
   let rows = 0;
   for (const [i, stratum] of definition.strata.entries()) {
@@ -107,7 +128,9 @@ export function populationSize(definition: PopulationDefinition) {
     }
     if (count > maxPopulationAccounts - accounts) limit("strata", i, "count");
     let witnesses = 0;
-    let children = stratum.credentials.length + stratum.methods.length;
+    const sessionRows = stratum.sessions?.length ?? 0;
+    let children =
+      stratum.credentials.length + stratum.methods.length + sessionRows;
     if (children > maxPopulationChildren) limit("strata", i);
     for (const credential of stratum.credentials) {
       witnesses += Number(credential.persisted === true);
@@ -116,6 +139,7 @@ export function populationSize(definition: PopulationDefinition) {
       witnesses += Number(credential.userVerified !== null);
       witnesses += Number(credential.phishingResistant !== null);
       witnesses += Number(credential.independentAuthority != null);
+      witnesses += Number(credential.authority?.kind === "independent");
     }
     for (const method of stratum.methods) {
       witnesses += Number(method.status === "approved");
@@ -134,6 +158,7 @@ export function populationSize(definition: PopulationDefinition) {
     accounts += count;
     credentials += count * stratum.credentials.length;
     methods += count * stratum.methods.length;
+    sessions += count * sessionRows;
     evidence += count * witnesses;
     rows += count * (1 + children);
   }
@@ -142,5 +167,5 @@ export function populationSize(definition: PopulationDefinition) {
       "accountTotal",
     ]);
   }
-  return { accounts, credentials, methods, evidence, rows };
+  return { accounts, credentials, methods, sessions, evidence, rows };
 }

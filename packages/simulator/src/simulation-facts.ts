@@ -1,5 +1,6 @@
 import {
   credentialPolicyKey,
+  credentialPolicyLineage,
   type AccountBundle,
   type Credential,
   type Evidence,
@@ -12,9 +13,9 @@ import {
   type CapabilityKey,
   type CapabilityPeer,
 } from "@latchmap/core/capabilities";
+import { policyInstant } from "@latchmap/core/policy-history";
 import type {
   PolicyAssurance,
-  PolicyLineage,
   PolicyKey,
   PolicySubject,
 } from "@latchmap/core/policy-types";
@@ -221,61 +222,11 @@ export function candidatePresent(
   return false;
 }
 
-function lineageFor(
-  row: Credential,
-  credentials: readonly Credential[],
-  evidence: ReadonlyMap<string, Evidence>,
-): PolicyLineage {
-  const scope = { rp: row.rp, account: row.account, subject: row.credential };
-  const links: PolicyLineage["links"][number][] = [];
-  let current = row;
-  while (current.authority?.kind === "credential") {
-    const origin = current.authority;
-    if (
-      origin.rp !== row.rp ||
-      origin.account !== row.account ||
-      origin.credential === row.credential ||
-      links.some((link) => link.subject === origin.credential)
-    )
-      return { ...scope, complete: false, links };
-    const ancestor = credentials.find(
-      (candidate) =>
-        candidate.credential === origin.credential &&
-        candidate.rp === row.rp &&
-        candidate.account === row.account,
-    );
-    links.push({
-      ...scope,
-      subject: origin.credential,
-      key: ancestor ? credentialPolicyKey(ancestor) : null,
-      at: origin.at,
-    });
-    if (!ancestor) return { ...scope, complete: false, links };
-    current = ancestor;
-  }
-  const origin = current.authority;
-  const proof =
-    origin?.kind === "independent" ? evidence.get(origin.evidence) : undefined;
-  const complete =
-    origin?.kind === "independent" &&
-    proof?.claim === "independent-authority" &&
-    (proof.class === "observed" || proof.class === "imported-account-fact") &&
-    proof.outcome === "positive" &&
-    proof.subject === current.credential &&
-    proof.account === row.account &&
-    proof.scope.rp === row.rp &&
-    typeof current.environment === "string" &&
-    proof.scope.environment === current.environment &&
-    current.alg !== null &&
-    proof.scope.alg === current.alg &&
-    proof.at === origin.at;
-  return { ...scope, complete, links };
-}
-
 function baselineRow(
   data: PopulationBundle,
   row: Credential,
   evidence: ReadonlyMap<string, Evidence>,
+  findCredential: (subject: string) => Credential | undefined,
   rows: readonly CapabilityEntry[],
   at: string,
 ): ReplacementCredential {
@@ -341,7 +292,13 @@ function baselineRow(
       approved: null,
       independent,
     },
-    authority: lineageFor(row, data.credentials, evidence),
+    authority: credentialPolicyLineage(
+      row,
+      findCredential,
+      evidence,
+      { now: policyInstant(at), mode: "modeled" },
+      key,
+    ),
   };
 }
 
@@ -361,9 +318,15 @@ export function makeAccount(
     account,
     credentials,
     methods,
-    sessions: [],
+    sessions: data.sessions,
     coverage: account.coverage,
   };
+  const baseline = credentials.some(
+    ({ authority }) => authority?.kind === "credential",
+  )
+    ? new Map(credentials.map((row) => [row.credential, row]))
+    : undefined;
+  const findCredential = (subject: string) => baseline?.get(subject);
   let state: ReplacementState = {
     rp: account.rp,
     account: account.account,
@@ -374,7 +337,7 @@ export function makeAccount(
     version: 0,
     requiredContexts: account.environment === null ? [] : [account.environment],
     credentials: credentials.map((row) =>
-      baselineRow(data, row, evidence, rows, asOf),
+      baselineRow(data, row, evidence, findCredential, rows, asOf),
     ),
     attempts: [],
     receipts: [],
@@ -388,7 +351,13 @@ export function makeAccount(
     claim: string,
     positive = true,
   ): string {
-    childBudget(credentials.length + methods.length + evidence.size + 1);
+    childBudget(
+      credentials.length +
+        methods.length +
+        evidence.size +
+        data.sessions.length +
+        1,
+    );
     let id: string;
     do id = `sim-e-${nextWitness++}`;
     while (evidence.has(id));
@@ -443,7 +412,13 @@ export function makeAccount(
     const environment = account.environment;
     const alg = candidate.key.alg;
     const proofScope = { rp: account.rp, environment, alg };
-    childBudget(credentials.length + methods.length + evidence.size + 2);
+    childBudget(
+      credentials.length +
+        methods.length +
+        evidence.size +
+        data.sessions.length +
+        2,
+    );
     credentials.push({
       rp: account.rp,
       account: account.account,
@@ -539,7 +514,13 @@ export function makeAccount(
       alg: { state: "not-applicable" },
     };
     const subject = "sim-direct";
-    childBudget(credentials.length + methods.length + evidence.size + 7);
+    childBudget(
+      credentials.length +
+        methods.length +
+        evidence.size +
+        data.sessions.length +
+        7,
+    );
     const ids = [
       "approve-method",
       "independent-method",

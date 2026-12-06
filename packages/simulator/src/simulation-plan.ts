@@ -12,7 +12,9 @@ import {
   type PopulationDefinition,
 } from "@latchmap/core/population";
 import { isCompiledPolicy } from "@latchmap/policy/compile";
+import { prepareCampaign } from "./campaign-authority.ts";
 import type { PopulationBundle } from "./generate.ts";
+import { prepareRollout } from "./rollout.ts";
 import {
   maxSimulationViews,
   observationPoints,
@@ -86,22 +88,21 @@ export function prepareSimulation(
   )
     throw new TypeError("SIMULATION_SCOPE_MISMATCH");
   if (
-    scenario.strategy.kind !== "opportunistic" &&
-    scenario.strategy.kind !== "no-change"
-  )
-    throw new TypeError("UNSUPPORTED_SIMULATION_STRATEGY");
-  if (
     scenario.outages.length ||
     scenario.capacity ||
     scenario.defaultProfile.profile.recovery.mode !== "disabled" ||
-    scenario.strata.some(
-      ({ selector, profile }) =>
-        selector.criticality !== undefined ||
-        selector.operationalGroup !== undefined ||
-        profile.recovery.mode !== "disabled",
-    )
+    scenario.strata.some(({ profile }) => profile.recovery.mode !== "disabled")
   )
     throw new TypeError("UNSUPPORTED_SIMULATION_PROFILE");
+  const campaign = prepareCampaign(scenario.strategy, policy);
+  const maxPoints =
+    Math.floor(maxSimulationViews / scenario.limits.replicates) -
+    (scenario.strategy.kind === "phased" ? scenario.rollout.length : 0);
+  if (maxPoints < 1) throw new RangeError("SIMULATION_VIEW_LIMIT");
+  const rollout = prepareRollout(scenario);
+  const waves = scenario.strategy.kind === "phased" ? rollout.waves : [];
+  if (input.traceAccount !== undefined && scenario.limits.replicates !== 1)
+    throw new RangeError("SIMULATION_TRACE_REPLICATE_REQUIRED");
   const { accounts } = populationSize(population);
   if (accounts > scenario.limits.maxAccounts)
     throw new RangeError("SIMULATION_ACCOUNT_LIMIT");
@@ -109,13 +110,15 @@ export function prepareSimulation(
     for (const { effective } of policy.document.revisions) yield effective;
     for (const { effective } of policy.document.incidents) yield effective;
   }
-  // Each fixed-shape view fits in 512 bytes at the account and row ceilings.
+  function* milestones() {
+    for (const wave of waves) yield wave.at;
+  }
+  // Budget observation and wave rows together across all replicates.
   const points = observationPoints(scenario, boundaries(), {
-    maxPoints: Math.floor(maxSimulationViews / scenario.limits.replicates),
+    maxPoints,
     checkpoint,
+    rolloutTimes: milestones(),
   });
-  if (input.traceAccount !== undefined && scenario.limits.replicates !== 1)
-    throw new RangeError("SIMULATION_TRACE_REPLICATE_REQUIRED");
   if (
     accounts >
     Math.floor(
@@ -133,38 +136,44 @@ export function prepareSimulation(
       view: modeledContext(policy, new Date(point.evaluateAtMs).toISOString()),
     });
   }
+  const byTime = new Map<number, number>();
+  for (const [index, point] of points.entries()) {
+    if (point.labels.includes("rollout-milestone"))
+      byTime.set(point.atMs, index);
+  }
+  const wavePositions = new Map(waves.map((wave, index) => [wave, index]));
   const capabilities = checkedCapabilities(input);
   return {
     input,
     observations,
     endMs: policyInstant(scenario.endExclusive),
-    mode: scenario.strategy.kind,
-    campaign:
-      scenario.strategy.kind === "opportunistic"
-        ? scenario.strategy.campaign
-        : null,
+    campaign,
+    rollout,
+    waves: waves.map((wave) => {
+      const observationIndex = byTime.get(wave.atMs);
+      if (observationIndex === undefined)
+        throw new TypeError("SIMULATION_ROLLOUT_OBSERVATION_MISSING");
+      return { ...wave, observationIndex };
+    }),
+    wavePositions,
     capabilitiesAt(atMs: number) {
       return (
         capabilities.findLast((snapshot) => snapshot.atMs <= atMs)?.rows ?? []
       );
     },
-    profileFor({ account }: PopulationBundle) {
+    profileFor({ account, operationalGroup }: PopulationBundle) {
       return (
         scenario.strata.find(
           ({ selector }) =>
             (selector.rp === undefined || selector.rp === account.rp) &&
             (selector.cohort === undefined ||
-              selector.cohort === account.cohort),
+              selector.cohort === account.cohort) &&
+            (selector.criticality === undefined ||
+              selector.criticality === account.criticality) &&
+            (selector.operationalGroup === undefined ||
+              selector.operationalGroup === operationalGroup),
         ) ?? scenario.defaultProfile
       );
-    },
-    rolloutFor(stratum: string, atMs: number) {
-      const step = scenario.rollout.findLast(
-        ({ stratum: id, at }) => id === stratum && policyInstant(at) <= atMs,
-      );
-      return step?.action === "expand" || step?.action === "resume"
-        ? step.basisPoints
-        : 0;
     },
   };
 }

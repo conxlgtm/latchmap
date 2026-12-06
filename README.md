@@ -42,6 +42,8 @@ pnpm --silent latchmap generate --population examples/population-small.json --ou
 
 Generation writes a new private file. It does not forecast sign-in outcomes.
 
+The [strategy examples](examples/strategies) and [model rules](docs/file-contracts.md#strategy-simulation) compare five strategies on one synthetic population. Strategy runs currently use the simulator workspace, not a general CLI command.
+
 ## Who uses it
 
 - **Offline analyst:** Compare the same accounts under both policies. Ask for K's recovery status and L's missing method records; do not count either as locked out.

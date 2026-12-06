@@ -18,8 +18,9 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 11A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `92a1672dc11eb9e05efb17f7e72cf8631f7bd988` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `66852bc2b88b115e6f248489e1db95cf6fe74d5e` | [Scenario and generation checks](#phase-12-scenario-files-and-synthetic-generation) |
 | 13 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276` | [Draw and replay checks](#phase-13-indexed-draws) |
-| 14 | In progress: ordinary replacement in virtual time | Implementing assistant | | |
-| 15 | | | | |
+| 14 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `090eb29ac5af03481a839a714e3113a340094bcf` | [Virtual-time checks](#phase-14-ordinary-replacement-in-virtual-time) |
+| 15 | In progress: strategy and incident comparisons | Implementing assistant | | |
+| 15A | Planned after Phase 15: coding-agent use in a clean consumer project | | | |
 | 16 | | | | |
 | 17 | | | | |
 | 18 | | | | |
@@ -246,3 +247,5 @@ The [Python oracle](../tools/reference-simulation-draws.py) and Node replay retu
 At `a034a8f8df7fe6812320482550fe4b46f35d1bdb`, the frozen checkout passed `pnpm check` (652 tests in 44 files), packed offline installation, and a network-denied model consumer. The early proof activated a stored pending path. A proof due at cutoff left the replacement pending and refused the source as proof authority.
 
 Two independent Sol Max reviews held five findings. Planning allocated observation grids before enforcing bounds or checking execution. Fixed bins could masquerade as UTC daily views. Projection could discard lineage, match source capability without exact key parameters, or overwrite an existing evidence ID.
+
+Correction revision `090eb29ac5af03481a839a714e3113a340094bcf` passed `pnpm check` (658 tests in 45 files) and packed offline installation in a frozen checkout. Both modeled timelines reproduced the earlier bytes with sockets denied and no network calls. A fresh Sol Max re-review closed all five findings. These tests do not observe an authenticator or authorize a retirement.

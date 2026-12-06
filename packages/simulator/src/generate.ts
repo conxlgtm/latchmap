@@ -3,6 +3,7 @@ import {
   type PopulationCredential,
   type PopulationDefinition,
   type PopulationMethod,
+  type PopulationSession,
   type PopulationStratum,
 } from "@latchmap/core/population";
 import type { Coverage } from "@latchmap/core/vocabulary";
@@ -15,8 +16,12 @@ type Account = Owner &
     "activity" | "assurance" | "coverage" | "environment" | "lastActivity"
   > & {
     cohort: string;
+    criticality?: string | null;
     deviceProfile: string | null;
   };
+type CredentialAuthority =
+  | (Owner & { kind: "credential"; credential: string; at: string })
+  | { kind: "independent"; evidence: string; at: string };
 type Credential = Owner &
   Omit<
     PopulationCredential,
@@ -25,10 +30,12 @@ type Credential = Owner &
     | "userVerified"
     | "phishingResistant"
     | "independentAuthority"
+    | "authority"
   > & {
     credential: string;
     evidence: string[];
     environment: string | null;
+    authority?: CredentialAuthority;
   };
 type Method = Owner &
   Omit<
@@ -39,6 +46,11 @@ type Method = Owner &
     evidence: string[];
     algorithms: number[] | null;
     factors: string[] | null;
+  };
+type Session = Owner &
+  Pick<PopulationSession, "authority" | "count" | "since" | "until"> & {
+    incidentExposure: "unknown";
+    evidence: string[];
   };
 type Claim =
   | "persist-credential"
@@ -79,13 +91,17 @@ export interface PopulationBundle {
   credentials: Credential[];
   methods: Method[];
   evidence: Evidence[];
+  sessions: Session[];
+  sessionsKnown: boolean;
+  operationalGroup: string | null;
 }
 
 export type PopulationRecord =
   | { table: "accounts"; row: Account }
   | { table: "credentials"; row: Credential }
   | { table: "methods"; row: Method }
-  | { table: "evidence"; row: Evidence };
+  | { table: "evidence"; row: Evidence }
+  | { table: "sessions"; row: Session };
 
 type Projection = PopulationRecord["table"] | "all";
 
@@ -106,7 +122,11 @@ export function populationSnapshot(definition: PopulationDefinition) {
   let methodComplete = false;
   let methodPartial = false;
   let methodUnknown = false;
-  for (const { coverage } of definition.strata) {
+  let sessionComplete = false;
+  let sessionUnknown = definition.strata.length === 0;
+  for (const { coverage, sessions } of definition.strata) {
+    sessionComplete ||= sessions !== undefined;
+    sessionUnknown ||= sessions === undefined;
     credentialComplete ||= coverage.credentials === "complete";
     credentialPartial ||= coverage.credentials === "partial";
     credentialUnknown ||= coverage.credentials === "unknown";
@@ -131,7 +151,7 @@ export function populationSnapshot(definition: PopulationDefinition) {
       ),
       methods: combinedCoverage(methodComplete, methodUnknown, methodPartial),
       evidence: "complete" as const,
-      sessions: "unknown" as const,
+      sessions: combinedCoverage(sessionComplete, sessionUnknown, false),
     },
     mappingRevision: "synthetic-1",
     aliasNamespace: definition.aliasNamespace,
@@ -140,6 +160,24 @@ export function populationSnapshot(definition: PopulationDefinition) {
 
 function byId(a: { readonly id: string }, b: { readonly id: string }) {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function compareNullable(a: string | null, b: string | null) {
+  if (a === b) return 0;
+  return a === null || (b !== null && a < b) ? -1 : 1;
+}
+
+function compareSessions(a: SessionPlan, b: SessionPlan) {
+  return (
+    compareNullable(a.authority, b.authority) ||
+    compareNullable(a.since, b.since) ||
+    compareNullable(a.until, b.until) ||
+    a.count - b.count
+  );
+}
+
+function credentialSuffix(index: number) {
+  return `-c${String(index).padStart(4, "0")}`;
 }
 
 // The length prefix keeps each stratum contiguous in ASCII order, including prefix IDs.
@@ -151,7 +189,11 @@ function stratumOrder(definition: PopulationDefinition) {
 
 type CredentialPlan = {
   suffix: string;
-  body: Omit<Credential, keyof Owner | "credential" | "evidence">;
+  body: Omit<Credential, keyof Owner | "credential" | "evidence" | "authority">;
+  authority:
+    | { kind: "credential"; suffix: string; at: string }
+    | { kind: "independent"; evidenceIndex: number; at: string }
+    | undefined;
   witnesses: Witness[];
 };
 type MethodPlan = {
@@ -160,7 +202,12 @@ type MethodPlan = {
   witnesses: Witness[];
 };
 
-type PathPlans = { credentials: CredentialPlan[]; methods: MethodPlan[] };
+type SessionPlan = Pick<Session, "authority" | "count" | "since" | "until">;
+type PathPlans = {
+  credentials: CredentialPlan[];
+  methods: MethodPlan[];
+  sessions: SessionPlan[];
+};
 
 function pathPlans(
   asOf: string,
@@ -195,8 +242,33 @@ function pathPlans(
   }
   const credentials: CredentialPlan[] = [];
   const methods: MethodPlan[] = [];
-  if (projection !== "accounts" && projection !== "methods") {
-    for (const [i, row] of group.credentials.toSorted(byId).entries()) {
+  const all = projection === "all";
+  const credentialRows = all || projection === "credentials";
+  const includeCredentials = credentialRows || projection === "evidence";
+  const sessionTemplates =
+    all || projection === "sessions" ? group.sessions : undefined;
+  const bindSessions = sessionTemplates?.some((row) => row.authority !== null);
+  const bindCredentials =
+    credentialRows &&
+    group.credentials.some((row) => row.authority?.kind === "credential");
+  const credentialTemplates =
+    includeCredentials || bindSessions ? group.credentials.toSorted(byId) : [];
+  let credentialIndices: Map<string, number> | undefined;
+  if (bindSessions || bindCredentials) {
+    credentialIndices = new Map();
+    for (const [i, { id }] of credentialTemplates.entries()) {
+      credentialIndices.set(id, i);
+    }
+  }
+  function boundSuffix(id: string) {
+    const index = credentialIndices?.get(id);
+    if (index === undefined) {
+      throw new Error("Unknown synthetic credential template");
+    }
+    return credentialSuffix(index);
+  }
+  if (includeCredentials) {
+    for (const [i, row] of credentialTemplates.entries()) {
       const witnesses: Witness[] = [];
       const { persistedAt } = row;
       if (persistedAt !== null) {
@@ -225,9 +297,33 @@ function pathPlans(
             artifactDigest: digest,
           });
       }
+      let authority: CredentialPlan["authority"];
+      const origin = row.authority;
+      if (origin?.kind === "independent") {
+        if (credentialRows) {
+          authority = {
+            kind: "independent",
+            evidenceIndex: witnesses.length,
+            at: origin.at,
+          };
+        }
+        witnesses.push({
+          claim: "independent-authority",
+          at: origin.at,
+          outcome: "positive",
+          artifactDigest: digest,
+        });
+      } else if (origin?.kind === "credential" && credentialRows) {
+        authority = {
+          kind: "credential",
+          suffix: boundSuffix(origin.credential),
+          at: origin.at,
+        };
+      }
       if (projection === "evidence" && witnesses.length === 0) continue;
       credentials.push({
-        suffix: `-c${String(i).padStart(4, "0")}`,
+        suffix: credentialSuffix(i),
+        authority,
         body: {
           alg: row.alg,
           keyType: row.keyType,
@@ -244,7 +340,7 @@ function pathPlans(
       });
     }
   }
-  if (projection !== "accounts" && projection !== "credentials") {
+  if (all || projection === "methods" || projection === "evidence") {
     for (const [i, row] of group.methods.toSorted(byId).entries()) {
       const witnesses: Witness[] = [];
       if (row.status === "approved") {
@@ -292,7 +388,16 @@ function pathPlans(
       });
     }
   }
-  return { credentials, methods };
+  const sessions =
+    sessionTemplates
+      ?.map(({ authority, count, since, until }) => ({
+        authority: authority === null ? null : boundSuffix(authority),
+        count,
+        since,
+        until,
+      }))
+      .sort(compareSessions) ?? [];
+  return { credentials, methods, sessions };
 }
 
 function* evidenceRows(
@@ -334,39 +439,52 @@ function* accountRecords(
 ): Generator<PopulationRecord, void> {
   const all = projection === "all";
   if (all || projection === "accounts") {
-    yield {
-      table: "accounts",
-      row: {
-        ...owner,
-        assurance: group.assurance,
-        coverage: { ...group.coverage },
-        cohort: group.id,
-        activity: group.activity,
-        deviceProfile: group.device,
-        environment: group.environment,
-        lastActivity: group.lastActivity,
-      },
+    const row: Account = {
+      ...owner,
+      assurance: group.assurance,
+      coverage: { ...group.coverage },
+      cohort: group.id,
+      activity: group.activity,
+      deviceProfile: group.device,
+      environment: group.environment,
+      lastActivity: group.lastActivity,
     };
+    if (group.criticality !== undefined) row.criticality = group.criticality;
+    yield { table: "accounts", row };
   }
   for (const plan of plans.credentials) {
     const credential = `${owner.account}${plan.suffix}`;
     if (all || projection === "credentials") {
       const { keyType, curve } = plan.body;
-      yield {
-        table: "credentials",
-        row: {
-          ...plan.body,
-          ...owner,
-          credential,
-          keyType:
-            typeof keyType === "object" && keyType !== null
-              ? { ...keyType }
-              : keyType,
-          curve:
-            typeof curve === "object" && curve !== null ? { ...curve } : curve,
-          evidence: plan.witnesses.map((_, i) => `e-${credential}-${i}`),
-        },
+      const row: Credential = {
+        ...plan.body,
+        ...owner,
+        credential,
+        keyType:
+          typeof keyType === "object" && keyType !== null
+            ? { ...keyType }
+            : keyType,
+        curve:
+          typeof curve === "object" && curve !== null ? { ...curve } : curve,
+        evidence: plan.witnesses.map((_, i) => `e-${credential}-${i}`),
       };
+      const { authority } = plan;
+      if (authority !== undefined) {
+        row.authority =
+          authority.kind === "credential"
+            ? {
+                ...owner,
+                kind: "credential",
+                credential: `${owner.account}${authority.suffix}`,
+                at: authority.at,
+              }
+            : {
+                kind: "independent",
+                evidence: `e-${credential}-${authority.evidenceIndex}`,
+                at: authority.at,
+              };
+      }
+      yield { table: "credentials", row };
     }
     if (all || projection === "evidence") {
       yield* evidenceRows(
@@ -404,6 +522,20 @@ function* accountRecords(
       );
     }
   }
+  for (const { authority, count, since, until } of plans.sessions) {
+    yield {
+      table: "sessions",
+      row: {
+        ...owner,
+        authority: authority === null ? null : `${owner.account}${authority}`,
+        count,
+        since,
+        until,
+        incidentExposure: "unknown",
+        evidence: [],
+      },
+    };
+  }
 }
 
 function* groups(
@@ -418,19 +550,27 @@ function* groups(
       projection !== "accounts" &&
       projection !== "all" &&
       !plans.credentials.length &&
-      !plans.methods.length
+      !plans.methods.length &&
+      !plans.sessions.length
     )
       continue;
-    const prefix = `a${String(group.id.length).padStart(2, "0")}-${group.id}-`;
-    for (let i = 0; i < group.count; i++) {
-      const account = `${prefix}${String(i).padStart(7, "0")}`;
-      yield accountRecords(
-        { rp: definition.rp, account },
-        group,
-        plans,
-        projection,
-      );
-    }
+    yield {
+      group,
+      rows: groupRecords(definition.rp, group, plans, projection),
+    };
+  }
+}
+
+function* groupRecords(
+  rp: string,
+  group: PopulationStratum,
+  plans: PathPlans,
+  projection: Projection,
+) {
+  const prefix = `a${String(group.id.length).padStart(2, "0")}-${group.id}-`;
+  for (let i = 0; i < group.count; i++) {
+    const account = `${prefix}${String(i).padStart(7, "0")}`;
+    yield accountRecords({ rp, account }, group, plans, projection);
   }
 }
 
@@ -450,23 +590,38 @@ export function generatePopulation(
   return bundles();
 
   function* bundles() {
-    for (const rows of groups(definition, strata, "all", populationDigest)) {
-      const first = rows.next();
-      if (first.done || first.value.table !== "accounts") {
-        throw new Error("Missing synthetic account row");
+    for (const { group, rows } of groups(
+      definition,
+      strata,
+      "all",
+      populationDigest,
+    )) {
+      for (const accountRows of rows) {
+        const first = accountRows.next();
+        if (first.done || first.value.table !== "accounts") {
+          throw new Error("Missing synthetic account row");
+        }
+        const bundle: PopulationBundle = {
+          account: first.value.row,
+          credentials: [],
+          methods: [],
+          evidence: [],
+          sessions: [],
+          sessionsKnown: group.sessions !== undefined,
+          operationalGroup: group.operationalGroup ?? null,
+        };
+        for (const record of accountRows) {
+          if (record.table === "credentials") {
+            bundle.credentials.push(record.row);
+          } else if (record.table === "methods")
+            bundle.methods.push(record.row);
+          else if (record.table === "evidence")
+            bundle.evidence.push(record.row);
+          else if (record.table === "sessions")
+            bundle.sessions.push(record.row);
+        }
+        yield bundle;
       }
-      const bundle: PopulationBundle = {
-        account: first.value.row,
-        credentials: [],
-        methods: [],
-        evidence: [],
-      };
-      for (const record of rows) {
-        if (record.table === "credentials") bundle.credentials.push(record.row);
-        else if (record.table === "methods") bundle.methods.push(record.row);
-        else if (record.table === "evidence") bundle.evidence.push(record.row);
-      }
-      yield bundle;
     }
   }
 }
@@ -485,9 +640,15 @@ export function populationRecords(
       "credentials",
       "methods",
       "evidence",
+      "sessions",
     ] as const) {
-      for (const rows of groups(definition, strata, table, populationDigest))
-        yield* rows;
+      for (const { rows } of groups(
+        definition,
+        strata,
+        table,
+        populationDigest,
+      ))
+        for (const accountRows of rows) yield* accountRows;
     }
   }
 }

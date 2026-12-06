@@ -1,7 +1,12 @@
+import { createHash } from "node:crypto";
+import { populationSize } from "@latchmap/core/population";
 import { expect, test } from "vitest";
 import example from "../../../examples/population-small.json" with { type: "json" };
 import oracle from "../../../examples/population-small-oracle.json" with { type: "json" };
-import { payloadDigest } from "../../adapters/src/contracts/canonical.ts";
+import {
+  canonicalInventoryLines,
+  payloadDigest,
+} from "../../adapters/src/contracts/canonical.ts";
 import { inventory } from "../../adapters/src/contracts/inventory.ts";
 import { population } from "../../adapters/src/contracts/population.ts";
 import {
@@ -12,6 +17,50 @@ import {
 
 const definition = population.parse(example);
 const digest = payloadDigest("population", definition);
+
+function lines(source: typeof definition, sourceDigest: string) {
+  return canonicalInventoryLines(
+    {
+      kind: "inventory",
+      schemaVersion: "1.0",
+      snapshot: populationSnapshot(source),
+    },
+    populationRecords(source, sourceDigest),
+  );
+}
+
+function decodeLines(lines: Iterable<string>) {
+  const [header, ...records] = lines;
+  if (!header) throw new Error("Missing inventory header");
+  const metadata: unknown = JSON.parse(header);
+  if (metadata === null || typeof metadata !== "object") {
+    throw new Error("Invalid inventory header");
+  }
+  const tables: Record<string, unknown[]> = {
+    accounts: [],
+    credentials: [],
+    methods: [],
+    evidence: [],
+    sessions: [],
+  };
+  for (const line of records) {
+    const record: unknown = JSON.parse(line);
+    if (
+      record === null ||
+      typeof record !== "object" ||
+      !("table" in record) ||
+      typeof record.table !== "string" ||
+      !Object.hasOwn(tables, record.table) ||
+      !("row" in record)
+    ) {
+      throw new Error("Invalid inventory record");
+    }
+    const rows = tables[record.table];
+    if (!rows) throw new Error("Invalid inventory table");
+    rows.push(record.row);
+  }
+  return inventory.parse({ ...metadata, ...tables });
+}
 
 function sampleStratum(id: string) {
   const value = example.strata.find((group) => group.id === id);
@@ -86,25 +135,20 @@ test("expands the synthetic population into the independently listed memberships
   });
 });
 
+test("omitted metadata preserves the accepted population digest and line bytes", () => {
+  expect(digest).toBe(
+    "52c6b770a6e14e4a759679090a881712af7d43618446f6d5f55f9baabef5e08c",
+  );
+  const hash = createHash("sha256");
+  for (const line of lines(definition, digest)) hash.update(line);
+  expect(hash.digest("hex")).toBe(
+    "11b8bc2082934562efabd4511ae47131167baefd25176f7e121062d418d7bf87",
+  );
+});
+
 test("streams in C2 table and key order, with scoped proof strictly after storage", () => {
   const records = [...populationRecords(definition, digest)];
-  const data = inventory.parse({
-    kind: "inventory",
-    schemaVersion: "1.0",
-    snapshot: populationSnapshot(definition),
-    accounts: records.flatMap(({ table, row }) =>
-      table === "accounts" ? [row] : [],
-    ),
-    credentials: records.flatMap(({ table, row }) =>
-      table === "credentials" ? [row] : [],
-    ),
-    methods: records.flatMap(({ table, row }) =>
-      table === "methods" ? [row] : [],
-    ),
-    evidence: records.flatMap(({ table, row }) =>
-      table === "evidence" ? [row] : [],
-    ),
-  });
+  const data = decodeLines(lines(definition, digest));
   expect(
     Object.fromEntries(
       Array.from(
@@ -123,6 +167,8 @@ test("streams in C2 table and key order, with scoped proof strictly after storag
         return `2:${row.account}:${row.method}`;
       case "evidence":
         return `3:${row.id}`;
+      case "sessions":
+        return `4:${row.account}`;
     }
   });
   expect(order).toEqual(order.toSorted());
@@ -211,6 +257,244 @@ test("an explicit empty universe emits no rows without inventing session coverag
   expect([
     ...populationRecords(empty, payloadDigest("population", empty)),
   ]).toEqual([]);
+});
+
+test("round-trips grouped sessions and separate enrollment and assertion evidence", () => {
+  const overlap = sampleStratum("target-overlap");
+  const [root, leaf] = overlap.credentials;
+  if (!root?.createdAt || !leaf?.createdAt) {
+    throw new Error("Missing dated example credentials");
+  }
+  const populated = {
+    ...overlap,
+    criticality: "critical",
+    operationalGroup: "blue",
+    credentials: [
+      {
+        ...root,
+        authority: { kind: "independent", at: root.createdAt },
+        independentAuthority: true,
+      },
+      {
+        ...leaf,
+        authority: {
+          kind: "credential",
+          credential: root.id,
+          at: leaf.createdAt,
+        },
+      },
+      { ...root, id: "z-assertion-only", independentAuthority: true },
+      {
+        ...root,
+        id: "zz-enrollment-only",
+        authority: { kind: "independent", at: root.createdAt },
+        persisted: null,
+        persistedAt: null,
+        usable: "unknown",
+        lastAssertion: null,
+        userVerified: null,
+        phishingResistant: null,
+      },
+    ],
+    sessions: [
+      {
+        id: "a-leaf",
+        authority: leaf.id,
+        count: 5,
+        since: leaf.createdAt,
+        until: "2027-01-02T00:00:00Z",
+      },
+      {
+        id: "b-unbound",
+        authority: null,
+        count: 2,
+        since: null,
+        until: null,
+      },
+      {
+        id: "z-root",
+        authority: root.id,
+        count: 1_000_000,
+        since: "2026-12-01T00:00:00Z",
+        until: null,
+      },
+    ],
+  };
+  const knownEmpty = {
+    ...sampleStratum("empty"),
+    criticality: null,
+    operationalGroup: null,
+    sessions: [],
+  };
+  const unknown = sampleStratum("dormant");
+  const source = population.parse({
+    ...example,
+    accountTotal: 4,
+    strata: [populated, knownEmpty, unknown],
+  });
+  const sourceDigest = payloadDigest("population", source);
+  const stream = [...lines(source, sourceDigest)];
+  const permuted = population.parse({
+    ...source,
+    strata: [
+      unknown,
+      knownEmpty,
+      {
+        ...populated,
+        credentials: populated.credentials.toReversed(),
+        sessions: populated.sessions.toReversed(),
+      },
+    ],
+  });
+  expect(payloadDigest("population", permuted)).toBe(sourceDigest);
+  expect([...lines(permuted, sourceDigest)]).toEqual(stream);
+
+  const data = decodeLines(stream);
+  expect(data.snapshot.coverage.sessions).toBe("partial");
+  const bundles = [...generatePopulation(source, sourceDigest)];
+  expect(
+    bundles.find(({ account }) => account.cohort === "dormant"),
+  ).toMatchObject({
+    sessions: [],
+    sessionsKnown: false,
+    operationalGroup: null,
+  });
+  const empty = bundles.find(({ account }) => account.cohort === "empty");
+  expect(empty).toMatchObject({
+    account: { criticality: null },
+    sessions: [],
+    sessionsKnown: true,
+    operationalGroup: null,
+  });
+  const modeled = bundles.filter(
+    ({ account }) => account.cohort === populated.id,
+  );
+  expect(
+    modeled.map(({ sessionsKnown, operationalGroup }) => [
+      sessionsKnown,
+      operationalGroup,
+    ]),
+  ).toEqual([
+    [true, "blue"],
+    [true, "blue"],
+  ]);
+  const owners = ["a14-target-overlap-0000000", "a14-target-overlap-0000001"];
+  expect(
+    data.accounts
+      .filter(({ criticality }) => criticality === "critical")
+      .map(({ account }) => account),
+  ).toEqual(owners);
+  expect(
+    data.accounts.find(({ cohort }) => cohort === "dormant"),
+  ).not.toHaveProperty("criticality");
+  expect(data.sessions).toEqual(
+    owners.flatMap((account) =>
+      [
+        { authority: null, count: 2, since: null, until: null },
+        {
+          authority: `${account}-c0000`,
+          count: 1_000_000,
+          since: "2026-12-01T00:00:00.000Z",
+          until: null,
+        },
+        {
+          authority: `${account}-c0001`,
+          count: 5,
+          since: "2026-12-31T23:57:00.000Z",
+          until: "2027-01-02T00:00:00.000Z",
+        },
+      ].map((session) => ({
+        ...session,
+        rp: "demo",
+        account,
+        incidentExposure: "unknown",
+        evidence: [],
+      })),
+    ),
+  );
+  expect(modeled.flatMap(({ sessions }) => sessions)).toEqual(data.sessions);
+  expect(populationSize(source)).toEqual({
+    accounts: data.accounts.length,
+    credentials: data.credentials.length,
+    methods: data.methods.length,
+    evidence: data.evidence.length,
+    sessions: data.sessions.length,
+    rows: stream.length - 1,
+  });
+  for (const account of owners) {
+    const origin = `${account}-c0000`;
+    const enrollment = `e-${origin}-6`;
+    expect(
+      data.credentials.find(({ credential }) => credential === origin),
+    ).toMatchObject({
+      authority: {
+        kind: "independent",
+        evidence: enrollment,
+        at: "2026-11-01T00:00:00.000Z",
+      },
+    });
+    expect(
+      data.evidence.filter(
+        ({ subject, claim }) =>
+          subject === origin && claim === "independent-authority",
+      ),
+    ).toMatchObject([
+      {
+        id: `e-${origin}-5`,
+        at: "2026-12-31T23:58:00.000Z",
+        outcome: "positive",
+      },
+      {
+        id: enrollment,
+        account,
+        at: "2026-11-01T00:00:00.000Z",
+        outcome: "positive",
+        source: "synthetic",
+        scope: { rp: "demo", alg: -7, environment: "synthetic-a" },
+        artifactDigest: sourceDigest,
+      },
+    ]);
+    expect(
+      data.credentials.find(
+        ({ credential }) => credential === `${account}-c0001`,
+      ),
+    ).toMatchObject({
+      authority: {
+        kind: "credential",
+        rp: "demo",
+        account,
+        credential: origin,
+        at: "2026-12-31T23:57:00.000Z",
+      },
+    });
+    expect(
+      data.credentials.find(
+        ({ credential }) => credential === `${account}-c0002`,
+      ),
+    ).not.toHaveProperty("authority");
+    const onlyEnrollment = `${account}-c0003`;
+    expect(
+      data.credentials.find(({ credential }) => credential === onlyEnrollment),
+    ).toMatchObject({
+      lastAssertion: null,
+      evidence: [`e-${onlyEnrollment}-0`],
+      authority: {
+        kind: "independent",
+        evidence: `e-${onlyEnrollment}-0`,
+        at: "2026-11-01T00:00:00.000Z",
+      },
+    });
+  }
+  const complete = population.parse({
+    ...example,
+    accountTotal: 3,
+    strata: [populated, knownEmpty],
+  });
+  expect(populationSnapshot(complete).coverage.sessions).toBe("complete");
+  expect(
+    decodeLines(lines(complete, payloadDigest("population", complete)))
+      .sessions,
+  ).toEqual(data.sessions);
 });
 
 test("a known last-activity instant cannot precede the same account's successful assertion", () => {

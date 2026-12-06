@@ -18,7 +18,10 @@ export type {
   Method,
 } from "./inventory-input.ts";
 export type { AssessmentContext, PathEvaluation } from "./path-status.ts";
-export { keyFor as credentialPolicyKey } from "./path-status.ts";
+export {
+  credentialLineage as credentialPolicyLineage,
+  keyFor as credentialPolicyKey,
+} from "./path-status.ts";
 
 export type AccountAccess = Omit<
   AccountExplanation["current"],

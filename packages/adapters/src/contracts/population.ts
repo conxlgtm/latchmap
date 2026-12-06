@@ -1,4 +1,5 @@
 import {
+  maxPopulationSessionCount,
   maxPopulationTemplateAliasLength,
   PopulationSizeError,
   populationSize,
@@ -50,6 +51,16 @@ const credential = z.strictObject({
   userVerified: z.boolean().nullable(),
   phishingResistant: z.boolean().nullable(),
   independentAuthority: z.boolean().nullish(),
+  authority: z
+    .discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("credential"),
+        credential: templateAlias,
+        at: utc,
+      }),
+      z.strictObject({ kind: z.literal("independent"), at: utc }),
+    ])
+    .optional(),
   assurance: alias.nullable(),
 });
 const method = z.strictObject({
@@ -67,6 +78,13 @@ const method = z.strictObject({
   algorithms: setOf(algId, (a, b) => a - b).nullable(),
   factors: setOf(alias, compareAliases).nullable(),
 });
+const session = z.strictObject({
+  id: templateAlias,
+  authority: templateAlias.nullable(),
+  count: count.min(1).max(maxPopulationSessionCount),
+  since: utc.nullable(),
+  until: utc.nullable(),
+});
 const stratum = z.strictObject({
   id: templateAlias,
   count: count.min(1),
@@ -75,6 +93,8 @@ const stratum = z.strictObject({
   device: alias.nullable(),
   environment: alias.nullable(),
   assurance: alias,
+  criticality: alias.nullish(),
+  operationalGroup: alias.nullish(),
   coverage: z.strictObject({
     credentials: coverage,
     alternatives: coverage,
@@ -82,10 +102,141 @@ const stratum = z.strictObject({
   }),
   credentials: z.array(credential),
   methods: z.array(method),
+  sessions: z
+    .array(session)
+    .optional()
+    .describe("Complete grouped session inventory. Omit if unknown."),
 });
 
 function byId(a: { id: string }, b: { id: string }) {
   return compareAliases(a.id, b.id);
+}
+
+type Issue = (code: ContractCode, ...path: (string | number)[]) => void;
+type Credential = z.output<typeof credential>;
+
+function uniqueIds<T extends { id: string }>(
+  items: readonly T[],
+  code: ContractCode,
+  issue: Issue,
+  ...path: (string | number)[]
+) {
+  const seen = new Map<string, T>();
+  for (const [i, item] of items.entries()) {
+    if (seen.has(item.id)) issue(code, ...path, i, "id");
+    else seen.set(item.id, item);
+  }
+  return seen;
+}
+
+function checkAuthority(
+  rows: readonly Credential[],
+  credentials: ReadonlyMap<string, Credential>,
+  asOf: string,
+  issue: Issue,
+  stratumIndex: number,
+) {
+  let parents: Map<string, { origin: string; index: number }> | undefined;
+  function invalid(code: ContractCode, index: number, field?: string) {
+    const path = ["strata", stratumIndex, "credentials", index, "authority"];
+    if (field !== undefined) path.push(field);
+    issue(code, ...path);
+  }
+  for (const [i, row] of rows.entries()) {
+    const { authority, createdAt, independentAuthority } = row;
+    if (authority === undefined) continue;
+    if (createdAt === null || authority.at > createdAt || authority.at > asOf) {
+      invalid("INVALID_CHRONOLOGY", i, "at");
+    }
+    if (authority.kind === "independent") {
+      if (independentAuthority === false) invalid("INVALID_AUTHORITY", i);
+    } else {
+      if (independentAuthority === true) invalid("INVALID_AUTHORITY", i);
+      const origin = credentials.get(authority.credential);
+      if (!origin || origin.id === row.id) {
+        invalid("INVALID_AUTHORITY", i, "credential");
+      } else {
+        if (origin.createdAt !== null && origin.createdAt > authority.at) {
+          invalid("INVALID_CHRONOLOGY", i, "at");
+        }
+        parents ??= new Map();
+        parents.set(row.id, { origin: origin.id, index: i });
+      }
+    }
+  }
+  if (!parents) return;
+  const visited = new Map<string, string>();
+  for (const start of parents.keys()) {
+    let current = start;
+    while (!visited.has(current)) {
+      visited.set(current, start);
+      const edge = parents.get(current);
+      if (edge === undefined) break;
+      if (visited.get(edge.origin) === start) {
+        invalid("AUTHORITY_CYCLE", edge.index, "credential");
+        break;
+      }
+      current = edge.origin;
+    }
+  }
+}
+
+function checkSessions(
+  rows: readonly z.output<typeof session>[],
+  credentials: ReadonlyMap<string, Credential>,
+  asOf: string,
+  issue: Issue,
+  stratumIndex: number,
+) {
+  uniqueIds(
+    rows,
+    "DUPLICATE_REFERENCE",
+    issue,
+    "strata",
+    stratumIndex,
+    "sessions",
+  );
+  for (const [i, { authority, since, until }] of rows.entries()) {
+    const origin = authority === null ? undefined : credentials.get(authority);
+    const earliest = origin?.createdAt ?? null;
+    if (authority !== null && origin === undefined) {
+      issue(
+        "INVALID_AUTHORITY",
+        "strata",
+        stratumIndex,
+        "sessions",
+        i,
+        "authority",
+      );
+    }
+    if (
+      since !== null &&
+      (since > asOf || (earliest !== null && since < earliest))
+    ) {
+      issue(
+        "INVALID_CHRONOLOGY",
+        "strata",
+        stratumIndex,
+        "sessions",
+        i,
+        "since",
+      );
+    }
+    if (
+      until !== null &&
+      ((since !== null && until <= since) ||
+        (earliest !== null && until <= earliest))
+    ) {
+      issue(
+        "INVALID_CHRONOLOGY",
+        "strata",
+        stratumIndex,
+        "sessions",
+        i,
+        "until",
+      );
+    }
+  }
 }
 
 export const population = z
@@ -117,30 +268,31 @@ export const population = z
       return;
     }
 
-    function uniqueIds(
-      items: readonly { id: string }[],
-      code: ContractCode,
-      ...path: (string | number)[]
-    ) {
-      const seen = new Set<string>();
-      for (const [i, { id }] of items.entries()) {
-        if (seen.has(id)) issue(code, ...path, i, "id");
-        seen.add(id);
-      }
-    }
-    uniqueIds(definition.strata, "DUPLICATE_STRATUM", "strata");
+    uniqueIds(definition.strata, "DUPLICATE_STRATUM", issue, "strata");
     for (const [i, group] of definition.strata.entries()) {
       if (group.lastActivity !== null && group.lastActivity > definition.asOf) {
         issue("INVALID_CHRONOLOGY", "strata", i, "lastActivity");
       }
-      uniqueIds(
+      const credentials = uniqueIds(
         group.credentials,
         "DUPLICATE_CREDENTIAL",
+        issue,
         "strata",
         i,
         "credentials",
       );
-      uniqueIds(group.methods, "DUPLICATE_METHOD", "strata", i, "methods");
+      uniqueIds(
+        group.methods,
+        "DUPLICATE_METHOD",
+        issue,
+        "strata",
+        i,
+        "methods",
+      );
+      checkAuthority(group.credentials, credentials, definition.asOf, issue, i);
+      if (group.sessions !== undefined) {
+        checkSessions(group.sessions, credentials, definition.asOf, issue, i);
+      }
       for (const [j, row] of group.credentials.entries()) {
         const { createdAt, lastAssertion } = row;
         if (createdAt !== null && createdAt > definition.asOf) {
@@ -263,6 +415,7 @@ export const population = z
     for (const group of definition.strata) {
       group.credentials.sort(byId);
       group.methods.sort(byId);
+      group.sessions?.sort(byId);
     }
     definition.strata.sort(byId);
     return definition;
