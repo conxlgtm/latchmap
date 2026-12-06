@@ -27,6 +27,20 @@ type Result<T> = { readonly value: T } | { readonly reason: Issue };
 const unsupported = { reason: "unsupported-syntax" } as const;
 const dynamic = { reason: "dynamic-value" } as const;
 
+interface ParsedSource extends ts.SourceFile {
+  readonly parseDiagnostics: readonly ts.Diagnostic[];
+  readonly bindDiagnostics: readonly ts.Diagnostic[];
+}
+
+// Use the pinned compiler's diagnostics for one in-memory file. No Program,
+// host, import resolution, or type checking is needed.
+const compiler = ts as Omit<typeof ts, "createSourceFile"> & {
+  createSourceFile(
+    ...args: Parameters<typeof ts.createSourceFile>
+  ): ParsedSource;
+  bindSourceFile(file: ParsedSource, options: ts.CompilerOptions): void;
+};
+
 interface Binding {
   readonly kind: "local" | "import" | "alias" | "namespace" | "ambiguous";
   readonly pattern?: ConfigPattern | undefined;
@@ -209,13 +223,6 @@ interface Site {
 
 function callSite(target: ts.Expression, scope: Scope): Site | undefined {
   const expression = unwrap(target);
-  if (
-    ts.isBinaryExpression(expression) &&
-    expression.operatorToken.kind === ts.SyntaxKind.CommaToken
-  ) {
-    const last = callSite(expression.right, scope);
-    return last && { pattern: last.pattern, kind: "unsupported" };
-  }
   if (ts.isIdentifier(expression)) {
     const binding = lookup(scope, expression.text);
     const pattern = binding?.pattern ?? configPattern(expression.text);
@@ -231,14 +238,6 @@ function callSite(target: ts.Expression, scope: Scope): Site | undefined {
   if (!access) return undefined;
   const pattern = access.name && configPattern(access.name);
   if (pattern) return { pattern, kind: "unsupported" };
-  if (
-    access.name === "bind" ||
-    access.name === "call" ||
-    access.name === "apply"
-  ) {
-    const bound = callSite(access.base, scope);
-    return bound && { pattern: bound.pattern, kind: "unsupported" };
-  }
   if (access.name !== "create") return undefined;
   const receiver = unwrap(access.base);
   const credentials = member(receiver);
@@ -270,6 +269,38 @@ function callSite(target: ts.Expression, scope: Scope): Site | undefined {
     pattern: "webauthn-offers",
     kind: direct ? "browser" : "unsupported",
   };
+}
+
+function forEachCallSite(
+  target: ts.Expression,
+  scope: Scope,
+  charge: () => void,
+  alias: boolean,
+  report: (pattern: ConfigPattern, kind: Site["kind"]) => void,
+): boolean {
+  let seen = 0;
+  function visit(node: ts.Expression, indirect: boolean): void {
+    charge();
+    const expr = unwrap(node);
+    if (alias && (ts.isCallExpression(expr) || ts.isNewExpression(expr)))
+      return;
+    if (ts.isFunctionLike(expr) || ts.isClassLike(expr)) return;
+    const site = callSite(node, scope);
+    if (site) {
+      const bit = site.pattern === "webauthn-offers" ? 1 : 2;
+      if ((seen & bit) === 0) {
+        seen |= bit;
+        report(site.pattern, indirect ? "unsupported" : site.kind);
+      }
+      return;
+    }
+    // A known API within an indirect callee is a gap, not a literal match.
+    ts.forEachChild(expr, (child) => {
+      if (ts.isExpression(child)) visit(child, true);
+    });
+  }
+  visit(target, false);
+  return seen !== 0;
 }
 
 function properties(
@@ -495,10 +526,10 @@ function readGuards(
   return [...matched.values()];
 }
 
-function parse(input: SourceScanInput): ts.SourceFile {
+function parse(input: SourceScanInput): ParsedSource {
   const js = input.language === "javascript";
   try {
-    return ts.createSourceFile(
+    return compiler.createSourceFile(
       js
         ? input.jsx
           ? "source.jsx"
@@ -534,18 +565,13 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
   const file = parse(input);
   const span = sourceSpans(input.text);
   const nodeSpan = (node: ts.Node) => span(node.getStart(file), node.end);
-  // The pinned compiler exposes parser diagnostics at runtime, not in SourceFile's type.
-  const { parseDiagnostics } = file as ts.SourceFile & {
-    readonly parseDiagnostics: readonly ts.Diagnostic[];
-  };
-  const first = parseDiagnostics[0];
   function invalidSource(safeSpan: SourceGap["span"]): SourceScan {
     for (const pattern of patterns)
       gaps.push({ pattern, reason: "parse-error", span: safeSpan });
     return { observations, gaps };
   }
-  if (first) {
-    const { start, length } = first;
+  function diagnosticSpan(diagnostic: ts.Diagnostic) {
+    const { start, length } = diagnostic;
     const safeSpan =
       start !== undefined &&
       length !== undefined &&
@@ -554,8 +580,10 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       start + length <= input.text.length
         ? span(start, start + length)
         : null;
-    return invalidSource(safeSpan);
+    return safeSpan;
   }
+  const syntax = file.parseDiagnostics[0];
+  if (syntax) return invalidSource(diagnosticSpan(syntax));
 
   const fields = new Map<string, IdentifierField | null>();
   if (patterns.has("length-guard")) {
@@ -640,10 +668,27 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       if (expression)
         candidates.push({ kind: "alias", node: expression, scope });
     }
-    ts.forEachChild(node, (child) => visit(child, scope, depth + 1, node));
+    ts.forEachChild(node, (child) => {
+      // A computed method key evaluates outside its parameter scope.
+      const enclosing =
+        ts.isComputedPropertyName(child) && ts.isFunctionLike(node)
+          ? outer
+          : scope;
+      visit(child, enclosing, depth + 1, node);
+    });
   }
   visit(file, root, 0);
   if (misplacedImport) return invalidSource(nodeSpan(misplacedImport));
+  try {
+    compiler.bindSourceFile(file, { target: ts.ScriptTarget.Latest });
+  } catch (error) {
+    if (error instanceof RangeError) throw new SourceScanLimit();
+    throw error;
+  }
+  const bindError = file.bindDiagnostics.find(
+    ({ category }) => category === ts.DiagnosticCategory.Error,
+  );
+  if (bindError) return invalidSource(diagnosticSpan(bindError));
 
   function reserve(): void {
     if (gaps.length + observations.length >= maxResults)
@@ -684,17 +729,51 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
         guards.push(guard);
       }
     } else if (kind === "alias") {
-      const site = callSite(node, scope);
-      if (site && patterns.has(site.pattern))
-        gap(site.pattern, "unsupported-syntax", node);
-      else if (
+      const classified = forEachCallSite(
+        node,
+        scope,
+        charge,
+        true,
+        (pattern) => {
+          if (patterns.has(pattern)) gap(pattern, "unsupported-syntax", node);
+        },
+      );
+      if (
+        !classified &&
         ts.isIdentifier(node) &&
         lookup(scope, node.text)?.kind === "namespace"
       )
         unsupportedPackage(node);
     } else {
-      const site = callSite(node.expression, scope);
-      if (!site) {
+      const classified = forEachCallSite(
+        node.expression,
+        scope,
+        charge,
+        false,
+        (pattern, target) => {
+          if (!patterns.has(pattern)) return;
+          const result =
+            target === "unsupported"
+              ? unsupported
+              : configuration(node, target, file);
+          if (!result) return;
+          if ("reason" in result) gap(pattern, result.reason, node);
+          else {
+            reserve();
+            observations.push({
+              kind: "configuration",
+              pattern,
+              key:
+                pattern === "webauthn-offers"
+                  ? "registration-offers"
+                  : "registration-allowlist",
+              value: result.value,
+              span: nodeSpan(node),
+            });
+          }
+        },
+      );
+      if (!classified) {
         const [specifier] = node.arguments;
         if (
           specifier &&
@@ -706,27 +785,6 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
         ) {
           unsupportedPackage(node);
         }
-        continue;
-      }
-      if (!patterns.has(site.pattern)) continue;
-      const result =
-        site.kind === "unsupported"
-          ? unsupported
-          : configuration(node, site.kind, file);
-      if (!result) continue;
-      if ("reason" in result) gap(site.pattern, result.reason, node);
-      else {
-        reserve();
-        observations.push({
-          kind: "configuration",
-          pattern: site.pattern,
-          key:
-            site.pattern === "webauthn-offers"
-              ? "registration-offers"
-              : "registration-allowlist",
-          value: result.value,
-          span: nodeSpan(node),
-        });
       }
     }
   }

@@ -235,6 +235,22 @@ if (enabled) {
   ).toEqual(Array.from({ length: 3 }, () => ["parse-error", 4]));
 });
 
+test("duplicate lexical declarations invalidate JS configuration evidence", () => {
+  const result = scan(
+    `${serverImport}
+let label = "first";
+let label = "second";
+generateRegistrationOptions(${options});`,
+    { language: "javascript" },
+  );
+  expect(result.observations).toEqual([]);
+  expect(result.gaps.map(({ reason }) => reason)).toEqual([
+    "parse-error",
+    "parse-error",
+    "parse-error",
+  ]);
+});
+
 test("does not resolve the browser global inside a merged namespace", () => {
   const browser =
     "navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7}]}});";
@@ -266,6 +282,22 @@ function inspect(value = (() => { if (credential.byteLength > 16) throw 0; })())
   ]);
 });
 
+test("evaluates a computed method name outside the method's parameter scope", () => {
+  const result = scan(`const credential = outer;
+const methods = {
+  [(() => { if (credential.byteLength > 16) throw 0; return "check"; })()](credential) {
+    if (credential.byteLength > 32) throw 0;
+  }
+};`);
+  expect(result.observations).toEqual([]);
+  expect(
+    result.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+  ).toEqual([
+    ["unbound-field", 3],
+    ["unbound-field", 4],
+  ]);
+});
+
 test("a comma-wrapped verifier call is uncovered", () => {
   const result = scan(
     `${serverImport}\n(0, verifyRegistrationResponse)(${options});`,
@@ -277,6 +309,17 @@ test("a comma-wrapped verifier call is uncovered", () => {
       reason: "unsupported-syntax",
       span: { startLine: 2 },
     },
+  ]);
+});
+
+test("each recognized API in a conditional callee stays uncovered", () => {
+  const result = scan(
+    `${serverImport}\n(enabled ? verifyRegistrationResponse : generateRegistrationOptions)(${options});`,
+  );
+  expect(result.observations).toEqual([]);
+  expect(result.gaps.map(({ pattern, reason }) => [pattern, reason])).toEqual([
+    ["verifier-allowlist", "unsupported-syntax"],
+    ["webauthn-offers", "unsupported-syntax"],
   ]);
 });
 

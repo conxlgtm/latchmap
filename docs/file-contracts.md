@@ -233,6 +233,8 @@ latchmap audit --environment "$EXAMPLES/audit-environment.json" \
 
 Inspection covers direct WebAuthn option literals, known verifier allowlists, mapped literal length guards, and mapped PostgreSQL `varchar` or `character varying` declarations. The manifest's `fields` bind an identifier or table column to a component operation, representation, encoding and unit. For JS and TS, bind `byteLength` to bytes or `length` to base64url characters. Omitting `patterns` selects the applicable named patterns. Computed values, merged namespaces and unsupported forms stay uncovered. Selected migrations that can change the same column do not establish an applied order, even when only one file maps the column. Unselected or unsupported migrations can also affect the schema. Use observed facts for runtime values and deployed limits.
 
+The JS and TS inspection checks syntax and lexical bindings. It does not type-check a project. The SQL inspection does not validate arbitrary SQL. When a selected statement can change schema outside a known table, the inspector withholds the file's column limits.
+
 Each selected receipt includes a digest, byte count and statuses for its named patterns: `matched`, `no-match`, or `uncovered`. Match evidence uses the declared file alias and one-based line and column spans. The end is exclusive; columns count UTF-16 code units. Receipts do not contain host paths, source snippets, or selector names. A negative scan clears only the named pattern in that file. A source-declared limit can flag a concern; it does not prove the deployed limit or clear capacity.
 
 ### Size limits

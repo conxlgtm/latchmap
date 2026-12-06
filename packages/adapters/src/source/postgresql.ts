@@ -400,6 +400,7 @@ const createTableSuffixes = [
 function simpleConstraints(
   cursor: Cursor,
 ): "parse-error" | "unsupported-syntax" | undefined {
+  let hasDefault = false;
   while (cursor.token) {
     if (cursor.takeWord("not")) {
       if (!cursor.takeWord("null")) return "parse-error";
@@ -408,6 +409,8 @@ function simpleConstraints(
     } else if (cursor.takeWord("null") || cursor.takeWord("unique")) {
       continue;
     } else if (cursor.takeWord("default")) {
+      if (hasDefault) return "parse-error";
+      hasDefault = true;
       const arg = cursor.token;
       if (!arg) return "parse-error";
       if (
@@ -485,7 +488,7 @@ function parseStatement(
     reason: "unsupported-syntax" | "parse-error" | "dynamic-value",
   ) => ({
     reason,
-    changes: reason === "parse-error" ? [] : [blocker(target)],
+    changes: [blocker(target)],
   });
   if (drop) {
     const changes = [blocker(target)];
@@ -498,7 +501,6 @@ function parseStatement(
     if (cursor.token) return uncertain("parse-error");
     return { changes, ...unsupported };
   }
-  if (special) return uncertain("unsupported-syntax");
   if (alter && cursor.takeWord("rename")) {
     if (cursor.takeWord("to")) {
       const table = cursor.takeName();
@@ -534,6 +536,7 @@ function parseStatement(
       ...unsupported,
     };
   }
+  if (special) return uncertain("unsupported-syntax");
 
   let end = tokens.length;
   let depth = 0;
@@ -674,6 +677,7 @@ export function inspectPostgres(
   }
   const observations: SourceObservation[] = [];
   const gaps: SourceGap[] = [];
+  let unscoped = false;
   function addGap(reason: Reason, range: Range): void {
     if (gaps.length + observations.length >= outputLimit)
       throw new SourceScanLimit();
@@ -688,8 +692,10 @@ export function inspectPostgres(
       const result = parseStatement(tokens, first, last);
       if (result.reason)
         addGap(result.reason, { start: first.start, end: last.end });
-      if (result.reason && result.changes.length === 0)
+      if (result.reason && result.changes.length === 0) {
+        unscoped = true;
         onMutation?.(null, null);
+      }
       for (const change of result.changes) {
         onMutation?.(change.relation, change.column);
         let bound = false;
@@ -737,7 +743,7 @@ export function inspectPostgres(
   for (const binding of bindings) {
     const change = binding.change;
     if (!change) continue;
-    if (binding.matches > 1) {
+    if (unscoped || binding.matches > 1) {
       addGap("ambiguous-order", change);
     } else if ("reason" in change.width) {
       addGap(change.width.reason, change);

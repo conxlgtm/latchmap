@@ -101,14 +101,12 @@ test("ignores DDL in comments, literals, dollar blocks, and nested statements", 
 /* /* comment */ CREATE TABLE records (payload varchar(2)); */
 SELECT 'embedded ''; ALTER TABLE records ALTER payload TYPE varchar(3);';
 SELECT E'escaped \'; ALTER TABLE records ALTER payload TYPE varchar(4);';
-DO $tag$ BEGIN EXECUTE $$CREATE TABLE records (payload varchar(5));$$; END $tag$;
+SELECT $tag$ BEGIN EXECUTE $$CREATE TABLE records (payload varchar(5));$$; END $tag$;
 CREATE RULE r AS ON INSERT TO other DO ALSO (SELECT 'irrelevant;'; SELECT 1);
 CREATE TABLE records (unused text DEFAULT E'literal \';', payload varchar(6));`;
   const result = inspect(text);
   expect(result.observations).toMatchObject([{ limit: 6 }]);
-  expect(result.gaps).toMatchObject([
-    { reason: "unsupported-syntax", span: { startLine: 6 } },
-  ]);
+  expect(result.gaps).toEqual([]);
 });
 
 test.each([
@@ -176,6 +174,26 @@ test.each([
   );
 });
 
+test.each([
+  "ALTER TABLE IF EXISTS app.previous RENAME TO records;",
+  "ALTER TABLE IF EXISTS previous.records SET SCHEMA app;",
+  "DROP SCHEMA app CASCADE;",
+  "DO $$ BEGIN NULL; END $$;",
+])(
+  "does not establish a destination width when the selected SQL includes %s",
+  (statement) => {
+    const result = inspect(
+      `CREATE TABLE app.records (payload varchar(64)); ${statement}`,
+      [{ ...column, schema: "app" }],
+    );
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([
+      { reason: "unsupported-syntax" },
+      { reason: "ambiguous-order" },
+    ]);
+  },
+);
+
 test("does not use either width when one ALTER statement changes the same column twice", () => {
   const result = inspect(
     "ALTER TABLE records ALTER payload TYPE varchar(64), ALTER payload TYPE varchar(32);",
@@ -218,6 +236,7 @@ test.each([
   "CREATE TABLE broken (x varchar(32),);",
   "CREATE TABLE broken (x varchar(32), x text);",
   "CREATE TABLE broken (x varchar(32) NOT);",
+  "CREATE TABLE broken (x varchar(32) DEFAULT 'a' DEFAULT 'b');",
   "CREATE TABLE broken (x varchar(), y text);",
   "CREATE TABLE broken (x varchar(32) y text);",
 ])("discards the entire malformed statement %s", (broken) => {
