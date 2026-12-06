@@ -42,7 +42,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 34 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e963b15c54ace62bda4f143f66c8b323c66d1d3d` | [PostgreSQL storage](#phase-34-postgresql-storage) |
 | 35 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `750971a6f307426004de46d6164a280cba01b461` | [Lab authority](#phase-35-lab-authority) |
 | 36 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `253af9a2aa99b625e93e2e4d89d2a316f65bf55f` | [Conventional WebAuthn](#phase-36-conventional-webauthn) |
-| 37 | | | | |
+| 37 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e97a33e42516b4c5b7aaa84664c8db05c5ca8898` | [Ordinary replacement](#phase-37-ordinary-replacement) |
 | 38 | | | | |
 | 39 | | | | |
 | 40 | | | | |
@@ -727,3 +727,15 @@ On `750971a6f307426004de46d6164a280cba01b461`, `pnpm check` (1,315 tests in 85 f
 On `253af9a2aa99b625e93e2e4d89d2a316f65bf55f`, `pnpm check` (1,316 tests in 86 files), `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The lab used PostgreSQL 17.12. The offline CLI tarball still matched Phase 32. The browser and database runs were disposed.
 
 A fresh independent Sol Max reviewer approved the phase. The reviewer noted that a browser with cleared cookies cannot prove rejection of a previously issued token. A separate probe sent the pre-logout credential-session token on the same revision and observed refusal. Registration used attestation `none`, which supplies no attestation signature. The virtual, software and encoding checks establish no physical-device, provider, production or replacement capability.
+
+## Phase 37 ordinary replacement
+
+| Lane | Observed result |
+| --- | --- |
+| Signed software, PostgreSQL 17.12 | An original-only account stayed held. Failure at the two-minute observation boundary withdrew earlier coexistence evidence. A fresh observation allowed consented creation on the same account with the same handle and the original in the exclusion list. Cancel left the original active. A discarded registration reply left one pending passkey. The pending passkey could not sign in, and the original could not prove the replacement. |
+| Separate proof and retirement | Both passkeys remained active after proof. Only a fresh sign-in with the proved replacement allowed retirement review. Expired proof blocked retirement even after that sign-in. A successful retest restored eligibility. Explicit retirement invalidated the original path and its session. A new sign-in with the replacement succeeded. |
+| Chromium 158.0.8127.36, two virtual CTAP2 authenticators | At 390 px, **Do this later** sent no creation request. The actual management page showed consent, pending proof and explicit retirement. A canceled retest did not claim success. A lost HTTP 200 reply recovered from the matching saved receipt. A stale screen with another saved proof did not credit its interrupted retest. **Keep old passkey** sent no retirement request. Zero browser requests left loopback. |
+
+The first Sol Max review held `d908b8a7e5704abfad6469a4b80cfe5092d5167f`. A delayed or failed observation could leave usable coexistence evidence. The UI could also mistake an older proof for a new result. The second review closed the coexistence finding on `e2d41400786a63e419dafbedf38688fa9b889468`. It found that timestamp comparison still credited unrelated proof on a stale screen. The repair requires the saved receipt for the exact submitted test. The third independent Sol Max reviewer approved it.
+
+On `e97a33e42516b4c5b7aaa84664c8db05c5ca8898`, `pnpm check` (1,316 tests in 86 files), `pnpm test:lab:replacement`, `pnpm test:lab:replacement-ui`, `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The CLI tarball matched Phase 32. The browser check removes only its disposable, unregistered preflight key before discovery. Recovery checks the current receipt, not proof history. These observations establish no physical-device capability or production authority.
