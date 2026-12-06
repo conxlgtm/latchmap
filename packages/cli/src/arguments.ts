@@ -210,7 +210,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
           value !== "terminal" &&
           !(kind === "report" && value === "html")
         )
-          throw new CliFault(2, "INVALID_ARGUMENTS", "/format");
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         format = value;
         break;
       default:
