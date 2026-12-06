@@ -186,7 +186,7 @@ function terminal(report: AssessmentReport, color: boolean) {
     "Credential inventory (stored records, not sign-in evidence)",
     `  Credential rows: ${credentials.rows}; source rows: ${credentials.sourceRows}.`,
     `  Accounts with a source: ${credentials.sourceBearingAccounts}; only source on file: ${credentials.sourceOnlyOnFile}; mixed on file: ${credentials.mixedOnFile}.`,
-    `  No credential rows: ${credentials.accountsWithoutRows} (${credentials.completeEmptyLists} complete empty lists).`,
+    `  Accounts without credential rows: ${credentials.accountsWithoutRows}; complete empty lists: ${credentials.completeEmptyLists}.`,
     `  Rows with no algorithm ID: ${credentials.unknownAlgorithmRows}; unreadable key: ${credentials.unreadableKeyRows}; unfamiliar ID: ${credentials.unrecognizedAlgorithmRows}.`,
     `  Accounts with partial or unknown credential lists: ${lists.partial + lists.unknown}.`,
     "",
