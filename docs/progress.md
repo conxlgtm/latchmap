@@ -39,7 +39,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 31 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5eb58fd0f2353a22ebe11f44bd3d7b659e7142c2` | [Offline HTML](#phase-31-offline-html) |
 | 32 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `cfae9da1ad10fbdb485667a7f59f5bbe29f62083` | [Comparison and CI gates](#phase-32-comparison-and-ci-gates) |
 | 33 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8234aa2aafbd671408908d7eaa783dcd6645e27a` | [Local lab isolation](#phase-33-local-lab-isolation) |
-| 34 | | | | |
+| 34 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e963b15c54ace62bda4f143f66c8b323c66d1d3d` | [PostgreSQL storage](#phase-34-postgresql-storage) |
 | 35 | | | | |
 | 36 | | | | |
 | 37 | | | | |
@@ -687,3 +687,18 @@ Chromium 158.0.8127.36 opened the live lab in a disposable profile at 320, 390 a
 Google's Modern Web Guidance passkey skill was installed outside the checkout at `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`. The lab follows the primary WebAuthn and Secure Contexts specifications for the RP ID and origin. Same-user processes remain trusted; this is not OS privilege isolation or a deployable identity provider.
 
 A fresh independent GPT-6.2 Sol Max reviewer approved the exact tested revision and found no material defects in scope.
+
+## Phase 34 PostgreSQL storage
+
+The [local lab](local-lab.md#upgrade-the-schema) records numbered migrations with byte digests. It separates scoped identities, credentials, policy history, operations, sessions, challenges and events. Storage locks policy then account, checks expiry after locking, and commits before browser interaction. A reservation does not authorize enrollment or retirement.
+
+| PostgreSQL 17.12 check | Observed result |
+| --- | --- |
+| Clean setup and populated upgrade | Fresh setup passed. A failed upgrade preserved version 1 and the binary rows, with no partial table. The upgrade to version 2 preserved the same rows. A changed migration digest blocked serving and upgrade. |
+| Constraints and permissions | Cross-owner references and credential ID reuse within one RP failed. The same ID in another RP passed. The database preserved NUL and high bytes, a 1,023-byte credential ID, a 4,096-byte public-key fixture and the unsigned counter maximum. Oversize, counter regression and invalid backup state failed. The runtime could not edit policy history, the marker or credential bytes. |
+| Concurrency and expiry | Two backends competed for one reservation. A commit barrier and PostgreSQL's blocking view confirmed overlap. Identical requests reused one operation and event. A different key was blocked before expiry and accepted at equality. A different request with the same key did not change existing state. |
+| Commit and restart | A deferred constraint proved rollback. A real serialization failure retried on a fresh connection. Test-only lost acknowledgments before and after sending `COMMIT` reconciled to no effect and one effect. Restart preserved four operation rows, three live reservations and five events. Scoped reset removed the named run. |
+
+The first independent Sol Max review held `523de8d92faa0c0d3ae327f8553fc3f8c70c3078`. PostgreSQL normalized UUIDs before the application compared them, so a valid replay could conflict. Version 1 also allowed credential authority references that version 2 could not resolve. The repair compares typed UUIDs in SQL and adds each authority column with its foreign key. New tests cover mixed-case replay and reconciliation, and confirm that the populated prior schema cannot store a reference to a table it lacks.
+
+On `e963b15c54ace62bda4f143f66c8b323c66d1d3d`, `pnpm check` (1,315 tests in 85 files), `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The offline CLI tarball still matched Phase 32. A fresh independent GPT-6.2 Sol Max reviewer closed both findings. The commit acknowledgment faults were test injections, not a transport-failure observation. No WebAuthn or real-account authorization was tested.
