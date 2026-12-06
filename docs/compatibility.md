@@ -30,3 +30,21 @@ The browser probe needs the Chromium build pinned by Playwright, not a personal 
 | [NID WebAuthn Emulator](https://registry.npmjs.org/nid-webauthn-emulator/0.2.18) | 0.2.18 | MIT. Software authenticator only. |
 
 The lockfile pins the JavaScript dependency tree. These notices do not grant LatchMap publication rights. The [maintainer decisions](decisions.md#project-decisions) remain open.
+
+## Phase 3 observations
+
+Tested `ffda939de8495a86e63abeedf17610fa9b2a13a1` in a clean checkout on Linux 7.3.5 x64 with Node 26.14.0, pnpm 10.34.9, and npm 11.21.3. A frozen install and `pnpm check` passed (16 tests, no skips). The SHA-256 of `pnpm-lock.yaml` was `69d682aef399301af82cbf4dd36d1033b37284e378da2d7b5b979bddeb1fb232`.
+
+| Probe | Expected and observed result | Limit |
+| --- | --- | --- |
+| Offline stream and SQLite | 130 synthetic UTF-8 records across chunk boundaries. Two scopes retained 129 distinct IDs and rejected one duplicate. A separate constraint error did not count as a duplicate. Streaming and insertion took 2.80 ms. | One small local run, not a scale benchmark. The scratch transaction needs no durable commit. |
+| Schema export | Zod emitted a closed draft 2020-12 object in 1.26 ms. The required fields, enum, and string length matched the expected schema. Zod accepted the valid example and refused five invalid cases. | This checks export. Independent validation of public files belongs to Phase 4. |
+| Clean CLI install | The installed command printed `0.0.0`. Tarball SHA-256: `123ca9cd886d458b274b9ad7a7f76314a1b322a77123d48c3f82a99ce8d00525`. | Local, private package; no public installation or release. |
+| PostgreSQL storage | PostgreSQL 17.12 returned exact `bytea` values of 0, 4, and 513 octets, including NUL and high bytes. TCP was disabled. | Storage observation only. |
+| Chromium virtual authenticator | Chrome for Testing 156.0.8078.4 created an ES256 key (COSE `-7`, P-256). SimpleWebAuthn verified registration and a fresh assertion. Both required user verification. | Disposable profile and CTAP2 virtual authenticator, not a physical device. |
+| NID software authenticator | Its RSA key registered as RS256 (COSE `-257`). The server verified a fresh assertion using that key. Both ceremonies required user verification. | Software protocol observation, not Chromium support for RS256. |
+| ML-DSA-44 | The server library reported runtime support for Web Crypto verification. | No ML-DSA key, signature, browser ceremony, or hardware observation. |
+
+`pnpm test:browser` runs both conventional algorithms. It reads the COSE algorithm from each verified key, rather than reporting the offered option. These are separate successful ceremonies; they do not prove migration, recovery, or survival across a restart. A missing browser or PostgreSQL binary made its required probe exit 1.
+
+The first install attempt used a system npm shim running Node 22.23.5. It correctly refused the CLI's engine requirement. Using [the npm bundled with Node 26.14.0](https://github.com/nodejs/node/blob/v26.14.0/deps/npm/package.json) resolved it without relaxing the engine constraint.

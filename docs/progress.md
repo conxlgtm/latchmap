@@ -6,7 +6,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
 | 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
-| 3 | In progress: offline install, SQLite, PostgreSQL and two WebAuthn algorithms | Implementing assistant | | |
+| 3 | Implemented and tested; independent review pending | Implementing assistant | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
 | 4 | | | | |
 | 5 | | | | |
 | 6 | | | | |
