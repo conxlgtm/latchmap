@@ -9,7 +9,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
 | 4 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP04Astra`) | `37afee11729b371b880394e3cf868c7445e6914f` | [File contracts](file-contracts.md) · [Conformance](#phase-4-conformance) |
 | 5 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP05Astra`) | `c83ee812307306c90ffb73e02490300ae86d0305` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
-| 6 | In progress: scoped accounts, credentials, alternative paths, and sessions | Implementing assistant | | |
+| 6 | Implemented; independent review in progress | Implementing assistant | `8ea48263d5259e238d7d592dbb4fde56ad964958` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
 | 7 | | | | |
 | 8 | | | | |
 | 9 | | | | |
@@ -136,3 +136,9 @@ At `266bb70e2035e1d82c62dae75805322dc90ace3e`, a clean frozen install passed `pn
 These are Linux x64 observations on trusted local storage. They do not establish filesystem behavior on other platforms or access for any account.
 
 The independent reviewer held two issues: the CLI did not recognize its own saved report, and a restrictive `umask` could leave a report unreadable by its owner. At `c83ee812307306c90ffb73e02490300ae86d0305`, the installed CLI read its own failed-gate result without treating it as new evidence. With `umask 0400`, it exited 3 with no output or scratch left. A clean frozen check passed 212 tests and the offline installation probe. Packed CLI SHA-256: `11a0f6ab54fc73f5ffb71628e0911a0c95020f92d14ad504156a5f9d1b1be1f5`. The reviewer cleared both issues on that revision.
+
+## Phase 6 account model
+
+At `8ea48263d5259e238d7d592dbb4fde56ad964958`, a clean frozen install passed `pnpm check` (259 tests in 17 files) and `pnpm test:compat:offline`. A separate source consumer, run with Node network access denied, read the [scoped account fixture](../fixtures/domain/scoped-accounts.json). It returned four observed accounts, five declared, and one unobserved; credential counts in stable RP/account order were `0, 2, 0, 1`. It retained the recovery method and both sessions of known authority without counting either as proven access.
+
+The [hand-labeled cases](account-model.md) cover stale assertions, a missing algorithm, an unknown curve, a pending target, explicit and inherited coverage, and aliases that look alike. Tests also reject impossible dates, conflicting ownership, unsupported proof claims, cyclic enrollment lineage and rounded counts. The [portable schema](../schemas/v1/inventory.schema.json) checks structure. The runtime checks relationships across rows. These observations cover the bounded source model, not provider files or physical authenticators.
