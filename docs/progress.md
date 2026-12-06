@@ -41,7 +41,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 33 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8234aa2aafbd671408908d7eaa783dcd6645e27a` | [Local lab isolation](#phase-33-local-lab-isolation) |
 | 34 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e963b15c54ace62bda4f143f66c8b323c66d1d3d` | [PostgreSQL storage](#phase-34-postgresql-storage) |
 | 35 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `750971a6f307426004de46d6164a280cba01b461` | [Lab authority](#phase-35-lab-authority) |
-| 36 | | | | |
+| 36 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `253af9a2aa99b625e93e2e4d89d2a316f65bf55f` | [Conventional WebAuthn](#phase-36-conventional-webauthn) |
 | 37 | | | | |
 | 38 | | | | |
 | 39 | | | | |
@@ -714,3 +714,16 @@ On `e963b15c54ace62bda4f143f66c8b323c66d1d3d`, `pnpm check` (1,315 tests in 85 f
 The first Sol Max review held the phase on five issues: unchecked policy, stale decision time, missing origin scope, concurrent bootstrap sessions, and uncharged failed attempts. The next review closed the first three. It found that malformed UUIDs rolled back the debit and a backward clock step could free the bootstrap slot. The final revision validates identifiers before SQL and stores the current slot durably. A fresh Sol Max reviewer closed both findings.
 
 On `750971a6f307426004de46d6164a280cba01b461`, `pnpm check` (1,315 tests in 85 files), `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The lab ran on PostgreSQL 17.12. The offline CLI tarball still matched Phase 32. The browser and database runs were removed. No WebAuthn signature, physical device, or real account was tested.
+
+## Phase 36 conventional WebAuthn
+
+| Check | Observed result |
+| --- | --- |
+| Chromium 158.0.8127.36, virtual CTAP2 | Deferring opened no creation request. Consented creation saved one key pending proof. A separate assertion activated it. After sign-out and restart of HTTP and PostgreSQL, discoverable sign-in and sign-out succeeded. No page request left loopback. |
+| Software authenticator 0.2.18 | RS256 registration and proof succeeded with SimpleWebAuthn 14.1.0. Optional transports and an allowlisted proof handle could be absent. The lab refused the wrong origin, RP, challenge, key algorithm, presence, verification, or owner handle. Missing discoverable handles and unproved keys could not sign in. One of two simultaneous completions succeeded. |
+| Counter and lifecycle | The signed fixtures accepted zero-to-zero and refused an equal nonzero counter. Proof rotated the session and invalidated bootstrap. The status view showed pending and active states with the UTC proof time. |
+| Wire and display | A deterministic property checked byte preservation and rejected padded aliases at credential ID lengths 1–1,023. The browser showed consent and pending proof at 390 px and the ready state at 320 and 1,440 px. The tests inspected the actual page, not the design prototype. |
+
+On `253af9a2aa99b625e93e2e4d89d2a316f65bf55f`, `pnpm check` (1,316 tests in 86 files), `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The lab used PostgreSQL 17.12. The offline CLI tarball still matched Phase 32. The browser and database runs were disposed.
+
+A fresh independent Sol Max reviewer approved the phase. The reviewer noted that a browser with cleared cookies cannot prove rejection of a previously issued token. A separate probe sent the pre-logout credential-session token on the same revision and observed refusal. Registration used attestation `none`, which supplies no attestation signature. The virtual, software and encoding checks establish no physical-device, provider, production or replacement capability.
