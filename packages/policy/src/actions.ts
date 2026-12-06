@@ -35,30 +35,31 @@ function assuranceIssue(
   assurance: PolicyAssurance,
   required: AssuranceRequirement,
   now: number,
-  recovery = false,
+  requireApproval = false,
 ): { verdict: "deny" | "indeterminate"; reason: string } | null {
   if (
     (required.requireUV && assurance.uv === false) ||
     (required.requirePhishingResistance &&
       assurance.phishingResistant === false) ||
-    (recovery &&
+    (requireApproval &&
       (assurance.approved === false || assurance.independent === false))
   )
     return { verdict: "deny", reason: "ASSURANCE_NOT_MET" };
-  if (
-    (required.requireUV && assurance.uv !== true) ||
-    (required.requirePhishingResistance &&
-      assurance.phishingResistant !== true) ||
-    (recovery &&
-      (assurance.approved !== true || assurance.independent !== true)) ||
-    assurance.at === null
-  )
+  if (assurance.at === null)
     return { verdict: "indeterminate", reason: "MISSING_ASSURANCE" };
   const age = now - policyInstant(assurance.at);
   if (!Number.isFinite(age))
     return { verdict: "indeterminate", reason: "INVALID_PROOF_TIME" };
   if (age < 0 || age >= required.maxAgeMs)
     return { verdict: "deny", reason: "PROOF_OUTSIDE_WINDOW" };
+  if (
+    (required.requireUV && assurance.uv !== true) ||
+    (required.requirePhishingResistance &&
+      assurance.phishingResistant !== true) ||
+    (requireApproval &&
+      (assurance.approved !== true || assurance.independent !== true))
+  )
+    return { verdict: "indeterminate", reason: "MISSING_ASSURANCE" };
   return null;
 }
 
@@ -78,7 +79,10 @@ function testedKey(key: PolicyKey | null): boolean {
   );
 }
 
-function revisionAt(compiled: CompiledPolicy, now: number) {
+export function revisionAt(
+  compiled: CompiledPolicy,
+  now: number,
+): PolicyRevision | undefined {
   return compiled.document.revisions.findLast(
     (revision) => policyInstant(revision.effective) <= now,
   );
@@ -198,9 +202,15 @@ export function decidePolicy(
     return deny("INVALID_PROOF_OPTIONS");
   const options = ctx.registrationOptions ?? ctx.proofOptions;
   const alg = key?.alg ?? null;
-  const externalRecovery = ctx.recoveryMethod === "noncredential";
-  if (externalRecovery && (action !== "recover" || key !== null || executed))
-    return deny("INVALID_RECOVERY_METHOD");
+  const noncredential = ctx.method === "noncredential";
+  if (
+    ctx.method !== undefined &&
+    (!noncredential ||
+      executed ||
+      key !== null ||
+      (action !== "authenticate" && action !== "recover"))
+  )
+    return deny("INVALID_NONCREDENTIAL_METHOD");
   if (alg !== null && revision.distrust.includes(alg))
     return deny("DISTRUSTED_KEY");
   if (!sameSubject(ctx, assurance)) return deny("ASSURANCE_SCOPE_MISMATCH");
@@ -215,7 +225,7 @@ export function decidePolicy(
   let incidentGap = false;
   for (const incident of document.incidents) {
     if (incident === nextIncident) break;
-    if (!externalRecovery) {
+    if (!noncredential) {
       const direct = incidentMembership(incident.selector, key);
       if (direct === true) return deny("DISTRUSTED_KEY");
       if (direct === null) incidentGap = true;
@@ -256,7 +266,7 @@ export function decidePolicy(
       return deny("INELIGIBLE_COHORT");
   }
   if (alg === null) {
-    if (!externalRecovery) return gap("MISSING_ALGORITHM");
+    if (!noncredential) return gap("MISSING_ALGORITHM");
   } else {
     if (action === "register") {
       if (
@@ -302,7 +312,7 @@ export function decidePolicy(
       assurance,
       required,
       now,
-      action === "recover",
+      noncredential || action === "recover",
     );
     if (issue)
       return issue.verdict === "deny" ? deny(issue.reason) : gap(issue.reason);

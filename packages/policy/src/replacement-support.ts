@@ -331,7 +331,7 @@ type ActionEvidence = Partial<
     | "authorizer"
     | "retirement"
     | "use"
-    | "recoveryMethod"
+    | "method"
     | "registrationOptions"
     | "proofOptions"
   >

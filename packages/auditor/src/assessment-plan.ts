@@ -1,0 +1,241 @@
+import { policyInstant } from "@latchmap/core/policy-history";
+import type {
+  CompiledPolicy,
+  PolicyRevision,
+  Restriction,
+} from "@latchmap/core/policy-types";
+import { revisionAt } from "@latchmap/policy/actions";
+import { isCompiledPolicy } from "@latchmap/policy/compile";
+import type { AssessmentInventory } from "./inventory-input.ts";
+import type { AssessmentContext } from "./path-status.ts";
+import type { AssessmentResult, Status } from "./public-result.ts";
+
+export interface AssessmentInput {
+  readonly inventory: AssessmentInventory;
+  readonly policy: CompiledPolicy;
+  readonly retirement?:
+    | { readonly kind: "planned"; readonly refused?: readonly number[] }
+    | {
+        readonly kind: "emergency";
+        readonly policy: CompiledPolicy;
+        readonly refused?: readonly number[];
+      };
+  /** Baseline facts supplied separately for the same RP and alias namespace. */
+  readonly campaign?: {
+    readonly asOf: string;
+    readonly accounts: readonly {
+      readonly rp: string;
+      readonly account: string;
+      readonly sourceBearing: Status;
+      readonly target: Status;
+    }[];
+  };
+}
+
+export type AssessmentErrorCode =
+  | "ASSESSMENT_SCOPE_MISMATCH"
+  | "UNCOMPILED_POLICY"
+  | "AMBIGUOUS_RETIREMENT_SET"
+  | "INVALID_RETIREMENT_SET"
+  | "INCOMPATIBLE_EMERGENCY_POLICY"
+  | "INVALID_CAMPAIGN_BASELINE"
+  | "INVALID_EXPLANATION_LIMIT";
+
+export class AssessmentError extends Error {
+  readonly code: AssessmentErrorCode;
+
+  constructor(code: AssessmentErrorCode) {
+    super(code);
+    this.name = "AssessmentError";
+    this.code = code;
+  }
+}
+
+export interface AssessmentPlan {
+  readonly rp: string;
+  readonly current: AssessmentContext;
+  readonly retireNow: AssessmentContext;
+  readonly cutoff: AssessmentResult["cutoff"];
+  readonly sources: ReadonlySet<number>;
+}
+
+const noneRefused: ReadonlySet<number> = new Set();
+const readActions = ["authenticate", "recover"] as const;
+
+function sameSet<T>(left: readonly T[], right: readonly T[]): boolean {
+  return (
+    left.length === right.length && left.every((value) => right.includes(value))
+  );
+}
+
+function sameAssurance(
+  baseline: CompiledPolicy,
+  preview: CompiledPolicy,
+): boolean {
+  const left = baseline.document.profiles;
+  const right = preview.document.profiles;
+  return (
+    left.length === right.length &&
+    left.every((profile) => {
+      const match = right.find(({ id }) => id === profile.id);
+      return (
+        match &&
+        readActions.every((action) => {
+          const a = profile.requirements[action];
+          const b = match.requirements[action];
+          return (
+            a.requireUV === b.requireUV &&
+            a.requirePhishingResistance === b.requirePhishingResistance &&
+            a.maxAgeMs === b.maxAgeMs
+          );
+        })
+      );
+    })
+  );
+}
+
+function sameReadRules(
+  baseline: PolicyRevision,
+  preview: PolicyRevision,
+  refused: ReadonlySet<number>,
+): boolean {
+  const applicable = (rule: Restriction) =>
+    !refused.has(rule.alg) &&
+    readActions.some((action) => rule.actions.includes(action));
+  const left = baseline.restrictions.filter(applicable);
+  const right = preview.restrictions.filter(applicable);
+  return (
+    left.length === right.length &&
+    left.every((a) =>
+      right.some(
+        (b) =>
+          a.alg === b.alg &&
+          a.from === b.from &&
+          a.until === b.until &&
+          a.requireUV === b.requireUV &&
+          readActions.every(
+            (action) =>
+              a.actions.includes(action) === b.actions.includes(action),
+          ) &&
+          (a.cohorts === null || b.cohorts === null
+            ? a.cohorts === b.cohorts
+            : sameSet(a.cohorts, b.cohorts)),
+      ),
+    )
+  );
+}
+
+function accepts(revision: PolicyRevision, alg: number): boolean {
+  return (
+    revision.authenticate.includes(alg) && !revision.distrust.includes(alg)
+  );
+}
+
+function inferRefusals(
+  sources: readonly number[],
+  current: PolicyRevision | undefined,
+  proposed: PolicyRevision | undefined,
+): readonly number[] {
+  if (!current || !proposed) return [];
+  return sources.filter(
+    (alg) => accepts(current, alg) && !accepts(proposed, alg),
+  );
+}
+
+function emergencyStart(
+  baseline: CompiledPolicy,
+  preview: CompiledPolicy,
+  now: number,
+): string {
+  const current = baseline.document.incidents;
+  const known = current.findIndex(
+    (incident) => policyInstant(incident.effective) > now,
+  );
+  const count = known < 0 ? current.length : known;
+  const head = known < 0 ? baseline.head : current[known]?.priorDigest;
+  const added = preview.document.incidents[count];
+  if (
+    !added ||
+    policyInstant(added.effective) > now ||
+    added.priorDigest !== head ||
+    preview.document.rp !== baseline.document.rp ||
+    preview.document.targets.length !== baseline.document.targets.length ||
+    !preview.document.targets.every((alg) =>
+      baseline.document.targets.includes(alg),
+    )
+  )
+    throw new AssessmentError("INCOMPATIBLE_EMERGENCY_POLICY");
+  return added.effective;
+}
+
+export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
+  const { policy, inventory, retirement } = input;
+  if (!isCompiledPolicy(policy)) throw new AssessmentError("UNCOMPILED_POLICY");
+  const { asOf, scope } = inventory.snapshot;
+  const { rp, sources, revisions } = policy.document;
+  if (!scope.includes(rp))
+    throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
+  const now = policyInstant(asOf);
+  const revision = revisionAt(policy, now);
+  const current: AssessmentContext = {
+    policy,
+    revision,
+    asOf,
+    refused: noneRefused,
+  };
+  const kind = retirement?.kind ?? "planned";
+  const next = revisions.find((entry) => policyInstant(entry.effective) > now);
+  const preview = retirement?.kind === "emergency" ? retirement.policy : policy;
+  if (!isCompiledPolicy(preview))
+    throw new AssessmentError("UNCOMPILED_POLICY");
+  const previewRevision =
+    preview === policy ? revision : revisionAt(preview, now);
+  const sourceSet = new Set(sources);
+  const refusal =
+    retirement?.refused ??
+    inferRefusals(
+      sources,
+      revision,
+      kind === "emergency" ? previewRevision : next,
+    );
+  if (!refusal.length) throw new AssessmentError("AMBIGUOUS_RETIREMENT_SET");
+  const refused = new Set(refusal);
+  if (
+    refused.size !== refusal.length ||
+    refusal.some((alg) => !sourceSet.has(alg))
+  )
+    throw new AssessmentError("INVALID_RETIREMENT_SET");
+  let at: string | null = null;
+  if (kind === "emergency") {
+    at = emergencyStart(policy, preview, now);
+    if (
+      !revision ||
+      !previewRevision ||
+      !sameAssurance(policy, preview) ||
+      !sameReadRules(revision, previewRevision, refused) ||
+      previewRevision.authenticate.some(
+        (alg) => accepts(previewRevision, alg) && !accepts(revision, alg),
+      ) ||
+      revision.authenticate.some(
+        (alg) =>
+          accepts(revision, alg) &&
+          !accepts(previewRevision, alg) &&
+          !refused.has(alg),
+      )
+    )
+      throw new AssessmentError("INCOMPATIBLE_EMERGENCY_POLICY");
+  } else if (
+    next &&
+    revision &&
+    refusal.every((alg) => accepts(revision, alg) && !accepts(next, alg))
+  ) {
+    at = next.effective;
+  }
+  return {
+    rp,
+    current,
+    retireNow: { policy: preview, revision: previewRevision, asOf, refused },
+    cutoff: { kind, at, refused: [...refused].sort((a, b) => a - b) },
+    sources: sourceSet,
+  };
+}

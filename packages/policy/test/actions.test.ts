@@ -896,7 +896,7 @@ it("requires per-action proof and distinguishes negative from unknown recovery e
   const external = {
     ...ctx,
     key: null,
-    recoveryMethod: "noncredential",
+    method: "noncredential",
   } as const;
   expect(policy.evaluate({ ...external, mode: "model" }).verdict).toBe("allow");
   expect(policy.evaluate(external).verdict).toBe("deny");
@@ -907,6 +907,29 @@ it("requires per-action proof and distinguishes negative from unknown recovery e
       assurance: { ...external.assurance, independent: false },
     }).verdict,
   ).toBe("deny");
+  const otherSignIn = {
+    ...external,
+    action: "authenticate",
+    mode: "model",
+    assurance: { ...external.assurance, uv: false, phishingResistant: false },
+  } as const;
+  expect(policy.evaluate(otherSignIn).verdict).toBe("allow");
+  for (const invalid of [
+    { ...otherSignIn, mode: "execute" },
+    { ...otherSignIn, key: ec },
+    { ...otherSignIn, action: "retire" },
+    {
+      ...otherSignIn,
+      assurance: { ...otherSignIn.assurance, approved: false },
+    },
+  ] as const)
+    expect(policy.evaluate(invalid).verdict).toBe("deny");
+  expect(
+    policy.evaluate({
+      ...otherSignIn,
+      assurance: { ...otherSignIn.assurance, independent: null },
+    }).verdict,
+  ).toBe("indeterminate");
   const incident = approve({ ...base, incidents: [event] });
   for (const key of [ec, null]) {
     expect(incident.evaluate({ ...ctx, key, mode: "model" }).verdict).not.toBe(

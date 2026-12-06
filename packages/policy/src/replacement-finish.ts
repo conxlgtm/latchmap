@@ -647,9 +647,7 @@ function reviewRecovery(
       row ? { ...row, assurance: path.assurance } : path,
       "recover",
       event.at,
-      event.method === "noncredential"
-        ? { recoveryMethod: "noncredential" }
-        : {},
+      event.method === "noncredential" ? { method: "noncredential" } : {},
     );
     if (
       decision.verdict === "allow" &&

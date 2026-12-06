@@ -151,8 +151,8 @@ export interface PolicyContext extends PolicyPath {
   readonly mode: "model" | "execute";
   readonly profile: string;
   readonly cohort: string | null;
-  /** Missing key material is not evidence for a noncredential recovery route. */
-  readonly recoveryMethod?: "noncredential";
+  /** Explicit noncredential evidence for a modeled sign-in or recovery decision. */
+  readonly method?: "noncredential";
   /** Request options only. The verified result must supply its own assurance. */
   readonly registrationOptions?: { readonly uvRequired: boolean | null };
   /** Request options only. Never use these as assertion evidence. */

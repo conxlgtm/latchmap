@@ -16,3 +16,13 @@ Account coverage is explicit or inherits the snapshot declarations. Inheritance 
 A claim of persistence requires a `persist-credential` witness; a claim of reachability requires `reachable-credential`. A method's approval, verification, independence and availability are four separate claims. A storage-only observation can support persistence, not independent enrollment authority. `lastAssertion` and `lastVerified` must agree with their latest cited, qualifying success. A negative observation is not a newer success. With complete account coverage and a declared universe, the observed account count must match it exactly.
 
 The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. The source model also checks ownership, evidence references, chronology, backup flags and enrollment lineage. Validation errors name a field and row index, never an account alias. The source fixture reader accepts bounded synthetic snapshots; it is not the streaming end-user import command. No raw key, token, or user handle belongs in these rows.
+
+## Cutoff assessment
+
+The classifier uses the same validated RP snapshot and observation time for both views. It applies the current policy first. The planned view also refuses the selected algorithms. The next policy revision can identify those algorithms, but the classifier does not move the clock or apply that revision's other rules.
+
+An assertion must follow evidence of persistence. `user-verification` and `phishing-resistance` claims must identify the same verification record by RP, account, subject, scope, source, instant, and artifact digest. In [WebAuthn's assertion verification procedure](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion), the RP checks the signature and applicable flags. The classifier uses the recorded facts. It does not verify a signature or infer flags from a credential row.
+
+An approved recovery path is not a completed recovery. The assessment counts distinct RP accounts, including accounts without credentials. It reports credential rows separately. It does not copy account or path aliases into the aggregate. A separate bounded explanation can show them for one account.
+
+The [twelve-account walkthrough](phase-1-review.md) is the hand-labeled oracle. Its campaign baseline is separate from the cutoff snapshot. A missing baseline does not imply that a target was absent.

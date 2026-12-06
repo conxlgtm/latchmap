@@ -1,0 +1,16 @@
+{
+  "asOf": "2027-01-24T00:00:00Z",
+  "accounts": [
+    { "rp": "demo", "account": "A", "sourceBearing": "yes", "target": "yes" },
+    { "rp": "demo", "account": "B", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "C", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "D", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "E", "sourceBearing": "no", "target": "no" },
+    { "rp": "demo", "account": "F", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "G", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "H", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "I", "sourceBearing": "yes", "target": "no" },
+    { "rp": "demo", "account": "J", "sourceBearing": "no", "target": "no" },
+    { "rp": "demo", "account": "K", "sourceBearing": "yes", "target": "no" }
+  ]
+}

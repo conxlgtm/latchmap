@@ -1,0 +1,14 @@
+{
+  "name": "@latchmap/auditor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./assess": "./src/assess.ts",
+    "./public-result": "./src/public-result.ts"
+  },
+  "dependencies": {
+    "@latchmap/core": "workspace:*",
+    "@latchmap/policy": "workspace:*"
+  }
+}

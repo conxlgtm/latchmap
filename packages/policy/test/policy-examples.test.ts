@@ -83,7 +83,7 @@ function ctx(action: PolicyAction, at: string): PolicyContext {
     cohort: "synthetic",
     verifier: "simplewebauthn-14.1.0",
     use: { kind: "fresh" },
-    ...(action === "recover" ? { recoveryMethod: "noncredential" } : {}),
+    ...(action === "recover" ? { method: "noncredential" } : {}),
     authorizer:
       action === "register"
         ? path("independent", target, at)

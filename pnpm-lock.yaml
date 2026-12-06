@@ -69,6 +69,15 @@ importers:
         specifier: 8.20.0
         version: 8.20.0
 
+  packages/auditor:
+    dependencies:
+      '@latchmap/core':
+        specifier: workspace:*
+        version: link:../core
+      '@latchmap/policy':
+        specifier: workspace:*
+        version: link:../policy
+
   packages/cli:
     devDependencies:
       '@latchmap/adapters':
