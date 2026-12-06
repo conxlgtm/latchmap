@@ -134,7 +134,7 @@ export async function hasInventoryKind(
   let quoted: "member" | "value" | "ignore" | undefined;
   let depth = 0;
   let member = false;
-  let kind = false;
+  let kind: "unseen" | "colon" | "value" = "unseen";
 
   function isToken(value: string) {
     if (length > token.length) return false;
@@ -162,7 +162,7 @@ export async function hasInventoryKind(
         else if (byte === 34) {
           if (quoted === "value") return isToken("inventory");
           if (quoted === "member") {
-            kind = isToken("kind");
+            kind = isToken("kind") ? "colon" : "unseen";
             member = false;
           }
           quoted = undefined;
@@ -170,6 +170,12 @@ export async function hasInventoryKind(
         continue;
       }
       if (byte === 32 || byte === 9 || byte === 10 || byte === 13) continue;
+      if (kind === "colon") {
+        if (byte !== 58) return false;
+        kind = "value";
+        continue;
+      }
+      if (kind === "value" && byte !== 34) return false;
       if (depth === 0) {
         if (byte !== 123) return false;
         depth = 1;
@@ -178,13 +184,11 @@ export async function hasInventoryKind(
         quoted =
           depth === 1 && member
             ? "member"
-            : depth === 1 && kind
+            : kind === "value"
               ? "value"
               : "ignore";
         token[0] = byte;
         length = 1;
-      } else if (depth === 1 && kind && byte !== 58) {
-        return false;
       } else if (byte === 123 || byte === 91) {
         depth++;
       } else if (byte === 125 || byte === 93) {

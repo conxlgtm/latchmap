@@ -175,6 +175,8 @@ test.each([
   ['{"extra":{"kind":"inventory"},"kind":"policy"}', false],
   [JSON.stringify({ extra: '"kind":"inventory"', kind: "policy" }), false],
   ['{"kind":["inventory"]}', false],
+  ['{"kind" "inventory"}', false],
+  ['{"kind"::"inventory"}', false],
   ['{"extra":[{},{"kind":"policy"}],"k\\u0069nd":"inventor\\u0079"}', true],
 ] as const)(
   "probes only the root kind across byte boundaries: %s",

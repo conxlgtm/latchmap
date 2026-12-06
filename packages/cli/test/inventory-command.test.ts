@@ -426,3 +426,34 @@ test("a late escaped inventory kind still requires owner-only permissions above 
     expect(existsSync(output)).toBe(false);
   }
 });
+
+test("an oversized malformed kind declaration does not select the inventory budget", async () => {
+  using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-import-"));
+  const input = join(tmp.path, "missing-colon.json");
+  const output = join(tmp.path, "never.json");
+  const limits = join(tmp.path, "limits.json");
+  write(input, `{"kind"${" ".repeat(512)}"inventory"}\n`);
+  write(
+    limits,
+    JSON.stringify({
+      kind: "limits",
+      schemaVersion: "1.0",
+      maxInputBytes: 256,
+    }),
+  );
+  for (const mode of [0o600, 0o644]) {
+    chmodSync(input, mode);
+    const result = await run(
+      "validate",
+      "--input",
+      input,
+      "--limits",
+      limits,
+      "--out",
+      output,
+    );
+    expect(result).toMatchObject({ exitCode: 3, stdout: "" });
+    expect(parse(result.stderr)).toMatchObject({ code: "input-byte-limit" });
+    expect(existsSync(output)).toBe(false);
+  }
+});
