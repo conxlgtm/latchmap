@@ -7,6 +7,7 @@ import { inventory } from "./inventory.ts";
 import { inventoryLineHeader, inventoryLineRecord } from "./inventory-rows.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
+import { providerTotals } from "./provider-totals.ts";
 import { scenarioGrid } from "./scenario-grid.ts";
 import { scenario } from "./scenario.ts";
 import { validation } from "./validation.ts";
@@ -36,6 +37,7 @@ export const contracts = {
   "policy-history-anchor": policyHistoryAnchor,
   population,
   "cohort-marginals": cohortMarginals,
+  "provider-totals": providerTotals,
   scenario,
   "scenario-grid": scenarioGrid,
 } as const;

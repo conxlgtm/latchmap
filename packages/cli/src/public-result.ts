@@ -1,4 +1,7 @@
-import type { ScenarioDocument } from "@latchmap/adapters/contracts";
+import type {
+  ProviderTotalsDocument,
+  ScenarioDocument,
+} from "@latchmap/adapters/contracts";
 import type {
   AccountExplanation,
   AssessmentResult,
@@ -30,6 +33,8 @@ export interface AssessmentReport extends AssessmentResult {
     readonly gate: "not-requested";
   };
   readonly nextActions: readonly AssessmentNextAction[];
+  readonly scopeBounds?: AssessmentScopeBounds;
+  readonly providerRequests?: readonly ProviderEvidenceRequest[];
 }
 
 export interface PrivateAssessmentExplanation extends AccountExplanation {
@@ -37,6 +42,75 @@ export interface PrivateAssessmentExplanation extends AccountExplanation {
   readonly schemaVersion: "1.0";
   readonly command: "assess";
   readonly basis: "private-account-explanation";
+}
+
+export interface AssessmentScopeBounds {
+  readonly basis: "declared-rp-scope";
+  readonly newDirectLoss: { readonly min: number; readonly max: number | null };
+  readonly withoutDirectAfterRefusal: {
+    readonly min: number;
+    readonly max: number | null;
+  };
+}
+
+export interface ProviderEvidenceRequest {
+  readonly code:
+    | "account-roster"
+    | "credential-mapping"
+    | "qualifying-sign-in"
+    | "alternative-methods"
+    | "approved-recovery";
+  readonly question: string;
+}
+
+export interface ProviderTotalsFacts {
+  readonly kind: "result";
+  readonly schemaVersion: "1.0";
+  readonly basis: "provider-algorithm-totals";
+  readonly asOf: string;
+  readonly scope: AssessmentResult["scope"];
+  readonly inventorySource: ProviderTotalsDocument["sourceClass"];
+  readonly inputDigest: string;
+  readonly population: {
+    readonly declared: number | null;
+    readonly included: null;
+    readonly omitted: null;
+  };
+  readonly credentials: {
+    readonly unit: "credential-rows";
+    readonly rows: number;
+    readonly algorithms: ReadonlyArray<
+      Readonly<ProviderTotalsDocument["algorithms"][number]>
+    >;
+  };
+  readonly accountMetrics: null;
+  readonly unavailableReason: "account-mapping-not-supplied";
+  readonly disposition: {
+    readonly execution: "complete";
+    readonly evidence: "partial";
+    readonly decision: "unevaluated";
+    readonly gate: "not-requested";
+  };
+  readonly providerRequests: readonly ProviderEvidenceRequest[];
+}
+
+export interface ProviderTotalsAssessment extends ProviderTotalsFacts {
+  readonly command: "assess";
+  readonly cutoff: AssessmentResult["cutoff"];
+  readonly policy: AssessmentResult["policy"];
+  readonly snapshotAgeMs: number | null;
+}
+
+export interface ProviderTotalsSimulation extends ProviderTotalsFacts {
+  readonly command: "simulate";
+  readonly scenario: string;
+  readonly scenarioDigest: string;
+  readonly strategy: SimulationResult["strategy"];
+  readonly policy: SimulationResult["policy"];
+  readonly start: string;
+  readonly endExclusive: string;
+  readonly requestedObservations: readonly string[];
+  readonly replicates: null;
 }
 
 export type SimulationExample = "deadline" | "emergency";
@@ -105,7 +179,8 @@ export interface SimulationInputArtifact {
 }
 
 export interface SimulationInputReceipt {
-  readonly population: "lazy-synthetic" | "expanded-synthetic";
+  readonly population:
+    "lazy-synthetic" | "expanded-synthetic" | "frozen-inventory";
   readonly historyAnchor: "not-supplied" | "verified-operator-input";
   readonly overrides: readonly SimulationInputArtifact[];
 }
@@ -114,7 +189,7 @@ interface SimulationDisposition {
   readonly command: "simulate";
   readonly disposition: {
     readonly execution: "complete";
-    readonly evidence: "not-applicable" | "partial";
+    readonly evidence: "not-applicable" | "partial" | "complete";
     readonly decision: "unevaluated";
     readonly gate: "not-requested";
   };
@@ -125,8 +200,9 @@ export type SimulationFileReport = SimulationDisposition &
     | ExperimentReport
     | (SimulationResult & {
         readonly inputReceipt: SimulationInputReceipt;
+        readonly providerRequests?: readonly ProviderEvidenceRequest[];
         readonly assumptions: {
-          readonly calibration: "illustrative";
+          readonly calibration: "illustrative" | "frozen-snapshot";
           readonly capabilities: {
             readonly initial: string;
             readonly changes: readonly {

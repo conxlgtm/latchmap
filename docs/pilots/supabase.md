@@ -95,7 +95,9 @@ pnpm --silent latchmap assess --inventory "$pilot/demo-validated.json" \
   --policy examples/cutoff.json --out "$pilot/demo-aggregate.json"
 ```
 
-For your own candidate, add dated evidence scoped to the same RP, account, subject, and environment. A credential claim must name a known credential. A method claim must name a known method on that account. Record the assurance profile and make coverage explicit. Cite qualifying later proof and reachability before declaring a credential usable. Record approval, availability, independence, and verification for each alternative or recovery route. Leave missing facts unknown. Use the same validation command on the original export and candidate. It refuses unknown subjects even when no row cites the new evidence. It also refuses new accounts, changed stored facts, cross-owner links, and unsupported positive claims. Validation cannot authenticate your witness.
+For your own candidate, add dated evidence scoped to the same RP, account, subject, and environment. Keep existing method identities and roles. A credential claim must name a known credential and match its recorded key and environment, even before a row cites it. A method claim must name a known method on the account. Cite qualifying later proof and reachability before declaring a credential usable. Record approval, availability, independence, and verification for each alternative or recovery route. Leave missing facts unknown. The enrichment check does not authenticate your witness.
+
+If the provider has no mapped account roster, use the [partial export worksheet](../organization-export.md#map-a-partial-provider-export). Aggregate credential totals cannot recover the missing associations.
 
 Use retained private files only for this assessment. When finished, remove the scratch directory and stop the disposable database. Deletion is not secure erasure. Keep backups and sharing under your organization's controls.
 

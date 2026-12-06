@@ -12,11 +12,15 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { supabaseExample } from "../../examples/supabase-example.ts";
 
-function setup(root: string, candidate: ReturnType<typeof supabaseExample>) {
+function setup(
+  root: string,
+  candidate: ReturnType<typeof supabaseExample>,
+  stored = supabaseExample("export-only"),
+) {
   const original = join(root, "original.json");
   const next = join(root, "candidate.json");
   const out = join(root, "validated.json");
-  const base = JSON.stringify(supabaseExample("export-only"));
+  const base = JSON.stringify(stored);
   writeFileSync(original, base, { mode: 0o600 });
   writeFileSync(next, JSON.stringify(candidate), { mode: 0o600 });
   return { original, next, out, base };
@@ -75,4 +79,38 @@ test("publishes scoped enrichment to a new private file with the original storag
   expect(readFileSync(out, "utf8")).toBe(readFileSync(next, "utf8"));
   expect(statSync(out).mode & 0o777).toBe(0o600);
   expect(readFileSync(original, "utf8")).toBe(base);
+});
+
+test("rejects a new assertion with the wrong algorithm even if no row cites it", () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "latchmap-enrich-"));
+  const candidate = supabaseExample();
+  const assertion = candidate.evidence.find(
+    (row) => row.claim === "assert" && row.scope.alg === -7,
+  );
+  assert(assertion);
+  candidate.evidence.push({
+    ...assertion,
+    id: "unlinked-wrong-algorithm",
+    scope: { ...assertion.scope, alg: -257 },
+  });
+  const { original, next, out, base } = setup(dir.path, candidate);
+  const result = enrich(original, next, out);
+  expect(result).toMatchObject({ status: 2, stdout: "" });
+  expect(result.stderr).toContain("credential-evidence-scope-mismatch");
+  expect(existsSync(out)).toBe(false);
+  expect(readFileSync(original, "utf8")).toBe(base);
+});
+
+test("enrichment cannot remove an existing alternative or recovery method", () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "latchmap-enrich-"));
+  const original = supabaseExample();
+  const candidate = supabaseExample();
+  candidate.methods = candidate.methods.filter(
+    ({ method }) => method !== "G-direct",
+  );
+  const paths = setup(dir.path, candidate, original);
+  const result = enrich(paths.original, paths.next, paths.out);
+  expect(result).toMatchObject({ status: 2, stdout: "" });
+  expect(result.stderr).toContain("original-method-changed");
+  expect(existsSync(paths.out)).toBe(false);
 });

@@ -269,6 +269,86 @@ for (const doc of [
   }
 }
 assert.ok(existsSync(join(dist, "skills/latchmap/SKILL.md")));
+
+for (const file of [
+  "provider-inventory.json",
+  "provider-inventory-scenario.yaml",
+  "provider-totals.json",
+  "provider-totals-scenario.yaml",
+  "coverage-gate.json",
+  "retirement-control-capabilities.json",
+])
+  writeFileSync(
+    join(consumer, file),
+    readFileSync(join(dist, "examples", file)),
+    { mode: 0o600 },
+  );
+const providerCommand = (...args: string[]) =>
+  spawnSync(process.execPath, [...restricted, installed, ...args], cwd);
+function providerResult(code: number, ...args: string[]): unknown {
+  const result = providerCommand(...args);
+  assert.equal(result.status, code, result.stderr);
+  assert.equal(result.stderr, "");
+  return JSON.parse(result.stdout);
+}
+assert.partialDeepStrictEqual(
+  providerResult(
+    0,
+    "assess",
+    "--inventory",
+    "provider-inventory.json",
+    "--policy",
+    "cutoff.json",
+  ),
+  { population: { included: 1, declared: 1 }, loss: { certain: 1 } },
+);
+assert.partialDeepStrictEqual(
+  providerResult(
+    0,
+    "simulate",
+    "--scenario",
+    "provider-inventory-scenario.yaml",
+  ),
+  {
+    disposition: { evidence: "complete" },
+    population: { included: 1, declared: 1 },
+    inputReceipt: { population: "frozen-inventory" },
+  },
+);
+const totalsOnly = {
+  accountMetrics: null,
+  disposition: { evidence: "partial", decision: "unevaluated" },
+  credentials: { rows: 18 },
+};
+assert.partialDeepStrictEqual(
+  providerResult(
+    0,
+    "assess",
+    "--provider-totals",
+    "provider-totals.json",
+    "--policy",
+    "cutoff.json",
+  ),
+  totalsOnly,
+);
+assert.partialDeepStrictEqual(
+  providerResult(0, "simulate", "--scenario", "provider-totals-scenario.yaml"),
+  { ...totalsOnly, replicates: null },
+);
+assert.partialDeepStrictEqual(
+  providerResult(
+    1,
+    "validate",
+    "--input",
+    "provider-totals.json",
+    "--gate",
+    "coverage-gate.json",
+  ),
+  {
+    inputKind: "provider-totals",
+    disposition: { evidence: "partial", gate: "fail" },
+  },
+);
 for (const [example, strategy, at] of [
   ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
   ["emergency", "emergency", "2027-01-01T00:00:00.000Z"],
@@ -699,5 +779,7 @@ console.log(
       "equivalent JSON and YAML scenarios; byte-identical synthetic lines with network denied",
     inventory:
       "CSV, JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
+    provider:
+      "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
   }),
 );

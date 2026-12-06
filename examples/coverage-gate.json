@@ -1,0 +1,16 @@
+{
+  "kind": "gate",
+  "schemaVersion": "1.0",
+  "conditions": [
+    {
+      "metric": "complete-coverage",
+      "operator": "eq",
+      "expected": true
+    },
+    {
+      "metric": "known-account-universe",
+      "operator": "eq",
+      "expected": true
+    }
+  ]
+}

@@ -15,6 +15,7 @@ const domains = [
   "environment",
   "population",
   "cohort-marginals",
+  "provider-totals",
   "gate",
   "limits",
   "lab-result",

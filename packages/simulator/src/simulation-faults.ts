@@ -3,7 +3,7 @@ import { policyInstant } from "@latchmap/core/policy-history";
 import type { SimulationFaults, SimulationStage } from "./public-result.ts";
 
 type Interval = { readonly start: number; readonly end: number };
-type Windows = ReadonlyMap<SimulationStage, readonly Interval[]>;
+export type OutageWindows = ReadonlyMap<SimulationStage, readonly Interval[]>;
 
 export type FaultCounts = {
   -readonly [
@@ -40,7 +40,7 @@ const recovery = ["recovery-contact", "recovery-complete"] as const;
 
 export function prepareOutages(
   outages: ScenarioDocument["outages"],
-): ReadonlyMap<string, Windows> {
+): ReadonlyMap<string, OutageWindows> {
   const result = new Map<string, Map<SimulationStage, Interval[]>>();
   for (const outage of outages) {
     const stages =
@@ -84,7 +84,7 @@ export function prepareOutages(
 }
 
 export function duringOutage(
-  windows: Windows | undefined,
+  windows: OutageWindows | undefined,
   stage: SimulationStage,
   atMs: number,
 ): boolean {

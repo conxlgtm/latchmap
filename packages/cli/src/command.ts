@@ -5,6 +5,7 @@ import {
   canonicalInventoryLines,
   ContractError,
   defaultLimits,
+  normalizeInventory,
   normalizeUtc,
   payloadDigest,
   policyDigests,
@@ -15,13 +16,14 @@ import {
 } from "@latchmap/adapters/indexed-inventory";
 import {
   LocalFileFault,
+  readLocalFile,
   publishFile,
   publishLines,
   publishLinesFrom,
 } from "@latchmap/adapters/local-files";
-import { normalizeInventory } from "@latchmap/adapters/normalized-inventory";
 import {
   assess,
+  assessmentPolicyPreview,
   AssessmentError,
   createAssessmentAccumulator,
   explainAccount,
@@ -38,11 +40,15 @@ import manifest from "../package.json" with { type: "json" };
 import { parseArguments } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
-import { readDocument } from "./document-input.ts";
+import { decodeLocalDocument, readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
 import { readInventory, readValidationInput } from "./inventory-input.ts";
 import { renderIndexedValidation, renderValidation } from "./presentation.ts";
+import {
+  providerTotalsFacts,
+  renderProviderTotals,
+} from "./provider-workflow.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
 import { runSimulationExample } from "./simulation-example.ts";
 import { renderSimulationFile, runSimulationFile } from "./simulation-file.ts";
@@ -60,7 +66,7 @@ const guidance: Record<string, string> = {
   NORMALIZE_INPUT_REQUIRED: "Supply --input with a private inventory file.",
   NORMALIZE_OUTPUT_REQUIRED: "Supply --out with a new .ndjson or .jsonl path.",
   ASSESSMENT_INPUT_REQUIRED:
-    "Supply --inventory with an owner-only inventory, or select --example. See latchmap assess --help.",
+    "Supply an owner-only --inventory, explicit --provider-totals, or --example. See latchmap assess --help.",
   ASSESSMENT_POLICY_REQUIRED:
     "Supply --policy with the local policy for the inventory's relying party. See latchmap assess --help.",
   SIMULATION_SOURCE_REQUIRED:
@@ -68,6 +74,15 @@ const guidance: Record<string, string> = {
   SIMULATION_JSON_REQUIRED:
     "Use --format json or omit --format. Simulation examples do not render terminal tables.",
   EXPECTED_SCENARIO: "Use a supported scenario or a JSON scenario grid.",
+  EXPECTED_PROVIDER_TOTALS: "Use a provider-totals document at this location.",
+  SIMULATION_POPULATION_KIND_MISMATCH:
+    "The population file must match its declared kind. Use an explicit inventory or provider-totals reference for partial inputs.",
+  SIMULATION_FROZEN_REQUIRED:
+    "Use a frozen provider scenario with no assumed sign-in, enrollment, or recovery events. See latchmap simulate --help.",
+  SIMULATION_PROVIDER_GRID_UNSUPPORTED:
+    "Run the frozen provider scenario on its own, not through a synthetic grid.",
+  SIMULATION_PROVIDER_OVERRIDE_UNSUPPORTED:
+    "A frozen provider scenario already names its input. Omit --inventory.",
   EXPECTED_HISTORY_ANCHOR:
     "Supply an operator-approved policy history anchor document.",
   SIMULATION_ANCHOR_MISMATCH:
@@ -96,6 +111,7 @@ const guidance: Record<string, string> = {
   SIMULATION_LINEAGE_LIMIT:
     "Reduce the synthetic enrollment lineage depth or population.",
   SIMULATION_ACCOUNT_CHILD_LIMIT: "Reduce the modeled records per account.",
+  SIMULATION_ROW_LIMIT: "Use a smaller mapped inventory for this projection.",
   PENDING_EVENT_LIMIT:
     "Reduce overlapping modeled attempts or use a supported pending-event limit.",
   SCENARIO_GRID_ARTIFACT_MISMATCH:
@@ -243,6 +259,23 @@ async function readLimits(name: string | undefined, signal: AbortSignal) {
   return document;
 }
 
+async function readAssessmentPolicy(
+  name: string,
+  limits: Parameters<typeof readDocument>[1],
+  signal: AbortSignal,
+) {
+  const document = await readDocument(name, limits, signal);
+  if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
+  return compilePolicy(document, policyDigests);
+}
+
+function snapshotAge(asOf: string, referenceTime: string | undefined) {
+  if (referenceTime === undefined) return null;
+  const age = policyInstant(normalizeUtc(referenceTime)) - policyInstant(asOf);
+  if (age < 0) throw new CliFault(2, "REFERENCE_BEFORE_SNAPSHOT");
+  return age;
+}
+
 function requireAssessmentScope(
   scopes: readonly string[],
   policyRp: string,
@@ -291,7 +324,7 @@ export async function runCommand(
           break;
         case "assess":
           sources.push(options.policy);
-          if (options.source.kind === "inventory")
+          if (options.source.kind !== "example")
             sources.push(options.source.path);
           break;
         case "simulate":
@@ -407,11 +440,37 @@ export async function runCommand(
               options.color,
             );
       source = "output";
+    } else if (options.source.kind === "provider-totals") {
+      source = "policy";
+      const policy = await readAssessmentPolicy(options.policy, limits, signal);
+      source = "input";
+      const path = options.source.path;
+      const bytes = await readLocalFile(path, limits.maxInputBytes, signal, {
+        ownerOnly: true,
+      });
+      const totals = decodeLocalDocument(bytes, path, limits, false);
+      if (totals.kind !== "provider-totals")
+        throw new CliFault(2, "EXPECTED_PROVIDER_TOTALS", "/kind");
+      const preview = assessmentPolicyPreview(policy, {
+        asOf: totals.asOf,
+        scope: [totals.rp],
+      });
+      source = "arguments";
+      const snapshotAgeMs = snapshotAge(totals.asOf, options.referenceTime);
+      source = "output";
+      text = renderProviderTotals(
+        {
+          ...providerTotalsFacts(totals),
+          ...preview,
+          command: "assess",
+          snapshotAgeMs,
+        },
+        options.format,
+        options.color,
+      );
     } else {
       source = "policy";
-      const document = await readDocument(options.policy, limits, signal);
-      if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
-      const policy = compilePolicy(document, policyDigests);
+      const policy = await readAssessmentPolicy(options.policy, limits, signal);
       source = "input";
       const trace = options.explain;
       function evaluate(input: Parameters<typeof assess>[0]) {
@@ -483,15 +542,8 @@ export async function runCommand(
         text = `${JSON.stringify(report)}\n`;
       } else {
         const { result } = evaluation;
-        let snapshotAgeMs: number | null = null;
-        if (options.referenceTime !== undefined) {
-          source = "arguments";
-          snapshotAgeMs =
-            policyInstant(normalizeUtc(options.referenceTime)) -
-            policyInstant(result.asOf);
-          if (snapshotAgeMs < 0)
-            throw new CliFault(2, "REFERENCE_BEFORE_SNAPSHOT");
-        }
+        source = "arguments";
+        const snapshotAgeMs = snapshotAge(result.asOf, options.referenceTime);
         text = renderAssessment(
           result,
           options.format,

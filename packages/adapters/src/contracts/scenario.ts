@@ -187,7 +187,9 @@ const scenarioWire = z.strictObject({
   kind: z.literal("scenario"),
   schemaVersion,
   id: alias,
-  population: artifact,
+  population: artifact.extend({
+    kind: z.enum(["inventory", "provider-totals"]).optional(),
+  }),
   policy: artifact,
   capabilities: capabilityArtifact,
   capabilityChanges: z

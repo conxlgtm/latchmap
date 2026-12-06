@@ -21,6 +21,7 @@ export const documentKinds = [
   "receipt",
   "registry",
   "cohort-marginals",
+  "provider-totals",
   "scenario-grid",
   "policy-history-anchor",
 ] as const;

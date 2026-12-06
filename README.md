@@ -42,9 +42,9 @@ pnpm --silent latchmap generate --population examples/population-small.json --ou
 
 Generation writes a new private file. It does not forecast sign-in outcomes.
 
-Use `latchmap normalize --help` to convert a validated JSON, NDJSON, or CSV inventory to canonical line records. All three formats work with `assess`. See the [local export guide](docs/organization-export.md).
+Use `latchmap normalize --help` to convert a validated JSON, NDJSON, or CSV inventory to canonical line records. All three formats work with `assess`. If a provider supplies only algorithm totals, use `assess --provider-totals`; the result does not estimate account impact. See the [local export guide and worked examples](docs/organization-export.md#try-complete-and-totals-only-inputs).
 
-Use `latchmap simulate --help` to run a synthetic scenario file or a bundled strategy. See the [model rules](docs/file-contracts.md#strategy-simulation) for scope, interpretation and example paths.
+Use `latchmap simulate --help` to run a synthetic scenario, a bundled strategy, or a frozen projection from mapped account rows. See the [model rules](docs/file-contracts.md#strategy-simulation).
 
 ## Use LatchMap with a coding agent
 

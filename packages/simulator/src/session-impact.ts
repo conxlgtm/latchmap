@@ -1,23 +1,26 @@
-import type { AssessmentContext } from "@latchmap/auditor/account-view";
+import type {
+  AccountBundle,
+  AssessmentContext,
+} from "@latchmap/auditor/account-view";
 import {
   incidentLineageMembership,
   incidentMembership,
   policyInstant,
 } from "@latchmap/core/policy-history";
 import type { ReplacementCredential } from "@latchmap/core/replacement-types";
-import type { PopulationBundle } from "./generate.ts";
 import type { SessionImpact } from "./public-result.ts";
 
 export type SessionTotals = {
   -readonly [K in keyof SessionImpact]: SessionImpact[K];
 };
 type Status = Exclude<keyof SessionImpact, "accountsWithoutInventory">;
+type Origin = Pick<ReplacementCredential, "subject" | "key" | "authority">;
 
 function disposition(
   at: AssessmentContext,
   since: number | null,
   until: number | null,
-  origin: ReplacementCredential | undefined,
+  origin: Origin | undefined,
 ): Status {
   if (until !== null && until <= at.now) return "expired";
   if (since === null || since > at.now || until === null) return "review";
@@ -38,8 +41,8 @@ function disposition(
 }
 
 export function sessionImpact(
-  data: PopulationBundle,
-  credentials: readonly ReplacementCredential[],
+  data: Pick<AccountBundle, "sessions">,
+  credentials: readonly Origin[],
 ) {
   if (data.sessions.length === 0) return undefined;
   // Only snapshot credentials can authorize a session described by the snapshot.

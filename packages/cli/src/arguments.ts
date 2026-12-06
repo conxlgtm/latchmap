@@ -18,6 +18,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let input: string | undefined;
   let population: string | undefined;
   let inventory: string | undefined;
+  let providerTotals: string | undefined;
   let out: string | undefined;
   let gate: string | undefined;
   let example: "twelve" | "supabase" | undefined;
@@ -83,6 +84,10 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         if (kind !== "assess" && kind !== "simulate")
           throw new CliFault(2, "INVALID_ARGUMENTS");
         inventory = value;
+        break;
+      case "--provider-totals":
+        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        providerTotals = value;
         break;
       case "--reference-time":
         if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
@@ -177,19 +182,23 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, ...common, input, gate } as const;
   }
+  const sources = [example, inventory, providerTotals];
   const source =
-    example !== undefined && inventory === undefined
+    example !== undefined
       ? { kind: "example" as const, name: example }
-      : inventory !== undefined && example === undefined
+      : inventory !== undefined
         ? { kind: "inventory" as const, path: inventory, rp }
-        : undefined;
-  if (example === undefined && inventory === undefined)
-    throw new CliFault(2, "ASSESSMENT_INPUT_REQUIRED");
-  if (source === undefined) throw new CliFault(2, "INVALID_ARGUMENTS");
+        : providerTotals !== undefined
+          ? { kind: "provider-totals" as const, path: providerTotals }
+          : undefined;
+  if (source === undefined) throw new CliFault(2, "ASSESSMENT_INPUT_REQUIRED");
+  if (sources.filter((value) => value !== undefined).length !== 1)
+    throw new CliFault(2, "INVALID_ARGUMENTS");
   if (policy === undefined) throw new CliFault(2, "ASSESSMENT_POLICY_REQUIRED");
   if (
     account !== undefined &&
-    (rp === undefined ||
+    (source.kind === "provider-totals" ||
+      rp === undefined ||
       out === undefined ||
       format !== "json" ||
       referenceTime !== undefined)

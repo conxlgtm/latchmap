@@ -1,3 +1,4 @@
+export { normalizeInventory } from "../normalized-inventory.ts";
 export { defaultLimits } from "./budgets.ts";
 export { canonicalInventoryLines, payloadDigest } from "./canonical.ts";
 export {
@@ -6,10 +7,14 @@ export {
 } from "./cohort-marginals.ts";
 export { assumedCohortPopulation } from "./cohort-variant.ts";
 export { ContractError, InventoryLimitError } from "./error.ts";
-export type { InventoryData } from "./inventory-rows.ts";
+export { type InventoryData, inventoryTables } from "./inventory-rows.ts";
 export { policyDigests } from "./policy.ts";
 export { parseStrictJson } from "./json.ts";
 export { validatePopulationDefinition } from "./population.ts";
+export {
+  type ProviderTotalsDocument,
+  summarizeProviderTotals,
+} from "./provider-totals.ts";
 export { decodeDocument, type DecodedDocument } from "./read.ts";
 export {
   type ScenarioGridDocument,

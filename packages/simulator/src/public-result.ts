@@ -4,6 +4,7 @@ import type {
 } from "@latchmap/adapters/contracts";
 import type { Bucket, Status } from "@latchmap/auditor/public-result";
 import type { CohortAllocationReceipt } from "@latchmap/core/population";
+import type { Coverage } from "@latchmap/core/vocabulary";
 import type { EventOrder } from "./event-order.ts";
 import type { ObservationLabel, ObservationPoint } from "./virtual-clock.ts";
 
@@ -178,7 +179,7 @@ export interface SimulationObservationMetrics {
   };
   readonly qualifyingVerification: Tally<
     "importedSyntheticPaths" | "modeledPaths"
-  >;
+  > & { readonly authorizedExportPaths?: number };
   readonly reasons: {
     readonly current: readonly AccessReason[];
     readonly retireNow: readonly AccessReason[];
@@ -284,7 +285,7 @@ export interface SimulationResult {
   readonly kind: "simulation";
   readonly schemaVersion: "1.0";
   readonly basis: "modeled";
-  readonly sourceClass: "synthetic";
+  readonly sourceClass: "synthetic" | "authorized-export";
   readonly scenario: string;
   readonly scenarioDigest: string;
   readonly strategy:
@@ -300,6 +301,12 @@ export interface SimulationResult {
   readonly drawVersion: "1";
   readonly modelVersion: "1";
   readonly accounts: number;
+  readonly population?: {
+    readonly included: number;
+    readonly declared: number | null;
+    readonly omitted: number | null;
+    readonly coverage: Coverage;
+  };
   readonly start: string;
   readonly endExclusive: string;
   readonly analysis: {
@@ -319,6 +326,7 @@ export interface SimulationResult {
     readonly activity: SimulationPromptWorkload;
     readonly goal: SimulationGoal & {
       readonly denominator: "snapshotAccounts" | "inScopeAccounts";
+      readonly reason?: "INCOMPLETE_ACCOUNT_ROSTER";
     };
     readonly faults: SimulationFaults;
     readonly recoveryWorkload?: RecoveryWorkload;

@@ -3,6 +3,7 @@ import { defaultLimits } from "./budgets.ts";
 import { marginalSummary } from "./cohort-marginals.ts";
 import { condition, type GateCondition, metricConditions } from "./controls.ts";
 import { inventoryManifest } from "./documents.ts";
+import { providerTotalsSummary } from "./provider-totals.ts";
 import {
   count,
   coverage as coverageLevel,
@@ -87,12 +88,15 @@ export type ValidationSummary = z.output<
   | typeof manifestSummary
   | typeof inventorySummary
   | typeof marginalSummary
+  | typeof providerTotalsSummary
 >;
 
 const structuralNotice =
   "Document structure only. Evidence and readiness were not assessed.";
 const marginalNotice =
   "Reported aggregate bounds only. No access forecast or readiness assessment.";
+const totalsNotice =
+  "Reported credential totals only. Account-level metrics are unavailable.";
 const manifestNotice =
   "Manifest declarations only. No table files were opened. Readiness was not assessed.";
 const partialNotice = `Incomplete evidence. ${manifestNotice}` as const;
@@ -109,6 +113,8 @@ function validationNotice(basis: ValidationSummary["basis"], partial: boolean) {
       return partial ? partialNotice : manifestNotice;
     case "marginal-bounds":
       return marginalNotice;
+    case "provider-totals":
+      return totalsNotice;
     case "document-structure":
       return structuralNotice;
   }
@@ -145,6 +151,9 @@ export function validationFacts(
         ? "unknown"
         : "complete";
     knownUniverse = summary.declaredAccountUniverse !== null;
+  } else if (summary.basis === "provider-totals") {
+    coverage = "unknown";
+    knownUniverse = summary.input.accountUniverse !== null;
   }
   const evidence =
     coverage === "not-applicable"
@@ -205,6 +214,7 @@ const fields = {
     inventoryNotice,
     partialInventoryNotice,
     marginalNotice,
+    totalsNotice,
   ]),
   disposition: z.strictObject({
     execution: z.literal("complete"),
@@ -246,6 +256,11 @@ export const validation = z
       ...fields,
       inputKind: z.literal("cohort-marginals"),
       summary: marginalSummary,
+    }),
+    z.strictObject({
+      ...fields,
+      inputKind: z.literal("provider-totals"),
+      summary: providerTotalsSummary,
     }),
     z.strictObject({
       ...fields,

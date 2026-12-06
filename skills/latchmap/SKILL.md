@@ -10,7 +10,9 @@ description: Use the offline LatchMap CLI to assess passkey sign-in impact from 
 1. Run `latchmap --version`. Record the executable version separately from the output schema version.
 2. Run `latchmap --help`, then `latchmap assess --help` or `latchmap simulate --help`. Use the installed help and file contracts, not the compiled JavaScript.
 3. Use `assess --inventory PATH --policy PATH` for an authorized snapshot. Use `assess --example twelve|supabase --policy PATH` only for bundled synthetic data. Use the policy for the selected relying party and follow help for scope options. Both views use one snapshot: current policy versus hypothetical refusal now. This is not a forecast or a live sign-in test.
-4. Use `simulate --scenario PATH` for an approved synthetic scenario or grid. Use `simulate --example deadline|emergency` for the bundled strategies. Use `--format json` and a new private `--out` path. Follow the help for any explicitly approved history anchor. Do not use a provider export for simulation.
+4. Use `simulate --scenario PATH` for an approved synthetic scenario or grid, or a declared frozen provider scenario. A frozen scenario cannot infer new paths or behavior. Use `simulate --example deadline|emergency` for the bundled strategies. Use `--format json` and a new private `--out` path. Follow the help for any explicitly approved history anchor.
+
+If the provider supplies only credential totals, use `assess --provider-totals`. In both commands, a `provider-algorithm-totals` result has no account metrics. Report the credential counts and request the missing roster and path facts. Do not use the account-summary query below.
 
 See `docs/file-contracts.md` in a checkout or `node_modules/@latchmap/cli/dist/docs/file-contracts.md` in an npm install. Read the **Command-line files** and **Assessment JSON** sections for scope, counts, and file rules.
 
@@ -52,7 +54,7 @@ Set `INVENTORY` and `POLICY` locally to the approved paths. Run this in a privat
       ([.current.direct, .current.recovery, .retireNow.direct, .retireNow.recovery] |
         all(statuses))) then
       .[0] | {asOf, snapshotAgeMs, verificationAge, scope, inventorySource,
-        cutoff, policy, disposition, population, loss, transitions, migration, credentials,
+        cutoff, policy, disposition, population, loss, scopeBounds, transitions, migration, credentials,
         current: (.current | {buckets, direct, recovery, uncertainty, targetCoverage, reasons}),
         retireNow: (.retireNow | {buckets, direct, recovery, uncertainty, targetCoverage, reasons}),
         nextActions: [.nextActions[] | {group, accounts}]}

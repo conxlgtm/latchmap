@@ -1,0 +1,19 @@
+{
+  "kind": "provider-totals",
+  "schemaVersion": "1.0",
+  "asOf": "2027-01-31T23:59:59.000Z",
+  "rp": "demo",
+  "sourceClass": "synthetic",
+  "mappingRevision": "managed-summary-v1",
+  "accountUniverse": null,
+  "algorithms": [
+    {
+      "alg": -257,
+      "credentials": 0
+    },
+    {
+      "alg": -7,
+      "credentials": 18
+    }
+  ]
+}

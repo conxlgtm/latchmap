@@ -194,10 +194,15 @@ function emergencyBoundary(
   return { at: added.effective, firstNewIncident: count };
 }
 
-export function prepareAssessment(input: AssessmentFacts): AssessmentPlan {
-  const { policy, inventory, retirement } = input;
+export function prepareAssessment(
+  policy: CompiledPolicy,
+  {
+    asOf,
+    scope,
+  }: Pick<AssessmentFacts["inventory"]["snapshot"], "asOf" | "scope">,
+  retirement?: AssessmentInput["retirement"],
+): AssessmentPlan {
   if (!isCompiledPolicy(policy)) throw new AssessmentError("UNCOMPILED_POLICY");
-  const { asOf, scope } = inventory.snapshot;
   const { rp, sources, revisions } = policy.document;
   if (!scope.includes(rp))
     throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");

@@ -2,15 +2,14 @@ import type { InventoryData } from "@latchmap/adapters/account-model";
 import type { IndexedInventory } from "@latchmap/adapters/indexed-inventory";
 import {
   type DecodedDocument,
+  inventoryTables,
+  normalizeInventory,
   payloadDigest,
   summarizeMarginals,
+  summarizeProviderTotals,
   validationFacts,
   type ValidationSummary,
 } from "@latchmap/adapters/contracts";
-import {
-  inventoryTables,
-  normalizeInventory,
-} from "@latchmap/adapters/normalized-inventory";
 
 type Gate = Extract<DecodedDocument, { kind: "gate" }>;
 type Validation = Extract<DecodedDocument, { kind: "validation" }>;
@@ -104,6 +103,8 @@ function validation(
       });
     case "cohort-marginals":
       return withFacts(gate, document.kind, summarizeMarginals(document));
+    case "provider-totals":
+      return withFacts(gate, document.kind, summarizeProviderTotals(document));
     case "limits":
     case "registry":
     case "capabilities":
@@ -182,6 +183,16 @@ function formatValidation(
       lines.push(`${id}: ${accounts}`);
     for (const { left, right, min, max, relation } of summary.pairs)
       lines.push(`${left} / ${right}: overlap ${min} to ${max} (${relation}).`);
+  } else if (summary.basis === "provider-totals") {
+    lines.push(
+      `Reported credentials: ${summary.credentialRows}.`,
+      `Declared account universe: ${summary.input.accountUniverse ?? "unknown"}.`,
+    );
+    for (const { alg, credentials } of summary.input.algorithms) {
+      const group = alg === null ? "Unresolved algorithm" : `Algorithm ${alg}`;
+      lines.push(`${group}: ${credentials} credentials.`);
+    }
+    lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if ("semanticDigest" in summary) {
     lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if ("inputArtifacts" in summary) {

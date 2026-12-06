@@ -72,3 +72,55 @@ latchmap normalize --input "$run/csv" --out "$run/inventory.ndjson"
 Give the commands the directory path, not the manifest path, to validate the table rows and joins. A direct `validate --input PATH/manifest.json` checks only the manifest. `assess --inventory` also accepts the directory. Save output outside the bundle. Never rewrite the source.
 
 CSV record locations use `/tables/<table>/records/<n>`. Record 1 is the header. A quoted record can span several physical lines. Diagnostics name the table and field, not the cell text or source filename.
+
+## Map a partial provider export
+
+Fill out this worksheet inside your organization. Record source, snapshot, scope, exclusions and the fields you could verify. Do not send the worksheet with internal field names or raw values.
+
+| Ask the provider | Map to | If unavailable |
+| --- | --- | --- |
+| Which RP and snapshot does the export cover? Which accounts and methods did it exclude? | `scope`, `asOf`, `mappingRevision`, coverage declarations | Get scope and time before assessing. Keep exclusions separate from the included accounts. |
+| Is there a distinct roster, including dormant accounts and accounts without credentials? | `accounts`, `accountUniverse`, `coverage.accounts` | Report the observed subset. Set `accountUniverse` to `null` if unknown. Do not use credential rows as the denominator. |
+| Which stored credentials map to each account? What algorithms and key parameters are known? | `credentials`, `coverage.credentials` | Use a partial list or a `provider-totals` document. Extract only approved parameter metadata upstream with a maintained library. |
+| Which exact paths have dated sign-in proof, reachability, assurance and enrollment lineage? | `evidence` and the matching credential rows | Storage and last use are not proof. Keep unresolved path facts unknown. |
+| Which direct methods and recovery routes are approved, available and independent under the policy? | `methods` and the matching per-account coverage | Do not treat unlisted methods as absent. Recovery eligibility is not completion. |
+
+Enrich a copy of a mapped snapshot. Match the same RP, account, method or credential, and alias namespace. Preserve original rows and evidence. Cite the new witness at the recorded time and scope. Do not fill a missing roster from an aggregate. A new roster or alias namespace needs a new export or local reconciliation, not enrichment. Only the organization can join aliases across a rotation. Keep lookup tables and keys separate under the source owner's access controls.
+
+For a totals-only export, use the [provider totals schema](../schemas/v1/provider-totals.schema.json). `algorithms` holds reported credential counts, not people or verified sign-ins. Preserve a reported `0`. Leave an unreported algorithm out; use `alg: null` for a reported unresolved group. A declared account total does not supply the missing associations.
+
+## Try complete and totals-only inputs
+
+Use the same cutoff policy with two separate synthetic exports. Do not join their populations. Set `EXAMPLES` to `examples` in a checkout, or `node_modules/@latchmap/cli/dist/examples` in a local npm install. Run in an approved local shell with `latchmap` on `PATH`.
+
+```sh
+umask 077
+run=$(mktemp -d)
+for file in provider-inventory.json provider-totals.json provider-inventory-scenario.yaml \
+  provider-totals-scenario.yaml cutoff.json coverage-gate.json retirement-control-capabilities.json
+do
+  cp "$EXAMPLES/$file" "$run/$file"
+done
+latchmap assess --inventory "$run/provider-inventory.json" --policy "$run/cutoff.json" \
+  --format json --out "$run/complete-assessment.json"
+latchmap assess --provider-totals "$run/provider-totals.json" --policy "$run/cutoff.json" \
+  --format json --out "$run/partial-assessment.json"
+latchmap simulate --scenario "$run/provider-inventory-scenario.yaml" \
+  --format json --out "$run/complete-simulation.json"
+latchmap simulate --scenario "$run/provider-totals-scenario.yaml" \
+  --format json --out "$run/partial-simulation.json"
+```
+
+| Input | Assessment | Simulation |
+| --- | --- | --- |
+| Complete one-account example | 1 confirmed direct sign-in loses that path. Complete records show no eligible recovery. | The account moves from other direct access to no qualifying path at the cutoff. No new behavior is assumed. |
+| Managed-provider totals | 18 ES256 and 0 RS256 credential rows. The account population and account impact are unavailable. | The same totals only. No projection is computed. |
+
+To make missing coverage fail a CI job, require both complete coverage and a known roster. The command below exits 1 and saves a valid failed gate result. Exit 2 or 3 is a rejected run, not this result.
+
+```sh
+latchmap validate --input "$run/provider-totals.json" \
+  --gate "$run/coverage-gate.json" --format json --out "$run/coverage.json"
+```
+
+Keep the output private. Ask the provider for the missing scope, roster and path evidence before reporting account impact. A valid report or coverage check does not authorize a cutoff. Remove the private copies when your retention rules allow it.

@@ -9,8 +9,6 @@ import type {
   InventoryTable,
 } from "./contracts/inventory-rows.ts";
 
-export { inventoryTables } from "./contracts/inventory-rows.ts";
-
 type InventoryRecord = {
   [Table in InventoryTable]: {
     table: Table;

@@ -24,7 +24,8 @@
           "minLength": 64,
           "maxLength": 64,
           "pattern": "^[0-9a-f]+$"
-        }
+        },
+        "kind": { "type": "string", "enum": ["inventory", "provider-totals"] }
       },
       "required": ["file", "digest"],
       "additionalProperties": false

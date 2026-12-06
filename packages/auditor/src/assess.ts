@@ -289,9 +289,30 @@ function policyBasis({ policy, revision }: AssessmentContext) {
   };
 }
 
+function policyPreview({ cutoff, current, retireNow }: AssessmentPlan) {
+  return {
+    cutoff,
+    policy: {
+      current: policyBasis(current),
+      retireNow: policyBasis(retireNow),
+    },
+  };
+}
+
+export function assessmentPolicyPreview(
+  policy: AssessmentFacts["policy"],
+  snapshot: Parameters<typeof prepareAssessment>[1],
+) {
+  return policyPreview(prepareAssessment(policy, snapshot));
+}
+
 /** Count each validated account once with policy RP evidence. Call finish after traversal. */
 export function createAssessmentAccumulator(input: AssessmentFacts) {
-  const plan = prepareAssessment(input);
+  const plan = prepareAssessment(
+    input.policy,
+    input.inventory.snapshot,
+    input.retirement,
+  );
   const { inventory } = input;
   const current = viewCounter(plan.current, plan.change);
   const retireNow = viewCounter(plan.retireNow);
@@ -404,11 +425,7 @@ export function createAssessmentAccumulator(input: AssessmentFacts) {
             ? null
             : plan.current.now - policyInstant(oldestVerification),
       },
-      cutoff: plan.cutoff,
-      policy: {
-        current: policyBasis(plan.current),
-        retireNow: policyBasis(plan.retireNow),
-      },
+      ...policyPreview(plan),
       population: {
         included,
         declared: exactScope ? inventory.declaredUniverse : null,
@@ -457,7 +474,11 @@ export function explainAccount(
   limit = 20,
 ): AccountExplanation | null {
   requireExplanationLimit(limit);
-  const plan = prepareAssessment(input);
+  const plan = prepareAssessment(
+    input.policy,
+    input.inventory.snapshot,
+    input.retirement,
+  );
   const bundle = input.inventory.accounts.find(
     ({ account: row }) => row.rp === plan.rp && row.account === account,
   );
@@ -478,7 +499,11 @@ export function explainAccountBundle(
   limit = 20,
 ): AccountExplanation | null {
   requireExplanationLimit(limit);
-  const plan = prepareAssessment(input);
+  const plan = prepareAssessment(
+    input.policy,
+    input.inventory.snapshot,
+    input.retirement,
+  );
   return bundle?.account.rp === plan.rp
     ? explainBundle(plan, bundle, evidence, limit)
     : null;

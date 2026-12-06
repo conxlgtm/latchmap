@@ -63,13 +63,19 @@ In a source checkout, the independent vectors in `examples/draw-v1-vectors.json`
 
 ## Strategy simulation
 
-The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The five examples in the source checkout's `examples/strategies/` use one population. They do not forecast outcomes for real accounts.
+The simulator takes a validated population and the artifacts named by its scenario. It binds them to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The five examples in the source checkout's `examples/strategies/` use one synthetic population.
 
 `latchmap simulate --scenario PATH` runs a JSON or YAML scenario, or a JSON scenario grid. Files named by it must be local basenames beside the scenario or grid, with matching normalized digests. The installed help gives working paths for a scheduled cutoff and an emergency refusal on the same synthetic population. `--example deadline|emergency` still runs the built-in JSON examples.
 
 Use `--history-anchor PATH` only with an independently approved [policy history anchor](../schemas/v1/policy-history-anchor.schema.json). Only an explicit operator input can provide continuity. If incident history is unverified, the report marks the evidence incomplete. A digest match does not give an operator authority to change a policy.
 
-For one scenario, `--inventory PATH` may provide a small owner-only expanded synthetic JSON or NDJSON inventory with the same scope, identities and facts as the declared population. Normalize an equivalent synthetic CSV bundle first. The input receipt records the single override file and its raw SHA-256. No provider export or customer inventory is accepted. These overrides do not apply to grids. `--out NEW_PATH` saves a new private report. For automation use `--format json` and keep the assumptions, scope, and comparable observation times with the counts.
+For one synthetic scenario, `--inventory PATH` may provide a small owner-only expanded JSON or NDJSON inventory with the same scope, identities and facts as the declared population. Normalize an equivalent synthetic CSV bundle first. The receipt records the override's raw SHA-256. Grids do not accept overrides.
+
+An explicit `population.kind` of `inventory` binds a private mapped JSON snapshot to its canonical inventory digest, available from `validate`. Use one RP and the same snapshot time as the scenario. The engine evaluates the recorded paths over the policy timeline. The scenario must not assume new activity, paths, enrollment or recovery. It uses one replicate. Rates describe included accounts only; the result reports the declared and omitted counts separately. A missing roster makes a scope-wide goal unknown.
+
+An explicit `population.kind` of `provider-totals` binds a private [algorithm summary](../schemas/v1/provider-totals.schema.json) by its semantic digest. This checks the scenario and reports the provider totals, but `accountMetrics` and `replicates` are null. No account paths or transitions are inferred. Neither provider mode accepts `--inventory` or a grid. See the [worked examples](organization-export.md#try-complete-and-totals-only-inputs).
+
+Use `--out NEW_PATH` for a new private report. For automation use `--format json` and keep the assumptions, scope and matched observation times with the counts.
 
 | Strategy | Modeled enrollment opportunities |
 | --- | --- |
@@ -212,7 +218,7 @@ If the OS kills a run, its `.latchmap-import-*` directory and a sibling output s
 
 ## Assessment JSON
 
-An aggregate assessment has `kind: "result"`, `schemaVersion: "1.0"`, `command: "assess"`, and `basis: "point-in-time-model"`. Check these fields before reading the counts. A private account explanation is a different result.
+An aggregate account assessment has `kind: "result"`, `schemaVersion: "1.0"`, `command: "assess"`, and `basis: "point-in-time-model"`. Check these fields before reading the counts. A private account explanation is a different result. `assess --provider-totals` has `basis: "provider-algorithm-totals"` and `accountMetrics: null`. Its credential counts cannot answer account-level questions.
 
 | Field | Meaning |
 | --- | --- |
@@ -223,6 +229,8 @@ An aggregate assessment has `kind: "result"`, `schemaVersion: "1.0"`, `command: 
 | `.loss.possible` | Additional included accounts that may newly lose direct access. Neither confirmed prior absence nor confirmed access after refusal qualifies. A case needs confirmed access before, confirmed absence after, or a path exposed to refusal. The count excludes `.loss.certain`. |
 | `.loss.alreadyWithoutDirect` | Included accounts with confirmed absence of direct access now. They are not new losses. |
 | `.loss.retireNowWithoutDirect` | `min` counts confirmed absence after refusal. `max` adds unknown direct outcomes after refusal. Neither field measures new losses. |
+| `.scopeBounds` | Bounds for the selected RP when the full roster is not established. The minimum uses confirmed observations. When the number of omitted accounts is known, the maximum adds every omitted account to the included upper bound. Otherwise the maximum is null. |
+| `.providerRequests` | Questions about the facts missing for this scope. |
 | `.migration` | Campaign results with their own denominators and reasons. If a rate has reason `incompatible-baseline-policy`, the supplied policy cannot evaluate gains from that baseline. |
 | `.credentials` | Counts of stored rows and accounts with those rows. These are not counts of verified sign-ins. |
 | `.disposition` | `execution: "complete"` means the command produced the report. `evidence` can still be `"partial"`. `decision: "unevaluated"` and `gate: "not-requested"` mean the report does not approve the refusal or evaluate a gate. |

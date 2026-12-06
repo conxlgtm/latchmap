@@ -2,6 +2,7 @@ import { decodeAccountInventory } from "@latchmap/adapters/account-model";
 import {
   assumedCohortPopulation,
   decodeDocument,
+  normalizeInventory,
   payloadDigest,
   policyDigests,
   type ScenarioDocument,
@@ -16,8 +17,10 @@ import scenarioSample from "../../../examples/scenario-small.json" with { type: 
 import capabilitySample from "../../../examples/simulation-capabilities.json" with { type: "json" };
 import type { SimulationResult, SimulationView } from "../src/public-result.ts";
 import {
+  checkTotalsScenario,
   materializePopulation,
   simulate,
+  simulateInventory,
   type SimulationInput,
 } from "../src/simulate.ts";
 
@@ -265,6 +268,194 @@ test("the authored expanded inventory and lazy cohort have identical counts in b
       U: 0,
     });
   }
+});
+
+function snapshotFixture(
+  included: number,
+  declared: number | null,
+  maxExecutedEvents = scenarioSample.limits.maxExecutedEvents,
+) {
+  const inventory = decodeAccountInventory(
+    Buffer.from(
+      JSON.stringify({
+        kind: "inventory",
+        schemaVersion: "1.0",
+        snapshot: {
+          asOf: start,
+          scope: ["demo"],
+          sourceClass: "authorized-export",
+          accountUniverse: declared,
+          coverage: {
+            accounts: "partial",
+            credentials: "partial",
+            methods: "unknown",
+            evidence: "unknown",
+            sessions: "unknown",
+          },
+          mappingRevision: "test-1",
+          aliasNamespace: "test-1",
+        },
+        accounts: Array.from({ length: included }, (_, index) => ({
+          rp: "demo",
+          account: `private-${included - index}`,
+          assurance: "standard",
+          coverage: "inherit",
+        })),
+        credentials: [],
+        methods: [],
+        evidence: [],
+        sessions: [],
+      }),
+    ),
+  );
+  const populationDigest = normalizeInventory(
+    structuredClone(inventory),
+  ).digest();
+  const { scenario, scenarioDigest, policy, capabilities } = fixture({
+    trace: false,
+    profile: {
+      activity: { kind: "never" },
+      enrollment: { mode: "disabled" },
+      recovery: { mode: "disabled" },
+      independentDirectBps: 0,
+      dependence: "explicitIndependentDraws",
+    },
+    scenario: {
+      strategy: { kind: "no-change" },
+      rollout: [],
+      population: {
+        kind: "inventory",
+        file: "snapshot.json",
+        digest: populationDigest,
+      },
+      limits: { ...scenarioSample.limits, maxAccounts: 2, maxExecutedEvents },
+      goal: { ...scenarioSample.goal, basisPoints: 0 },
+    },
+  });
+  return {
+    scenario,
+    scenarioDigest,
+    policy,
+    capabilities,
+    inventory,
+    populationDigest,
+  };
+}
+
+test("a frozen partial roster uses only included rows and does not pass a full-roster goal", () => {
+  const input = snapshotFixture(2, 3);
+  const result = simulateInventory(input);
+
+  expect(JSON.stringify(result)).not.toContain("private-");
+  expect(result.sourceClass).toBe("authorized-export");
+  expect(result.population).toEqual({
+    included: 2,
+    declared: 3,
+    omitted: 1,
+    coverage: "partial",
+  });
+  for (const { counts, views, goal } of result.replicates) {
+    expect(views[0]?.buckets).toEqual({ T: 0, O: 0, R: 0, N: 0, U: 2 });
+    expect(views[0]?.metrics.targetCoverage).toMatchObject({
+      denominator: 2,
+      numerator: 0,
+      unknownOutcomes: 2,
+    });
+    expect(counts).toMatchObject({
+      returns: 0,
+      offers: 0,
+      created: 0,
+      proved: 0,
+    });
+    expect(goal).toMatchObject({
+      first: { status: "unknown" },
+      sustained: { status: "unknown" },
+      reason: "INCOMPLETE_ACCOUNT_ROSTER",
+    });
+  }
+  const inventory = {
+    ...input.inventory,
+    snapshot: { ...input.inventory.snapshot, accountUniverse: 4 },
+  };
+  expect(() => simulateInventory({ ...input, inventory })).toThrow(
+    "SIMULATION_ARTIFACT_MISMATCH",
+  );
+  expect(() => simulateInventory(snapshotFixture(2, 3, 1))).toThrow(
+    "SIMULATION_EVENT_LIMIT",
+  );
+});
+
+test("an empty snapshot with an unknown universe has no rate or account traversal", () => {
+  const result = simulateInventory(snapshotFixture(0, null, 1));
+  expect(result.population).toEqual({
+    included: 0,
+    declared: null,
+    omitted: null,
+    coverage: "partial",
+  });
+  expect(result.replicates[0]?.views[0]?.metrics.targetCoverage).toMatchObject({
+    denominator: 0,
+    numerator: 0,
+    unknownOutcomes: 0,
+  });
+  expect(result.replicates[0]?.goal).toMatchObject({
+    first: { status: "unknown" },
+    sustained: { status: "unknown" },
+  });
+});
+
+test("totals validation checks unused profiles, policy bindings, and capabilities", () => {
+  const input = snapshotFixture(0, null);
+  const strategy = {
+    kind: "deadline-driven",
+    campaign: "read-only",
+    cutoff: cutoffAt,
+    lateEnrollment: "disabled",
+  } satisfies ScenarioDocument["strategy"];
+  const scenario: ScenarioDocument = {
+    ...input.scenario,
+    population: { ...input.scenario.population, kind: "provider-totals" },
+    strategy,
+    rollout: [
+      { action: "expand", stratum: "baseline", at: start, basisPoints: 0 },
+    ],
+  };
+  const totals = (doc: ScenarioDocument) => ({
+    ...input,
+    scenario: doc,
+    scenarioDigest: payloadDigest("scenario", doc),
+    rp: "demo",
+    asOf: start,
+  });
+  expect(() =>
+    checkTotalsScenario(
+      totals({
+        ...scenario,
+        strategy: { ...strategy, cutoff: first },
+      }),
+    ),
+  ).toThrow("SIMULATION_ARTIFACT_MISMATCH");
+  expect(() =>
+    checkTotalsScenario({ ...totals(scenario), capabilities: [] }),
+  ).toThrow("SIMULATION_ARTIFACT_MISMATCH");
+  expect(() =>
+    checkTotalsScenario(
+      totals({
+        ...scenario,
+        strata: [
+          {
+            id: "unmatched",
+            priority: 1,
+            selector: { cohort: "missing" },
+            profile: {
+              ...scenario.defaultProfile.profile,
+              independentDirectBps: 1,
+            },
+          },
+        ],
+      }),
+    ),
+  ).toThrow("SIMULATION_FROZEN_REQUIRED");
 });
 
 test.each([

@@ -15,7 +15,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -199,7 +200,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -433,7 +435,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -568,7 +571,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -694,7 +698,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -828,7 +833,8 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {
@@ -1076,7 +1082,217 @@
             "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
-            "Reported aggregate bounds only. No access forecast or readiness assessment."
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "const": "provider-totals" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "provider-totals" },
+            "input": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "provider-totals" },
+                "schemaVersion": { "type": "string", "const": "1.0" },
+                "asOf": { "type": "string", "pattern": "\\.\\d{3}Z$" },
+                "rp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "sourceClass": {
+                  "type": "string",
+                  "enum": ["synthetic", "authorized-export"]
+                },
+                "mappingRevision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "accountUniverse": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "algorithms": {
+                  "minItems": 1,
+                  "maxItems": 4096,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "alg": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -2147483648,
+                            "maximum": 2147483647
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "credentials": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["alg", "credentials"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "schemaVersion",
+                "asOf",
+                "rp",
+                "sourceClass",
+                "mappingRevision",
+                "accountUniverse",
+                "algorithms"
+              ],
+              "additionalProperties": false
+            },
+            "credentialRows": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "semanticDigest": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]+$"
+            }
+          },
+          "required": ["basis", "input", "credentialRows", "semanticDigest"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Inventory structure and recorded coverage only. Readiness was not assessed.",
+            "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable."
           ]
         },
         "disposition": {

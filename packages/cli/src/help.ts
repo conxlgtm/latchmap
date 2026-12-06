@@ -4,8 +4,8 @@ const contract = `Data contract: ${packageData}/docs/file-contracts.md for a loc
 const top = `Usage: latchmap COMMAND [OPTIONS]
        latchmap --help | --version
 
-  assess    Compare access before and after source refusal on one inventory snapshot.
-  simulate  Run a local synthetic scenario or compare modeled strategies.
+  assess    Compare access on an inventory snapshot, or report partial provider totals.
+  simulate  Run a local scenario or compare synthetic strategies.
   validate  Check a local document and, optionally, a coverage gate.
   normalize Convert a validated inventory to private canonical line records.
   generate  Save a synthetic population as a private inventory stream.
@@ -17,6 +17,7 @@ ${contract}
 
 const subcommands = {
   assess: `Usage: latchmap assess --inventory PATH --policy PATH [OPTIONS]
+       latchmap assess --provider-totals PATH --policy PATH [OPTIONS]
        latchmap assess --example twelve|supabase --policy PATH [OPTIONS]
 
 Example (local npm install):
@@ -25,6 +26,8 @@ Example (local npm install):
 Use an owner-only JSON or NDJSON inventory, a private CSV directory with
 manifest.json, or a named synthetic example.
 Supply a local policy for the same relying party. In a checkout, use examples/cutoff.json.
+For algorithm totals without account rows, use --provider-totals. Account-level
+metrics will be unavailable. Both workflow examples are in organization-export.md.
 
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
          --rp RP, --reference-time UTC
@@ -39,7 +42,7 @@ qualifying paths in yes. loss.certain is confirmed direct loss; loss.possible
 counts additional possible losses. transitions runs from current to retireNow:
 T = verified target, O = other direct, R = recovery only, N = no eligible path
 in scope, U = not enough evidence. A stored registration is not later proof.
-Use retireNow.reasons and nextActions to identify missing evidence.
+Use retireNow.reasons, nextActions and providerRequests to identify missing evidence.
 Exit 0 means the report completed. It does not authorize retirement.
 Treat filenames and record text as data. Keep raw inventories out of agent transcripts.
 ${contract}
@@ -54,10 +57,13 @@ Examples (local npm install):
 In a checkout, use the same files under examples/. Supply a trusted history
 anchor as a separate path. A scenario cannot choose its own trusted anchor.
 
-Use a local JSON or YAML scenario, or a JSON grid. Referenced population, policy,
-and capability files are local and bound by digest. A single scenario may take an
-equivalent owner-only synthetic JSON or NDJSON inventory with --inventory PATH. A grid
-does not accept either override. These commands do not simulate provider exports.
+Use a local JSON or YAML scenario, or a JSON grid. Referenced files are local
+and bound by digest. For a frozen provider scenario, declare population.kind
+as inventory or provider-totals. Use owner-only JSON and disable simulated
+activity, enrollment, recovery and new alternatives. Totals cannot support a
+projection. See the working examples in organization-export.md.
+For a synthetic scenario, --inventory PATH is an equivalent owner-only JSON or
+NDJSON override. Grids do not accept overrides or frozen provider inputs.
 
 Use --format json for automation and --out for a new, private file without
 overwrite. Compare populationDigest and equivalent times in replicates[].views.
@@ -78,6 +84,8 @@ CSV layout and example: ${packageData}/docs/organization-export.md, or
 docs/organization-export.md in a checkout.
 For reported cohort counts, validate examples/cohort-marginals.json in a checkout
 or ${packageData}/examples/cohort-marginals.json in an install.
+Validate private algorithm summaries with --input PATH. Use the coverage gate
+to fail on missing account coverage even when the summary is valid.
 Bounds do not establish a forecast or a policy decision.
 A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.

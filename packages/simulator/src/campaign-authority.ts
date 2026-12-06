@@ -8,7 +8,7 @@ import type { ReplacementCredential } from "@latchmap/core/replacement-types";
 import { revisionAt } from "@latchmap/policy/actions";
 
 type EnrollmentAuthority = "disabled" | "source" | "independent-authority";
-interface Campaign {
+export interface Campaign {
   readonly id: string | null;
   authorityAt(atMs: number): EnrollmentAuthority;
   matchesAffectedSource?(key: PolicyKey | null): boolean;

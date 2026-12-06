@@ -4,18 +4,49 @@ import {
   campaignEligibility,
   directRefusalLoss,
   type AccountAccess,
-  type ModeledContext,
+  type AccountBundle,
+  type AssessmentContext,
+  type Evidence,
   type RefusalChange,
 } from "@latchmap/auditor/account-view";
 import type { Status } from "@latchmap/auditor/public-result";
 import { policyInstant } from "@latchmap/core/policy-history";
+import type { ReplacementCredential } from "@latchmap/core/replacement-types";
 import { decidePolicy } from "@latchmap/policy/actions";
 import type {
   SimulationObservationMetrics,
   SimulationRate,
 } from "./public-result.ts";
-import { candidateKeys, type ModelAccount } from "./simulation-facts.ts";
+import { candidateKeys } from "./simulation-facts.ts";
 import type { Observation, SimulationPlan } from "./simulation-plan.ts";
+
+export type TimelineCredential = Pick<
+  ReplacementCredential,
+  | "rp"
+  | "account"
+  | "subject"
+  | "key"
+  | "usable"
+  | "authority"
+  | "assurance"
+  | "lifecycle"
+  | "persistedAt"
+> & {
+  readonly recordedPersistence?: boolean | null;
+  readonly recordedAssertion?: string | null;
+};
+
+export interface TimelineModel {
+  readonly bundle: AccountBundle & {
+    readonly account: {
+      readonly lastActivity?: string | null | undefined;
+      readonly deviceProfile?: string | null | undefined;
+      readonly environment?: string | null | undefined;
+    };
+  };
+  readonly evidence: Pick<ReadonlyMap<string, Evidence>, "get">;
+  readonly state: { readonly credentials: readonly TimelineCredential[] };
+}
 
 const dayMs = 86_400_000;
 export const activeWindowMs = 30 * dayMs;
@@ -127,8 +158,8 @@ function results(records: AccountReasons) {
     .map(({ code, status, accounts }) => ({ code, status, accounts }));
 }
 
-interface TimelineAccount {
-  readonly model: ModelAccount;
+export interface TimelineAccount {
+  readonly model: TimelineModel;
   readonly baseline: AccountAccess;
   readonly sourceBearing: Status;
   readonly independentAlternatives: ReadonlySet<string> | undefined;
@@ -141,7 +172,7 @@ interface TimelineAccount {
 }
 
 export function beginTimelineAccount(
-  model: ModelAccount,
+  model: TimelineModel,
   plan: SimulationPlan,
   modeledCompatible: boolean | null,
 ): TimelineAccount {
@@ -194,15 +225,22 @@ type SourceCounts = {
 
 function countSourceRows(
   data: TimelineAccount,
-  context: ModeledContext,
+  context: AssessmentContext,
   refused: ReadonlySet<number>,
   tally: SourceCounts,
+  confirmedPaths?: ReadonlySet<string>,
 ) {
   const { model } = data;
   let unknownLineage = false;
   for (const row of model.state.credentials) {
     const { key, authority, assurance } = row;
-    if (key?.alg == null || !refused.has(key.alg) || row.persistedAt === null)
+    if (
+      key?.alg == null ||
+      !refused.has(key.alg) ||
+      !(row.recordedPersistence === undefined
+        ? row.persistedAt !== null
+        : row.recordedPersistence === true)
+    )
       continue;
     tally.registered++;
     tally.reachability[row.usable]++;
@@ -226,14 +264,17 @@ function countSourceRows(
       retirement: null,
     });
     tally.allowedByPolicy[
-      decision.verdict === "allow"
+      confirmedPaths?.has(row.subject) || decision.verdict === "allow"
         ? "yes"
         : decision.verdict === "deny"
           ? "no"
           : "unknown"
     ]++;
-    const age =
-      assurance.at === null ? null : context.now - policyInstant(assurance.at);
+    const proofAt =
+      row.recordedAssertion === undefined
+        ? assurance.at
+        : row.recordedAssertion;
+    const age = proofAt === null ? null : context.now - policyInstant(proofAt);
     const bin =
       age === null || age < 0
         ? "unknown"
@@ -267,7 +308,11 @@ function deviceStatus(
   return "unknown";
 }
 
-export function observationMetrics(plan: SimulationPlan, point: Observation) {
+export function observationMetrics(
+  plan: SimulationPlan,
+  point: Observation,
+  sourceClass: "synthetic" | "authorized-export" = "synthetic",
+) {
   const retire = partition();
   const activeCurrent = partition();
   const activeRetire = partition();
@@ -299,6 +344,7 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
     recoveryEligibleAccounts: 0,
   };
   const qualifyingVerification = { importedSyntheticPaths: 0, modeledPaths: 0 };
+  let authorizedExportPaths = 0;
   const targetPaths = {
     existing: 0,
     modeledReplacements: 0,
@@ -336,6 +382,7 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
         bundle.coverage.alternatives !== "complete";
       let existing = false;
       let replacement = false;
+      let confirmedPaths: Set<string> | undefined;
       const current = accountAccessWithEvidence(bundle, evidence, point.view, {
         change,
         onReason: (status, code) =>
@@ -345,10 +392,18 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
             const modeled =
               path.pathType === "credential"
                 ? data.modeledProofs?.has(path.subject)
-                : path.subject === "sim-direct";
-            qualifyingVerification[
-              modeled ? "modeledPaths" : "importedSyntheticPaths"
-            ]++;
+                : point.view.mode === "modeled" &&
+                  path.subject === "sim-direct";
+            if (modeled) qualifyingVerification.modeledPaths++;
+            else if (sourceClass === "authorized-export")
+              authorizedExportPaths++;
+            else qualifyingVerification.importedSyntheticPaths++;
+            if (
+              point.view.mode !== "modeled" &&
+              data.sourceBearing === "yes" &&
+              path.pathType === "credential"
+            )
+              (confirmedPaths ??= new Set()).add(path.subject);
           }
           if (path.kind === "recovery") return;
           const alt =
@@ -394,7 +449,13 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
         activeRetire.count(retired);
       } else activity.dormant++;
       activity.device[deviceStatus(data, point, plan)]++;
-      countSourceRows(data, point.view, plan.refusedSources, sources);
+      countSourceRows(
+        data,
+        point.view,
+        plan.refusedSources,
+        sources,
+        confirmedPaths,
+      );
       if (alternativesConfirmed > 0) {
         alternatives.confirmedAccounts++;
         if (alternativesConfirmed === 1 && !otherPossible)
@@ -505,7 +566,10 @@ export function observationMetrics(plan: SimulationPlan, point: Observation) {
         targetPaths,
         sources,
         alternatives,
-        qualifyingVerification,
+        qualifyingVerification:
+          sourceClass === "authorized-export"
+            ? { ...qualifyingVerification, authorizedExportPaths }
+            : qualifyingVerification,
         reasons: {
           current: results(currentReasons),
           retireNow: results(retireReasons),

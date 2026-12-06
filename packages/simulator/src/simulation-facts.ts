@@ -28,7 +28,10 @@ import type {
 import type { PopulationBundle } from "./generate.ts";
 import { childBudget } from "./simulation-plan.ts";
 
-type Profile = PopulationBundle["account"];
+type Profile = {
+  readonly environment?: string | null | undefined;
+  readonly deviceProfile?: string | null | undefined;
+};
 type Scope = Evidence["scope"];
 const curveIds: Readonly<Partial<Record<string, number>>> = {
   "P-256": 1,
@@ -62,9 +65,9 @@ function isProfile(path: CapabilityPeer, account: Profile): boolean {
   return (
     lane !== "server-only" &&
     lane !== "storage-only" &&
-    account.environment !== null &&
+    account.environment != null &&
     scope.environment === account.environment &&
-    account.deviceProfile !== null &&
+    account.deviceProfile != null &&
     scope.authenticator === account.deviceProfile &&
     scope.assertionMode === "allowlisted"
   );
@@ -144,7 +147,7 @@ function device(path: CapabilityPeer, profile: Profile): DeviceContext {
   return {
     lane: path.lane,
     scope: path.scope,
-    failureDomain: profile.deviceProfile,
+    failureDomain: profile.deviceProfile ?? null,
   };
 }
 

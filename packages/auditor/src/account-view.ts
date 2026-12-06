@@ -45,13 +45,31 @@ const coverageReasons = {
 } as const;
 const coverageKeys = ["credentials", "alternatives", "recovery"] as const;
 
+const observedBasis = {};
+const modeledBasis = { mode: "modeled" } as const;
+
+export function observedContext(
+  policy: CompiledPolicy,
+  asOf: string,
+): AssessmentContext {
+  return contextAt(policy, asOf, observedBasis);
+}
+
 export function modeledContext(
   policy: CompiledPolicy,
   asOf: string,
 ): ModeledContext {
+  return contextAt(policy, asOf, modeledBasis);
+}
+
+function contextAt<B extends Pick<AssessmentContext, "mode">>(
+  policy: CompiledPolicy,
+  asOf: string,
+  basis: B,
+): AssessmentContext & B {
   const now = policyInstant(asOf);
   return {
-    mode: "modeled",
+    ...basis,
     policy,
     revision: revisionAt(policy, now),
     asOf: new Date(now).toISOString(),

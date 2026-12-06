@@ -1,0 +1,54 @@
+kind: scenario
+schemaVersion: "1.0"
+id: provider-totals-example
+population:
+  kind: provider-totals
+  file: provider-totals.json
+  digest: "6eca80dd45acd06c791f77dc4afb843b2b6f10ac0778c0a7f64849a262ed1290"
+policy:
+  file: cutoff.json
+  digest: "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c"
+capabilities:
+  kind: capabilities
+  file: retirement-control-capabilities.json
+  digest: "47d2e785ee7969bd58a2c63bf254b93b6fb910146dbec290ed3963f364970350"
+capabilityChanges: []
+seed: frozen-example
+modelVersion: "1"
+drawVersion: "1"
+scope: [demo]
+snapshot: "2027-01-31T23:59:59.000Z"
+start: "2027-01-31T23:59:59.000Z"
+endExclusive: "2027-02-02T00:00:00.000Z"
+preWindow: matchingSnapshot
+observe: ["2027-02-01T00:00:00.000Z"]
+strategy:
+  kind: deadline-driven
+  campaign: example-deadline
+  cutoff: "2027-02-01T00:00:00.000Z"
+  lateEnrollment: disabled
+goal:
+  { metric: targetCoverage, denominator: snapshotAccounts, basisPoints: 9500 }
+retry: { enrollment: { mode: disabled }, recovery: { mode: disabled } }
+rollout:
+  - action: expand
+    at: "2027-01-31T23:59:59.000Z"
+    stratum: baseline
+    basisPoints: 0
+defaultProfile:
+  id: baseline
+  profile:
+    activity: { kind: never }
+    enrollment: { mode: disabled }
+    recovery: { mode: disabled }
+    independentDirectBps: 0
+    dependence: explicitIndependentDraws
+strata: []
+outages: []
+granularity: { kind: observations }
+limits:
+  maxAccounts: 1024
+  maxPendingEventsPerAccount: 16
+  maxExecutedEvents: 10000
+  maxWallSeconds: 5
+  replicates: 1

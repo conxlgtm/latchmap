@@ -5,6 +5,7 @@ import type {
   ExactRate,
 } from "@latchmap/auditor/public-result";
 
+import { assessmentProviderGaps } from "./provider-workflow.ts";
 import type {
   AssessmentNextAction,
   AssessmentReport,
@@ -94,6 +95,7 @@ function assessmentReport(
       gate: "not-requested",
     },
     nextActions: nextActions(result),
+    ...(incomplete ? assessmentProviderGaps(result) : {}),
   };
 }
 
@@ -224,8 +226,14 @@ function terminal(report: AssessmentReport, color: boolean) {
       : `Verified target coverage:\n  Current: ${currentTarget}\n  Retire now: ${retireTarget}`,
     `Observed campaign success: ${rate(migration.campaignSuccess)}`,
   );
-  if (loss.possible > 0 || population.coverage !== "complete")
+  if (loss.possible > 0 || report.scopeBounds !== undefined)
     lines.push("The actual number of direct losses is unknown.");
+  if (report.scopeBounds) {
+    const { min, max } = report.scopeBounds.newDirectLoss;
+    lines.push(
+      `Whole scope, new direct losses: at least ${min}; upper bound ${max ?? "unknown"}.`,
+    );
+  }
   if (migration.campaignSuccess.denominator !== null)
     lines.push(
       "Campaign counts known source accounts without a verified target at baseline.",
@@ -239,6 +247,11 @@ function terminal(report: AssessmentReport, color: boolean) {
       lines.push(
         `  ${accounts} ${accounts === 1 ? "account" : "accounts"}: ${action}`,
       );
+  }
+  if (report.providerRequests) {
+    lines.push("", "Questions for the provider:");
+    for (const { question } of report.providerRequests)
+      lines.push(`  ${question}`);
   }
   return `${lines.join("\n")}\n`;
 }

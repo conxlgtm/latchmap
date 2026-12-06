@@ -16,6 +16,7 @@ import {
   publishFile,
   readLocalFile,
 } from "../packages/adapters/src/local-files.ts";
+import { matchesCredential } from "../packages/core/src/inventory-model.ts";
 
 type Credential = InventoryData["credentials"][number];
 
@@ -88,6 +89,12 @@ function verifyEnrichment(
     if (!row || !sameStoredCredential(old, row))
       throw new EnrichmentError("stored-credential-changed");
   }
+  const methods = new Map(
+    candidate.methods.map((row) => [`${row.account}:${row.method}`, row.kind]),
+  );
+  for (const row of original.methods)
+    if (methods.get(`${row.account}:${row.method}`) !== row.kind)
+      throw new EnrichmentError("original-method-changed");
   const addedEvidence = new Map(candidate.evidence.map((row) => [row.id, row]));
   for (const old of original.evidence) {
     if (!same(old, addedEvidence.get(old.id)))
@@ -98,14 +105,19 @@ function verifyEnrichment(
 
   // C2 can preserve unattached historical evidence. New pilot evidence must
   // identify a subject in the same validated snapshot, even before a row cites it.
-  const methods = new Set<string>();
-  for (const { account, method } of candidate.methods)
-    methods.add(`${account}:${method}`);
   const rp = candidate.snapshot.scope[0];
-  for (const { account, scope, subject, claim } of addedEvidence.values()) {
+  for (const record of addedEvidence.values()) {
+    const { account, scope, subject, claim } = record;
     if (account === undefined || scope.rp !== rp)
       throw new EnrichmentError("unscoped-added-evidence");
-    const isCredential = credentials.get(subject)?.account === account;
+    const row = credentials.get(subject);
+    const isCredential = row !== undefined && row.account === account;
+    if (
+      isCredentialClaim(claim) &&
+      isCredential &&
+      !matchesCredential(record, row)
+    )
+      throw new EnrichmentError("credential-evidence-scope-mismatch");
     const resolves = isCredentialClaim(claim)
       ? isCredential
       : (!isMethodClaim(claim) && (isCredential || subject === account)) ||

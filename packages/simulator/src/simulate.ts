@@ -1,6 +1,8 @@
+import type { InventoryData } from "@latchmap/adapters/contracts";
 import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { PolicyAssurance } from "@latchmap/core/policy-types";
+import type { CohortAllocationReceipt } from "@latchmap/core/population";
 import type {
   Candidate,
   Effect,
@@ -38,16 +40,21 @@ import {
   makeAccount,
 } from "./simulation-facts.ts";
 import {
+  prepareInventorySimulation,
   prepareSimulation,
+  prepareSnapshotSimulation,
   type Enrollment,
   type SimulationInput,
   type SimulationPlan,
+  type SnapshotSimulationInput,
 } from "./simulation-plan.ts";
+import { loadSnapshot, snapshotAccount } from "./snapshot-source.ts";
 import { accountRecovery, type RecoveryTurn } from "./simulation-recovery.ts";
 import {
   activeWindowMs,
   beginTimelineAccount,
   observationMetrics,
+  type TimelineAccount,
 } from "./timeline-metrics.ts";
 import { createProgressTimeline, simulationGoal } from "./timeline-progress.ts";
 import {
@@ -128,6 +135,8 @@ function initialViews(plan: SimulationPlan): MutableView[] {
 }
 
 type WaveCounts = { stratumAccounts: number; admittedAccounts: number };
+type SimulationTrace = SimulationResult["replicates"][number]["trace"];
+type SnapshotPopulation = NonNullable<SimulationResult["population"]>;
 
 interface ReplicateTallies {
   readonly views: MutableView[];
@@ -142,10 +151,9 @@ function waveReviews(
   plan: SimulationPlan,
   views: readonly MutableView[],
   waveCounts: readonly WaveCounts[],
+  total: number,
 ): WaveReview[] {
   const { goal } = plan.input.scenario;
-  // The supplied population and policy must have exactly the same RP scope.
-  const total = plan.input.population.accountTotal;
   return plan.waves.map(
     (
       {
@@ -189,6 +197,25 @@ function waveReviews(
   );
 }
 
+function observeAccount(
+  tally: ReplicateTallies,
+  index: number,
+  timeline: TimelineAccount,
+  pendingProof: number,
+  hasSessionInventory: boolean,
+) {
+  const view = tally.views[index];
+  const counter = tally.metrics[index];
+  if (!view || !counter) throw new TypeError("SIMULATION_OBSERVATION_MISSING");
+  const access = counter.count(timeline);
+  view.buckets[access.bucket]++;
+  view.direct[access.direct]++;
+  view.recovery[access.recovery]++;
+  view.pendingProof += pendingProof;
+  if (!hasSessionInventory) view.sessionImpact.accountsWithoutInventory++;
+  return { view, access };
+}
+
 function runAccount(
   plan: SimulationPlan,
   data: PopulationBundle,
@@ -197,7 +224,7 @@ function runAccount(
   charge: () => void,
   trace: SimulationTraceEvent[] | undefined,
 ) {
-  const { views, metrics, waveCounts, progress, faults, workload } = tally;
+  const { waveCounts, progress, faults, workload } = tally;
   progress.startAccount();
   const { scenario, scenarioDigest, policy } = plan.input;
   const { profile, id: profileId } = plan.profileFor(data);
@@ -1062,18 +1089,15 @@ function runAccount(
     if (!next) break;
     charge();
     if (next.kind === "observation") {
-      const view = views[next.index];
-      const counter = metrics[next.index];
-      if (!view || !point || !counter)
-        throw new TypeError("SIMULATION_OBSERVATION_MISSING");
-      const access = counter.count(timeline);
+      if (!point) throw new TypeError("SIMULATION_OBSERVATION_MISSING");
+      const { view, access } = observeAccount(
+        tally,
+        next.index,
+        timeline,
+        model.pendingProof,
+        data.account.sessionCoverage === "complete",
+      );
       if (point.recoverySample) recovery?.observe(access.direct, next);
-      view.buckets[access.bucket]++;
-      view.direct[access.direct]++;
-      view.recovery[access.recovery]++;
-      view.pendingProof += model.pendingProof;
-      if (data.account.sessionCoverage !== "complete")
-        view.sessionImpact.accountsWithoutInventory++;
       observeSessions?.(view.sessionImpact, point.view);
       if (point.labels.includes("rollout-milestone")) {
         const wave = plan.rollout.at(profileId, next.atMs);
@@ -1123,20 +1147,11 @@ export function simulateWithinBudget(
   signal: AbortSignal | undefined,
   experimentDeadline?: number,
 ): SimulationResult {
-  const { scenario } = input;
-  const runDeadline =
-    performance.now() + scenario.limits.maxWallSeconds * 1_000;
-  const gridExpiresFirst =
-    experimentDeadline !== undefined && experimentDeadline <= runDeadline;
-  const deadline = gridExpiresFirst ? experimentDeadline : runDeadline;
-  let events = 0;
-  function checkExecution() {
-    signal?.throwIfAborted();
-    if (performance.now() >= deadline)
-      throw new RangeError(
-        gridExpiresFirst ? "SCENARIO_GRID_TIME_LIMIT" : "SIMULATION_TIME_LIMIT",
-      );
-  }
+  const checkExecution = executionCheckpoint(
+    input.scenario.limits.maxWallSeconds,
+    signal,
+    experimentDeadline,
+  );
   const plan = prepareSimulation(input, checkExecution);
   const { population, allocationReceipt } = plan;
   const expanded =
@@ -1146,6 +1161,144 @@ export function simulateWithinBudget(
           input.materializedPopulation,
           input.populationDigest,
         );
+  return executeSimulation(
+    plan,
+    checkExecution,
+    "synthetic",
+    population.accountTotal,
+    (replicate, tally, charge) => {
+      let trace: SimulationTrace;
+      for (const data of expanded ??
+        generatePopulation(population, input.populationDigest)) {
+        const traceEvents: SimulationTraceEvent[] | undefined =
+          data.account.account === input.traceAccount ? [] : undefined;
+        runAccount(plan, data, replicate, tally, charge, traceEvents);
+        if (traceEvents)
+          trace = {
+            rp: data.account.rp,
+            account: data.account.account,
+            events: traceEvents,
+          };
+      }
+      if (input.traceAccount !== undefined && trace === undefined)
+        throw new TypeError("SIMULATION_TRACE_ACCOUNT_UNKNOWN");
+      return trace;
+    },
+    undefined,
+    allocationReceipt,
+  );
+}
+
+/** Takes ownership of a fresh decoded inventory; the source file stays unchanged. */
+export function simulateInventory(
+  input: SnapshotSimulationInput & { inventory: InventoryData },
+  signal?: AbortSignal,
+): SimulationResult {
+  const { inventory } = input;
+  const checkExecution = executionCheckpoint(
+    input.scenario.limits.maxWallSeconds,
+    signal,
+  );
+  const { sourceClass, coverage } = inventory.snapshot;
+  const plan = prepareInventorySimulation(input, checkExecution);
+  const { graph, evidence } = loadSnapshot(inventory, checkExecution);
+  return executeSimulation(
+    plan,
+    checkExecution,
+    sourceClass,
+    graph.observedAccounts,
+    (_replicate, tally, charge) => {
+      for (const bundle of graph.accounts) {
+        const model = snapshotAccount(bundle, evidence, plan.baseline.now);
+        const timeline = beginTimelineAccount(model, plan, null);
+        const observeSessions = sessionImpact(bundle, model.state.credentials);
+        const pendingProof = bundle.credentials.reduce(
+          (count, row) => count + Number(row.state === "pendingProof"),
+          0,
+        );
+        const hasSessionInventory =
+          coverage.sessions === "complete" ||
+          bundle.account.sessionCoverage === "complete";
+        tally.progress.startAccount();
+        for (const [index, point] of plan.observations.entries()) {
+          charge();
+          const { view } = observeAccount(
+            tally,
+            index,
+            timeline,
+            pendingProof,
+            hasSessionInventory,
+          );
+          observeSessions?.(view.sessionImpact, point.view);
+        }
+      }
+      return undefined;
+    },
+    {
+      included: graph.observedAccounts,
+      declared: graph.declaredUniverse,
+      omitted: graph.unobservedAccounts,
+      coverage: coverage.accounts,
+    },
+  );
+}
+
+export function checkTotalsScenario(
+  input: SnapshotSimulationInput & { rp: string; asOf: string },
+  signal?: AbortSignal,
+): void {
+  const checkExecution = executionCheckpoint(
+    input.scenario.limits.maxWallSeconds,
+    signal,
+  );
+  prepareSnapshotSimulation(
+    input,
+    "provider-totals",
+    input.rp,
+    input.asOf,
+    0,
+    checkExecution,
+  );
+  checkExecution();
+}
+
+function executionCheckpoint(
+  maxWallSeconds: number,
+  signal?: AbortSignal,
+  experimentDeadline?: number,
+) {
+  const runDeadline = performance.now() + maxWallSeconds * 1_000;
+  const gridExpiresFirst =
+    experimentDeadline !== undefined && experimentDeadline <= runDeadline;
+  const deadline = gridExpiresFirst ? experimentDeadline : runDeadline;
+  return () => {
+    signal?.throwIfAborted();
+    if (performance.now() >= deadline)
+      throw new RangeError(
+        gridExpiresFirst ? "SCENARIO_GRID_TIME_LIMIT" : "SIMULATION_TIME_LIMIT",
+      );
+  };
+}
+
+function executeSimulation(
+  plan: SimulationPlan,
+  checkExecution: () => void,
+  sourceClass: SimulationResult["sourceClass"],
+  accounts: number,
+  runAccounts: (
+    replicate: number,
+    tally: ReplicateTallies,
+    charge: () => void,
+  ) => SimulationTrace,
+  population?: SnapshotPopulation,
+  allocationReceipt?: CohortAllocationReceipt,
+): SimulationResult {
+  const { input } = plan;
+  const { scenario } = input;
+  const incomplete =
+    population !== undefined &&
+    (population.coverage !== "complete" || population.omitted !== 0);
+  let events = 0;
   function charge() {
     if (events >= scenario.limits.maxExecutedEvents)
       throw new RangeError("SIMULATION_EVENT_LIMIT");
@@ -1161,7 +1314,7 @@ export function simulateWithinBudget(
       admittedAccounts: 0,
     }));
     const metrics = plan.observations.map((point) =>
-      observationMetrics(plan, point),
+      observationMetrics(plan, point, sourceClass),
     );
     const progress = createProgressTimeline(
       plan.observations,
@@ -1184,22 +1337,8 @@ export function simulateWithinBudget(
       faults,
       workload,
     };
-    let trace: SimulationResult["replicates"][number]["trace"];
-    for (const data of expanded ??
-      generatePopulation(population, input.populationDigest)) {
-      const traceEvents: SimulationTraceEvent[] | undefined =
-        data.account.account === input.traceAccount ? [] : undefined;
-      runAccount(plan, data, replicate, tally, charge, traceEvents);
-      if (traceEvents)
-        trace = {
-          rp: data.account.rp,
-          account: data.account.account,
-          events: traceEvents,
-        };
-    }
-    if (input.traceAccount !== undefined && trace === undefined)
-      throw new TypeError("SIMULATION_TRACE_ACCOUNT_UNKNOWN");
-    const waves = waveReviews(plan, views, waveCounts);
+    const trace = runAccounts(replicate, tally, charge);
+    const waves = waveReviews(plan, views, waveCounts, accounts);
     const failed = waves.findIndex(
       (wave) => wave.threshold.result === "not-met",
     );
@@ -1217,7 +1356,16 @@ export function simulateWithinBudget(
       for (const { at, phase, metrics } of timeline)
         yield { at, phase, targetCoverage: metrics.targetCoverage };
     }
-    const goal = simulationGoal(goalSamples(), scenario.goal.basisPoints);
+    const goal = incomplete
+      ? {
+          metric: "targetCoverage" as const,
+          basisPoints: scenario.goal.basisPoints,
+          basis: "observed-points" as const,
+          first: { status: "unknown" as const },
+          sustained: { status: "unknown" as const },
+          reason: "INCOMPLETE_ACCOUNT_ROSTER" as const,
+        }
+      : simulationGoal(goalSamples(), scenario.goal.basisPoints);
     replicates.push({
       replicate,
       views: timeline,
@@ -1239,7 +1387,7 @@ export function simulateWithinBudget(
     kind: "simulation",
     schemaVersion: "1.0",
     basis: "modeled",
-    sourceClass: "synthetic",
+    sourceClass,
     scenario: scenario.id,
     scenarioDigest: input.scenarioDigest,
     strategy: scenario.strategy.kind,
@@ -1253,7 +1401,8 @@ export function simulateWithinBudget(
     seed: scenario.seed,
     drawVersion: scenario.drawVersion,
     modelVersion: scenario.modelVersion,
-    accounts: population.accountTotal,
+    accounts,
+    ...(population === undefined ? {} : { population }),
     start: scenario.start,
     endExclusive: scenario.endExclusive,
     analysis: {

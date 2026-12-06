@@ -23,6 +23,7 @@
         "receipt",
         "registry",
         "cohort-marginals",
+        "provider-totals",
         "scenario-grid",
         "policy-history-anchor"
       ]

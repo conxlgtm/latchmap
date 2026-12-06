@@ -22,6 +22,10 @@ import {
 } from "./json.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
+import {
+  providerTotals,
+  providerTotalsIntegerPath,
+} from "./provider-totals.ts";
 import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
 import { scenario, scenarioIntegerPath } from "./scenario.ts";
 import { validation } from "./validation.ts";
@@ -120,6 +124,8 @@ export function decodeDocument(
       if (scenarioPath !== undefined) note("scenario", scenarioPath);
       const gridPath = scenarioGridIntegerPath(path);
       if (gridPath !== undefined) note("scenario-grid", gridPath);
+      const totalsPath = providerTotalsIntegerPath(path);
+      if (totalsPath !== undefined) note("provider-totals", totalsPath);
       note("population", "");
       if (path.length === 1 && path[0] === "population") {
         note("cohort-marginals", "/population");
@@ -136,7 +142,12 @@ export function decodeDocument(
       if (root === "summary") {
         if (scope === "rows" && path.length === 3 && isInventoryTable(table))
           note("validation", `/summary/rows/${table}`);
+        if (scope === "credentialRows" && path.length === 2)
+          note("validation:provider-totals", "/summary/credentialRows");
         if (scope === "input") {
+          const totalsPath = providerTotalsIntegerPath(path, 2);
+          if (totalsPath !== undefined)
+            note("validation:provider-totals", `/summary/input${totalsPath}`);
           if (path.length === 3 && table === "population") {
             note("validation:cohort-marginals", "/summary/input/population");
           } else if (
@@ -223,8 +234,9 @@ export function decodeDocument(
     input !== null &&
     typeof input === "object" &&
     "inputKind" in input &&
-    input.inputKind === "cohort-marginals"
-      ? "validation:cohort-marginals"
+    (input.inputKind === "cohort-marginals" ||
+      input.inputKind === "provider-totals")
+      ? `validation:${input.inputKind}`
       : kind;
   const badCount = unsafe?.get(marker);
   if (badCount !== undefined)
@@ -256,6 +268,8 @@ export function decodeDocument(
       return validated(population, input);
     case "cohort-marginals":
       return validated(cohortMarginals, input);
+    case "provider-totals":
+      return validated(providerTotals, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -277,4 +291,5 @@ export type DecodedDocument =
       | typeof scenarioGrid
       | typeof population
       | typeof cohortMarginals
+      | typeof providerTotals
     >;

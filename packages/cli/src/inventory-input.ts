@@ -77,7 +77,7 @@ export async function readValidationInput(
     signal,
   );
   signal.throwIfAborted();
-  return decodeDocument(bytes, {
+  const document = decodeDocument(bytes, {
     maxBytes: limits.maxInputBytes,
     maxDepth: limits.maxDepth,
     maxInventoryBytes: limits.maxInventoryBytes,
@@ -87,4 +87,7 @@ export async function readValidationInput(
       if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
     },
   });
+  if (document.kind === "provider-totals" && !ownerOnly)
+    throw new LocalFileFault(2, "non-private-input");
+  return document;
 }

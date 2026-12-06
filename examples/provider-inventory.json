@@ -1,0 +1,232 @@
+{
+  "kind": "inventory",
+  "schemaVersion": "1.0",
+  "snapshot": {
+    "asOf": "2027-01-31T23:59:59.000Z",
+    "scope": ["demo"],
+    "sourceClass": "synthetic",
+    "accountUniverse": 1,
+    "coverage": {
+      "accounts": "complete",
+      "credentials": "complete",
+      "methods": "complete",
+      "evidence": "complete",
+      "sessions": "complete"
+    },
+    "mappingRevision": "provider-worksheet-v1",
+    "aliasNamespace": "provider-minimal"
+  },
+  "accounts": [
+    {
+      "rp": "demo",
+      "account": "C",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "lastActivity": "2026-11-12T12:00:00.000Z"
+    }
+  ],
+  "credentials": [
+    {
+      "rp": "demo",
+      "account": "C",
+      "credential": "C-source",
+      "alg": -7,
+      "keyType": 2,
+      "curve": 1,
+      "state": "active",
+      "persisted": true,
+      "usable": "yes",
+      "createdAt": "2026-11-01T12:00:00.000Z",
+      "lastAssertion": "2027-01-02T12:00:00.000Z",
+      "assurance": "standard",
+      "environment": "supabase-demo",
+      "authority": {
+        "kind": "independent",
+        "at": "2026-11-01T12:00:00.000Z",
+        "evidence": "C-source-independent-authority"
+      },
+      "storage": {
+        "lastUsedAt": "2026-11-12T12:00:00.000Z",
+        "algorithm": "mapped"
+      },
+      "evidence": [
+        "C-source-assert",
+        "C-source-independent-authority",
+        "C-source-persist-credential",
+        "C-source-phishing-resistance",
+        "C-source-reachable-credential",
+        "C-source-register",
+        "C-source-stored-at-snapshot",
+        "C-source-user-verification"
+      ]
+    }
+  ],
+  "methods": [],
+  "evidence": [
+    {
+      "id": "C-source-stored-at-snapshot",
+      "claim": "persist-credential",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2027-01-31T23:59:59.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": null,
+      "source": "synthetic-supabase-export",
+      "rationale": "The synthetic export found the stored credential.",
+      "class": "observed",
+      "subtype": "storage-only"
+    },
+    {
+      "id": "C-source-independent-authority",
+      "claim": "independent-authority",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2026-11-01T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": null,
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded independent-authority.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-register",
+      "claim": "register",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2026-11-01T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": null,
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded register.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-persist-credential",
+      "claim": "persist-credential",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2026-11-01T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": null,
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded persist-credential.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-reachable-credential",
+      "claim": "reachable-credential",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2027-01-02T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": null,
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded reachable-credential.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-assert",
+      "claim": "assert",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2027-01-02T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": "165e271ff8036c70dc3c3b4d8a9f681a5d0035a2e22b221a2ba8634cec2a9e66",
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded assert.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-user-verification",
+      "claim": "user-verification",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2027-01-02T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": "165e271ff8036c70dc3c3b4d8a9f681a5d0035a2e22b221a2ba8634cec2a9e66",
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded user-verification.",
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "C-source-phishing-resistance",
+      "claim": "phishing-resistance",
+      "subject": "C-source",
+      "account": "C",
+      "scope": {
+        "rp": "demo",
+        "environment": "supabase-demo",
+        "alg": -7
+      },
+      "at": "2027-01-02T12:00:00.000Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "artifactDigest": "165e271ff8036c70dc3c3b4d8a9f681a5d0035a2e22b221a2ba8634cec2a9e66",
+      "source": "synthetic-proof-ledger",
+      "rationale": "The synthetic witness recorded phishing-resistance.",
+      "class": "imported-account-fact",
+      "subtype": null
+    }
+  ],
+  "sessions": []
+}
