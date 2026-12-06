@@ -35,7 +35,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
 | 28 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `95af9f3d514eff215fae55250ac21c79c7de4c99` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` | [Integrated evidence](#phase-29-integrated-evidence) |
-| 30 | | | | |
+| 30 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` | [Saved results](#phase-30-saved-results) |
 | 31 | | | | |
 | 32 | | | | |
 | 33 | | | | |
@@ -630,3 +630,7 @@ The fourth review found two receipt gaps. The repair limits raw roles to files t
 Exact repaired revision `d5f20a1349a528face4ea51d23a7cb3b99ba7b85` passed `pnpm check` (1,302 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `6dc2474e46773a6a84d3964e7e65f68e0a5439ffd83bc0e83aa28abd0066cdbb`. The 21 example bundles passed independent schema and arithmetic checks; four additional valid controls passed. All 27 invalid bundles exited 2 without publication. Input hashes, no-color terminal and JSON pipe checks still passed. The traced commands opened no sockets.
 
 The fifth review found that two replicates could claim different stratum sizes for the same fixed population. The repair checks sizes across replicates but leaves partial-rate admissions free to vary with the replicate draw. A regression moves one account between two strata without changing the total or admissions.
+
+Exact repaired revision `f209f3dd4dbfa065ef0b2331452a905a1597f9cc` passed `pnpm check` (1,302 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `0f7b7c2b0504c21ba4d597f63975291b9c2f649ad8555fc067eac4722576db78`. The 21 standard example bundles and five additional valid controls passed. All 28 invalid bundles exited 2 without publication. Independent totals, digests, input preservation, narrow terminal, pipe and socket isolation still passed.
+
+A fresh independent GPT-6.2 Sol Max reviewer approved that exact revision after checking the fixed-stratum repair and Phase 30 evidence. The approval covers saved reports, not live readiness, release, or authority to change an account.
