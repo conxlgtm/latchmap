@@ -438,6 +438,10 @@ const exampleSchema = z.strictObject({
 const receipt = {
   historyAnchor: z.enum(["not-supplied", "verified-operator-input"]),
 };
+const expandedInventoryDigest = z.strictObject({
+  role: z.literal("expanded-inventory"),
+  sha256: sha256Hex,
+});
 const assumptionsShape = {
   ...simulationAssumptionsShape,
   strategy,
@@ -448,14 +452,7 @@ const syntheticSchema = z.strictObject({
   inputReceipt: z.strictObject({
     ...receipt,
     population: z.enum(["lazy-synthetic", "expanded-synthetic"]),
-    overrides: z
-      .array(
-        z.strictObject({
-          role: z.literal("expanded-inventory"),
-          sha256: sha256Hex,
-        }),
-      )
-      .max(1),
+    overrides: z.array(expandedInventoryDigest).max(1),
   }),
   assumptions: z.strictObject({
     ...assumptionsShape,
@@ -475,7 +472,7 @@ const frozenSchema = z.strictObject({
   inputReceipt: z.strictObject({
     ...receipt,
     population: z.literal("frozen-inventory"),
-    overrides: z.tuple([]),
+    overrides: z.array(expandedInventoryDigest).max(0),
   }),
   providerRequests: z
     .array(

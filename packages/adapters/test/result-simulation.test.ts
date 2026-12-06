@@ -1,9 +1,11 @@
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, test } from "vitest";
 import { limits } from "../src/contracts/controls.ts";
 import {
   resultEnvelope,
   resultPayloadDigest,
 } from "../src/contracts/result-envelope.ts";
+import { exportSchema } from "../src/contracts/schemas.ts";
 
 const start = "2026-12-06T00:00:00.000Z";
 const endExclusive = "2026-12-06T00:00:00.001Z";
@@ -311,6 +313,27 @@ function frozenReport() {
   };
   return { report, replicate, view };
 }
+
+test("an independent Draft 2020-12 reader accepts frozen results without overrides", () => {
+  const verify = new Ajv2020({
+    strict: true,
+    // Enum-keyed records declare propertyNames, not individual properties.
+    strictRequired: false,
+    // A constraint can sit next to a $ref that declares its type.
+    strictTypes: false,
+    validateFormats: false,
+  }).compile(exportSchema("result"));
+  const { report } = frozenReport();
+  expect(verify(envelope(report))).toBe(true);
+  const withOverride = {
+    ...report,
+    inputReceipt: {
+      ...report.inputReceipt,
+      overrides: [{ role: "expanded-inventory", sha256: digest }],
+    },
+  };
+  expect(verify(envelope(withOverride))).toBe(false);
+});
 
 const faults = {
   enrollmentRefusals: 0,
