@@ -11,7 +11,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 5 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP05Astra`) | `c83ee812307306c90ffb73e02490300ae86d0305` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
-| 8 | In progress: time-dependent policy and incident history | Implementing assistant | | |
+| 8 | Implemented; independent review in progress | Implementing assistant | `d2876fbbc50c8e50665f972701a9e7b0c9b19c06` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
 | 9 | | | | |
 | 10 | | | | |
 | 11 | | | | |
@@ -152,3 +152,9 @@ On exact commit `ca41b0640bdbc6c3ddd756182826ce7251c57162`, a frozen checkout pa
 Python `rfc8785` and `hashlib` reproduced the [registry digest](capabilities.md#decision-cases) independently. The observations came from a fresh `pnpm test:browser` run. They do not establish real-device compatibility.
 
 The independent reviewer held six evidence issues. Re-review also found an impossible key/algorithm pairing and a recorded rejection that incorrectly became unknown. At `911d5b8da1c919a7b34f604d26abe117649a79f4`, the resolver preserved measured rejections and withheld incompatible positives. A frozen checkout passed 329 tests, the packed installation, independent digest verification and the network-denied registry consumer. The reviewer cleared Phase 8.
+
+## Phase 8 policy and incident history
+
+A frozen checkout at `d2876fbbc50c8e50665f972701a9e7b0c9b19c06` passed `pnpm check` (374 tests in 27 files) and the offline packed installation. The [policy oracle](../packages/policy/test/policy-examples.test.ts) checks every action immediately before, at, and after the synthetic cutoff and incident boundaries. The property cases change, remove, and reorder incident history. They also check the effect of an unknown or earlier incident start.
+
+An independent Python check reproduced both policy digests and the emergency incident head. With network access denied, the direct consumer allowed the source before planned refusal and denied it at cutoff. It allowed an independent target during the incident, denied a suspect target, and refused a restored old policy under the incident anchor. These are synthetic policy decisions. They do not verify an RP operation or grant authority over a real account.
