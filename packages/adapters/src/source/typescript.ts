@@ -724,8 +724,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     ts.isExternalModule(file) || hasStrictDirective(file.statements, file),
   );
   let count = 0;
-  let misplacedImport:
-    ts.ImportDeclaration | ts.ImportEqualsDeclaration | undefined;
+  let malformed: ts.Node | undefined;
   function charge(): void {
     if (++count > maxNodes) throw new SourceScanLimit();
   }
@@ -736,9 +735,22 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     parent?: ts.Node,
     grandparent?: ts.Node,
   ): void {
-    if (misplacedImport) return;
+    if (malformed) return;
     charge();
     if (depth > maxDepth) throw new SourceScanLimit();
+    if (
+      parent &&
+      ts.isObjectLiteralExpression(parent) &&
+      (("questionToken" in node && node.questionToken !== undefined) ||
+        ("exclamationToken" in node && node.exclamationToken !== undefined) ||
+        ((ts.isPropertyAssignment(node) ||
+          ts.isShorthandPropertyAssignment(node)) &&
+          "modifiers" in node &&
+          node.modifiers !== undefined))
+    ) {
+      malformed = node;
+      return;
+    }
     if (
       ts.isFunctionDeclaration(node) &&
       node.name &&
@@ -754,13 +766,24 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
         : enclosingScope(node, outer, file);
     if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node)) {
       if (!validImportContext(node, parent, grandparent)) {
-        misplacedImport = node;
+        malformed = node;
         return;
       }
       if (ts.isImportDeclaration(node)) bindImport(scope, node);
-      else bind(scope, node.name);
+      else {
+        const reference = node.moduleReference;
+        const specifier = ts.isExternalModuleReference(reference)
+          ? reference.expression
+          : undefined;
+        const known =
+          specifier &&
+          ts.isStringLiteral(specifier) &&
+          specifier.text === serverPackage;
+        bind(scope, node.name, known ? { kind: "namespace" } : local);
+      }
     } else if (ts.isCatchClause(node) && node.variableDeclaration) {
-      bind(scope, node.variableDeclaration.name);
+      const { name } = node.variableDeclaration;
+      bind(scope, name, ts.isIdentifier(name) ? local : lexical);
     } else if (ts.isVariableDeclarationList(node)) {
       const blockScoped = (node.flags & ts.NodeFlags.BlockScoped) !== 0;
       const owner = blockScoped ? scope : variableScope(scope);
@@ -807,7 +830,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     });
   }
   visit(file, root, 0);
-  if (misplacedImport) return invalidSource(nodeSpan(misplacedImport));
+  if (malformed) return invalidSource(nodeSpan(malformed));
   // Annex B adds a legacy var binding only if it does not cross a lexical declaration.
   for (const { name, enclosing } of legacyHoists) {
     if (varConflict(enclosing, name)) continue;

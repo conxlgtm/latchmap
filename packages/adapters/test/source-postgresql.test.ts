@@ -349,6 +349,14 @@ test.each([
     "WITH available AS (SELECT 1) SELECT * INTO TABLE app.records FROM available;",
     "unsupported-syntax",
   ],
+  [
+    "(SELECT payload INTO TABLE app.records FROM imported);",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER TABLE IF EXISTS app.parent * ALTER COLUMN payload TYPE text, ADD COLUMN note text;",
+    "unsupported-syntax",
+  ],
   ["DROP TABLE known, catalog.app.records.extra;", "parse-error"],
 ])(
   "withholds limits when selected DDL has unknown table scope: %s",
@@ -369,6 +377,23 @@ test.each([
     ]);
   },
 );
+
+test("a table or column named cascade is not a cascade clause", () => {
+  const result = inspect(
+    `CREATE TABLE app.cascade (payload varchar(64));
+     CREATE TABLE app.records (payload varchar(16));
+     ALTER TABLE app.records DROP COLUMN cascade;`,
+    [
+      { ...column, schema: "app" },
+      { ...column, schema: "app", table: "cascade", field: "fixture-cascade" },
+    ],
+  );
+  expect(result.observations).toMatchObject([
+    { field: "fixture-value", limit: 16 },
+    { field: "fixture-cascade", limit: 64 },
+  ]);
+  expect(result.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+});
 
 test("does not use either width when one ALTER statement changes the same column twice", () => {
   const result = inspect(

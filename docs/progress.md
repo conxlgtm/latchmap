@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | In re-review | Implementing assistant; independent approval pending | `c4ea9a593e07845ad66c13b0667808d33690c7fb` | [Selected source inspection](#phase-28-selected-source-inspection) |
+| 28 | In re-review | Implementing assistant; independent approval pending | `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -562,4 +562,8 @@ Exact revision `cc73b05202eb25981c54a3171feccc8bbbbf31a8` passed `pnpm check` (1
 
 The fourth Sol Max review held for foreign-table and extension changes, partition and cascade dependencies, computed browser member calls, and script strict directives. The repair uses a general uncovered state for unsupported DDL that can affect other tables. Strict directives keep block bindings local. A computed credentials member stays uncovered instead of clearing the pattern.
 
-Exact revision `c4ea9a593e07845ad66c13b0667808d33690c7fb` passed `pnpm check` (1,211 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 211 tests in six files. Tarball SHA-256: `19eede875d63ceb121f034bc21a3c9c9434667ad94ac8a2f69b6afcb1a265546`. The 39-case worksheet produced nine matches, two negatives and 28 gaps. All previous isolation and refusal checks passed again. Fresh Sol Max approval is pending.
+Exact revision `c4ea9a593e07845ad66c13b0667808d33690c7fb` passed `pnpm check` (1,211 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 211 tests in six files. Tarball SHA-256: `19eede875d63ceb121f034bc21a3c9c9434667ad94ac8a2f69b6afcb1a265546`. The 39-case worksheet produced nine matches, two negatives and 28 gaps. All previous isolation and refusal checks passed again.
+
+The fifth Sol Max review held for five findings. The repair checks whole SQL statements for partition actions and cascades before parsing individual forms, and marks foreign imports and `SELECT INTO` uncovered. Computed browser receivers and known package namespaces stay uncovered. Intervening lexical declarations prevent legacy function hoisting.
+
+Exact revision `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` passed `pnpm check` (1,222 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 222 tests in six files. Tarball SHA-256: `846bc75b55e43a3f68165a7190947528f1d38fd520a3ce89e92d0d1862d80775`. The 46-case worksheet produced ten matches, two negatives and 34 gaps. Private publication, no-color terminal output, input preservation and safe refusal checks passed again. Fresh Sol Max approval is pending.

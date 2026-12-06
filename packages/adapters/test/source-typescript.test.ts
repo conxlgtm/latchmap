@@ -376,20 +376,21 @@ test("strict directives keep block functions from shadowing later browser calls"
   });
 });
 
-test("a lexical declaration can prevent legacy block-function hoisting", () => {
-  const result = scan(
-    `{
-  { function navigator() {} }
-  let navigator;
-}
-${browserCall};`,
-    { language: "javascript" },
-  );
-  expect(result).toMatchObject({
-    observations: [{ value: [-7] }],
-    gaps: [],
-  });
-});
+test.each([
+  "{ { function navigator() {} } let navigator; }",
+  "try {} catch ({ navigator }) { { function navigator() {} } }",
+])(
+  "a lexical declaration can prevent legacy block-function hoisting: %s",
+  (block) => {
+    const result = scan(`${block}\n${browserCall};`, {
+      language: "javascript",
+    });
+    expect(result).toMatchObject({
+      observations: [{ value: [-7] }],
+      gaps: [],
+    });
+  },
+);
 
 test("does not resolve the browser global inside a merged namespace", () => {
   const browser =
@@ -472,22 +473,39 @@ test.each([
   });
 });
 
-test("an unknown member of the known server package cannot clear either pattern", () => {
-  const call = `api[method](${options});`;
-  expect(
-    scan(`import * as api from '@simplewebauthn/server';\n${call}`),
-  ).toMatchObject({
-    observations: [],
-    gaps: [
-      { pattern: "webauthn-offers", reason: "unsupported-syntax" },
-      { pattern: "verifier-allowlist", reason: "unsupported-syntax" },
-    ],
-  });
-  expect(scan(`import * as api from 'other';\n${call}`)).toEqual({
-    observations: [],
-    gaps: [],
-  });
-});
+test.each([
+  `import * as api from '@simplewebauthn/server';`,
+  `import api = require('@simplewebauthn/server');`,
+])(
+  "an unknown member of the known server package cannot clear either pattern: %s",
+  (declaration) => {
+    const call = `api[method](${options});`;
+    expect(scan(`${declaration}\n${call}`)).toMatchObject({
+      observations: [],
+      gaps: [
+        { pattern: "webauthn-offers", reason: "unsupported-syntax" },
+        { pattern: "verifier-allowlist", reason: "unsupported-syntax" },
+      ],
+    });
+    expect(scan(`import * as api from 'other';\n${call}`)).toEqual({
+      observations: [],
+      gaps: [],
+    });
+  },
+);
+
+test.each(["?", "!"])(
+  "object property marker %s invalidates the inspected offer",
+  (marker) => {
+    const result = scan(`${browserCall};
+navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg${marker}: -7}]}});
+`);
+    expect(result.observations).toEqual([]);
+    expect(
+      result.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+    ).toEqual(Array.from({ length: 3 }, () => ["parse-error", 2]));
+  },
+);
 
 test("a comma-wrapped verifier call is uncovered", () => {
   const result = scan(

@@ -387,6 +387,8 @@ test("competing mapped SQL declarations do not establish migration order across 
     "ALTER TABLE ONLY aux.parent ALTER total TYPE numeric(10), DROP COLUMN related CASCADE;",
     "IMPORT FOREIGN SCHEMA source FROM SERVER fixture INTO public;",
     "SELECT signature_wire INTO TABLE public.synthetic_credentials FROM imported;",
+    "(SELECT signature_wire INTO TABLE public.synthetic_credentials FROM imported);",
+    "ALTER TABLE IF EXISTS aux.parent * ALTER COLUMN signature_wire TYPE text, ADD COLUMN note text;",
   ]) {
     writeFileSync(second, statement);
     const changed = await assessPair();

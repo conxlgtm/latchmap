@@ -475,21 +475,12 @@ function parseStatement(
   )
     return unscopedChange;
   if (!create && !alter && !drop)
-    return (word(first, "select") || word(first, "with")) &&
-      tokens.some((token) => token.depth === 0 && word(token, "into"))
+    return (word(first, "select") ||
+      word(first, "with") ||
+      symbol(first, "(")) &&
+      tokens.some((token) => word(token, "into"))
       ? unscopedChange
       : { changes: [] };
-  // Inspect the whole statement before a modifier or unknown clause can stop parsing.
-  if (
-    tokens.some(
-      (token, index) =>
-        token.depth === 0 &&
-        (word(token, "cascade") ||
-          ((word(token, "attach") || word(token, "detach")) &&
-            word(tokens[index + 1], "partition"))),
-    )
-  )
-    return unscopedChange;
   const cursor = new Cursor(tokens, 1, tokens.length);
   let special =
     (create &&
@@ -514,6 +505,14 @@ function parseStatement(
   if (!parsed) return { changes: [], ...malformed };
   const databaseQualified = "physical" in parsed;
   const target = databaseQualified ? parsed.physical : parsed;
+  if (alter && cursor.takeSymbol("*")) return unscopedChange;
+  // When any action is unknown, the other actions can still change other tables.
+  const multipleActions =
+    alter &&
+    tokens.some(
+      (token, index) =>
+        index >= cursor.i && token.depth === 0 && symbol(token, ","),
+    );
   const range = { start: first.start, end: last.end };
   const blocker = (rel: Relation, column: string | null = null): Change => ({
     relation: rel,
@@ -525,7 +524,7 @@ function parseStatement(
     reason: "unsupported-syntax" | "parse-error" | "dynamic-value",
   ) => ({
     reason,
-    changes: [blocker(target)],
+    changes: multipleActions ? [] : [blocker(target)],
   });
   if (drop) {
     const changes = [blocker(target)];
@@ -534,6 +533,7 @@ function parseStatement(
       if (!next) return { changes: [], ...malformed };
       changes.push(blocker("physical" in next ? next.physical : next));
     }
+    if (cursor.takeWord("cascade")) return unscopedChange;
     cursor.takeWord("restrict");
     if (cursor.token) return { changes: [], ...malformed };
     return { changes, ...unsupported };
@@ -573,7 +573,7 @@ function parseStatement(
       ...unsupported,
     };
   }
-  if (special) return uncertain("unsupported-syntax");
+  if (create && special) return uncertain("unsupported-syntax");
 
   let end = tokens.length;
   let depth = 0;
@@ -611,7 +611,7 @@ function parseStatement(
 
   const changes: Change[] = create ? [blocker(target)] : [];
   // The source does not establish the current database.
-  let unsupportedAction = databaseQualified;
+  let unsupportedAction = special || databaseQualified;
   const definition = create
     ? { columns: new Set<string>(), hasPrimaryKey: false }
     : undefined;
