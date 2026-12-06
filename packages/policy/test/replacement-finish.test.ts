@@ -1475,6 +1475,10 @@ it("reviews independent recovery without accepting suspect lineage or granting a
     effects: [{ eligibility: "unknown" }],
   });
   expect(
-    reviewCredential(model, { ...external, persistedAt: null }).effects,
+    reviewCredential(model, {
+      ...external,
+      keyIdentity: null,
+      persistedAt: null,
+    }).effects,
   ).toMatchObject([{ eligibility: "unknown" }]);
 });
