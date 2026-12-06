@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Client } from "pg";
 import { createLab, labStorage } from "../src/database.ts";
+import { installInitialPolicy } from "../src/initial-policy.ts";
 import { LabFault, requireLabEnvironment } from "../src/lab-boundary.ts";
 import { applyLabMigrations, labMigrations } from "../src/migrations.ts";
 import { localController } from "./local-controller.ts";
@@ -17,7 +18,6 @@ const longKey = Buffer.alloc(4096, 0x80);
 longKey[0] = 0;
 longKey[4095] = 0xff;
 const credential = Buffer.from([0, 0xff, 0x80, 0, 0x41]);
-const initialDigest = Buffer.alloc(32, 0x73);
 
 function command(...args: string[]) {
   const result = spawnSync(process.execPath, [entry, ...args], {
@@ -43,19 +43,8 @@ function denied(code: string, ...args: string[]) {
 }
 
 async function populatePrior(owner: Client) {
+  await installInitialPolicy(owner);
   await owner.query("BEGIN");
-  await owner.query(
-    `INSERT INTO latchmap_rp.policy_state
-    (rp_id, epoch, head_revision, head_digest, restore_state)
-    VALUES ($1, 1, 'storage-test', $2, 'verified')`,
-    [rp, initialDigest],
-  );
-  await owner.query(
-    `INSERT INTO latchmap_rp.policy_history
-    (rp_id, epoch, revision, digest, effective_at, kind, document)
-    VALUES ($1, 1, 'storage-test', $2, $3, 'ordinary', '{}'::jsonb)`,
-    [rp, initialDigest, at],
-  );
   await owner.query(
     `INSERT INTO latchmap_rp.accounts
     (rp_id, account_id, user_handle, assurance, lifecycle, created_at)
