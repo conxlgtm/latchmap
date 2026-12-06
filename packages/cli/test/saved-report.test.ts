@@ -264,6 +264,26 @@ test("a saved illustrative run does not gain evidence from being bundled", async
   expect(JSON.parse(mismatch.stderr)).toMatchObject({
     code: "INCONSISTENT_RESULT",
   });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...bundle,
+      receipt: {
+        ...bundle.receipt,
+        rawInputDigests: [
+          ...bundle.receipt.rawInputDigests,
+          { role: "policy", sha256: "0".repeat(64) },
+        ],
+      },
+    }),
+    { mode: 0o600 },
+  );
+  const phantomFile = await run("validate", "--input", file);
+  expect(phantomFile).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(phantomFile.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+    path: "/receipt/rawInputDigests/0",
+  });
 });
 
 test("rehashed audit provenance must agree with absent and linked artifacts", async () => {
@@ -321,6 +341,83 @@ test("rehashed audit provenance must agree with absent and linked artifacts", as
       code: "INCONSISTENT_RESULT",
       path: "/payload/provenance/semanticInputs",
     });
+  }
+});
+
+test("a linked audit reproduction recipe must select the rules and capabilities it evaluated", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const inventory = join(temp.path, "inventory.json");
+  writeFileSync(inventory, readFileSync("examples/provider-inventory.json"), {
+    mode: 0o600,
+  });
+  const replay = [
+    "assess",
+    "--inventory",
+    inventory,
+    "--policy",
+    policy,
+    "--environment",
+    "examples/audit-environment.json",
+    "--reference-time",
+    "2027-01-31T23:59:59Z",
+    "--bundle",
+  ];
+  const evidence = [
+    "--rules",
+    "examples/audit-rules.json",
+    "--capabilities",
+    "examples/retirement-control-capabilities.json",
+  ];
+  const full = readBundle((await run(...replay, ...evidence)).stdout);
+  const minimal = readBundle((await run(...replay)).stdout);
+  expect(full.payload.report).toMatchObject({
+    integration: {
+      audit: {
+        status: "linked",
+        report: {
+          inputDigests: {
+            rules: expect.any(String),
+            capabilities: expect.any(String),
+          },
+        },
+      },
+    },
+  });
+  const path = join(temp.path, "wrong-replay.json");
+  for (const flag of ["--rules", "--capabilities"] as const) {
+    const args = full.receipt.recipe.arguments;
+    const added = args.find((arg) => arg.flag === flag);
+    if (!added)
+      throw new Error("Expected original recipe to select its audit input");
+    for (const [bundle, from] of [
+      [full, args.filter((arg) => arg.flag !== flag)],
+      [minimal, [...minimal.receipt.recipe.arguments, added]],
+    ] as const) {
+      writeFileSync(
+        path,
+        JSON.stringify({
+          ...bundle,
+          receipt: {
+            ...bundle.receipt,
+            recipe: { ...bundle.receipt.recipe, arguments: from },
+          },
+        }),
+        { mode: 0o600 },
+      );
+      const shown = await run(
+        "report",
+        "--input",
+        path,
+        "--format",
+        "terminal",
+        "--detail",
+      );
+      expect(shown).toMatchObject({ exitCode: 2, stdout: "" });
+      expect(JSON.parse(shown.stderr)).toMatchObject({
+        code: "INCONSISTENT_RESULT",
+        path: "/receipt/recipe/arguments",
+      });
+    }
   }
 });
 

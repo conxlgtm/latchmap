@@ -622,3 +622,7 @@ The second review found four more issues. The repair checks phased admission bou
 Exact repaired revision `b83bc19133db95b1d51dbc36f55a2282db3dfd81` passed `pnpm check` (1,300 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `75dc475709c2aad5fab4c4e79f9d25cbb445452052dce6ca10623a348552c1bf`. All 21 bundles and 17 denial probes agreed. The no-color terminal labeled illustrative accounts as modeled, and the twelve-account terminal and payload digests did not change.
 
 The third review held for four remaining contradictions: missing accounts across a fully scheduled rollout, a mismatched bundled example in a recipe, an unbound override hash, and an undeclared audit policy digest. The repair checks complete wave partitions, verifies recipe input modes, binds measured source and override hashes, and rejects extra semantic input roles.
+
+Exact repaired revision `a644145174d9ab743b72714d33e0512acc232c96` passed `pnpm check` (1,301 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `7f0f5417bd4b60ed714443e550355dab28b75e0eea85919d4eae40b575af7f46`. The 21 example bundles and two additional valid controls agreed. All 22 invalid bundles exited 2 without publication. The pipe, no-color terminal, input preservation and socket isolation checks passed again.
+
+The fourth review found two receipt gaps. The repair limits raw roles to files the invocation can read and checks rules, capabilities and history-anchor selections against a linked audit's digests.

@@ -374,6 +374,6 @@ Use the `EXAMPLES` path from the [audit quickstart](#environment-audit). The inp
 | `.payloadDigest` | Canonical `result` SHA-256 of `{disposition, payload}`. The receipt is not hashed. Identical inputs and settings give the same digest even when runtime measurements change. |
 | `.receipt` | Runtime, build fingerprint, dates, process measurements, measured raw input digests and a versioned recipe with path placeholders. |
 
-The receipt lists raw digests only for inputs measured during reads. Indexed inventory imports retain the semantic inventory digest. Built-in inputs are shipped data, not measured local files. The build fingerprint is unavailable when running directly from unbundled source. It is not a signed build attestation.
+The receipt lists raw digests only for inputs measured during reads. Indexed inventory imports retain the semantic inventory digest. Built-in inputs are shipped data, not measured local files. A measured role must agree with the recipe and saved input declarations. The build fingerprint is unavailable when running directly from unbundled source. It is not a signed build attestation.
 
 `validate` and `report` verify the schema, saved digest, and internal totals. They reject malformed, modified, or inconsistent results without replacing files. Validation does not prove the origin or truth of the underlying evidence. Keep reports private; the bundle can contain organizational aggregates and aliases. Do not use an input coverage gate against a saved report.

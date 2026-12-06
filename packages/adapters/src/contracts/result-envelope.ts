@@ -104,6 +104,85 @@ const report = z.union([
   simulationPayload,
   experimentPayload,
 ]);
+
+type SavedAggregate = z.output<typeof report>;
+
+function allowScenarioArtifacts(
+  roles: Set<string>,
+  prefix: string,
+  changes: number,
+) {
+  for (const role of ["population", "policy", "capabilities"])
+    roles.add(`${prefix}${role}`);
+  for (let i = 0; i < changes; ++i)
+    roles.add(`${prefix}capabilityChanges-${i}-capabilities`);
+}
+
+function reportedRawRoles(
+  report: SavedAggregate,
+  args: ResultRecipe["arguments"],
+) {
+  const roles = new Set<string>();
+  let tests = 0;
+  let variants = 0;
+  for (const arg of args) {
+    if (arg.kind !== "input") continue;
+    switch (arg.flag) {
+      case "--inventory":
+        if (report.command !== "simulate") roles.add("inventory");
+        break;
+      case "--test-evidence":
+        roles.add(`test-evidence-${tests++}`);
+        break;
+      case "--variant": {
+        const prefix = `variant-${++variants}-`;
+        roles.add(`${prefix}scenario`);
+        const variant =
+          report.basis === "point-in-time-model"
+            ? report.integration?.forecasts[variants - 1]
+            : undefined;
+        if (variant?.status === "linked")
+          allowScenarioArtifacts(
+            roles,
+            prefix,
+            variant.report.assumptions.capabilities.changes.length,
+          );
+        break;
+      }
+      default:
+        roles.add(arg.flag.slice(2));
+    }
+  }
+  if (!roles.has("scenario")) return roles;
+  if (report.kind === "simulation" && "inputReceipt" in report)
+    allowScenarioArtifacts(
+      roles,
+      "",
+      report.assumptions.capabilities.changes.length,
+    );
+  else if (report.kind === "simulation-experiment") {
+    for (const [i, setting] of report.settings.entries()) {
+      for (const arm of ["control", "variant"] as const) {
+        const detail = setting[arm];
+        if (!detail) continue;
+        const prefix = `settings-${i}-${arm}`;
+        roles.add(prefix);
+        allowScenarioArtifacts(
+          roles,
+          `${prefix}-`,
+          detail.assumptions.capabilities.changes.length,
+        );
+      }
+    }
+  } else if (
+    report.command === "simulate" &&
+    report.basis === "provider-algorithm-totals"
+  ) {
+    // Totals reports omit change details. Limit roles to the scenario wire bound.
+    allowScenarioArtifacts(roles, "", 256);
+  }
+  return roles;
+}
 const payload = z.strictObject({
   provenance: z.strictObject({
     product: z.literal("latchmap"),
@@ -187,6 +266,12 @@ export const resultEnvelope = z
     const anchorFlag = flags.has("--history-anchor");
     const integrated =
       report.basis === "point-in-time-model" ? report.integration : undefined;
+    const linkedAudit =
+      report.basis === "declared-evidence"
+        ? report
+        : integrated?.audit.status === "linked"
+          ? integrated.audit.report
+          : undefined;
     const auditSelected =
       report.basis === "declared-evidence" ||
       (integrated !== undefined && integrated.audit.status !== "not-requested");
@@ -196,6 +281,11 @@ export const resultEnvelope = z
         (flags.has("--source") ||
           flags.has("--rules") ||
           flags.has("--capabilities"))) ||
+      (linkedAudit !== undefined &&
+        (flags.has("--rules") !== (linkedAudit.inputDigests.rules !== null) ||
+          flags.has("--capabilities") !==
+            (linkedAudit.inputDigests.capabilities !== null) ||
+          anchorFlag !== (linkedAudit.inputDigests.historyAnchor !== null))) ||
       flags.has("--test-evidence") !==
         (integrated?.tests.samples.length ?? 0) > 0 ||
       run.recipe.arguments.filter(({ flag }) => flag === "--variant").length !==
@@ -224,11 +314,7 @@ export const resultEnvelope = z
         !totalsFlag &&
         flags.has("--environment") &&
         inventoryFlag === (report.inputDigests.inventory !== null) &&
-        policyFlag === (report.inputDigests.policy !== null) &&
-        anchorFlag === (report.inputDigests.historyAnchor !== null) &&
-        flags.has("--rules") === (report.inputDigests.rules !== null) &&
-        flags.has("--capabilities") ===
-          (report.inputDigests.capabilities !== null);
+        policyFlag === (report.inputDigests.policy !== null);
     } else if (report.basis === "point-in-time-model") {
       sourceMatches &&=
         policyFlag &&
@@ -283,13 +369,6 @@ export const resultEnvelope = z
         reject(["payload", "provenance", "semanticInputs"]);
       semantic.delete(role);
     }
-    const linkedAudit =
-      report.basis === "declared-evidence"
-        ? report
-        : report.basis === "point-in-time-model" &&
-            report.integration?.audit.status === "linked"
-          ? report.integration.audit.report
-          : undefined;
     if (linkedAudit)
       for (const [role, digest] of Object.entries(linkedAudit.inputDigests))
         inputMatches(`audit-${role}`, digest);
@@ -312,6 +391,7 @@ export const resultEnvelope = z
       if (selected.size !== measured.size)
         reject(["receipt", "recipe", "arguments"]);
     }
+    const available = reportedRawRoles(report, run.recipe.arguments);
     for (const [i, entry] of run.rawInputDigests.entries()) {
       if (
         entry.role.startsWith("source-") ||
@@ -320,14 +400,9 @@ export const resultEnvelope = z
         if (measured.get(entry.role) !== entry.sha256)
           reject(["receipt", "rawInputDigests", i]);
         measured.delete(entry.role);
-      }
-      if (
-        report.basis === "declared-evidence" &&
-        ((entry.role === "inventory" &&
-          report.inputDigests.inventory === null) ||
-          (entry.role === "policy" && report.inputDigests.policy === null))
-      )
+      } else if (!available.has(entry.role)) {
         reject(["receipt", "rawInputDigests", i]);
+      }
     }
     if (measured.size > 0) reject(["receipt", "rawInputDigests"]);
     if (report.kind === "simulation") {
