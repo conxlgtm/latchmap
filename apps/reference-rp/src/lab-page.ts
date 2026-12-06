@@ -33,17 +33,23 @@ input{border:1px solid #6f7986;background:white;color:inherit;padding:.5rem}
   h1{font-size:2.5rem;line-height:1.2}
   button{width:auto;min-width:15rem;justify-self:start}
 }
-table{width:100%;border-collapse:collapse;background:white;font-size:1rem;line-height:1.5;table-layout:fixed;margin-bottom:1rem}
-caption{text-align:left;color:#495a70;font-weight:600;padding-bottom:.5rem}
-th,td{text-align:left;vertical-align:top;border:1px solid #6f7986;padding:.5rem}
+table{width:100%;border:1px solid #6f7986;border-collapse:collapse;font-size:1rem;line-height:1.5;table-layout:fixed;margin-bottom:1rem}
+caption{text-align:left;color:#495a70;font-weight:600;padding-bottom:.25rem}
+thead,tbody{background:white}
+thead th:first-child{width:41%}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid #6f7986;padding:.5rem 1rem}
 .cell-label{display:none}
 @media(max-width:30rem){
+  table{border:0}
   table,caption,tbody,tr,th,td{display:block}
   thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  tbody{background:transparent}
+  tr{background:white;border:1px solid #6f7986;padding:.5rem 1rem}
   tr+tr{margin-top:.5rem}
-  th,td{border-bottom:0}
-  td:last-child{border-bottom:1px solid #6f7986}
-  .cell-label{display:inline}
+  th,td{border:0;padding:0}
+  th{font-size:1.125rem;line-height:1.75rem}
+  td{color:#495a70;margin-top:.25rem}
+  .cell-label{display:inline;font-weight:400}
 }
 footer{font-size:1rem;line-height:1.5rem;color:#495a70;border-top:1px solid #6f7986;margin-top:1rem;padding-top:1rem}
 `;

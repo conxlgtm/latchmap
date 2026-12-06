@@ -163,6 +163,20 @@ async function signOut() {
   });
 }
 
+let utc;
+function proofTime(value) {
+  if (value === null) return "No successful test yet";
+  utc ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    dateStyle: "medium",
+    timeStyle: "short",
+    hourCycle: "h23",
+  });
+  const time = element("time", utc.format(new Date(value)));
+  time.dateTime = value;
+  return time;
+}
+
 function passkeyTable(passkeys) {
   const table = element("table");
   table.setAttribute("role", "table");
@@ -189,10 +203,7 @@ function passkeyTable(passkeys) {
     label.scope = "row";
     label.setAttribute("role", "rowheader");
     row.append(label);
-    const values = [
-      states[passkey.state],
-      passkey.lastProof ?? "No successful test yet",
-    ];
+    const values = [states[passkey.state], proofTime(passkey.lastProof)];
     for (let i = 0; i < values.length; i++) {
       const cell = row.insertCell();
       cell.setAttribute("role", "cell");
