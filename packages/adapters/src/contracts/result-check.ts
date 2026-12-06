@@ -427,36 +427,28 @@ function evaluate(
       if (baseline !== null) return missing(requested, baseline);
       if (input.kind !== "comparison")
         return missing(requested, "BASELINE_MISSING");
-      if (!input.payload.comparability.findings)
-        return missing(requested, "FINDINGS_NOT_COMPARABLE");
+      const comparable = input.payload.comparability.findings;
       const minimum = severities.indexOf(requested.minimumSeverity);
       let total = 0;
-      let incomplete = false;
+      let incomplete = !comparable;
       for (const { change, before, after } of input.payload.findings) {
-        if (change === "expired-waiver") continue;
-        if (after === null) {
-          if (
-            change === "newly-unevaluated" &&
-            before !== null &&
-            rank(before) >= minimum
-          )
-            incomplete = true;
-          continue;
-        }
-        if (rank(after) < minimum) continue;
         if (
-          after.status === "not-evaluated" ||
-          (after.status === "confirmed-finding" &&
-            before?.status === "not-evaluated")
-        ) {
-          incomplete = true;
-        } else if (
-          after.status === "confirmed-finding" &&
-          (before?.status !== "confirmed-finding" || rank(before) < minimum)
-        ) {
+          change === "expired-waiver" ||
+          after?.status !== "confirmed-finding" ||
+          rank(after) < minimum
+        )
+          continue;
+        // An explicitly matched check can prove a new blocker even when other
+        // checks are missing. An unmatched check has no prior verdict.
+        if (before?.disposition !== "evaluated") incomplete = true;
+        else if (
+          before.status !== "confirmed-finding" ||
+          rank(before) < minimum
+        )
           total++;
-        }
       }
+      if (!comparable && total === 0)
+        return missing(requested, "FINDINGS_NOT_COMPARABLE");
       return incomplete
         ? incompleteCount(requested, total)
         : measured(requested, total);

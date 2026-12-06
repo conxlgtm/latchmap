@@ -391,7 +391,7 @@ The limited copy can show one cutoff outcome table for a complete account roster
 
 ### Compare results and check CI thresholds
 
-Compare two owner-only bundles. `compare` lists changed input roles and digests before count differences. It does not reopen any source file. For example, compare a protected baseline with a candidate built from approved synthetic inputs:
+Compare two owner-only bundles. `compare` lists changed input roles and digests before count differences. It includes byte digests for selected audit source files. It does not reopen any source file. For example, compare a protected baseline with a candidate built from approved synthetic inputs:
 
 ```sh
 run=$(mktemp -d)
@@ -403,7 +403,7 @@ latchmap check --input "$run/comparison.json" --gate "$GATE" --format json --out
 
 A [comparison](../schemas/v1/comparison.schema.json) gives both scopes, evidence cuts, evaluation times, and roster counts. A point-in-time account difference requires the same normalized inventory, scope, evidence cut and denominator. A different input digest means the population facts differ; it does not identify which accounts changed. Read the counts side by side with their coverage. A paired strategy comparison also requires matching initial facts, policy and capability basis, observation grid, seed, draws, model and workload assumptions. It never matches individual trajectories. `deltas: null` means strict account comparison is unavailable. When counts are ranges, `lower` and `upper` changes subtract the corresponding endpoints; they are not a range of changes.
 
-Audit comparison matches the rule, revision, component, condition, RP and environment. It reports introduced, persistent, resolved and newly unevaluated checks. Less evidence is not a fix. Expired waivers stay visible with their scope and do not hide the underlying finding. A strict new-blocker count requires the same applicable checks and complete coverage in both audits.
+Audit comparison matches the rule, revision, component, condition, RP and environment. It reports introduced, persistent, resolved and newly unevaluated checks. Less evidence is not a fix. Expired waivers stay visible with their scope and do not hide the underlying finding. An exact new-blocker count requires the same applicable checks and complete coverage in both audits. With partial coverage, a known lower bound can fail a maximum but cannot pass it.
 
 A [saved-report gate](../schemas/v1/gate.schema.json) has `target: "saved-report"` and one or more conditions. Each condition has a unique `id`, `scope`, `metric`, `operator`, `expected` and `missing: "fail"`. Conditions use `eq`, `lte`, or `gte`. Use integer counts or an exact `{ "numerator": 5, "denominator": 12 }` fraction. Relative conditions use `scope: "comparison"` and require `baselineDigest` set to the protected baseline bundle's `.payloadDigest`. The gate does not obtain the expected digest from candidate data.
 

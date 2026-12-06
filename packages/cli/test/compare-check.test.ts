@@ -407,8 +407,52 @@ test("a smaller synthetic schema limit introduces a finding; missing observation
     baseline.payloadDigest,
   );
   expect((await check(1, diff, correct)).payload.conditions).toMatchObject([
-    { status: "unavailable", reason: "FINDINGS_NOT_COMPARABLE" },
+    {
+      status: "fail",
+      reason: "INCOMPLETE_FINDING_COUNT",
+      actual: null,
+      lowerBound: 1,
+    },
   ]);
+  const missingDiff = privateJson(
+    join(temp.path, "missing-comparison.json"),
+    missing,
+  );
+  const forMissing = gate(
+    join(temp.path, "missing-pin.json"),
+    [newBlockers],
+    missing.payload.before.digest,
+  );
+  expect(
+    (await check(1, missingDiff, forMissing)).payload.conditions,
+  ).toMatchObject([
+    { status: "unavailable", reason: "FINDINGS_NOT_COMPARABLE", actual: null },
+  ]);
+});
+
+test("a selected local source change is visible even when the environment is unchanged", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-source-diff-"));
+  const earlier = join(temp.path, "earlier.ts");
+  const candidate = join(temp.path, "candidate.ts");
+  writeFileSync(earlier, "export const fixture = 1;\n", { mode: 0o600 });
+  writeFileSync(candidate, "export const fixture = 2;\n", { mode: 0o600 });
+  const a = join(temp.path, "earlier.json");
+  const b = join(temp.path, "candidate.json");
+  const args = [
+    "audit",
+    "--environment",
+    "examples/audit-environment.json",
+    "--source",
+  ];
+  await bundle(a, ...args, `example-code=${earlier}`);
+  await bundle(b, ...args, `example-code=${candidate}`);
+  const { payload } = await compare(a, b);
+  expect(payload.changedInputs.map(({ role }) => role)).toEqual([
+    "source-example-code",
+  ]);
+  expect(payload.changedInputs[0]?.before).not.toBe(
+    payload.changedInputs[0]?.after,
+  );
 });
 
 test("expired waivers retain both scope and underlying audit status", async () => {

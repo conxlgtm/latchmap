@@ -300,7 +300,13 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
   const {
     payload: { report, provenance },
   } = bundle;
-  const inputs = provenance.semanticInputs;
+  let inputs = provenance.semanticInputs;
+  for (const input of bundle.receipt.rawInputDigests) {
+    // The audit reads selected source as bytes. Formatting changes can matter.
+    if (!input.role.startsWith("source-")) continue;
+    if (inputs === provenance.semanticInputs) inputs = [...inputs];
+    inputs.push(input);
+  }
   const hash = (role: string) =>
     inputs.find((item) => item.role === role)?.sha256 ?? null;
   const base = {
