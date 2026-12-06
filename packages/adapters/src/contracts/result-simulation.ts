@@ -1204,6 +1204,12 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
     const previousWaves = new Map<string, (typeof rep.waves)[number]>();
     let scheduledAccounts = 0;
     for (const [j, row] of rep.waves.entries()) {
+      // Profile selection does not use the replicate draw.
+      if (i > 0)
+        prefix(
+          ["waves", j, "stratumAccounts"],
+          row.stratumAccounts === reference?.waves[j]?.stratumAccounts,
+        );
       const t = row.threshold;
       const sampled = waveViews.get(row.at);
       const previous = previousWaves.get(row.stratum);

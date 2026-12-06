@@ -557,7 +557,7 @@ test("an audit bundle binds the source receipt and cannot claim undeclared inven
   }
 });
 
-test("zero-rate admission and a fully scheduled roster agree with the saved waves", async () => {
+test("phased admissions and fixed stratum counts agree with the saved roster", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
   for (const name of [
     "capabilities.json",
@@ -579,6 +579,7 @@ test("zero-rate admission and a fully scheduled roster agree with the saved wave
     path,
     JSON.stringify({
       ...scenario,
+      limits: { ...scenario.limits, replicates: 2 },
       rollout: [
         {
           action: "expand",
@@ -660,6 +661,57 @@ test("zero-rate admission and a fully scheduled roster agree with the saved wave
   expect(JSON.parse(omitted.stderr)).toMatchObject({
     code: "INCONSISTENT_RESULT",
     path: "/payload/report/replicates/0/waves",
+  });
+  const fixedStrata = report.replicates[0]?.waves;
+  const secondStrata = report.replicates[1]?.waves;
+  const zeroRate = fixedStrata?.find(({ basisPoints }) => basisPoints === 0);
+  const defaultStratum = fixedStrata?.find(
+    ({ stratum }) => stratum === scenario.defaultProfile.id,
+  );
+  if (!zeroRate || !defaultStratum || !secondStrata)
+    throw new Error("Expected a complete two-replicate schedule");
+  expect(defaultStratum.stratumAccounts).toBeGreaterThan(0);
+  expect(defaultStratum.admittedAccounts).toBe(0);
+  expect(secondStrata.map(({ stratumAccounts }) => stratumAccounts)).toEqual(
+    fixedStrata?.map(({ stratumAccounts }) => stratumAccounts),
+  );
+  const redistributed = {
+    ...bundle.payload,
+    report: {
+      ...report,
+      replicates: report.replicates.map((rep, index) =>
+        index === 0
+          ? rep
+          : {
+              ...rep,
+              waves: rep.waves.map((wave) => ({
+                ...wave,
+                stratumAccounts:
+                  wave.stratumAccounts +
+                  (wave.stratum === zeroRate.stratum
+                    ? 1
+                    : wave.stratum === defaultStratum.stratum
+                      ? -1
+                      : 0),
+              })),
+            },
+      ),
+    },
+  };
+  writeFileSync(
+    forged,
+    JSON.stringify({
+      ...bundle,
+      payload: redistributed,
+      payloadDigest: resultPayloadDigest(bundle.disposition, redistributed),
+    }),
+    { mode: 0o600 },
+  );
+  const shifted = await run("report", "--input", forged);
+  expect(shifted).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(shifted.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+    path: "/payload/report/replicates/1/waves/0/stratumAccounts",
   });
 });
 

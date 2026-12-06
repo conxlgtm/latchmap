@@ -626,3 +626,7 @@ The third review held for four remaining contradictions: missing accounts across
 Exact repaired revision `a644145174d9ab743b72714d33e0512acc232c96` passed `pnpm check` (1,301 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `7f0f5417bd4b60ed714443e550355dab28b75e0eea85919d4eae40b575af7f46`. The 21 example bundles and two additional valid controls agreed. All 22 invalid bundles exited 2 without publication. The pipe, no-color terminal, input preservation and socket isolation checks passed again.
 
 The fourth review found two receipt gaps. The repair limits raw roles to files the invocation can read and checks rules, capabilities and history-anchor selections against a linked audit's digests.
+
+Exact repaired revision `d5f20a1349a528face4ea51d23a7cb3b99ba7b85` passed `pnpm check` (1,302 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `6dc2474e46773a6a84d3964e7e65f68e0a5439ffd83bc0e83aa28abd0066cdbb`. The 21 example bundles passed independent schema and arithmetic checks; four additional valid controls passed. All 27 invalid bundles exited 2 without publication. Input hashes, no-color terminal and JSON pipe checks still passed. The traced commands opened no sockets.
+
+The fifth review found that two replicates could claim different stratum sizes for the same fixed population. The repair checks sizes across replicates but leaves partial-rate admissions free to vary with the replicate draw. A regression moves one account between two strata without changing the total or admissions.
