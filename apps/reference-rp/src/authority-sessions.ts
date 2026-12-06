@@ -42,16 +42,16 @@ type SessionStatus =
   | AuthorityStorageFailure;
 
 // Both queries bind the RP, account, epoch, and decision time first.
-const liveSession = `
+const unexpiredSession = `
   s.rp_id = $1 AND s.policy_epoch = $3 AND s.invalidated_at IS NULL
-  AND s.last_seen_at <= $4 AND s.idle_expires_at > $4 AND s.expires_at > $4`;
+  AND s.idle_expires_at > $4 AND s.expires_at > $4`;
 
 const bootstrapAuthority = `
   EXISTS (SELECT FROM latchmap_rp.operations o
     WHERE (o.rp_id, o.account_id, o.operation_id) = (s.rp_id, s.account_id, s.authority_operation)
       AND o.origin = s.origin AND o.policy_epoch = s.policy_epoch
       AND o.purpose = 'first_enrollment' AND o.state = 'open'
-      AND o.created_at <= $4 AND o.expires_at > $4)
+      AND o.created_at = s.authenticated_at AND o.expires_at > $4)
   AND NOT EXISTS (SELECT FROM latchmap_rp.credentials c
     WHERE (c.rp_id, c.account_id) = (s.rp_id, s.account_id))`;
 
@@ -111,8 +111,11 @@ async function readActiveSession(
            s.authenticating_credential, s.assurance,
            CASE WHEN s.authority_operation IS NOT NULL THEN 'bootstrap' ELSE 'credential' END AS authority
     FROM latchmap_rp.sessions s
-    WHERE ${liveSession} AND s.account_id = $2 AND s.session_id = $5 AND s.origin = $6
-      AND ((${bootstrapAuthority})
+    WHERE ${unexpiredSession} AND s.last_seen_at <= $4 AND s.account_id = $2 AND s.session_id = $5 AND s.origin = $6
+      AND ((${bootstrapAuthority} AND EXISTS (
+        SELECT FROM latchmap_rp.bootstrap_slot b
+        WHERE (b.rp_id,b.account_id,b.session_id) = (s.rp_id,s.account_id,s.session_id)
+      ))
         OR EXISTS (SELECT FROM latchmap_rp.credentials c
           WHERE (c.rp_id, c.account_id, c.credential_ref) = (s.rp_id, s.account_id, s.authenticating_credential)
             AND c.lifecycle = 'active')
@@ -165,9 +168,10 @@ async function redeem(
       AND g.consumed_at IS NULL AND g.issued_at <= $4 AND g.expires_at > $4
       AND NOT EXISTS (SELECT FROM latchmap_rp.credentials c WHERE (c.rp_id, c.account_id) = (g.rp_id, g.account_id))
       AND NOT EXISTS (
-        SELECT FROM latchmap_rp.sessions s
+        SELECT FROM latchmap_rp.bootstrap_slot b
+        JOIN latchmap_rp.sessions s USING (rp_id, account_id, session_id)
         JOIN latchmap_rp.accounts a USING (rp_id, account_id)
-        WHERE ${liveSession} AND a.lifecycle = 'active' AND (${bootstrapAuthority})
+        WHERE ${unexpiredSession} AND a.lifecycle = 'active' AND (${bootstrapAuthority})
       )
     RETURNING expires_at`,
       [rpId, account, epoch, at, digest],
@@ -193,10 +197,16 @@ async function redeem(
   const csrf = newToken();
   await client.query(
     `
-    INSERT INTO latchmap_rp.sessions
-      (rp_id, account_id, session_id, token_digest, csrf_digest, authority_operation, assurance,
-       policy_epoch, authenticated_at, last_seen_at, idle_expires_at, expires_at, origin)
-    VALUES ($1,$2,gen_random_uuid(),$3,$4,$5,'none',$6,$7,$7,$8,$8,$9)`,
+    WITH saved AS (
+      INSERT INTO latchmap_rp.sessions
+        (rp_id, account_id, session_id, token_digest, csrf_digest, authority_operation, assurance,
+         policy_epoch, authenticated_at, last_seen_at, idle_expires_at, expires_at, origin)
+      VALUES ($1,$2,gen_random_uuid(),$3,$4,$5,'none',$6,$7,$7,$8,$8,$9)
+      RETURNING rp_id, account_id, session_id
+    )
+    INSERT INTO latchmap_rp.bootstrap_slot (rp_id, account_id, session_id)
+    SELECT rp_id, account_id, session_id FROM saved
+    ON CONFLICT (rp_id) DO UPDATE SET account_id = EXCLUDED.account_id, session_id = EXCLUDED.session_id`,
     [
       rpId,
       account,

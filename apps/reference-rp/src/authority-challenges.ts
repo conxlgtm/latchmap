@@ -10,6 +10,7 @@ import {
 import {
   authorityLifetime,
   isToken,
+  isUuid,
   newToken,
   tokenDigest,
 } from "./authority-token.ts";
@@ -50,6 +51,12 @@ const denied = { kind: "denied" } as const;
 const limited = { kind: "limited" } as const;
 const alreadyIssued = { kind: "already-issued" } as const;
 
+function isAlgorithmId(value: number): boolean {
+  return (
+    Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647
+  );
+}
+
 async function boundSession(
   client: Client,
   binding: CeremonyBinding,
@@ -72,6 +79,7 @@ async function lockCeremony(
   | { session: ActiveSession; target: string | null; deadline: Date | null }
   | undefined
 > {
+  if (!isUuid(operationId)) return undefined;
   if (purpose === "login" && session.authority !== "credential")
     return undefined;
   const operation = (
@@ -153,7 +161,8 @@ async function permittedCredentials(
         ? []
         : [target]
       : options.credentials;
-  if (wanted.length === 0 || wanted.length > 32) return undefined;
+  if (wanted.length === 0 || wanted.length > 32 || !wanted.every(isUuid))
+    return undefined;
   const { rows } = await client.query<{ credential_ref: string }>(
     `
     SELECT credential_ref FROM latchmap_rp.credentials
@@ -193,7 +202,9 @@ export function authorityChallenges(
           options.purpose === "registration" ? options.algorithms : null;
         if (
           algorithms !== null &&
-          (algorithms.length === 0 || algorithms.length > 32)
+          (algorithms.length === 0 ||
+            algorithms.length > 32 ||
+            !algorithms.every(isAlgorithmId))
         )
           return denied;
         const credentials = await permittedCredentials(
@@ -265,7 +276,11 @@ export function authorityChallenges(
         if (authenticated === undefined) return denied;
         if (!(await admitAuthorityAttempt(client, authenticated)))
           return limited;
-        if (!isToken(input.nonce)) return denied;
+        if (
+          !isToken(input.nonce) ||
+          (input.purpose !== "registration" && !isUuid(input.credential))
+        )
+          return denied;
         const digest = tokenDigest(input.nonce);
         const ceremony = await lockCeremony(
           client,
@@ -331,7 +346,15 @@ export async function consumeVerifiedClaim(
   origin: string,
   now: () => Date,
 ): Promise<boolean> {
-  if (!isToken(input.nonce)) return false;
+  if (
+    !isToken(input.nonce) ||
+    !isUuid(checked.id) ||
+    !isUuid(checked.claim) ||
+    (input.purpose === "registration"
+      ? !isAlgorithmId(input.algorithm)
+      : !isUuid(input.credential))
+  )
+    return false;
   const authenticated = await boundSession(client, input, origin, now);
   if (
     authenticated === undefined ||

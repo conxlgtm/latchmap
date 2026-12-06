@@ -431,17 +431,17 @@ export async function checkCredentialBindingAndLimits(
   );
 
   clock.set(120);
-  for (let i = 0; i < 3; i++) {
-    assert.equal(
-      (await challenge.claim({ ...input, nonce: "not-a-nonce" })).kind,
-      "denied",
-    );
-    assert.equal(
-      (await challenge.issue({ ...first, operation: randomUUID() }, options))
-        .kind,
-      "denied",
-    );
-  }
+  const rejected = [
+    () => challenge.claim({ ...input, nonce: "not-a-nonce" }),
+    () => challenge.claim({ ...input, operation: "not-an-operation" }),
+    () => challenge.issue({ ...first, operation: "not-an-operation" }, options),
+    () => challenge.claim({ ...input, credential: "not-a-credential" }),
+    () =>
+      challenge.issue(first, { ...options, credentials: ["not-a-credential"] }),
+    () => challenge.issue({ ...first, operation: randomUUID() }, options),
+  ];
+  for (const attempt of rejected)
+    assert.equal((await attempt()).kind, "denied");
   assert.equal((await challenge.claim(input)).kind, "limited");
 
   const sessions = authoritySessions(access, origin, clock.now);
@@ -453,6 +453,43 @@ export async function checkCredentialBindingAndLimits(
   assert.equal((await sessions.status(long.token)).kind, "active");
   clock.set(3600);
   assert.equal((await sessions.status(long.token)).kind, "denied");
+}
+
+export async function checkBootstrapClockRollback(
+  access: StorageAccess,
+  origin: string,
+  clock: TestClock,
+) {
+  clock.set(0);
+  const older = await issueBootstrapGrant(access, clock.now);
+  const sessions = authoritySessions(access, origin, clock.now);
+  clock.set(30);
+  const first = await freshEnrollment(access, origin, clock);
+  clock.set(15);
+  assert.equal((await sessions.status(first.token)).kind, "denied");
+  assert.equal(
+    (await sessions.redeem(older)).kind,
+    "denied",
+    "The current slot must remain occupied across a clock rollback",
+  );
+  clock.set(30);
+  assert.equal((await sessions.status(first.token)).kind, "active");
+
+  clock.set(60);
+  const successor = await issueBootstrapGrant(access, clock.now);
+  clock.set(330);
+  const second = await sessions.redeem(successor);
+  assert(second.kind === "granted");
+  clock.set(60);
+  assert.equal(
+    (await sessions.status(first.token)).kind,
+    "denied",
+    "The previous slot cannot regain authority",
+  );
+  assert.equal((await sessions.status(second.token)).kind, "denied");
+  clock.set(330);
+  assert.equal((await sessions.status(second.token)).kind, "active");
+  assert.equal((await sessions.logout(second.token, second.csrf)).kind, "done");
 }
 
 export async function checkExpiringGrants(

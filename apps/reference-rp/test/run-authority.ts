@@ -17,6 +17,7 @@ import { labPage } from "../src/lab-page.ts";
 import { startLabHttp } from "../src/server.ts";
 import type { StorageAccess } from "../src/transaction.ts";
 import {
+  checkBootstrapClockRollback,
   checkCredentialBindingAndLimits,
   checkExpiryAfterChallengeLock,
   checkExpiringGrants,
@@ -309,6 +310,7 @@ try {
         if (response.status === 403) await response.body?.cancel();
       await checkExpiryAfterChallengeLock(access, origin, clock);
       await checkCredentialBindingAndLimits(access, origin, clock);
+      await checkBootstrapClockRollback(access, origin, clock);
       await checkExpiringGrants(access, origin, clock);
       checkOperatorFile(directory);
       await checkUnscannedPolicy(directory, access, origin);

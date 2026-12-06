@@ -12,6 +12,15 @@ export function newToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+export function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu.test(
+      value,
+    )
+  );
+}
+
 export function isToken(value: unknown): value is string {
   // A 32-byte encoding has two zero padding bits in its last character.
   return (

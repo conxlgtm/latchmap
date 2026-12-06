@@ -22,7 +22,7 @@ The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks
 
 `pnpm --silent lab bootstrap "$run"` creates a new empty synthetic account. It prints the path of an owner-only code file, not the code. The code expires at five minutes and works once. Do not paste it in chat, put it in a URL, or use it with a personal profile. Reset removes the file with the named run.
 
-The lab client redeems the code with a same-origin JSON request. The run allows one live first-enrollment session at a time, across browser profiles and server ports. End that session or wait for expiry before redeeming another code. The policy must match the checked local baseline. Redemption does not authorize sign-in, recovery, or changes to an existing credential. It does not open a passkey prompt.
+The lab client redeems the code with a same-origin JSON request. The run has one first-enrollment slot across browser profiles and server ports. End that session or wait for expiry before redeeming another code. Moving the clock backward does not reopen a replaced slot. The policy must match the checked local baseline. Redemption does not authorize sign-in, recovery, or changes to an existing credential. It does not open a passkey prompt.
 
 The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. Chromium accepts this cookie on `http://localhost`. Use a separate profile per run. Cookie scope does not include the port, but stored operations and sessions require their original origin, including the port. State-changing requests also require the corresponding CSRF token. Logout invalidates the session in PostgreSQL before it clears the cookie.
 

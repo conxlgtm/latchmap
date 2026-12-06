@@ -33,6 +33,13 @@ CREATE TRIGGER bootstrap_grants_guard_update BEFORE UPDATE ON latchmap_rp.bootst
 
 REVOKE ALL ON FUNCTION latchmap_rp.guard_bootstrap_grant_update() FROM PUBLIC;
 
+CREATE TABLE latchmap_rp.bootstrap_slot (
+  rp_id text PRIMARY KEY,
+  account_id uuid NOT NULL,
+  session_id uuid NOT NULL,
+  FOREIGN KEY (rp_id, account_id, session_id) REFERENCES latchmap_rp.sessions (rp_id, account_id, session_id)
+);
+
 CREATE TABLE latchmap_rp.account_attempt_limits (
   rp_id text NOT NULL,
   account_id uuid NOT NULL,
@@ -96,12 +103,14 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON latchmap_rp.bootstrap_grants, latchmap_rp.account_attempt_limits,
-  latchmap_rp.session_attempt_limits FROM PUBLIC;
+REVOKE ALL ON latchmap_rp.bootstrap_grants, latchmap_rp.bootstrap_slot,
+  latchmap_rp.account_attempt_limits, latchmap_rp.session_attempt_limits FROM PUBLIC;
 GRANT SELECT ON latchmap_rp.bootstrap_grants TO latchmap_runtime;
 GRANT INSERT (rp_id, account_id, grant_digest, policy_epoch, issued_at, expires_at)
   ON latchmap_rp.bootstrap_grants TO latchmap_runtime;
 GRANT UPDATE (consumed_at) ON latchmap_rp.bootstrap_grants TO latchmap_runtime;
+GRANT SELECT, INSERT ON latchmap_rp.bootstrap_slot TO latchmap_runtime;
+GRANT UPDATE (account_id, session_id) ON latchmap_rp.bootstrap_slot TO latchmap_runtime;
 GRANT SELECT, INSERT ON latchmap_rp.account_attempt_limits, latchmap_rp.session_attempt_limits TO latchmap_runtime;
 GRANT UPDATE (window_end, attempts)
   ON latchmap_rp.account_attempt_limits, latchmap_rp.session_attempt_limits TO latchmap_runtime;
