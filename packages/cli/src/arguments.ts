@@ -40,6 +40,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let limits: string | undefined;
   let format: Format | undefined;
   let noColor = false;
+  let bundle = false;
+  let detail = false;
   const seen = new Set<string>();
   for (let i = 1; i < argv.length; i++) {
     const option = argv[i];
@@ -59,12 +61,23 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       noColor = true;
       continue;
     }
+    if (flag === "--bundle") {
+      if (kind !== "assess" && kind !== "audit" && kind !== "simulate")
+        throw new CliFault(2, "INVALID_ARGUMENTS");
+      bundle = true;
+      continue;
+    }
+    if (flag === "--detail") {
+      if (kind !== "report") throw new CliFault(2, "INVALID_ARGUMENTS");
+      detail = true;
+      continue;
+    }
     const value = separator === -1 ? argv[++i] : option.slice(separator + 1);
     if (!value || (separator === -1 && value.startsWith("-")))
       throw new CliFault(2, "INVALID_ARGUMENTS");
     switch (flag) {
       case "--input":
-        if (kind !== "validate" && kind !== "normalize")
+        if (kind !== "validate" && kind !== "normalize" && kind !== "report")
           throw new CliFault(2, "INVALID_ARGUMENTS");
         input = value;
         break;
@@ -198,6 +211,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, population, out, limits } as const;
   }
+  if (bundle && (format === "terminal" || noColor))
+    throw new CliFault(2, "BUNDLE_JSON_REQUIRED", "/format");
   if (kind === "simulate" && simulationExample !== undefined) {
     if (
       scenario !== undefined ||
@@ -214,14 +229,16 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       color: false,
       out,
       limits,
+      bundle,
     } as const;
   }
-  format ??= tty && out === undefined ? "terminal" : "json";
+  format ??= !bundle && tty && out === undefined ? "terminal" : "json";
   if (noColor && format !== "terminal")
     throw new CliFault(2, "INVALID_ARGUMENTS");
   const common = {
     out,
     limits,
+    bundle,
     format,
     color: tty && out === undefined && !noColor,
   } as const;
@@ -237,6 +254,13 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   if (kind === "validate") {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, ...common, input, gate } as const;
+  }
+  if (kind === "report") {
+    if (input === undefined)
+      throw new CliFault(2, "REPORT_INPUT_REQUIRED", "/input");
+    if (detail && format !== "terminal")
+      throw new CliFault(2, "INVALID_ARGUMENTS", "/detail");
+    return { kind, ...common, input, detail } as const;
   }
   if (kind === "audit") {
     if (environment === undefined)
@@ -272,6 +296,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     (source.kind === "provider-totals" ||
       rp === undefined ||
       out === undefined ||
+      bundle ||
       format !== "json" ||
       referenceTime !== undefined)
   )

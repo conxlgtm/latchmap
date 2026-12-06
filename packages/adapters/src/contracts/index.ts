@@ -20,6 +20,16 @@ export {
 } from "./provider-totals.ts";
 export { decodeDocument, type DecodedDocument } from "./read.ts";
 export {
+  resultPayloadDigest,
+  validateResultEnvelope,
+  type ResultEnvelope,
+  type ResultRecipe,
+} from "./result-envelope.ts";
+export {
+  assessmentModelIsPartial,
+  attachmentEvidenceIsPartial,
+} from "./result-fields.ts";
+export {
   type ScenarioGridDocument,
   validateScenarioGrid,
 } from "./scenario-grid.ts";

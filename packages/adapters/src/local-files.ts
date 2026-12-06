@@ -416,23 +416,33 @@ export function readLocalJsonWithPrivacy(
   limits: {
     readonly documentBytes: number;
     readonly inventoryBytes: number;
+    readonly resultBytes?: number;
   },
   signal: AbortSignal,
 ) {
   return withPinnedFile(name, signal, {}, async (file, info) => {
     const ownerOnly = isOwnerOnly(info);
-    const { documentBytes, inventoryBytes } = limits;
-    const ceiling = Math.max(documentBytes, inventoryBytes);
+    const {
+      documentBytes,
+      inventoryBytes,
+      resultBytes = documentBytes,
+    } = limits;
+    const ceiling = Math.max(documentBytes, inventoryBytes, resultBytes);
     if (info.size > ceiling) throw new LocalFileFault(3, "input-byte-limit");
-    let budget = Math.min(documentBytes, inventoryBytes);
+    let budget = Math.min(documentBytes, inventoryBytes, resultBytes);
     if (info.size > budget) {
       const kind = await probeJsonKind(
         probeFile(file, Number(info.size), signal),
       );
       await checkUnchanged(file, info, signal);
-      if (kind === "inventory" && !ownerOnly)
+      if ((kind === "inventory" || kind === "result") && !ownerOnly)
         throw new LocalFileFault(2, "non-private-input");
-      budget = jsonKindByteBudget(kind, documentBytes, inventoryBytes);
+      budget = jsonKindByteBudget(
+        kind,
+        documentBytes,
+        inventoryBytes,
+        resultBytes,
+      );
     }
     const bytes = await readObservedFile(file, info, budget, signal);
     return { bytes, ownerOnly };

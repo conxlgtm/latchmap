@@ -352,3 +352,28 @@ Change only the stated capacity of the synthetic signature field. Make a new man
 ```
 
 The named capacity check passes for the inert specimen. The previous test sample becomes unmatched because the environment digest changed. The access counts and lack of cutoff approval do not change.
+
+## Saved reports
+
+Add `--bundle` to an aggregate `assess`, `audit`, or `simulate` command to produce a [versioned saved result](../schemas/v1/result.schema.json). Without `--bundle`, JSON retains the direct command format. Private per-account explanations cannot be bundled.
+
+```sh
+run=$(mktemp -d)
+latchmap assess --example twelve --policy "$EXAMPLES/cutoff.json" --bundle --out "$run/cutoff.json"
+latchmap validate --input "$run/cutoff.json"
+latchmap report --input "$run/cutoff.json" --format terminal --no-color --detail
+```
+
+Use the `EXAMPLES` path from the [audit quickstart](#environment-audit). The input result must be owner-only. `report` reads the saved result without reopening its original inputs or running a model. With `--format json`, it returns the full validated bundle. `--detail` adds reason IDs and the reproduction recipe in terminal output. Replace the path placeholders before running the recipe.
+
+| Field | Meaning |
+| --- | --- |
+| `.disposition` | The saved execution, evidence, decision and gate states. A completed result can be partial. A valid bundle does not authorize a cutoff. |
+| `.payload.report` | Aggregate output from the original command without its top-level disposition. It retains basis, uncertainty, denominators, assumptions, and linked evidence where applicable. |
+| `.payload.provenance` | Product version, evidence cut, resolved limits and available semantic input digests. |
+| `.payloadDigest` | Canonical `result` SHA-256 of `{disposition, payload}`. The receipt is not hashed. Identical inputs and settings give the same digest even when runtime measurements change. |
+| `.receipt` | Runtime, build fingerprint, dates, process measurements, measured raw input digests and a versioned recipe with path placeholders. |
+
+The receipt lists raw digests only for inputs measured during reads. Indexed inventory imports retain the semantic inventory digest. Built-in inputs are shipped data, not measured local files. The build fingerprint is unavailable when running directly from unbundled source. It is not a signed build attestation.
+
+`validate` and `report` verify the schema, saved digest, and internal totals. They reject malformed, modified, or inconsistent results without replacing files. Validation does not prove the origin or truth of the underlying evidence. Keep reports private; the bundle can contain organizational aggregates and aliases. Do not use an input coverage gate against a saved report.

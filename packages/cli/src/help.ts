@@ -8,6 +8,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
   audit     Check scoped algorithm, access, and readiness evidence.
   simulate  Run a local scenario or compare synthetic strategies.
   validate  Check a local document and, optionally, a coverage gate.
+  report    Verify and render a private saved result.
   normalize Convert a validated inventory to private canonical line records.
   generate  Save a synthetic population as a private inventory stream.
 
@@ -32,6 +33,7 @@ Pass --source ALIAS=PATH to inspect only the named patterns in that file.
 The CLI does not execute the file, follow imports, or load plugins.
 
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color.
+Use --bundle to save a JSON result for latchmap report or validate.
 Read outcomes and coverage together. An unevaluated rule is not a pass.
 A completed audit does not approve a rollout or establish live readiness.
 ${contract}
@@ -63,6 +65,7 @@ For an alias that starts with a hyphen, use --rp=ALIAS or --explain-account=ALIA
 Use --reference-time to measure snapshot age and check evidence freshness.
 It does not change the account snapshot or the policy evaluation time.
 Use --format json for automation. --out saves privately and does not overwrite.
+Use --bundle for a saved aggregate result with a digest and a run receipt.
 
 Check schemaVersion, disposition, scope, asOf, policy and population first.
 current and retireNow use the same snapshot. Their direct counts include only
@@ -95,6 +98,7 @@ NDJSON override. Grids do not accept overrides or frozen provider inputs.
 
 Use --format json for automation and --out for a new, private file without
 overwrite. Compare populationDigest and equivalent times in replicates[].views.
+Add --bundle to save a result that report and validate can read.
 T = verified target; O = other direct; R = recovery only; N = no path; U = unresolved.
 Inspect policy continuity, assumptions and missing runs. These models do not
 forecast real users or authorize policy changes.
@@ -115,8 +119,23 @@ or ${packageData}/examples/cohort-marginals.json in an install.
 Validate private algorithm summaries with --input PATH. Use the coverage gate
 to fail on missing account coverage even when the summary is valid.
 Bounds do not establish a forecast or a policy decision.
+For a private --bundle result, validate checks the digest and material totals.
+Input coverage gates do not run against saved results.
 A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.
+${contract}
+`,
+  report: `Usage: latchmap report --input PATH [--format terminal|json] [--out NEW_PATH] [--detail] [--no-color] [--limits PATH]
+
+Example (local npm install):
+  latchmap assess --example twelve --policy ${packageData}/examples/cutoff.json --bundle --out cutoff-result.json
+  latchmap report --input cutoff-result.json --format terminal
+
+Use an owner-only result from assess, audit or simulate with --bundle.
+The command verifies the schema, digest and totals. It opens no source inputs.
+Use --detail with terminal format for reason IDs and a recipe with placeholders.
+JSON preserves the bundle. --out saves privately and never overwrites.
+Verification of a saved result does not establish live readiness.
 ${contract}
 `,
   normalize: `Usage: latchmap normalize --input PATH --out NEW_PATH [--limits PATH]

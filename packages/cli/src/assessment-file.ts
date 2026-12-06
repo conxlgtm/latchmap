@@ -1,4 +1,6 @@
 import {
+  assessmentModelIsPartial,
+  attachmentEvidenceIsPartial,
   normalizeInventory,
   payloadDigest,
   type InventoryData,
@@ -19,10 +21,6 @@ import type {
   HistoryAnchor,
 } from "@latchmap/core/policy-types";
 import {
-  assessmentModelIsPartial,
-  attachmentEvidenceIsPartial,
-} from "./assessment-presentation.ts";
-import {
   auditBindingDigest,
   readAssessmentTests,
 } from "./assessment-test-evidence.ts";
@@ -33,6 +31,7 @@ import {
   readAuditEnvironment,
   type AuditEvidenceFiles,
 } from "./audit-file.ts";
+import type { ObserveInput } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { readInventory, type InventoryLimits } from "./inventory-input.ts";
 import type {
@@ -138,14 +137,25 @@ export async function runIntegratedAssessment(
   historyAnchor: HistoryAnchor | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   const rp = policy.document.rp;
   const selection = files.evidence;
   const environment =
     selection.environment === undefined
       ? undefined
-      : await readAuditEnvironment(selection.environment, limits, signal);
-  const documents = await readAuditDocuments(selection, limits, signal);
+      : await readAuditEnvironment(
+          selection.environment,
+          limits,
+          signal,
+          observe,
+        );
+  const documents = await readAuditDocuments(
+    selection,
+    limits,
+    signal,
+    observe,
+  );
 
   async function evaluate(
     facts: AssessmentFacts,
@@ -230,7 +240,12 @@ export async function runIntegratedAssessment(
   );
   let snapshot = indexed?.value;
   if (snapshot === undefined) {
-    const input = await readInventory(files.path, limits, signal);
+    const input = await readInventory(
+      files.path,
+      limits,
+      signal,
+      observe && { onBytes: (bytes) => observe("inventory", bytes) },
+    );
     // Normalize only when a semantic digest is required, before taking ownership.
     const normalized = normalizeInventory(input);
     const data = takeAccountBundles(input);
@@ -256,9 +271,10 @@ export async function runIntegratedAssessment(
     },
     limits,
     signal,
+    observe,
   );
   const forecasts: AssessmentForecast[] = [];
-  for (const path of selection.variants) {
+  for (const [index, path] of selection.variants.entries()) {
     forecasts.push(
       await runAssessmentForecast(
         { path, historyAnchor, out: files.out },
@@ -274,6 +290,8 @@ export async function runIntegratedAssessment(
         },
         limits,
         signal,
+        observe &&
+          ((role, bytes) => observe(`variant-${index + 1}-${role}`, bytes)),
       ),
     );
   }

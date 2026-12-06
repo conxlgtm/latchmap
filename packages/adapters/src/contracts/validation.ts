@@ -13,6 +13,13 @@ import {
 } from "./wire.ts";
 
 const structure = z.strictObject({ basis: z.literal("document-structure") });
+const savedResultSummary = z.strictObject({
+  basis: z.literal("saved-result"),
+  command: z.enum(["assess", "audit", "simulate"]),
+  payloadDigest: sha256Hex,
+  savedEvidence: z.enum(["complete", "partial"]),
+});
+
 const fingerprintSummary = structure.extend({ semanticDigest: sha256Hex });
 const receiptSummary = structure.extend({
   inputArtifacts: count,
@@ -86,6 +93,7 @@ export type ValidationSummary = z.output<
   | typeof receiptSummary
   | typeof gateSummary
   | typeof manifestSummary
+  | typeof savedResultSummary
   | typeof inventorySummary
   | typeof marginalSummary
   | typeof providerTotalsSummary
@@ -104,9 +112,13 @@ const inventoryNotice =
   "Inventory structure and recorded coverage only. Readiness was not assessed.";
 const partialInventoryNotice =
   `Incomplete evidence. ${inventoryNotice}` as const;
+const savedResultNotice =
+  "Saved result structure, digest, and totals verified. Readiness was not assessed.";
 
 function validationNotice(basis: ValidationSummary["basis"], partial: boolean) {
   switch (basis) {
+    case "saved-result":
+      return savedResultNotice;
     case "inventory":
       return partial ? partialInventoryNotice : inventoryNotice;
     case "manifest-declarations":
@@ -215,6 +227,7 @@ const fields = {
     partialInventoryNotice,
     marginalNotice,
     totalsNotice,
+    savedResultNotice,
   ]),
   disposition: z.strictObject({
     execution: z.literal("complete"),
@@ -246,6 +259,12 @@ export const validation = z
       ...fields,
       inputKind: z.literal("gate"),
       summary: gateSummary,
+    }),
+    z.strictObject({
+      ...fields,
+      inputKind: z.literal("result"),
+      summary: savedResultSummary,
+      conditions: z.tuple([]),
     }),
     z.strictObject({
       ...fields,

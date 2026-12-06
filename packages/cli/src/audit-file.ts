@@ -24,7 +24,7 @@ import {
   inspectAuditSources,
   type SelectedAuditSource,
 } from "./audit-source.ts";
-import { readScopedDocument } from "./document-input.ts";
+import { readScopedDocument, type ObserveInput } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { readInventory, type InventoryLimits } from "./inventory-input.ts";
 import type { AuditFileReport } from "./public-result.ts";
@@ -107,6 +107,7 @@ async function readAuditInventory(
   policy: CompiledPolicy | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   if (files.inventory === undefined) return undefined;
   const indexed = await withIndexedLocalInventory(
@@ -132,7 +133,12 @@ async function readAuditInventory(
     files.out,
   );
   if (indexed !== undefined) return indexed.value;
-  const data = await readInventory(files.inventory, limits, signal);
+  const data = await readInventory(
+    files.inventory,
+    limits,
+    signal,
+    observe && { onBytes: (bytes) => observe("inventory", bytes) },
+  );
   const { facts, accumulator } = beginInventoryAudit(
     data.snapshot,
     data.accounts.length,
@@ -152,12 +158,14 @@ export async function readAuditEnvironment(
   name: string,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   const environment = await readScopedDocument(
     name,
     "/environment",
     limits,
     signal,
+    observe,
   );
   if (environment.kind !== "environment")
     throw new CliFault(2, "EXPECTED_ENVIRONMENT", "/environment/kind");
@@ -168,6 +176,7 @@ export async function readPolicyHistoryAnchor(
   name: string | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   if (name === undefined) return undefined;
   const historyAnchor = await readScopedDocument(
@@ -175,6 +184,7 @@ export async function readPolicyHistoryAnchor(
     "/history-anchor",
     limits,
     signal,
+    observe,
   );
   if (historyAnchor.kind !== "policy-history-anchor")
     throw new CliFault(2, "EXPECTED_HISTORY_ANCHOR", "/history-anchor/kind");
@@ -185,11 +195,18 @@ export async function readAuditDocuments(
   files: AuditEvidenceFiles,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   const configuration =
     files.rules === undefined
       ? undefined
-      : await readScopedDocument(files.rules, "/rules", limits, signal);
+      : await readScopedDocument(
+          files.rules,
+          "/rules",
+          limits,
+          signal,
+          observe,
+        );
   if (
     configuration !== undefined &&
     configuration.kind !== "rule-configuration"
@@ -216,6 +233,7 @@ export async function readAuditDocuments(
           "/capabilities",
           limits,
           signal,
+          observe,
         );
   if (
     capabilityDocument !== undefined &&
@@ -306,16 +324,24 @@ export async function runAuditFile(
   files: AuditFiles,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ): Promise<AuditFileReport> {
   const environment = await readAuditEnvironment(
     files.environment,
     limits,
     signal,
+    observe,
   );
   const policyDocument =
     files.policy === undefined
       ? undefined
-      : await readScopedDocument(files.policy, "/policy", limits, signal);
+      : await readScopedDocument(
+          files.policy,
+          "/policy",
+          limits,
+          signal,
+          observe,
+        );
   if (policyDocument !== undefined && policyDocument.kind !== "policy")
     throw new CliFault(2, "EXPECTED_POLICY", "/policy/kind");
   if (policyDocument !== undefined && policyDocument.rp !== environment.rp)
@@ -326,12 +352,13 @@ export async function runAuditFile(
     files.historyAnchor,
     limits,
     signal,
+    observe,
   );
   const policy =
     policyDocument === undefined
       ? undefined
       : compilePolicy(policyDocument, policyDigests, historyAnchor);
-  const documents = await readAuditDocuments(files, limits, signal);
+  const documents = await readAuditDocuments(files, limits, signal, observe);
   const evaluate = await prepareAuditEvaluator(
     files.sources,
     { environment, policy, historyAnchor },
@@ -340,7 +367,14 @@ export async function runAuditFile(
     signal,
   );
   return evaluate(
-    await readAuditInventory(files, environment, policy, limits, signal),
+    await readAuditInventory(
+      files,
+      environment,
+      policy,
+      limits,
+      signal,
+      observe,
+    ),
   );
 }
 

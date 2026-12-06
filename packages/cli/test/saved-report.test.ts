@@ -1,0 +1,240 @@
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  decodeDocument,
+  resultPayloadDigest,
+  type ResultEnvelope,
+} from "@latchmap/adapters/contracts";
+import { expect, test } from "vitest";
+import { runCommand } from "../src/command.ts";
+
+const run = (...args: string[]) =>
+  runCommand(args, new AbortController().signal);
+const policy = "examples/cutoff.json";
+
+function readBundle(text: Buffer | string): ResultEnvelope {
+  const bundle = decodeDocument(Buffer.from(text), {
+    maxResultBytes: 32 * 1024 * 1024,
+  });
+  if (bundle.kind !== "result")
+    throw new Error("Expected the saved result contract");
+  return bundle;
+}
+
+async function produce(policy: string) {
+  const generated = await run(
+    "assess",
+    "--example",
+    "twelve",
+    "--policy",
+    policy,
+    "--bundle",
+  );
+  expect(generated).toMatchObject({ exitCode: 0, stderr: "" });
+  return readBundle(generated.stdout);
+}
+
+test("the same assessment content has one digest even when raw inputs differ", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const bytes = Buffer.from(`${readFileSync(policy, "utf8")}\n`);
+  const different = join(temp.path, "private-policy.json");
+  writeFileSync(different, bytes, { mode: 0o600 });
+  const first = await produce(policy);
+  const revised = await produce(different);
+  expect(revised.payload).toEqual(first.payload);
+  expect(revised.payloadDigest).toEqual(first.payloadDigest);
+  expect(revised.receipt.rawInputDigests).toEqual([
+    {
+      role: "policy",
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    },
+  ]);
+  expect(revised.receipt.rawInputDigests).not.toEqual(
+    first.receipt.rawInputDigests,
+  );
+  expect(revised.payload.report).toMatchObject({
+    population: { included: 12 },
+    current: { direct: { yes: 10 } },
+    retireNow: { direct: { yes: 6 } },
+    loss: { certain: 4 },
+  });
+  expect(revised.receipt.recipe.arguments).toContainEqual({
+    kind: "input",
+    flag: "--policy",
+    placeholder: "policy",
+  });
+  expect(JSON.stringify(revised)).not.toContain(different);
+});
+
+test("a private saved result renders without opening its former inputs", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const file = join(temp.path, "report.json");
+  expect(
+    await run(
+      "assess",
+      "--example",
+      "twelve",
+      "--policy",
+      policy,
+      "--bundle",
+      "--out",
+      file,
+    ),
+  ).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const original = readFileSync(file);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  const bundle = readBundle(original);
+  const limits = join(temp.path, "reader-limits.json");
+  writeFileSync(
+    limits,
+    JSON.stringify({
+      kind: "limits",
+      schemaVersion: "1.0",
+      maxInputBytes: 128,
+    }),
+    { mode: 0o600 },
+  );
+  const verified = await run("validate", "--input", file, "--limits", limits);
+  expect(verified).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(verified.stdout)).toMatchObject({
+    inputKind: "result",
+    summary: { basis: "saved-result", payloadDigest: bundle.payloadDigest },
+  });
+  const terminal = await run(
+    "report",
+    "--input",
+    file,
+    "--format",
+    "terminal",
+    "--detail",
+    "--no-color",
+  );
+  expect(terminal).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(terminal.stdout).toContain("Direct access: 10 to 6 of 12.");
+  expect(terminal.stdout).toContain("'<policy>'");
+  expect(terminal.stdout).not.toContain("\x1b");
+  expect(readBundle((await run("report", "--input", file)).stdout)).toEqual(
+    bundle,
+  );
+  expect((await run("report", "--input", file, "--out", file)).exitCode).toBe(
+    2,
+  );
+  expect(readFileSync(file)).toEqual(original);
+  chmodSync(file, 0o644);
+  for (const command of ["report", "validate"])
+    expect(await run(command, "--input", file)).toMatchObject({
+      exitCode: 2,
+      stdout: "",
+    });
+});
+
+test("a false count with a recomputed digest and a stale digest both fail safely", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const bundle = await produce(policy);
+  const report = bundle.payload.report;
+  if (report.basis !== "point-in-time-model")
+    throw new Error("Expected assessment evidence");
+  const forged = {
+    ...bundle.payload,
+    report: { ...report, loss: { ...report.loss, certain: 12 } },
+  };
+  const changed = join(temp.path, "changed.json");
+  const deceptive = join(temp.path, "deceptive.json");
+  const reportOut = join(temp.path, "must-not-publish.json");
+  writeFileSync(
+    changed,
+    JSON.stringify({ ...bundle, payloadDigest: "0".repeat(64) }),
+    { mode: 0o600 },
+  );
+  writeFileSync(
+    deceptive,
+    JSON.stringify({
+      ...bundle,
+      payload: forged,
+      payloadDigest: resultPayloadDigest(bundle.disposition, forged),
+    }),
+    { mode: 0o600 },
+  );
+  for (const [name, code] of [
+    [changed, "RESULT_DIGEST_MISMATCH"],
+    [deceptive, "INCONSISTENT_RESULT"],
+  ]) {
+    if (name === undefined || code === undefined)
+      throw new Error("Missing invalid report fixture");
+    const result = await run("report", "--input", name, "--out", reportOut);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({ code });
+    expect(result.stderr).not.toContain(temp.path);
+    expect(existsSync(reportOut)).toBe(false);
+  }
+});
+
+test("rehashing a complete-evidence claim cannot hide unknown account paths", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const generated = await run(
+    "assess",
+    "--example",
+    "supabase",
+    "--policy",
+    policy,
+    "--bundle",
+  );
+  const bundle = readBundle(generated.stdout);
+  expect(bundle.disposition.evidence).toBe("partial");
+  const disposition = { ...bundle.disposition, evidence: "complete" };
+  const file = join(temp.path, "false-certainty.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...bundle,
+      disposition,
+      payloadDigest: resultPayloadDigest(disposition, bundle.payload),
+    }),
+    { mode: 0o600 },
+  );
+  const result = await run("validate", "--input", file);
+  expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(result.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+    path: "/disposition/evidence",
+  });
+});
+
+test("provider totals remain partial and cannot manufacture an account denominator", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const input = join(temp.path, "provider.json");
+  writeFileSync(input, readFileSync("examples/provider-totals.json"), {
+    mode: 0o600,
+  });
+  const file = join(temp.path, "provider-report.json");
+  const output = await run(
+    "assess",
+    "--provider-totals",
+    input,
+    "--policy",
+    policy,
+    "--bundle",
+    "--out",
+    file,
+  );
+  expect(output).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  const bundle = readBundle(readFileSync(file));
+  expect(bundle).toMatchObject({
+    disposition: { evidence: "partial" },
+    payload: { report: { credentials: { rows: 18 }, accountMetrics: null } },
+  });
+  const terminal = await run("report", "--input", file, "--format", "terminal");
+  expect(terminal.stdout).toContain(
+    "Direct and recovery outcomes are unavailable.",
+  );
+  expect(terminal.stdout).toContain("18 recorded credential rows");
+});

@@ -23,6 +23,10 @@ const messages = {
   INVALID_DOCUMENT: "Correct the input at the indicated location.",
   INVALID_UTC: "Use a valid UTC date and time ending in Z.",
   INVALID_CHRONOLOGY: "Check the order of the recorded times.",
+  INCONSISTENT_RESULT:
+    "Regenerate the result. Its saved metrics or scope do not agree.",
+  RESULT_DIGEST_MISMATCH:
+    "Use the unchanged saved result, or regenerate it from the approved inputs.",
   DUPLICATE_SCOPE: "Give each RP scope once.",
   DUPLICATE_TABLE_FILE: "Give each table its own file.",
   MISSING_COMPLETE_TABLE: "Name a file for each complete table.",

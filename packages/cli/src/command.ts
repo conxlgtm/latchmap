@@ -44,13 +44,20 @@ import {
   requireAssessmentScope,
   runIntegratedAssessment,
 } from "./assessment-file.ts";
-import { renderAssessment } from "./assessment-presentation.ts";
+import {
+  assessmentReport,
+  renderAssessment,
+} from "./assessment-presentation.ts";
 import {
   readPolicyHistoryAnchor,
   renderAudit,
   runAuditFile,
 } from "./audit-file.ts";
-import { decodeLocalDocument, readDocument } from "./document-input.ts";
+import {
+  decodeLocalDocument,
+  readDocument,
+  type ObserveInput,
+} from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
 import { readInventory, readValidationInput } from "./inventory-input.ts";
@@ -59,7 +66,12 @@ import {
   providerTotalsFacts,
   renderProviderTotals,
 } from "./provider-workflow.ts";
-import type { PrivateAssessmentExplanation } from "./public-result.ts";
+import type {
+  AggregateReport,
+  PrivateAssessmentExplanation,
+} from "./public-result.ts";
+import { beginResultCapture } from "./result-capture.ts";
+import { readSavedReport, renderSavedReport } from "./saved-report.ts";
 import { runSimulationExample } from "./simulation-example.ts";
 import { renderSimulationFile, runSimulationFile } from "./simulation-file.ts";
 
@@ -73,6 +85,14 @@ interface CommandResult {
 const guidance: Record<string, string> = {
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
+  REPORT_INPUT_REQUIRED: "Supply an owner-only saved result with --input.",
+  BUNDLE_JSON_REQUIRED: "Use --bundle with JSON, not a terminal format.",
+  EXPECTED_RESULT_BUNDLE:
+    "Save the aggregate result with --bundle, then use that file.",
+  INVALID_GENERATED_RESULT:
+    "The installed CLI produced inconsistent result data. No report was saved.",
+  RESULT_GATE_UNAVAILABLE:
+    "Remove --gate. Input coverage gates do not evaluate saved results.",
   AUDIT_ENVIRONMENT_REQUIRED: "Supply a local --environment manifest.",
   EXPECTED_ENVIRONMENT: "Use an environment document for --environment.",
   EXPECTED_RULE_CONFIGURATION: "Use a rule-configuration document for --rules.",
@@ -298,9 +318,19 @@ function checkSignal(signal: AbortSignal) {
   if (signal.aborted) throw new CliFault(130, "interrupted");
 }
 
-async function readLimits(name: string | undefined, signal: AbortSignal) {
+async function readLimits(
+  name: string | undefined,
+  signal: AbortSignal,
+  observe?: ObserveInput,
+) {
   if (name === undefined) return defaultLimits;
-  const document = await readDocument(name, defaultLimits, signal);
+  const document = await readDocument(
+    name,
+    defaultLimits,
+    signal,
+    false,
+    observe && ((bytes) => observe("limits", bytes)),
+  );
   if (document.kind !== "limits") throw new CliFault(2, "EXPECTED_LIMITS");
   return document;
 }
@@ -310,8 +340,15 @@ async function readAssessmentPolicy(
   limits: Parameters<typeof readDocument>[1],
   signal: AbortSignal,
   historyAnchor?: HistoryAnchor,
+  observe?: ObserveInput,
 ) {
-  const document = await readDocument(name, limits, signal);
+  const document = await readDocument(
+    name,
+    limits,
+    signal,
+    false,
+    observe && ((bytes) => observe("policy", bytes)),
+  );
   if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
   return compilePolicy(document, policyDigests, historyAnchor);
 }
@@ -349,6 +386,9 @@ export async function runCommand(
       switch (options.kind) {
         case "validate":
           sources.push(options.input, options.gate);
+          break;
+        case "report":
+          sources.push(options.input);
           break;
         case "normalize":
           sources.push(options.input);
@@ -400,7 +440,14 @@ export async function runCommand(
       }
     }
     source = "limits";
-    const limits = await readLimits(options.limits, signal);
+    const capture =
+      (options.kind === "assess" ||
+        options.kind === "audit" ||
+        options.kind === "simulate") &&
+      options.bundle
+        ? beginResultCapture(options)
+        : undefined;
+    const limits = await readLimits(options.limits, signal, capture?.raw);
     if (options.kind === "normalize") {
       source = "input";
       const location = relative(options.input, options.out);
@@ -461,6 +508,19 @@ export async function runCommand(
     }
     let text: string;
     let failedGate = false;
+    const { format, color } = options;
+    function emit<R extends AggregateReport>(
+      report: R,
+      render: (
+        report: R,
+        format: "json" | "terminal",
+        color: boolean,
+      ) => string,
+    ) {
+      return capture
+        ? `${JSON.stringify(capture.finish(report, limits))}\n`
+        : render(report, format, color);
+    }
     if (options.kind === "validate") {
       source = "gate";
       const gate =
@@ -487,38 +547,57 @@ export async function runCommand(
           options.color,
         ));
       source = "output";
-    } else if (options.kind === "audit") {
+    } else if (options.kind === "report") {
       source = "input";
-      text = renderAudit(
-        await runAuditFile(options, limits, signal),
+      const report = await readSavedReport(options.input, limits, signal);
+      text = renderSavedReport(
+        report,
         options.format,
         options.color,
+        options.detail,
+      );
+      source = "output";
+    } else if (options.kind === "audit") {
+      source = "input";
+      text = emit(
+        await runAuditFile(options, limits, signal, capture?.raw),
+        renderAudit,
       );
       source = "output";
     } else if (options.kind === "simulate") {
       source = "input";
       text =
         options.source.kind === "example"
-          ? `${JSON.stringify(runSimulationExample(options.source.name, limits, signal))}\n`
-          : renderSimulationFile(
+          ? emit(
+              runSimulationExample(options.source.name, limits, signal),
+              (report) => `${JSON.stringify(report)}\n`,
+            )
+          : emit(
               await runSimulationFile(
                 options.source,
                 options.out,
                 limits,
                 signal,
+                capture?.raw,
               ),
-              options.format,
-              options.color,
+              renderSimulationFile,
             );
       source = "output";
     } else if (options.source.kind === "provider-totals") {
       source = "policy";
-      const policy = await readAssessmentPolicy(options.policy, limits, signal);
+      const policy = await readAssessmentPolicy(
+        options.policy,
+        limits,
+        signal,
+        undefined,
+        capture?.raw,
+      );
       source = "input";
       const path = options.source.path;
       const bytes = await readLocalFile(path, limits.maxInputBytes, signal, {
         ownerOnly: true,
       });
+      capture?.raw("provider-totals", bytes);
       const totals = decodeLocalDocument(bytes, path, limits, false);
       if (totals.kind !== "provider-totals")
         throw new CliFault(2, "EXPECTED_PROVIDER_TOTALS", "/kind");
@@ -529,15 +608,14 @@ export async function runCommand(
       source = "arguments";
       const snapshotAgeMs = snapshotAge(totals.asOf, options.referenceTime);
       source = "output";
-      text = renderProviderTotals(
+      text = emit(
         {
           ...providerTotalsFacts(totals),
           ...preview,
           command: "assess",
           snapshotAgeMs,
         },
-        options.format,
-        options.color,
+        renderProviderTotals,
       );
     } else if (options.integration && options.source.kind === "inventory") {
       source = "policy";
@@ -545,12 +623,14 @@ export async function runCommand(
         options.historyAnchor,
         limits,
         signal,
+        capture?.raw,
       );
       const policy = await readAssessmentPolicy(
         options.policy,
         limits,
         signal,
         historyAnchor,
+        capture?.raw,
       );
       source = "input";
       const { result, snapshotAgeMs, integration } =
@@ -565,13 +645,11 @@ export async function runCommand(
           historyAnchor,
           limits,
           signal,
+          capture?.raw,
         );
-      text = renderAssessment(
-        result,
-        options.format,
-        options.color,
-        snapshotAgeMs,
-        integration,
+      text = emit(
+        assessmentReport(result, snapshotAgeMs, integration),
+        renderAssessment,
       );
       source = "output";
     } else {
@@ -580,12 +658,14 @@ export async function runCommand(
         options.historyAnchor,
         limits,
         signal,
+        capture?.raw,
       );
       const policy = await readAssessmentPolicy(
         options.policy,
         limits,
         signal,
         historyAnchor,
+        capture?.raw,
       );
       source = "input";
       const trace = options.explain;
@@ -601,7 +681,12 @@ export async function runCommand(
       const inputSource = options.source;
       if (inputSource.kind === "example") {
         evaluation = evaluate(
-          exampleAssessment(inputSource.name, policy, limits),
+          exampleAssessment(
+            inputSource.name,
+            policy,
+            limits,
+            capture?.semantics,
+          ),
         );
       } else {
         const policyRp = policy.document.rp;
@@ -627,15 +712,26 @@ export async function runCommand(
             const accumulator = createAssessmentAccumulator(input);
             for await (const bundle of inventory.accounts())
               accumulator.count(bundle, evidence);
+            if (capture)
+              capture.semantics("inventory", await inventory.digest());
             return { kind: "assessment", result: accumulator.finish() };
           },
           options.out,
         );
         if (indexed !== undefined) evaluation = indexed.value;
         else {
-          const inventory = takeAccountBundles(
-            await readInventory(inputSource.path, limits, signal),
+          const document = await readInventory(
+            inputSource.path,
+            limits,
+            signal,
+            capture && { onBytes: (bytes) => capture.raw("inventory", bytes) },
           );
+          if (capture)
+            capture.semantics(
+              "inventory",
+              normalizeInventory(document).digest(),
+            );
+          const inventory = takeAccountBundles(document);
           requireAssessmentScope(
             inventory.snapshot.scope,
             policyRp,
@@ -660,12 +756,7 @@ export async function runCommand(
         const { result } = evaluation;
         source = "arguments";
         const snapshotAgeMs = snapshotAge(result.asOf, options.referenceTime);
-        text = renderAssessment(
-          result,
-          options.format,
-          options.color,
-          snapshotAgeMs,
-        );
+        text = emit(assessmentReport(result, snapshotAgeMs), renderAssessment);
       }
       source = "output";
     }

@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
+import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
 
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
@@ -305,6 +306,40 @@ assert.partialDeepStrictEqual(
   ),
   { population: { included: 1, declared: 1 }, loss: { certain: 1 } },
 );
+
+const saved = installedResult(
+  0,
+  "assess",
+  "--example",
+  "twelve",
+  "--policy",
+  "cutoff.json",
+  "--bundle",
+);
+const savedBytes = Buffer.from(JSON.stringify(saved));
+const savedAssessment = decodeDocument(savedBytes, {
+  maxResultBytes: 32 * 1024 * 1024,
+});
+assert.equal(savedAssessment.kind, "result");
+assert.match(savedAssessment.receipt.buildId ?? "", /^[a-f0-9]{64}$/);
+assert.partialDeepStrictEqual(savedAssessment, {
+  payload: { report: { population: { included: 12 }, loss: { certain: 4 } } },
+});
+writeFileSync(join(consumer, "saved-assessment.json"), savedBytes, {
+  mode: 0o600,
+});
+assert.partialDeepStrictEqual(
+  installedResult(0, "validate", "--input", "saved-assessment.json"),
+  {
+    inputKind: "result",
+    summary: { payloadDigest: savedAssessment.payloadDigest },
+  },
+);
+assert.deepEqual(
+  installedResult(0, "report", "--input", "saved-assessment.json"),
+  saved,
+);
+assert.ok(existsSync(join(dist, "schemas/v1/result.schema.json")));
 assert.partialDeepStrictEqual(
   installedResult(
     0,
@@ -316,6 +351,28 @@ assert.partialDeepStrictEqual(
     disposition: { evidence: "complete" },
     population: { included: 1, declared: 1 },
     inputReceipt: { population: "frozen-inventory" },
+  },
+);
+assert.partialDeepStrictEqual(
+  installedResult(
+    0,
+    "simulate",
+    "--scenario",
+    "provider-inventory-scenario.yaml",
+    "--bundle",
+  ),
+  {
+    payload: {
+      report: { population: { included: 1, declared: 1 }, basis: "modeled" },
+    },
+    receipt: {
+      rawInputDigests: [
+        { role: "capabilities" },
+        { role: "policy" },
+        { role: "population" },
+        { role: "scenario" },
+      ],
+    },
   },
 );
 const totalsOnly = {
@@ -865,5 +922,7 @@ console.log(
       "read-only TypeScript and SQL inspection plus inert capacity check; no network grant",
     integratedAssessment:
       "scoped inventory, audit, frozen forecast and synthetic lab example; no network grant",
+    savedResult:
+      "strict bundled assessment round-trips through validate and report with no network grant",
   }),
 );

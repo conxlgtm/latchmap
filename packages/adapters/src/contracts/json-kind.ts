@@ -1,16 +1,19 @@
 import { createScanner } from "jsonc-parser";
 import { defaultLimits } from "./budgets.ts";
 
-export type JsonInputKind = "inventory" | "document" | "invalid";
+export type JsonInputKind = "inventory" | "result" | "document" | "invalid";
 
 export function jsonKindByteBudget(
   kind: JsonInputKind,
   documentBytes: number,
   inventoryBytes: number,
+  resultBytes = documentBytes,
 ): number {
   switch (kind) {
     case "inventory":
       return inventoryBytes;
+    case "result":
+      return resultBytes;
     case "document":
       return documentBytes;
     case "invalid":
@@ -84,7 +87,7 @@ function kindProbe() {
   let needsLowSurrogate = false;
   let quoted: "member" | "kind" | "ignore" | undefined;
   let kindKey = false;
-  let found: "inventory" | "document" | undefined;
+  let found: Exclude<JsonInputKind, "invalid"> | undefined;
   let literal: string | undefined;
   let literalIndex = 0;
   let number: NumberState | undefined;
@@ -141,7 +144,11 @@ function kindProbe() {
     else if (needsLowSurrogate) return false;
     else if (char === '"') {
       if (quoted === "kind")
-        found = isToken("inventory") ? "inventory" : "document";
+        found = isToken("inventory")
+          ? "inventory"
+          : isToken("result")
+            ? "result"
+            : "document";
       else if (quoted === "member") kindKey = isToken("kind");
       quoted = undefined;
     }

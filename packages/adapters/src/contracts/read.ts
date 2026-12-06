@@ -29,6 +29,7 @@ import {
   providerTotals,
   providerTotalsIntegerPath,
 } from "./provider-totals.ts";
+import { resultEnvelope } from "./result-envelope.ts";
 import { scenarioGrid, scenarioGridIntegerPath } from "./scenario-grid.ts";
 import { scenario, scenarioIntegerPath } from "./scenario.ts";
 import { validation } from "./validation.ts";
@@ -86,7 +87,9 @@ export function decodeDocument(
     maxBytes?: number;
     maxDepth?: number;
     maxInventoryBytes?: number;
+    maxResultBytes?: number;
     beforeInventory?: () => void;
+    beforeResult?: () => void;
   },
 ): DecodedDocument {
   const maxBytes = jsonLimit(options?.maxBytes, defaultLimits.maxInputBytes);
@@ -94,9 +97,13 @@ export function decodeDocument(
     options?.maxInventoryBytes,
     defaultLimits.maxInventoryBytes,
   );
-  if (bytes.byteLength > Math.max(maxBytes, maxInventoryBytes))
+  const maxResultBytes =
+    options?.maxResultBytes === undefined
+      ? maxBytes
+      : jsonLimit(options.maxResultBytes, defaultLimits.maxOutputBytes);
+  if (bytes.byteLength > Math.max(maxBytes, maxInventoryBytes, maxResultBytes))
     throw new ContractError("INPUT_TOO_LARGE", "");
-  const commonBudget = Math.min(maxBytes, maxInventoryBytes);
+  const commonBudget = Math.min(maxBytes, maxInventoryBytes, maxResultBytes);
   const smallText =
     bytes.byteLength <= commonBudget
       ? readJsonText(bytes, commonBudget)
@@ -105,7 +112,13 @@ export function decodeDocument(
     smallText === undefined
       ? probeJsonBytes(bytes)
       : declaredJsonKind(smallText);
-  const budget = jsonKindByteBudget(declared, maxBytes, maxInventoryBytes);
+  const budget = jsonKindByteBudget(
+    declared,
+    maxBytes,
+    maxInventoryBytes,
+    maxResultBytes,
+  );
+  if (declared === "result") options?.beforeResult?.();
   if (declared === "inventory") {
     options?.beforeInventory?.();
     if (bytes.byteLength > budget)
@@ -122,6 +135,11 @@ export function decodeDocument(
   const input = parseStrictJsonText(text, {
     maxDepth: options?.maxDepth,
     onUnsafeInteger(path) {
+      if (declared === "result") {
+        // Every saved report number is an exact integer. Do not echo raw keys.
+        note("result", path[0] === "receipt" ? "/receipt" : "/payload");
+        return;
+      }
       if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
       const scenarioPath = scenarioIntegerPath(path);
       if (scenarioPath !== undefined) note("scenario", scenarioPath);
@@ -321,6 +339,8 @@ export function decodeDocument(
       return validated(ruleConfiguration, input);
     case "lab-result":
       return validated(labResult, input);
+    case "result":
+      return validated(resultEnvelope, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -346,4 +366,5 @@ export type DecodedDocument =
       | typeof environment
       | typeof ruleConfiguration
       | typeof labResult
+      | typeof resultEnvelope
     >;

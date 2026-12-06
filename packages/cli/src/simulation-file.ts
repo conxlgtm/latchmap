@@ -32,6 +32,7 @@ import {
   renderProviderTotals,
   reviewFrozenEvidence,
 } from "./provider-workflow.ts";
+import type { ObserveInput } from "./document-input.ts";
 import type {
   AssessmentForecast,
   AssessmentForecastMismatch,
@@ -126,6 +127,7 @@ async function loadSimulationFile(
   out: string | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   const root = dirname(path);
   const documents = new Map<string, DecodedDocument>();
@@ -152,6 +154,10 @@ async function loadSimulationFile(
         mode === "inventory" ? inventoryBytes : documentBytes,
         signal,
         { ownerOnly: mode === "inventory" || mode === "provider-totals" },
+      );
+      observe?.(
+        at === "" ? "scenario" : at.slice(1).replaceAll("/", "-"),
+        bytes,
       );
       remaining -= bytes.byteLength;
       const document =
@@ -288,8 +294,15 @@ export async function runSimulationFile(
   out: string | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ): Promise<SimulationFileReport | ProviderTotalsSimulation> {
-  const file = await loadSimulationFile(source.path, out, limits, signal);
+  const file = await loadSimulationFile(
+    source.path,
+    out,
+    limits,
+    signal,
+    observe,
+  );
   const { input, root, reserve, read, readAnchor, bindModel, bindSynthetic } =
     file;
   if (input.kind === "scenario-grid") {
@@ -585,12 +598,14 @@ export async function runAssessmentForecast(
   scope: AssessmentForecastScope,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ): Promise<AssessmentForecast> {
   const file = await loadSimulationFile(
     source.path,
     source.out,
     limits,
     signal,
+    observe,
   );
   const { input } = file;
   const reasons =

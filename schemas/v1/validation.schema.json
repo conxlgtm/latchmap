@@ -16,7 +16,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -201,7 +202,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -436,7 +438,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -572,7 +575,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -699,7 +703,84 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "type": "array",
+          "prefixItems": [],
+          "items": false,
+          "maxItems": 0
+        },
+        "inputKind": { "type": "string", "const": "result" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "saved-result" },
+            "command": {
+              "type": "string",
+              "enum": ["assess", "audit", "simulate"]
+            },
+            "payloadDigest": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]+$"
+            },
+            "savedEvidence": {
+              "type": "string",
+              "enum": ["complete", "partial"]
+            }
+          },
+          "required": ["basis", "command", "payloadDigest", "savedEvidence"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Inventory structure and recorded coverage only. Readiness was not assessed.",
+            "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment.",
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -841,7 +922,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -1090,7 +1172,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {
@@ -1299,7 +1382,8 @@
             "Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Incomplete evidence. Inventory structure and recorded coverage only. Readiness was not assessed.",
             "Reported aggregate bounds only. No access forecast or readiness assessment.",
-            "Reported credential totals only. Account-level metrics are unavailable."
+            "Reported credential totals only. Account-level metrics are unavailable.",
+            "Saved result structure, digest, and totals verified. Readiness was not assessed."
           ]
         },
         "disposition": {

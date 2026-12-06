@@ -370,3 +370,11 @@ export interface AuditFileReport extends AuditResult {
   }>;
   readonly sources: readonly AuditSourceReceipt[];
 }
+
+export type AggregateReport =
+  | AssessmentReport
+  | AuditFileReport
+  | ProviderTotalsAssessment
+  | ProviderTotalsSimulation
+  | SimulationExampleReport
+  | SimulationFileReport;

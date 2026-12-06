@@ -73,6 +73,7 @@ export async function readValidationInput(
     {
       documentBytes: limits.maxInputBytes,
       inventoryBytes: limits.maxInventoryBytes,
+      resultBytes: limits.maxOutputBytes,
     },
     signal,
   );
@@ -81,9 +82,13 @@ export async function readValidationInput(
     maxBytes: limits.maxInputBytes,
     maxDepth: limits.maxDepth,
     maxInventoryBytes: limits.maxInventoryBytes,
+    maxResultBytes: limits.maxOutputBytes,
     maxRows: limits.maxRows,
     maxAccounts: limits.maxAccounts,
     beforeInventory() {
+      if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
+    },
+    beforeResult() {
       if (!ownerOnly) throw new LocalFileFault(2, "non-private-input");
     },
   });

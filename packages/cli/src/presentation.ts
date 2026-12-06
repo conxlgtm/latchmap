@@ -10,6 +10,7 @@ import {
   validationFacts,
   type ValidationSummary,
 } from "@latchmap/adapters/contracts";
+import { CliFault } from "./fault.ts";
 
 type Gate = Extract<DecodedDocument, { kind: "gate" }>;
 type Validation = Extract<DecodedDocument, { kind: "validation" }>;
@@ -111,6 +112,18 @@ function validation(
       return withFacts(gate, document.kind, summarizeMarginals(document));
     case "provider-totals":
       return withFacts(gate, document.kind, summarizeProviderTotals(document));
+    case "result":
+      if (gate !== undefined)
+        throw new CliFault(2, "RESULT_GATE_UNAVAILABLE", "/gate");
+      return {
+        ...withFacts(undefined, document.kind, {
+          basis: "saved-result",
+          command: document.payload.report.command,
+          payloadDigest: document.payloadDigest,
+          savedEvidence: document.disposition.evidence,
+        }),
+        conditions: [],
+      };
     case "limits":
     case "registry":
     case "capabilities":
@@ -199,6 +212,15 @@ function formatValidation(
       lines.push(`${group}: ${credentials} credentials.`);
     }
     lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
+  } else if (summary.basis === "saved-result") {
+    lines.push(
+      summary.savedEvidence === "partial"
+        ? "Saved assessment evidence: partial."
+        : "Saved evidence: complete for the stated model.",
+    );
+    lines.push(
+      `Saved command: ${summary.command}. Payload SHA-256: ${summary.payloadDigest}`,
+    );
   } else if ("semanticDigest" in summary) {
     lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if ("inputArtifacts" in summary) {

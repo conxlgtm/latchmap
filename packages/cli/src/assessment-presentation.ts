@@ -1,6 +1,9 @@
+import {
+  assessmentModelIsPartial,
+  attachmentEvidenceIsPartial,
+} from "@latchmap/adapters/contracts";
 import type {
   AssessmentResult,
-  AssessmentView,
   Bucket,
   ExactRate,
 } from "@latchmap/auditor/public-result";
@@ -63,49 +66,7 @@ function nextActions({ retireNow, population, credentials }: AssessmentResult) {
   return actions.filter(({ accounts }) => accounts > 0);
 }
 
-function hasEvidenceGaps(view: AssessmentView) {
-  return (
-    view.direct.unknown > 0 ||
-    view.recovery.unknown > 0 ||
-    (view.targetCoverage.unknownOutcomes ?? 0) > 0
-  );
-}
-
-export function assessmentModelIsPartial(result: AssessmentResult): boolean {
-  const { population, current, retireNow, credentials } = result;
-  return (
-    population.coverage !== "complete" ||
-    population.declared === null ||
-    (population.omitted ?? 0) > 0 ||
-    credentials.accountsWithUnresolvedAlgorithm > 0 ||
-    Object.values(population.paths).some(
-      ({ partial, unknown }) => partial > 0 || unknown > 0,
-    ) ||
-    hasEvidenceGaps(current) ||
-    hasEvidenceGaps(retireNow)
-  );
-}
-
-export function attachmentEvidenceIsPartial({
-  audit,
-  forecasts,
-  tests,
-}: Omit<AssessmentIntegration, "highestPriorityBlocker">): boolean {
-  return (
-    audit.status === "unmatched" ||
-    (audit.status === "linked" &&
-      audit.report.disposition.evidence === "partial") ||
-    forecasts.some(
-      (variant) =>
-        variant.status === "unmatched" ||
-        variant.report.disposition.evidence === "partial",
-    ) ||
-    tests.targets.length > 0 ||
-    tests.samples.some((sample) => sample.status === "unmatched")
-  );
-}
-
-function assessmentReport(
+export function assessmentReport(
   result: AssessmentResult,
   snapshotAgeMs: number | null,
   integration?: AssessmentIntegration,
@@ -347,13 +308,10 @@ function terminal(report: AssessmentReport, color: boolean) {
 }
 
 export function renderAssessment(
-  result: AssessmentResult,
+  report: AssessmentReport,
   format: "terminal" | "json",
   color: boolean,
-  snapshotAgeMs: number | null,
-  integration?: AssessmentIntegration,
 ): string {
-  const report = assessmentReport(result, snapshotAgeMs, integration);
   return format === "json"
     ? `${JSON.stringify(report)}\n`
     : terminal(report, color);

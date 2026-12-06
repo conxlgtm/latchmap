@@ -48,6 +48,8 @@ Use `latchmap simulate --help` to run a synthetic scenario, a bundled strategy, 
 
 Use `latchmap audit --help` to check a declared environment and its supplied evidence. The [audit contract](docs/file-contracts.md#environment-audit) explains missing data, contradictory facts, and waivers.
 
+Use `--bundle` with `assess`, `audit`, or `simulate` to save a result with a digest and a run receipt. Use `report` to read it without reopening the original inputs. See [saved reports](docs/file-contracts.md#saved-reports).
+
 ## Use LatchMap with a coding agent
 
 Point your agent at the [LatchMap skill](skills/latchmap/SKILL.md). No plugin or skill installation is needed. In an npm install, point it at `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md` instead. Use an existing `latchmap` executable and tell the agent which local files it may read.

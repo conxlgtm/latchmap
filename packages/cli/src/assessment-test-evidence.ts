@@ -1,7 +1,7 @@
 import { payloadDigest } from "@latchmap/adapters/contracts";
 import type { AuditEnvironment } from "@latchmap/core/audit-input";
 import { policyInstant } from "@latchmap/core/policy-history";
-import { readScopedDocument } from "./document-input.ts";
+import { readScopedDocument, type ObserveInput } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import type { InventoryLimits } from "./inventory-input.ts";
 import type {
@@ -45,6 +45,7 @@ export async function readAssessmentTests(
   expected: TestScope,
   limits: InventoryLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ): Promise<AssessmentTestSlot> {
   const targets = new Map(
     (expected.environment?.compatibility ?? []).map((target) => [
@@ -58,7 +59,13 @@ export async function readAssessmentTests(
   const reference = policyInstant(expected.referenceTime);
   for (const [index, path] of paths.entries()) {
     const pointer = `/test-evidence/${index}`;
-    const doc = await readScopedDocument(path, pointer, limits, signal);
+    const doc = await readScopedDocument(
+      path,
+      pointer,
+      limits,
+      signal,
+      observe,
+    );
     if (doc.kind !== "lab-result")
       throw new CliFault(2, "EXPECTED_LAB_RESULT", `${pointer}/kind`);
     const digest = payloadDigest("lab-result", doc);

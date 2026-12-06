@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -7,11 +8,29 @@ import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 const root = resolve(import.meta.dirname, "../packages/cli");
 const out = join(root, "dist");
 mkdirSync(out, { recursive: true });
+const buildMarker = "latchmap-entry-content-digest";
 const bundle = await rolldown({
   input: join(root, "src/main.ts"),
   platform: "node",
   // Prefer the parser's static ESM imports over its dynamic UMD loader.
   resolve: { mainFields: ["module", "main"] },
+  plugins: [
+    {
+      name: "stamp-build-content",
+      generateBundle(_options, output) {
+        const entry = output["main.js"];
+        if (entry?.type !== "chunk" || !entry.code.includes(buildMarker))
+          throw new Error("CLI build fingerprint marker is missing");
+        const hash = createHash("sha256");
+        for (const name of Object.keys(output).sort()) {
+          const artifact = output[name];
+          if (artifact?.type === "chunk")
+            hash.update(name).update("\0").update(artifact.code).update("\0");
+        }
+        entry.code = entry.code.replace(buildMarker, hash.digest("hex"));
+      },
+    },
+  ],
 });
 try {
   await bundle.write({
@@ -19,6 +38,8 @@ try {
     entryFileNames: "main.js",
     chunkFileNames: "parser-[name].js",
     format: "esm",
+    banner: (chunk) =>
+      chunk.isEntry ? `const __LATCHMAP_BUILD_ID__ = "${buildMarker}";` : "",
     minify: false,
   });
 } finally {

@@ -11,6 +11,8 @@ export interface DocumentLimits {
   readonly maxDepth: number;
 }
 
+export type ObserveInput = (role: string, bytes: Uint8Array) => void;
+
 export function decodeLocalDocument(
   bytes: Uint8Array,
   name: string,
@@ -28,9 +30,11 @@ export async function readDocument(
   limits: DocumentLimits,
   signal: AbortSignal,
   allowScenarioYaml = false,
+  onBytes?: (bytes: Uint8Array) => void,
 ) {
   const bytes = await readLocalFile(name, limits.maxInputBytes, signal);
   signal.throwIfAborted();
+  onBytes?.(bytes);
   return decodeLocalDocument(bytes, name, limits, allowScenarioYaml);
 }
 
@@ -39,9 +43,17 @@ export async function readScopedDocument(
   path: string,
   limits: DocumentLimits,
   signal: AbortSignal,
+  observe?: ObserveInput,
 ) {
   try {
-    return await readDocument(name, limits, signal);
+    return await readDocument(
+      name,
+      limits,
+      signal,
+      false,
+      observe &&
+        ((bytes) => observe(path.slice(1).replaceAll("/", "-"), bytes)),
+    );
   } catch (error) {
     if (error instanceof ContractError)
       throw new ContractError(error.code, `${path}${error.path}`);
