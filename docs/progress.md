@@ -298,3 +298,5 @@ A, B, D, and the changed-proof case ran again on the corrected package with the 
 The consumer entry point was a prepared Node executable from the installed package. It used the same CLI code without exposing the JavaScript bundle. This checks a local tooling workflow with synthetic data, not confidentiality with arbitrary shell access or release readiness. The optional recipe passed a local command check; no recipe-assisted agent trial is claimed. Use operator-run analysis and an approved summary for sensitive inputs.
 
 The independent Sol Max review of `90b175bb3c008f8e0a3e2642ac3d4d453b15ac93` held the phase. The recipe could hide a campaign baseline warning, the installed contract had broken offline links, and the CLI could not select valid aliases that begin with a hyphen.
+
+The first correction run exposed an invalid test fixture: a renamed RP left other accounts' enrollment links in the original scope. The regression now uses only the selected account, its source credential, and its evidence. No parser or authority check was relaxed.

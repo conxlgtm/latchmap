@@ -314,24 +314,24 @@ test("leading-hyphen aliases can select a private account without acting as opti
   using dir = workspace();
   const rp = "--out";
   const account = "--policy";
-  const alias = (value: string) => (value === "K" ? account : value);
-  const scoped = <Row extends { rp: string; account: string }>(row: Row) => ({
+  const forK = (row: { account: string }) => row.account === "K";
+  const rename = <Row extends { account: string }>(row: Row) => ({
     ...row,
     rp,
-    account: alias(row.account),
+    account,
   });
   const source = join(dir.path, "inventory.json");
   writeFileSync(
     source,
     JSON.stringify({
       ...inventory,
-      snapshot: { ...inventory.snapshot, scope: [rp] },
-      accounts: inventory.accounts.map(scoped),
-      credentials: inventory.credentials.map(scoped),
-      methods: inventory.methods.map(scoped),
-      evidence: inventory.evidence.map((row) => ({
+      snapshot: { ...inventory.snapshot, scope: [rp], accountUniverse: 1 },
+      accounts: inventory.accounts.filter(forK).map(rename),
+      credentials: inventory.credentials.filter(forK).map(rename),
+      methods: inventory.methods.filter(forK).map(rename),
+      evidence: inventory.evidence.filter(forK).map((row) => ({
         ...row,
-        account: alias(row.account),
+        account,
         scope: { ...row.scope, rp },
       })),
     }),
