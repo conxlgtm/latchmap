@@ -132,8 +132,12 @@ const guidance: Record<string, string> = {
   UNKNOWN_ACCOUNT:
     "Use a recorded account and its explicit relying party alias.",
   "non-private-input": "Use an owner-only local file.",
-  "invalid-path":
-    "Use an explicit local regular file without links or traversal.",
+  "non-private-input-directory": "Use an owner-only local CSV directory.",
+  "missing-bundle-file":
+    "Supply the manifest or the table named at this location.",
+  "invalid-path": "Use an explicit local path without links or traversal.",
+  "output-in-input-directory":
+    "Choose a new output path outside the CSV input directory.",
   "unsafe-directory": "Use a private directory owned by the current user.",
   "output-exists": "Choose a new unused output path.",
   "input-byte-limit": "Reduce the file size or use a supported input limit.",
@@ -181,8 +185,7 @@ export function failure(error: unknown, source: Source): CommandResult {
   ) {
     code = error.code;
     exitCode = error.exitCode;
-    if (error instanceof CliFault) path = error.path;
-    else if (error.line !== undefined) path = `/lines/${error.line}`;
+    path = error.path;
     if (
       path === "" &&
       (code === "EXPECTED_GATE" ||
@@ -278,7 +281,9 @@ export async function runCommand(
     const limits = await readLimits(options.limits, signal);
     if (options.kind === "normalize") {
       source = "input";
-      const input = await readInventory(options.input, limits, signal);
+      const input = await readInventory(options.input, limits, signal, {
+        output: options.out,
+      });
       const rows = inventoryTables.reduce(
         (total, table) => total + input[table].length,
         0,
@@ -342,7 +347,12 @@ export async function runCommand(
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
       source = "input";
-      const document = await readValidationInput(options.input, limits, signal);
+      const document = await readValidationInput(
+        options.input,
+        limits,
+        signal,
+        options.out,
+      );
       source = "output";
       ({ text, failedGate } = renderValidation(
         document,
@@ -377,7 +387,9 @@ export async function runCommand(
         input = exampleAssessment(options.source.name, policy, limits);
       } else {
         const inventory = takeAccountBundles(
-          await readInventory(options.source.path, limits, signal),
+          await readInventory(options.source.path, limits, signal, {
+            output: options.out,
+          }),
         );
         const scopes = inventory.snapshot.scope;
         if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");

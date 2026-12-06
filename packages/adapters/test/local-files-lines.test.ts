@@ -40,7 +40,11 @@ test.each([
       signal,
       consume,
     ),
-  ).rejects.toMatchObject({ exitCode: 3, code: "input-record-limit", line: 2 });
+  ).rejects.toMatchObject({
+    exitCode: 3,
+    code: "input-record-limit",
+    path: "/lines/2",
+  });
   expect(seen).toEqual([[1, "a"]]);
 
   seen.length = 0;
@@ -85,7 +89,7 @@ test("rejects an unterminated final record before passing it to the callback", a
   ).rejects.toMatchObject({
     exitCode: 2,
     code: "unterminated-record",
-    line: 2,
+    path: "/lines/2",
   });
   expect(seen).toEqual(["a"]);
 });

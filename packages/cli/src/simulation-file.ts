@@ -271,14 +271,11 @@ export async function runSimulationFile(
     reserve(source.inventory);
     const digest = createHash("sha256");
     try {
-      const inventory = await readInventory(
-        source.inventory,
-        limits,
-        signal,
-        (bytes) => {
+      const inventory = await readInventory(source.inventory, limits, signal, {
+        onBytes: (bytes) => {
           digest.update(bytes);
         },
-      );
+      });
       model = {
         ...model,
         materializedPopulation: checkedModel(() =>

@@ -46,11 +46,20 @@ const examples = [
   "retirement-control-emergency-policy.json",
   "retirement-control-population.json",
 ];
+const csvExampleFiles = [
+  "manifest.json",
+  "accounts.csv",
+  "credentials.csv",
+  "methods.csv",
+  "evidence.csv",
+  "sessions.csv",
+];
 const schemas = Object.keys(contracts).map((name) => `${name}.schema.json`);
 for (const [directory, files] of [
   ["docs", docs],
   ["examples", examples],
-  ["schemas/v1", schemas],
+  ["examples/inventory-csv", csvExampleFiles],
+  ["schemas/v1", [...schemas, "inventory-csv.layout.json"]],
   ["skills/latchmap", ["SKILL.md"]],
 ] as const) {
   mkdirSync(join(out, directory), { recursive: true });
@@ -66,6 +75,7 @@ for (const [directory, files] of [
 const adapters = new URL("../packages/adapters/package.json", import.meta.url);
 const notices = [
   ["canonicalize", "LICENSE"],
+  ["csv-parse", "LICENSE"],
   ["zod", "LICENSE"],
   ["jsonc-parser", "LICENSE.md"],
   ["yaml", "LICENSE"],

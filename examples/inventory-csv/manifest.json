@@ -1,0 +1,26 @@
+{
+  "kind": "inventory-manifest",
+  "schemaVersion": "1.0",
+  "snapshot": {
+    "asOf": "2027-01-31T12:00:00Z",
+    "scope": ["demo"],
+    "sourceClass": "synthetic",
+    "accountUniverse": 2,
+    "coverage": {
+      "accounts": "complete",
+      "credentials": "complete",
+      "methods": "complete",
+      "evidence": "complete",
+      "sessions": "complete"
+    },
+    "mappingRevision": "example-1",
+    "aliasNamespace": "import-example-1"
+  },
+  "files": {
+    "accounts": "accounts.csv",
+    "credentials": "credentials.csv",
+    "methods": "methods.csv",
+    "evidence": "evidence.csv",
+    "sessions": "sessions.csv"
+  }
+}

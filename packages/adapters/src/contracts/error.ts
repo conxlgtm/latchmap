@@ -1,5 +1,8 @@
 const messages = {
   INVALID_JSON: "Use one strict JSON value without comments or a BOM.",
+  INVALID_CSV: "Use the declared CSV columns, quoting and cell format.",
+  INVALID_CSV_HEADER: "Use the exact ordered header for this table.",
+  CSV_RECORD_LIMIT: "Use a CSV record within the declared byte limit.",
   INVALID_YAML:
     "Use one restricted YAML scenario without aliases, anchors, or tags.",
   DUPLICATE_KEY: "Give each object member a unique name.",
@@ -94,6 +97,7 @@ export class ContractError extends Error {
 
 export type InventoryLimitCode =
   | "INPUT_TOO_LARGE"
+  | "CSV_RECORD_LIMIT"
   | "MAX_DEPTH"
   | "MAX_ROWS"
   | "MAX_ACCOUNTS"

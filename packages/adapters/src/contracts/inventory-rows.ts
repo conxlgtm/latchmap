@@ -166,6 +166,19 @@ export const inventoryRows = inventoryLineHeader.extend({
 });
 
 export type InventoryData = z.output<typeof inventoryRows>;
+export type InventoryHeader = z.output<typeof inventoryLineHeader>;
+export type InventoryRecord = z.output<typeof inventoryLineRecord>;
+
+export function emptyInventory(header: InventoryHeader): InventoryData {
+  return {
+    ...header,
+    accounts: [],
+    credentials: [],
+    methods: [],
+    evidence: [],
+    sessions: [],
+  };
+}
 
 // Lexical errors precede shape validation. Never include unknown member names.
 const wireFields = new Set(

@@ -7,7 +7,7 @@ import {
 import { documentKind, validated } from "./contracts/checked.ts";
 import { ContractError, InventoryLimitError } from "./contracts/error.ts";
 import {
-  addInventoryChild,
+  appendInventoryRecord,
   checkedInventoryCounts,
   checkInventory,
   decodeInventoryText,
@@ -15,6 +15,7 @@ import {
   rejectInventoryIssue,
 } from "./contracts/inventory.ts";
 import {
+  emptyInventory,
   type InventoryData,
   type InventoryTable,
   inventoryLineHeader,
@@ -108,48 +109,10 @@ export function inventoryLineDecoder(limits?: InventoryLineLimits) {
         if (badNumber !== undefined)
           throw new ContractError("INVALID_NUMBER", badNumber);
         if (inventory === undefined) {
-          inventory = {
-            ...validated(inventoryLineHeader, raw),
-            accounts: [],
-            credentials: [],
-            methods: [],
-            evidence: [],
-            sessions: [],
-          };
+          inventory = emptyInventory(validated(inventoryLineHeader, raw));
         } else {
           const item = validated(inventoryLineRecord, raw);
-          if (item.table === "evidence") {
-            const { account, scope } = item.row;
-            if (
-              account !== undefined &&
-              typeof scope.rp === "string" &&
-              !addInventoryChild(children, scope.rp, account)
-            )
-              throw new InventoryLimitError("MAX_ACCOUNT_CHILDREN", "/row");
-          } else if (
-            item.table !== "accounts" &&
-            !addInventoryChild(children, item.row.rp, item.row.account)
-          )
-            throw new InventoryLimitError("MAX_ACCOUNT_CHILDREN", "/row");
-          switch (item.table) {
-            case "accounts":
-              if (inventory.accounts.length >= maxAccounts)
-                throw new InventoryLimitError("MAX_ACCOUNTS", "/row");
-              inventory.accounts.push(item.row);
-              break;
-            case "credentials":
-              inventory.credentials.push(item.row);
-              break;
-            case "methods":
-              inventory.methods.push(item.row);
-              break;
-            case "evidence":
-              inventory.evidence.push(item.row);
-              break;
-            case "sessions":
-              inventory.sessions.push(item.row);
-              break;
-          }
+          appendInventoryRecord(inventory, item, children, maxAccounts);
           lines[item.table].push(line);
         }
         payloadBytes += bytes.byteLength;

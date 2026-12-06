@@ -13,6 +13,7 @@ import {
 } from "./error.ts";
 import {
   type InventoryData,
+  type InventoryRecord,
   inventoryPointer,
   inventoryRows,
   isInventoryTable,
@@ -49,7 +50,7 @@ type InventoryIssue = (
   ...path: (string | number)[]
 ) => void;
 
-export function addInventoryChild(
+function addInventoryChild(
   counts: Map<string, number>,
   rp: string,
   account: string,
@@ -59,6 +60,46 @@ export function addInventoryChild(
   if (count >= maxAccountChildren) return false;
   counts.set(owner, count + 1);
   return true;
+}
+
+export function appendInventoryRecord(
+  inventory: InventoryData,
+  item: InventoryRecord,
+  children: Map<string, number>,
+  maxAccounts: number,
+): void {
+  if (item.table === "evidence") {
+    const { account, scope } = item.row;
+    if (
+      account !== undefined &&
+      typeof scope.rp === "string" &&
+      !addInventoryChild(children, scope.rp, account)
+    )
+      throw new InventoryLimitError("MAX_ACCOUNT_CHILDREN", "/row");
+  } else if (
+    item.table !== "accounts" &&
+    !addInventoryChild(children, item.row.rp, item.row.account)
+  )
+    throw new InventoryLimitError("MAX_ACCOUNT_CHILDREN", "/row");
+  switch (item.table) {
+    case "accounts":
+      if (inventory.accounts.length >= maxAccounts)
+        throw new InventoryLimitError("MAX_ACCOUNTS", "/row");
+      inventory.accounts.push(item.row);
+      break;
+    case "credentials":
+      inventory.credentials.push(item.row);
+      break;
+    case "methods":
+      inventory.methods.push(item.row);
+      break;
+    case "evidence":
+      inventory.evidence.push(item.row);
+      break;
+    case "sessions":
+      inventory.sessions.push(item.row);
+      break;
+  }
 }
 
 export function checkInventory(

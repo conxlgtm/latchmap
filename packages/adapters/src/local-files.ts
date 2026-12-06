@@ -13,20 +13,20 @@ import { jsonKindByteBudget, probeJsonKind } from "./contracts/json-kind.ts";
 export class LocalFileFault extends Error {
   readonly exitCode: 2 | 3 | 130;
   readonly code: string;
-  readonly line?: number;
+  readonly path: string;
 
-  constructor(exitCode: 2 | 3 | 130, code: string, line?: number) {
+  constructor(exitCode: 2 | 3 | 130, code: string, path = "") {
     super(code);
     this.name = "LocalFileFault";
     this.exitCode = exitCode;
     this.code = code;
-    if (line !== undefined) this.line = line;
+    this.path = path;
   }
 }
 
-class LineConsumerFault extends Error {
+class InputConsumerFault extends Error {
   constructor(cause: unknown) {
-    super("The line consumer refused a record.", { cause });
+    super("The input consumer refused the data.", { cause });
   }
 }
 
@@ -152,7 +152,7 @@ async function withParent<T>(
       await Promise.allSettled([parent.close()]);
     }
   } catch (error) {
-    if (error instanceof LineConsumerFault) {
+    if (error instanceof InputConsumerFault) {
       checkAbort(signal);
       throw error.cause;
     }
@@ -228,24 +228,102 @@ async function withPinnedFile<T>(
   use: (file: FileHandle, info: BigIntStats) => Promise<T>,
 ): Promise<T> {
   return withParent(name, false, signal, async (_parent, path) => {
-    // O_PATH inspects even devices and FIFOs without opening them for I/O.
-    const pin = await open(path, pathOnly);
+    const { file, info } = await openObservedFile(path, options.ownerOnly);
     try {
-      const info = await pin.stat({ bigint: true });
-      if (!info.isFile()) throw new LocalFileFault(2, "invalid-path");
-      if (options.ownerOnly && !isOwnerOnly(info))
-        throw new LocalFileFault(2, "non-private-input");
-      await checkFileSystem(pin);
-      const file = await open(fdPath(pin), constants.O_RDONLY);
-      try {
-        return await use(file, info);
-      } finally {
-        await file.close();
-      }
+      return await use(file, info);
     } finally {
-      await pin.close();
+      await file.close();
     }
   });
+}
+
+async function openObservedFile(path: string, ownerOnly = false) {
+  // O_PATH inspects devices and FIFOs without opening them for I/O.
+  const pin = await open(path, pathOnly);
+  try {
+    const info = await pin.stat({ bigint: true });
+    if (!info.isFile()) throw new LocalFileFault(2, "invalid-path");
+    if (ownerOnly && !isOwnerOnly(info))
+      throw new LocalFileFault(2, "non-private-input");
+    await checkFileSystem(pin);
+    return { file: await open(fdPath(pin), constants.O_RDONLY), info };
+  } finally {
+    await pin.close();
+  }
+}
+
+interface LocalBundleFile {
+  readonly size: bigint;
+  read(maxBytes: number): Promise<Uint8Array>;
+  chunks(): AsyncIterable<Uint8Array>;
+}
+
+// The approved directory is the only root for references. Keep every descriptor
+// until all tables pass, so a change to an earlier file also aborts the import.
+export function withLocalInputDirectory<T>(
+  name: string,
+  signal: AbortSignal,
+  consume: (
+    entry: (basename: string, location: string) => Promise<LocalBundleFile>,
+  ) => Promise<T>,
+): Promise<T | undefined> {
+  return withParent(
+    name.replace(/\/+$/u, ""),
+    false,
+    signal,
+    async (_parent, path) => {
+      const root = await open(path, pathOnly);
+      const opened: Awaited<ReturnType<typeof openObservedFile>>[] = [];
+      try {
+        const info = await root.stat({ bigint: true });
+        if (!info.isDirectory()) return undefined;
+        if (!isOwnerOnly(info))
+          throw new LocalFileFault(2, "non-private-input-directory");
+        await checkFileSystem(root);
+        let data: T;
+        try {
+          data = await consume(async (basename, location) => {
+            checkAbort(signal);
+            try {
+              if (pathParts(basename).parts.length !== 0)
+                throw new LocalFileFault(2, "invalid-path");
+              const entry = await openObservedFile(
+                `${fdPath(root)}/${basename}`,
+                true,
+              );
+              opened.push(entry);
+              if (entry.info.nlink !== 1n || entry.info.dev !== info.dev)
+                throw new LocalFileFault(2, "invalid-path");
+              return {
+                size: entry.info.size,
+                read: (maxBytes) =>
+                  readObservedFile(entry.file, entry.info, maxBytes, signal),
+                chunks: () =>
+                  probeFile(entry.file, Number(entry.info.size), signal, false),
+              };
+            } catch (error) {
+              const fault =
+                errno(error) === "ENOENT"
+                  ? new LocalFileFault(2, "missing-bundle-file")
+                  : fileFault(error, signal);
+              throw new LocalFileFault(fault.exitCode, fault.code, location);
+            }
+          });
+        } catch (error) {
+          throw new InputConsumerFault(error);
+        }
+        for (const entry of opened)
+          await checkUnchanged(entry.file, entry.info, signal);
+        await checkUnchanged(root, info, signal);
+        return data;
+      } finally {
+        await Promise.allSettled([
+          root.close(),
+          ...opened.map(({ file }) => file.close()),
+        ]);
+      }
+    },
+  );
 }
 
 export async function readLocalFile(
@@ -264,9 +342,14 @@ async function* probeFile(
   file: FileHandle,
   size: number,
   signal: AbortSignal,
+  reuseBuffer = true,
 ): AsyncIterableIterator<Uint8Array> {
-  const chunk = Buffer.allocUnsafe(Math.min(readChunkBytes, size));
+  const shared = reuseBuffer
+    ? Buffer.allocUnsafe(Math.min(readChunkBytes, size))
+    : undefined;
   for (let offset = 0; offset < size;) {
+    const chunk =
+      shared ?? Buffer.allocUnsafe(Math.min(readChunkBytes, size - offset));
     checkAbort(signal);
     const { bytesRead } = await file.read(
       chunk,
@@ -347,7 +430,7 @@ export async function forEachLocalLine(
         const end = lf < 0 ? bytesRead : lf + 1;
         const length = pending + end - start;
         if (length > maxRecordBytes)
-          throw new LocalFileFault(3, "input-record-limit", line);
+          throw new LocalFileFault(3, "input-record-limit", `/lines/${line}`);
         let record = data.subarray(start, end);
         if (pending !== 0 || lf < 0) {
           carry ??= Buffer.allocUnsafe(Math.min(maxRecordBytes, size));
@@ -362,7 +445,7 @@ export async function forEachLocalLine(
         try {
           consume(record.subarray(0, length - delimiter), line, record);
         } catch (error) {
-          throw new LineConsumerFault(error);
+          throw new InputConsumerFault(error);
         }
         checkAbort(signal);
         line += 1;
@@ -371,7 +454,8 @@ export async function forEachLocalLine(
       }
     }
     await checkUnchanged(file, info, signal);
-    if (pending !== 0) throw new LocalFileFault(2, "unterminated-record", line);
+    if (pending !== 0)
+      throw new LocalFileFault(2, "unterminated-record", `/lines/${line}`);
   });
 }
 

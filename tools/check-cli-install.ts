@@ -638,6 +638,41 @@ assert.partialDeepStrictEqual(JSON.parse(importedAssessment), {
   current: { buckets: { T: 0, O: 0, R: 0, N: 2, U: 0 } },
 });
 
+const csvInput = "csv-input";
+const csvOutput = "csv-normalized.ndjson";
+mkdirSync(join(consumer, csvInput), { mode: 0o700 });
+const csvExample = join(dist, "examples", "inventory-csv");
+for (const file of readdirSync(csvExample)) {
+  writeFileSync(
+    join(consumer, csvInput, file),
+    readFileSync(join(csvExample, file)),
+    { mode: 0o600 },
+  );
+}
+assert.equal(importSummary, scenarioOutput(csvInput));
+assert.equal(importedAssessment, compareInventory(csvInput));
+const fromCsv = spawnSync(
+  "strace",
+  [
+    ...traceArgs,
+    installed,
+    "normalize",
+    "--input",
+    csvInput,
+    "--out",
+    csvOutput,
+  ],
+  { ...cwd, stdio: ["ignore", traceOut.fd, traceErr.fd] },
+);
+assert.equal(fromCsv.status, 0);
+assert.equal(readFileSync(trace, "utf8").trim(), "");
+assert.equal((await traceOut.stat()).size, 0);
+assert.equal((await traceErr.stat()).size, 0);
+assert.deepEqual(
+  readFileSync(join(consumer, csvOutput)),
+  readFileSync(join(consumer, normalizedFile)),
+);
+
 console.log(
   JSON.stringify({
     probe: "offline-cli-install",
@@ -655,6 +690,6 @@ console.log(
     generation:
       "equivalent JSON and YAML scenarios; byte-identical synthetic lines with network denied",
     inventory:
-      "JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
+      "CSV, JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
   }),
 );

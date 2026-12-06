@@ -22,7 +22,8 @@ const subcommands = {
 Example (local npm install):
   latchmap assess --example twelve --policy ${packageData}/examples/cutoff.json --format json
 
-Use one owner-only JSON or NDJSON inventory, or a named synthetic example.
+Use an owner-only JSON or NDJSON inventory, a private CSV directory with
+manifest.json, or a named synthetic example.
 Supply a local policy for the same relying party. In a checkout, use examples/cutoff.json.
 
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
@@ -70,9 +71,10 @@ ${contract}
 Example (local npm install):
   latchmap validate --input ${packageData}/examples/cutoff.json --format json
 
-Use a local JSON document, a .ndjson or .jsonl inventory, or a restricted YAML
-scenario. Inventories must be owner-only. Validation checks every inventory row.
-Manifest validation checks declarations, not the named table contents.
+Use a local JSON document, NDJSON or JSONL inventory, private CSV directory,
+or restricted YAML scenario. A directory import opens its manifest.json and
+checks every named table. A standalone manifest checks declarations only.
+See docs/organization-export.md in the install or checkout for CSV examples.
 For reported cohort counts, validate examples/cohort-marginals.json in a checkout
 or ${packageData}/examples/cohort-marginals.json in an install.
 Bounds do not establish a forecast or a policy decision.
@@ -87,9 +89,9 @@ Example (local npm install):
   (umask 077; cp ${packageData}/examples/inventory-small.json "$run/input.json")
   latchmap normalize --input "$run/input.json" --out "$run/inventory.ndjson"
 
-Use an owner-only JSON inventory or a .ndjson or .jsonl inventory.
-In a checkout, copy examples/inventory-small.json instead. The command writes only
-to a new private path and preserves explicit unknowns. It does not evaluate access.
+Use a private JSON file, NDJSON or JSONL inventory, or CSV directory. In a
+checkout, copy examples/inventory-small.json instead. When using a directory,
+put --out outside it. The command preserves unknowns. It does not evaluate access.
 ${contract}
 `,
   generate: `Usage: latchmap generate --population PATH --out NEW_PATH [--limits PATH]

@@ -42,7 +42,7 @@ pnpm --silent latchmap generate --population examples/population-small.json --ou
 
 Generation writes a new private file. It does not forecast sign-in outcomes.
 
-Use `latchmap normalize --help` to convert a validated JSON or NDJSON inventory to canonical line records. Both formats work with `assess`. See the [local export guide](docs/organization-export.md).
+Use `latchmap normalize --help` to convert a validated JSON, NDJSON, or CSV inventory to canonical line records. All three formats work with `assess`. See the [local export guide](docs/organization-export.md).
 
 Use `latchmap simulate --help` to run a synthetic scenario file or a bundled strategy. See the [model rules](docs/file-contracts.md#strategy-simulation) for scope, interpretation and example paths.
 

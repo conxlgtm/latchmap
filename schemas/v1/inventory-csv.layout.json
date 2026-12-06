@@ -1,0 +1,188 @@
+{
+  "kind": "inventory-csv-layout",
+  "schemaVersion": "1.0",
+  "tables": {
+    "accounts": [
+      { "name": "rp", "encoding": "text", "blank": "reject" },
+      { "name": "account", "encoding": "text", "blank": "reject" },
+      { "name": "assurance", "encoding": "text", "blank": "reject" },
+      { "name": "coverage", "encoding": "json", "blank": "reject" },
+      {
+        "name": "cohort",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      { "name": "activity", "encoding": "text", "blank": "omit" },
+      {
+        "name": "lastActivity",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "criticality",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "deviceProfile",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "environment",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      { "name": "sessionCoverage", "encoding": "text", "blank": "omit" },
+      {
+        "name": "operationalGroup",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      }
+    ],
+    "credentials": [
+      { "name": "rp", "encoding": "text", "blank": "reject" },
+      { "name": "account", "encoding": "text", "blank": "reject" },
+      { "name": "credential", "encoding": "text", "blank": "reject" },
+      { "name": "alg", "encoding": "integer", "blank": "null" },
+      { "name": "state", "encoding": "text", "blank": "reject" },
+      { "name": "persisted", "encoding": "boolean", "blank": "null" },
+      { "name": "usable", "encoding": "text", "blank": "reject" },
+      { "name": "lastAssertion", "encoding": "text", "blank": "null" },
+      { "name": "evidence", "encoding": "json", "blank": "reject" },
+      {
+        "name": "keyType",
+        "encoding": "key-parameter",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "curve",
+        "encoding": "key-parameter",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "createdAt",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "assurance",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "environment",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "backupEligible",
+        "encoding": "boolean",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "backupState",
+        "encoding": "boolean",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "discoverable",
+        "encoding": "boolean",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      { "name": "storage", "encoding": "json", "blank": "omit" },
+      {
+        "name": "authority",
+        "encoding": "json",
+        "blank": "null",
+        "omitMarker": "\\N"
+      }
+    ],
+    "methods": [
+      { "name": "rp", "encoding": "text", "blank": "reject" },
+      { "name": "account", "encoding": "text", "blank": "reject" },
+      { "name": "method", "encoding": "text", "blank": "reject" },
+      { "name": "kind", "encoding": "text", "blank": "reject" },
+      { "name": "status", "encoding": "text", "blank": "reject" },
+      { "name": "assurance", "encoding": "text", "blank": "null" },
+      { "name": "independent", "encoding": "text", "blank": "reject" },
+      { "name": "evidence", "encoding": "json", "blank": "reject" },
+      {
+        "name": "lastVerified",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "expiresAt",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "available",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "dependencyGroup",
+        "encoding": "text",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "algorithms",
+        "encoding": "json",
+        "blank": "null",
+        "omitMarker": "\\N"
+      },
+      {
+        "name": "factors",
+        "encoding": "json",
+        "blank": "null",
+        "omitMarker": "\\N"
+      }
+    ],
+    "evidence": [
+      { "name": "id", "encoding": "text", "blank": "reject" },
+      { "name": "claim", "encoding": "text", "blank": "reject" },
+      { "name": "subject", "encoding": "text", "blank": "reject" },
+      { "name": "source", "encoding": "text", "blank": "reject" },
+      { "name": "scope", "encoding": "json", "blank": "reject" },
+      { "name": "at", "encoding": "text", "blank": "reject" },
+      { "name": "expiresAt", "encoding": "text", "blank": "null" },
+      { "name": "outcome", "encoding": "text", "blank": "reject" },
+      { "name": "confidence", "encoding": "text", "blank": "reject" },
+      { "name": "rationale", "encoding": "text", "blank": "reject" },
+      { "name": "artifactDigest", "encoding": "text", "blank": "null" },
+      { "name": "class", "encoding": "text", "blank": "reject" },
+      { "name": "subtype", "encoding": "text", "blank": "null" },
+      { "name": "account", "encoding": "text", "blank": "omit" }
+    ],
+    "sessions": [
+      { "name": "rp", "encoding": "text", "blank": "reject" },
+      { "name": "account", "encoding": "text", "blank": "reject" },
+      { "name": "authority", "encoding": "text", "blank": "null" },
+      { "name": "count", "encoding": "integer", "blank": "reject" },
+      { "name": "since", "encoding": "text", "blank": "null" },
+      { "name": "until", "encoding": "text", "blank": "null" },
+      { "name": "incidentExposure", "encoding": "text", "blank": "reject" },
+      { "name": "evidence", "encoding": "json", "blank": "reject" }
+    ]
+  }
+}
