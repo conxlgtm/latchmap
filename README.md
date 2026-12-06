@@ -77,6 +77,8 @@ The build compiles the synthetic fixture and private CLI. `pnpm check` checks fo
 
 Run `pnpm test:compat:offline` to check SQLite, schema export, validation, and the bundled assessment from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
+Use the separate [local reference lab](docs/local-lab.md) to check the loopback server and its private database. The CLI does not start the lab.
+
 See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
 
 The [scoped account model](docs/account-model.md) shows how a missing account, an empty account, a stale assertion, and a registration without proof differ.

@@ -14,6 +14,8 @@ The offline command builds and packs the private CLI. It installs the tarball in
 
 The database probe needs a non-root Linux user and writable `/tmp`. Put PostgreSQL 17's `initdb` and `pg_ctl` on `PATH`, or set `PG17_BINDIR` to their directory. The probe creates its own cluster and private Unix socket. It does not connect to an existing server.
 
+Run `pnpm test:lab:isolation` separately to check the [reference lab lifecycle and isolation](local-lab.md). It requires PostgreSQL 17's `postgres` and `initdb`. It does not run a browser ceremony.
+
 The browser probe needs the Chromium build pinned by Playwright, not a personal profile or the system browser. On hosts with a packaged Playwright browser, set `PLAYWRIGHT_BROWSERS_PATH` to that installation. Otherwise use the [Playwright installation instructions](https://playwright.dev/docs/browsers). The [software authenticator](https://github.com/Nikkei/nid-webauthn-emulator) runs a separate protocol test. Neither lane establishes support on physical hardware.
 
 ## Pinned components

@@ -1,0 +1,142 @@
+import {
+  defaultPort,
+  LabFault,
+  requireLabEnvironment,
+} from "./lab-boundary.ts";
+import { labPage } from "./lab-page.ts";
+
+const help = `Usage: pnpm --silent lab COMMAND
+
+  init                           Create and start a disposable local database.
+  start-db DIR                   Restart the named local database.
+  inspect DIR                    Check the named run and its database marker.
+  serve DIR [--port PORT]        Serve the lab at http://localhost:${defaultPort} by default.
+  stop-db DIR                    Stop the named local database.
+  reset DIR --confirm            Remove the named disposable run.
+
+Use the directory returned by init. The HTTP process listens on loopback only.
+Press Ctrl-C to stop serve. Use stop-db to stop its separate database.
+Use only synthetic data and a disposable browser profile.
+Use --port 0 to let the OS select a free local port.
+`;
+
+type Command =
+  | { readonly kind: "init" | "help" }
+  | {
+      readonly kind: "start-db" | "inspect" | "stop-db" | "reset";
+      readonly directory: string;
+    }
+  | {
+      readonly kind: "serve";
+      readonly directory: string;
+      readonly port: number;
+    };
+
+function argumentsFor(args: readonly string[]): Command {
+  const [command, directory, flag, value] = args;
+  if (args.length === 1 && command === "--help") return { kind: "help" };
+  if (args.length === 1 && command === "init") return { kind: command };
+  if (directory === undefined || directory.startsWith("-"))
+    throw new LabFault("LAB_INVALID_ARGUMENTS");
+  if (
+    args.length === 2 &&
+    (command === "start-db" || command === "inspect" || command === "stop-db")
+  )
+    return { kind: command, directory };
+  if (command === "reset") {
+    if (args.length !== 3 || flag !== "--confirm")
+      throw new LabFault("LAB_CONFIRM_RESET");
+    return { kind: command, directory };
+  }
+  if (command === "serve") {
+    if (args.length === 2)
+      return { kind: command, directory, port: defaultPort };
+    if (args.length === 4 && flag === "--port" && value !== undefined) {
+      if (value === "0") return { kind: command, directory, port: 0 };
+      if (/^[1-9]\d{3,4}$/u.test(value)) {
+        const port = Number(value);
+        if (port >= 1024 && port <= 65535)
+          return { kind: command, directory, port };
+      }
+      throw new LabFault("LAB_INVALID_PORT");
+    }
+  }
+  throw new LabFault("LAB_INVALID_ARGUMENTS");
+}
+
+async function serve(directory: string, port: number) {
+  const { openLabDatabase } = await import("./database.ts");
+  const { startLabHttp } = await import("./server.ts");
+  const stop = new AbortController();
+  const interrupt = () => stop.abort();
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+  try {
+    const database = await openLabDatabase(directory);
+    try {
+      if (stop.signal.aborted) return;
+      const server = await startLabHttp({
+        port,
+        page: labPage,
+        verifyDatabase: () => database.verify(),
+      });
+      try {
+        if (stop.signal.aborted) return;
+        process.stdout.write(`${server.origin}\n`);
+        await new Promise<void>((resolve) =>
+          stop.signal.addEventListener("abort", () => resolve(), {
+            once: true,
+          }),
+        );
+      } finally {
+        await server.close();
+      }
+    } finally {
+      await database.close();
+    }
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+}
+
+async function main() {
+  const command = argumentsFor(process.argv.slice(2));
+  if (command.kind === "help") {
+    process.stdout.write(help);
+    return;
+  }
+  requireLabEnvironment(process.env);
+  if (command.kind === "serve") {
+    await serve(command.directory, command.port);
+    return;
+  }
+  const database = await import("./database.ts");
+  switch (command.kind) {
+    case "init":
+      process.stdout.write(`${await database.createLab()}\n`);
+      break;
+    case "start-db":
+      await database.startLab(command.directory);
+      break;
+    case "inspect":
+      process.stdout.write(
+        `${JSON.stringify(await database.inspectLab(command.directory))}\n`,
+      );
+      break;
+    case "stop-db":
+      await database.stopLab(command.directory);
+      break;
+    case "reset":
+      await database.resetLab(command.directory);
+      break;
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  const code = error instanceof LabFault ? error.code : "LAB_EXECUTION_FAILED";
+  process.stderr.write(`${JSON.stringify({ kind: "lab-diagnostic", code })}\n`);
+  process.exitCode = error instanceof LabFault ? error.exitCode : 3;
+}
