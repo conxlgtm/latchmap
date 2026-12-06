@@ -74,7 +74,8 @@ Example (local npm install):
 Use a local JSON document, NDJSON or JSONL inventory, private CSV directory,
 or restricted YAML scenario. A directory import opens its manifest.json and
 checks every named table. A standalone manifest checks declarations only.
-See docs/organization-export.md in the install or checkout for CSV examples.
+CSV layout and example: ${packageData}/docs/organization-export.md, or
+docs/organization-export.md in a checkout.
 For reported cohort counts, validate examples/cohort-marginals.json in a checkout
 or ${packageData}/examples/cohort-marginals.json in an install.
 Bounds do not establish a forecast or a policy decision.
