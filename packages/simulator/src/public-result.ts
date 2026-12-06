@@ -51,6 +51,80 @@ export interface SimulationTraceEvent {
   readonly reason: string;
 }
 
+export type SimulationStage =
+  | "opportunity"
+  | "offer"
+  | "consent"
+  | "create"
+  | "commit"
+  | "proof"
+  | "retirement"
+  | "recovery-contact"
+  | "recovery-complete";
+
+export interface SimulationFaults {
+  readonly enrollmentRefusals: number;
+  readonly abandonedPrompts: number;
+  readonly localSourceLosses: number;
+  readonly registrationCommitFailures: number;
+  readonly creationFailures: number;
+  readonly proofFailures: number;
+  readonly uncommittedDeviceCreations: number;
+  readonly visibilityWaits: number;
+  readonly secondaryDeviceUnavailable: number;
+  readonly stageOutages: Readonly<Partial<Record<SimulationStage, number>>>;
+}
+
+export type RecoveryMetric =
+  | "firstNeeds"
+  | "firstContacts"
+  | "repeatContacts"
+  | "attempts"
+  | "failedAttempts"
+  | "completed"
+  | "directRestored"
+  | "unresolvedAtHorizon";
+
+type RecoveryCounts = Readonly<Record<RecoveryMetric, number>>;
+
+export interface RecoveryWorkloadDay extends RecoveryCounts {
+  readonly day: string;
+  readonly observedMs: number;
+}
+
+export interface RecoveryPeak {
+  readonly day: string;
+  readonly count: number;
+}
+
+export interface RecoveryCapacityDay {
+  readonly day: string;
+  readonly observedMs: number;
+  readonly coverage: "complete-utc-day" | "partial-utc-day";
+  readonly starting: number;
+  readonly arrivals: number;
+  readonly capacity: number;
+  readonly served: number;
+  readonly carryover: number;
+}
+
+export interface RecoveryWorkload {
+  readonly basis: "modeled";
+  readonly accountsWithRecoveryModel: number;
+  readonly totals: RecoveryCounts;
+  readonly days: readonly RecoveryWorkloadDay[];
+  readonly peaks: Readonly<
+    Record<"firstContacts" | "attempts", RecoveryPeak | null>
+  >;
+  readonly capacity?: {
+    readonly kind: "dailyBacklog";
+    readonly unit: "recoveryCase";
+    readonly initialBacklog: number;
+    readonly casesPerDay: number;
+    readonly days: readonly RecoveryCapacityDay[];
+  };
+}
+
 export interface SimulationResult {
   readonly kind: "simulation";
   readonly schemaVersion: "1.0";
@@ -89,6 +163,8 @@ export interface SimulationResult {
       readonly retired: number;
       readonly censored: number;
     };
+    readonly faults: SimulationFaults;
+    readonly recoveryWorkload?: RecoveryWorkload;
     readonly trace?: {
       readonly rp: string;
       readonly account: string;

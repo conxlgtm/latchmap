@@ -24,11 +24,20 @@ interface Attempt {
 export type DrawDecision =
   | { readonly kind: "return"; readonly opportunityIndex: number }
   | { readonly kind: "alternative" }
-  | { readonly kind: "compatible"; readonly device: string | null }
+  | {
+      readonly kind: "compatible" | "secondary-device-available";
+      readonly device: string | null;
+    }
   | { readonly kind: "rollout"; readonly campaign: string }
   | (Attempt & {
       readonly kind:
-        "consent" | "create" | "commit" | "prove" | "retirement-consent";
+        | "consent"
+        | "abandon"
+        | "create"
+        | "local-overwrite"
+        | "commit"
+        | "prove"
+        | "retirement-consent";
       readonly device: string | null;
     })
   | { readonly kind: "recovery-eligible"; readonly method: string | null }
@@ -103,13 +112,16 @@ export function decisionDraw(
     case "alternative":
       return indexedDraw(account, "account", decision.kind, 0, 0);
     case "compatible":
+    case "secondary-device-available":
       return indexedDraw(account, decision.device, decision.kind, 0, 0);
     case "rollout":
       return indexedDraw(account, decision.campaign, decision.kind, 0, 0);
     case "recovery-eligible":
       return indexedDraw(account, decision.method, decision.kind, 0, 0);
     case "consent":
+    case "abandon":
     case "create":
+    case "local-overwrite":
     case "commit":
     case "prove":
     case "retirement-consent":
@@ -138,4 +150,15 @@ export function succeedsAt(draw: bigint, basisPoints: number): boolean {
   if (draw < 0n || draw >= drawRange)
     throw new RangeError("Expected an unsigned 64-bit draw");
   return draw * 10_000n < BigInt(basisPoints) * drawRange;
+}
+
+export function winsDecision(
+  account: DrawAccount,
+  decision: DrawDecision,
+  rate: number,
+): boolean {
+  return (
+    rate === 10_000 ||
+    (rate > 0 && succeedsAt(decisionDraw(account, decision), rate))
+  );
 }

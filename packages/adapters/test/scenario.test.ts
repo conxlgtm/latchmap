@@ -142,6 +142,47 @@ test("validates an explicit daily schedule and a shared outage during a wave hol
   );
 });
 
+test("accepts stage outages across the cutoff and sorts their references", () => {
+  const doc = fresh();
+  const start = "2027-01-31T00:00:00.000Z";
+  const cutoff = "2027-02-01T00:00:00.000Z";
+  const stages = [
+    "commit",
+    "consent",
+    "create",
+    "offer",
+    "proof",
+    "recovery-complete",
+    "recovery-contact",
+    "retirement",
+  ];
+  const outages = stages.map((affected) => ({
+    id: affected,
+    kind: "sharedInterval",
+    affected,
+    strata: ["baseline", "dormant"],
+    start,
+    endExclusive: doc.endExclusive,
+  }));
+  const input = {
+    ...doc,
+    strategy: {
+      kind: "deadline-driven",
+      campaign: "demo",
+      cutoff,
+      lateEnrollment: "disabled",
+    },
+    outages: outages
+      .map((outage) => ({ ...outage, strata: ["dormant", "baseline"] }))
+      .reverse(),
+  };
+  expect(decodeDocument(jsonBytes(input))).toMatchObject({ outages });
+  rejectJson(
+    { ...input, outages: [{ ...outages[0], affected: "prove" }] },
+    "/outages/0/affected",
+  );
+});
+
 test("requires every enabled event distribution and rejects out-of-range rates", () => {
   const doc = fresh();
   const profile = doc.defaultProfile.profile;
@@ -202,6 +243,51 @@ test("requires every enabled event distribution and rejects out-of-range rates",
     },
     "/defaultProfile/profile/enrollment/proofDelaySeconds",
   );
+});
+
+test("preserves optional enrollment controls and checks their bounds", () => {
+  const doc = fresh();
+  const profile = doc.defaultProfile.profile;
+  const withEnrollment = (fields: Record<string, unknown>) => ({
+    ...doc,
+    defaultProfile: {
+      ...doc.defaultProfile,
+      profile: {
+        ...profile,
+        enrollment: { ...profile.enrollment, ...fields },
+      },
+    },
+  });
+  const controls = {
+    abandonBps: 0,
+    commitDelaySeconds: 0,
+    secondaryDeviceAvailabilityBps: 10_000,
+    unsafeCounterfactual: { localOverwriteBps: 10_000 },
+  };
+  expect(decodeDocument(jsonBytes(withEnrollment(controls)))).toMatchObject({
+    defaultProfile: { profile: { enrollment: controls } },
+  });
+  for (const key of Object.keys(controls))
+    expect(profile.enrollment).not.toHaveProperty(key);
+  for (const [fields, path] of [
+    [{ abandonBps: 10_001 }, "abandonBps"],
+    [{ commitDelaySeconds: -1 }, "commitDelaySeconds"],
+    [{ commitDelaySeconds: 730 * 86_400 + 1 }, "commitDelaySeconds"],
+    [{ secondaryDeviceAvailabilityBps: -1 }, "secondaryDeviceAvailabilityBps"],
+    [
+      { unsafeCounterfactual: { localOverwriteBps: 10_001 } },
+      "unsafeCounterfactual/localOverwriteBps",
+    ],
+    [
+      { unsafeCounterfactual: { localOverwriteBps: 0, extra: true } },
+      "unsafeCounterfactual",
+    ],
+  ] as const) {
+    rejectJson(
+      withEnrollment(fields),
+      `/defaultProfile/profile/enrollment/${path}`,
+    );
+  }
 });
 
 test("requires explicit retry, denominator, profile and dependence", () => {
@@ -590,6 +676,51 @@ test.each(["8500.00000000000001", "1e-400", "9007199254740992"])(
       decodeDocument(
         Buffer.from(
           json.replace('"returnBps": 8500', `"returnBps": ${literal}`),
+        ),
+      ),
+    ).toThrowError(expect.objectContaining(expected));
+  },
+);
+
+test.each([
+  ["abandonBps", "abandonBps: 1e-400", '"abandonBps": 1e-400'],
+  [
+    "commitDelaySeconds",
+    "commitDelaySeconds: 1e-400",
+    '"commitDelaySeconds": 1e-400',
+  ],
+  [
+    "secondaryDeviceAvailabilityBps",
+    "secondaryDeviceAvailabilityBps: 1e-400",
+    '"secondaryDeviceAvailabilityBps": 1e-400',
+  ],
+  [
+    "unsafeCounterfactual/localOverwriteBps",
+    "unsafeCounterfactual: { localOverwriteBps: 1e-400 }",
+    '"unsafeCounterfactual": { "localOverwriteBps": 1e-400 }',
+  ],
+])(
+  "rejects falsely precise enrollment control %s in both formats",
+  (path, yamlField, jsonField) => {
+    const expected = {
+      code: "INVALID_NUMBER",
+      path: `/defaultProfile/profile/enrollment/${path}`,
+    };
+    expect(() =>
+      decodeYaml(
+        yaml.replace(
+          "commitBps: 10000",
+          `commitBps: 10000\n      ${yamlField}`,
+        ),
+      ),
+    ).toThrowError(expect.objectContaining(expected));
+    expect(() =>
+      decodeDocument(
+        Buffer.from(
+          json.replace(
+            '"commitBps": 10000',
+            `"commitBps": 10000, ${jsonField}`,
+          ),
         ),
       ),
     ).toThrowError(expect.objectContaining(expected));

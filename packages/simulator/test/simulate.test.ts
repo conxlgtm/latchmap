@@ -401,28 +401,335 @@ test("the scheduled return wins its phase tie with an earlier queued retry", () 
   ]);
 });
 
-test("deferring or failing commit leaves a trusted source and no proven target", () => {
-  for (const enrollment of [
-    { ...baselineProfile.enrollment, consentBps: 0 },
-    { ...baselineProfile.enrollment, commitBps: 0 },
-  ]) {
+test.each([
+  [{ consentBps: 0 }, { enrollmentRefusals: 1 }, [0, 0, 0, 0]],
+  [{ abandonBps: 10000 }, { abandonedPrompts: 1 }, [1, 0, 0, 0]],
+  [{ createBps: 0 }, { creationFailures: 1 }, [1, 0, 0, 0]],
+  [
+    { commitBps: 0 },
+    { registrationCommitFailures: 1, uncommittedDeviceCreations: 1 },
+    [1, 1, 0, 0],
+  ],
+  [{ proveBps: 0 }, { proofFailures: 1 }, [1, 1, 1, 1]],
+  [
+    { secondaryDeviceAvailabilityBps: 0 },
+    { secondaryDeviceUnavailable: 1 },
+    [1, 1, 1, 1],
+  ],
+] as const)(
+  "operational failure %j preserves the legacy path and publishes no target proof",
+  (rates, faults, [consented, created, persisted, pendingProof]) => {
+    const enrollment = { ...baselineProfile.enrollment, ...rates };
     const run = firstReplicate(
       simulate(fixture({ profile: { ...baselineProfile, enrollment } })),
     );
     expect(view(run.views, proven)).toMatchObject({
       buckets: { T: 0, O: 1 },
-      pendingProof: 0,
+      pendingProof,
     });
     expect(run.counts).toMatchObject({
       offers: 1,
-      persisted: 0,
+      consented,
+      created,
+      persisted,
       proved: 0,
       retired: 0,
     });
-    if (enrollment.consentBps === 0)
-      expect(run.counts).toMatchObject({ consented: 0, created: 0 });
-  }
+    expect(run.faults).toMatchObject(faults);
+  },
+);
+
+test("an explicit local overwrite cannot preserve the only source authority", () => {
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        profile: {
+          ...baselineProfile,
+          enrollment: {
+            ...baselineProfile.enrollment,
+            unsafeCounterfactual: { localOverwriteBps: 10000 },
+          },
+        },
+      }),
+    ),
+  );
+  expect(view(run.views, first).buckets).toMatchObject({ T: 0, O: 0, N: 1 });
+  expect(run.counts).toMatchObject({
+    created: 1,
+    persisted: 0,
+    proved: 0,
+    retired: 0,
+  });
+  expect(run.faults).toMatchObject({
+    localSourceLosses: 1,
+    uncommittedDeviceCreations: 1,
+    registrationCommitFailures: 0,
+  });
 });
+
+test("delayed visibility leaves proof pending until the modeled secondary device is available", () => {
+  const visible = "2027-01-15T12:03:00.000Z";
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        scenario: { observe: [first, proven, visible, cutoffAt] },
+        profile: {
+          ...baselineProfile,
+          enrollment: {
+            ...baselineProfile.enrollment,
+            secondaryDeviceAvailabilityBps: 10000,
+            visibilityDelaySeconds: 180,
+            abandonBps: 0,
+            unsafeCounterfactual: { localOverwriteBps: 0 },
+          },
+        },
+      }),
+    ),
+  );
+  expect(view(run.views, proven)).toMatchObject({
+    buckets: { T: 0, O: 1 },
+    pendingProof: 1,
+  });
+  expect(view(run.views, visible)).toMatchObject({
+    buckets: { T: 1, O: 0 },
+    pendingProof: 0,
+  });
+  expect(run.faults).toMatchObject({
+    visibilityWaits: 1,
+    localSourceLosses: 0,
+    abandonedPrompts: 0,
+    secondaryDeviceUnavailable: 0,
+  });
+});
+
+test("a delayed commit fails at outage start and a bounded retry succeeds after its exclusive end", () => {
+  const outageStart = "2027-01-15T12:00:01.000Z";
+  const outageEnd = "2027-01-15T12:00:02.000Z";
+  const retriedCommit = "2027-01-15T12:00:03.000Z";
+  const run = firstReplicate(
+    simulate(
+      fixture({
+        scenario: {
+          observe: [first, outageStart, outageEnd, retriedCommit, cutoffAt],
+          retry: {
+            enrollment: { mode: "bounded", maxAttempts: 2, cooldownSeconds: 1 },
+            recovery: { mode: "disabled" },
+          },
+          outages: [
+            {
+              id: "write-stop",
+              kind: "sharedInterval",
+              affected: "commit",
+              strata: ["baseline"],
+              start: outageStart,
+              endExclusive: outageEnd,
+            },
+          ],
+        },
+        profile: {
+          ...baselineProfile,
+          enrollment: { ...baselineProfile.enrollment, commitDelaySeconds: 1 },
+        },
+      }),
+    ),
+  );
+  expect(view(run.views, outageStart).pendingProof).toBe(0);
+  expect(view(run.views, retriedCommit).pendingProof).toBe(1);
+  expect(run.faults).toMatchObject({
+    registrationCommitFailures: 1,
+    uncommittedDeviceCreations: 1,
+    stageOutages: { commit: 1 },
+  });
+  expect(run.counts).toMatchObject({ created: 2, persisted: 1, proved: 1 });
+  expect(run.trace.events).toContainEqual({
+    at: outageStart,
+    phase: "commit",
+    event: "commit",
+    reason: "SHARED_STAGE_OUTAGE",
+  });
+});
+
+const cutoffForRecovery = "2027-01-03T00:00:00.000Z";
+const recoveryContact = "2027-01-03T00:00:01.000Z";
+const recoveryResult = "2027-01-03T00:00:02.000Z";
+const alternateMethod = template.methods[0];
+if (!alternateMethod) throw new Error("Missing synthetic independent method");
+const recoveryProfile = {
+  activity: { kind: "never" },
+  enrollment: { mode: "disabled" },
+  recovery: {
+    mode: "enabled",
+    eligibleBps: 10000,
+    contactBps: 10000,
+    completeBps: 10000,
+    contactDelaySeconds: 1,
+    completionDelaySeconds: 1,
+  },
+  independentDirectBps: 0,
+  dependence: "explicitIndependentDraws",
+};
+
+function recoveryInput(
+  options: {
+    rates?: Partial<typeof recoveryProfile.recovery>;
+    expiresAt?: string;
+    dormant?: boolean;
+    outage?: boolean;
+  } = {},
+) {
+  const help = {
+    ...alternateMethod,
+    kind: "recovery",
+    expiresAt: options.expiresAt ?? null,
+  };
+  const active = {
+    ...template,
+    count: 1,
+    credentials: [source],
+    methods: [help],
+  };
+  const standby = { ...active, id: "standby", activity: "dormant" };
+  return fixture({
+    profile: {
+      ...recoveryProfile,
+      recovery: { ...recoveryProfile.recovery, ...options.rates },
+    },
+    policy: {
+      ...cutoff,
+      revisions: cutoff.revisions.map((row) =>
+        row.id === "r2" ? { ...row, effective: cutoffForRecovery } : row,
+      ),
+    },
+    population: {
+      ...small,
+      accountTotal: options.dormant ? 2 : 1,
+      strata: options.dormant ? [active, standby] : [active],
+    },
+    scenario: {
+      observe: [cutoffForRecovery, recoveryContact, recoveryResult],
+      strategy: { kind: "no-change" },
+      rollout: [],
+      ...(options.dormant
+        ? {
+            strata: [
+              {
+                id: "standby",
+                priority: 1,
+                selector: { cohort: "standby" },
+                profile: {
+                  ...recoveryProfile,
+                  recovery: { ...recoveryProfile.recovery, contactBps: 0 },
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(options.outage
+        ? {
+            retry: {
+              enrollment: { mode: "disabled" },
+              recovery: { mode: "bounded", maxAttempts: 2, cooldownSeconds: 1 },
+            },
+            outages: [
+              {
+                id: "help-stalled",
+                kind: "sharedInterval",
+                affected: "recovery-complete",
+                strata: ["baseline"],
+                start: "2027-01-02T23:59:59.000Z",
+                endExclusive: "2027-01-03T00:00:03.000Z",
+              },
+            ],
+            capacity: {
+              kind: "dailyBacklog",
+              unit: "recoveryCase",
+              initialBacklog: 0,
+              casesPerDay: 1,
+            },
+          }
+        : {}),
+    },
+  });
+}
+
+test("modeled recovery needs include dormant accounts, and repeated contacts do not inflate distinct arrivals", () => {
+  const result = firstReplicate(
+    simulate(recoveryInput({ dormant: true, outage: true })),
+  );
+  expect(result.recoveryWorkload).toMatchObject({
+    accountsWithRecoveryModel: 2,
+    totals: {
+      firstNeeds: 2,
+      firstContacts: 1,
+      repeatContacts: 1,
+      attempts: 2,
+      failedAttempts: 1,
+      completed: 1,
+      unresolvedAtHorizon: 1,
+    },
+    peaks: {
+      firstContacts: { day: "2027-01-03", count: 1 },
+      attempts: { day: "2027-01-03", count: 2 },
+    },
+  });
+  expect(result.recoveryWorkload?.capacity?.days).toContainEqual(
+    expect.objectContaining({
+      day: "2027-01-03",
+      arrivals: 1,
+      served: 1,
+      carryover: 0,
+    }),
+  );
+  expect(
+    view(result.views, cutoffForRecovery, "after-boundary").buckets,
+  ).toMatchObject({ R: 2, T: 0, O: 0 });
+  expect(view(result.views, recoveryContact).direct).toEqual({
+    yes: 0,
+    no: 2,
+    unknown: 0,
+  });
+  expect(result.counts).toMatchObject({
+    offers: 0,
+    persisted: 0,
+    proved: 0,
+    retired: 0,
+  });
+  expect(result.trace.events).toContainEqual({
+    at: recoveryContact,
+    phase: "opportunity",
+    event: "recovery-contact",
+    reason: "RECOVERY_PENDING",
+  });
+  expect(result.trace.events).toContainEqual({
+    at: "2027-01-03T00:00:04.000Z",
+    phase: "opportunity",
+    event: "recovery-complete",
+    reason: "MODELED_INDEPENDENT_RECOVERY_COMPLETED",
+  });
+});
+
+test.each([
+  [{ eligibleBps: 0 }, undefined, [1, 0, 0]],
+  [{ contactBps: 0 }, undefined, [0, 0, 0]],
+  [{ completeBps: 0 }, undefined, [1, 1, 1]],
+  [{}, recoveryResult, [1, 1, 1]],
+] as const)(
+  "does not complete recovery from missing modeled outcome or current authority: %j",
+  (rates, expiresAt, [firstContacts, attempts, failedAttempts]) => {
+    const result = firstReplicate(
+      simulate(recoveryInput({ rates, ...(expiresAt ? { expiresAt } : {}) })),
+    );
+    expect(result.recoveryWorkload?.totals).toMatchObject({
+      firstNeeds: 1,
+      firstContacts,
+      attempts,
+      failedAttempts,
+      completed: 0,
+      unresolvedAtHorizon: 1,
+    });
+    expect(result.counts.proved).toBe(0);
+  },
+);
 
 test.each([
   { entries: [], expected: "DEVICE_SUPPORT_CHANGED" },

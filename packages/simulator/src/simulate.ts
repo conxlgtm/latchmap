@@ -11,21 +11,23 @@ import type {
 import { revisionAt } from "@latchmap/policy/actions";
 import { transitionReplacement } from "@latchmap/policy/replacement";
 import { independentAuthority } from "./campaign-authority.ts";
-import {
-  decisionDraw,
-  succeedsAt,
-  type DrawAccount,
-  type DrawDecision,
-} from "./draw.ts";
+import { decisionDraw, succeedsAt, winsDecision as win } from "./draw.ts";
 import { compareEventOrder, type EventOrder } from "./event-order.ts";
 import { generatePopulation, type PopulationBundle } from "./generate.ts";
 import type {
   SimulationResult,
   SimulationTraceEvent,
   SimulationView,
+  SimulationStage,
   WaveReview,
 } from "./public-result.ts";
+import { createRecoveryWorkload } from "./recovery-workload.ts";
 import { sessionImpact, type SessionTotals } from "./session-impact.ts";
+import {
+  duringOutage,
+  newFaultCounts,
+  type FaultCounts,
+} from "./simulation-faults.ts";
 import {
   authorityPresent,
   candidateKeys,
@@ -39,6 +41,7 @@ import {
   type SimulationInput,
   type SimulationPlan,
 } from "./simulation-plan.ts";
+import { accountRecovery, type RecoveryTurn } from "./simulation-recovery.ts";
 import {
   opportunities,
   PendingEvents,
@@ -87,6 +90,7 @@ type Turn = EventOrder &
     | { kind: "observation"; index: number }
     | { kind: "return"; slot: ActivityOpportunity }
     | Stage
+    | RecoveryTurn
   );
 
 type MutableView = Omit<
@@ -120,12 +124,6 @@ function initialViews(plan: SimulationPlan): MutableView[] {
   }));
 }
 
-function win(key: DrawAccount, decision: DrawDecision, rate: number) {
-  return (
-    rate === 10_000 ||
-    (rate > 0 && succeedsAt(decisionDraw(key, decision), rate))
-  );
-}
 type WaveCounts = { stratumAccounts: number; admittedAccounts: number };
 
 function waveReviews(
@@ -186,6 +184,8 @@ function runAccount(
   views: MutableView[],
   waveCounts: WaveCounts[],
   counts: Counts,
+  faults: FaultCounts,
+  workload: ReturnType<typeof createRecoveryWorkload> | undefined,
   charge: () => void,
   trace: SimulationTraceEvent[] | undefined,
 ) {
@@ -220,16 +220,18 @@ function runAccount(
     scenarioDigest,
   );
   const observeSessions = sessionImpact(data, model.state.credentials);
-  const queue = new PendingEvents<Stage>(
+  const queue = new PendingEvents<Stage | RecoveryTurn>(
     scenario.limits.maxPendingEventsPerAccount,
     plan.endMs,
   );
   const slots = opportunities(profile.activity);
+  const outages = plan.outages.get(profileId);
   const retry = scenario.retry.enrollment;
   let order = 0;
   let eventId = 0;
   let attempts = 0;
   let observationIndex = 0;
+  let secondaryDeviceAvailable: boolean | undefined;
   if (win(draw, { kind: "alternative" }, profile.independentDirectBps))
     model.addDirectAlternative();
 
@@ -250,10 +252,40 @@ function runAccount(
   ): EventOrder {
     return { ...identity, atMs, phase, subject, ordinal: order++ };
   }
-  function enqueue(next: Stage, cause: Turn) {
+  function enqueue(next: Stage | RecoveryTurn, cause: EventOrder) {
     if (queue.schedule(next, cause) !== null) return;
     counts.censored++;
     note(cause.atMs, cause.phase, next.kind, "CENSORED_BY_HORIZON");
+  }
+  function blocked(stage: SimulationStage, event: EventOrder) {
+    if (!duringOutage(outages, stage, event.atMs)) return false;
+    faults.stageOutages[stage] = (faults.stageOutages[stage] ?? 0) + 1;
+    note(event.atMs, event.phase, stage, "SHARED_STAGE_OUTAGE");
+    return true;
+  }
+  const recovery =
+    workload && profile.recovery.mode === "enabled"
+      ? accountRecovery({
+          config: profile.recovery,
+          retry: scenario.retry.recovery,
+          workload,
+          endMs: plan.endMs,
+          policy,
+          model,
+          draw,
+          scope,
+          enqueue,
+          blocked,
+          note,
+        })
+      : undefined;
+  function updateRecovery(event: EventOrder) {
+    if (!recovery) return;
+    const context = modeledContext(policy, new Date(event.atMs).toISOString());
+    recovery.observe(
+      accountAccess(model.bundle, model.evidence, context).direct,
+      event,
+    );
   }
   function checkpoint(
     next: Body,
@@ -310,7 +342,14 @@ function runAccount(
     );
   }
   function attemptDraw(
-    kind: "consent" | "create" | "commit" | "prove" | "retirement-consent",
+    kind:
+      | "consent"
+      | "abandon"
+      | "create"
+      | "local-overwrite"
+      | "commit"
+      | "prove"
+      | "retirement-consent",
     attempt: Attempt,
     rate: number,
   ) {
@@ -358,6 +397,19 @@ function runAccount(
       },
       current,
     );
+  }
+  function retryProof(event: Turn, attempt: Attempt, config: Enrollment) {
+    if (
+      retry.mode === "bounded" &&
+      attempt.attemptIndex + 1 < retry.maxAttempts
+    )
+      nextStage(
+        event,
+        "proof",
+        { ...attempt, attemptIndex: attempt.attemptIndex + 1 },
+        retry.cooldownSeconds * 1_000,
+      );
+    else finishOrRetry(event, attempt, config, false);
   }
   function returnPaths(atMs: number, at: string) {
     let source: ReplacementCredential | undefined;
@@ -442,6 +494,7 @@ function runAccount(
       return;
     }
     counts.returns++;
+    if (blocked("opportunity", event)) return;
     const at = new Date(atMs).toISOString();
     const { source, target, authenticated, authorizer } = returnPaths(atMs, at);
     if (authenticated && account.environment !== null)
@@ -556,13 +609,15 @@ function runAccount(
   }
   function stage(event: Stage, config: Enrollment) {
     if (event.kind === "offer") {
-      offer(event, config);
+      if (!blocked("offer", event)) offer(event, config);
       return;
     }
     const { attempt, atMs } = event;
     const { op, candidate, source, authorizer } = attempt;
     const at = new Date(atMs).toISOString();
-    const expiresAt = new Date(atMs + 1).toISOString();
+    const creationDelay =
+      event.kind === "consent" ? (config.commitDelaySeconds ?? 0) * 1_000 : 0;
+    const expiresAt = new Date(atMs + creationDelay + 1).toISOString();
     const rows = plan.capabilitiesAt(atMs);
     if (event.kind === "consent" && !admitted(atMs, event.phase)) {
       finishOrRetry(event, attempt, config, false);
@@ -618,7 +673,12 @@ function runAccount(
     const proof = `${op}-assertion`;
     switch (event.kind) {
       case "consent":
+        if (blocked("consent", event)) {
+          finishOrRetry(event, attempt, config, false);
+          return;
+        }
         if (!attemptDraw("consent", attempt, config.consentBps)) {
+          faults.enrollmentRefusals++;
           checkpoint({ kind: "defer", op }, event, config);
           note(atMs, event.phase, "consent", "USER_DEFERRED");
           return;
@@ -639,10 +699,21 @@ function runAccount(
           return;
         }
         counts.consented++;
+        if (attemptDraw("abandon", attempt, config.abandonBps ?? 0)) {
+          faults.abandonedPrompts++;
+          note(atMs, event.phase, "consent", "MODELED_PROMPT_ABANDONED");
+          finishOrRetry(event, attempt, config, false);
+          return;
+        }
         nextStage(event, "create", attempt);
         return;
       case "create":
+        if (blocked("create", event)) {
+          finishOrRetry(event, attempt, config, true);
+          return;
+        }
         if (!attemptDraw("create", attempt, config.createBps)) {
+          faults.creationFailures++;
           note(atMs, event.phase, "create", "MODELED_CREATION_FAILED");
           finishOrRetry(event, attempt, config, true);
           return;
@@ -664,6 +735,30 @@ function runAccount(
         }
         counts.created++;
         if (
+          attemptDraw(
+            "local-overwrite",
+            attempt,
+            config.unsafeCounterfactual?.localOverwriteBps ?? 0,
+          ) &&
+          model.state.credentials.some(
+            (row) => row.subject === source && row.usable !== "no",
+          )
+        ) {
+          if (
+            !checkpoint(
+              { kind: "record-loss", subject: source, usable: "no" },
+              event,
+              config,
+              "loss-recorded",
+            )
+          )
+            throw new TypeError("SIMULATION_LOCAL_LOSS_NOT_RECORDED");
+          model.loseSource(source);
+          faults.localSourceLosses++;
+          note(atMs, event.phase, "create", "COUNTERFACTUAL_SOURCE_OVERWRITE");
+          updateRecovery(event);
+        }
+        if (
           !checkpoint(
             {
               kind: "verify-registration",
@@ -682,7 +777,12 @@ function runAccount(
           finishOrRetry(event, attempt, config, false);
           return;
         }
-        nextStage(event, "commit", attempt);
+        nextStage(
+          event,
+          "commit",
+          attempt,
+          (config.commitDelaySeconds ?? 0) * 1_000,
+        );
         return;
       case "commit": {
         if (
@@ -700,7 +800,11 @@ function runAccount(
           finishOrRetry(event, attempt, config, false);
           return;
         }
-        if (!attemptDraw("commit", attempt, config.commitBps)) {
+        if (
+          blocked("commit", event) ||
+          !attemptDraw("commit", attempt, config.commitBps)
+        ) {
+          faults.registrationCommitFailures++;
           checkpoint(
             {
               kind: "registration-storage",
@@ -733,6 +837,10 @@ function runAccount(
           throw new TypeError("SIMULATION_STORAGE_NOT_CONFIRMED");
         counts.persisted++;
         model.storePending(candidate, at, { ...identity, subject: authorizer });
+        if (config.visibilityDelaySeconds > config.proofDelaySeconds) {
+          faults.visibilityWaits++;
+          note(atMs, event.phase, "commit", "WAITING_FOR_MODELED_VISIBILITY");
+        }
         nextStage(
           event,
           "proof",
@@ -743,19 +851,35 @@ function runAccount(
         return;
       }
       case "proof":
+        if (
+          config.secondaryDeviceAvailabilityBps !== undefined &&
+          !(secondaryDeviceAvailable ??= win(
+            draw,
+            {
+              kind: "secondary-device-available",
+              device: account.deviceProfile,
+            },
+            config.secondaryDeviceAvailabilityBps,
+          ))
+        ) {
+          faults.secondaryDeviceUnavailable++;
+          note(
+            atMs,
+            event.phase,
+            "proof",
+            "MODELED_SECONDARY_DEVICE_UNAVAILABLE",
+          );
+          finishOrRetry(event, attempt, config, false);
+          return;
+        }
+        if (blocked("proof", event)) {
+          retryProof(event, attempt, config);
+          return;
+        }
         if (!attemptDraw("prove", attempt, config.proveBps)) {
+          faults.proofFailures++;
           note(atMs, event.phase, "proof", "MODELED_PROOF_FAILED");
-          if (
-            retry.mode === "bounded" &&
-            attempt.attemptIndex + 1 < retry.maxAttempts
-          )
-            nextStage(
-              event,
-              "proof",
-              { ...attempt, attemptIndex: attempt.attemptIndex + 1 },
-              retry.cooldownSeconds * 1_000,
-            );
-          else finishOrRetry(event, attempt, config, false);
+          retryProof(event, attempt, config);
           return;
         }
         if (
@@ -805,10 +929,12 @@ function runAccount(
           throw new TypeError("SIMULATION_PROOF_NOT_CONFIRMED");
         counts.proved++;
         model.activate(assurance);
+        updateRecovery(event);
         if (config.retirementConsentBps !== undefined)
           nextStage(event, "retirement", attempt);
         return;
       case "retirement": {
+        if (blocked("retirement", event)) return;
         if (
           config.retirementConsentBps === undefined ||
           !attemptDraw(
@@ -912,6 +1038,8 @@ function runAccount(
       if (!view || !point)
         throw new TypeError("SIMULATION_OBSERVATION_MISSING");
       const access = accountAccess(model.bundle, model.evidence, point.view);
+      if (point.phase !== "before-boundary")
+        recovery?.observe(access.direct, next);
       view.buckets[access.bucket]++;
       view.direct[access.direct]++;
       view.recovery[access.recovery]++;
@@ -938,10 +1066,20 @@ function runAccount(
       nextReturn = readReturn();
     } else {
       queue.shift();
-      if (enrollment === null) throw new TypeError("SIMULATION_DISABLED_STAGE");
-      stage(next, enrollment);
+      if (
+        next.kind === "recovery-contact" ||
+        next.kind === "recovery-complete"
+      ) {
+        if (!recovery) throw new TypeError("SIMULATION_DISABLED_RECOVERY");
+        recovery.handle(next);
+      } else {
+        if (enrollment === null)
+          throw new TypeError("SIMULATION_DISABLED_STAGE");
+        stage(next, enrollment);
+      }
     }
   }
+  recovery?.finish();
 }
 
 export function simulate(
@@ -972,6 +1110,14 @@ export function simulate(
       admittedAccounts: 0,
     }));
     const counts = newCounts();
+    const faults = newFaultCounts();
+    const workload = plan.recoveryEnabled
+      ? createRecoveryWorkload(
+          policyInstant(scenario.start),
+          plan.endMs,
+          scenario.capacity,
+        )
+      : undefined;
     let trace: SimulationResult["replicates"][number]["trace"];
     for (const data of generatePopulation(population, input.populationDigest)) {
       const traceEvents: SimulationTraceEvent[] | undefined =
@@ -983,6 +1129,8 @@ export function simulate(
         views,
         waveCounts,
         counts,
+        faults,
+        workload,
         charge,
         traceEvents,
       );
@@ -1005,6 +1153,11 @@ export function simulate(
       waves,
       firstFailedWave: failed < 0 ? null : failed,
       counts,
+      faults: {
+        ...faults,
+        uncommittedDeviceCreations: counts.created - counts.persisted,
+      },
+      ...(workload ? { recoveryWorkload: workload.finish() } : {}),
       ...(trace ? { trace } : {}),
     });
   }

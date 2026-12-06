@@ -154,6 +154,81 @@ test("the deadline takes effect before dormant return; only the separate qualifi
   });
 });
 
+test("a cutoff-spanning commit outage leaves separate modeled device loss and uncommitted storage", () => {
+  const input = inputs("deadline-driven");
+  const result = run({
+    ...input,
+    traceAccount: independent,
+    scenario: {
+      ...input.scenario,
+      strata: input.scenario.strata.map((row) => {
+        const { enrollment } = row.profile;
+        return row.id === "independent-wave" && enrollment.mode === "enabled"
+          ? {
+              ...row,
+              profile: {
+                ...row.profile,
+                enrollment: {
+                  ...enrollment,
+                  unsafeCounterfactual: { localOverwriteBps: 10000 },
+                },
+              },
+            }
+          : row;
+      }),
+      outages: [
+        {
+          id: "commit-unavailable",
+          kind: "sharedInterval",
+          affected: "commit",
+          strata: ["independent-wave"],
+          start: "2027-01-02T23:59:59.000Z",
+          endExclusive: "2027-01-03T00:00:01.000Z",
+        },
+      ],
+    },
+  });
+  expect(result.faults).toMatchObject({
+    localSourceLosses: 1,
+    registrationCommitFailures: 1,
+    uncommittedDeviceCreations: 1,
+    stageOutages: { commit: 1 },
+  });
+  expect(result.counts).toMatchObject({
+    created: 5,
+    persisted: 4,
+    proved: 4,
+    retired: 0,
+  });
+  expect(view(result.views, cutoff, "after-boundary").buckets).toMatchObject({
+    T: 5,
+    O: 1,
+    N: 2,
+  });
+  expect(view(result.views, horizon).buckets).toMatchObject({
+    T: 5,
+    O: 1,
+    N: 2,
+  });
+  expect(
+    result.trace?.events
+      .filter(
+        ({ at, reason }) =>
+          at === cutoff &&
+          [
+            "COUNTERFACTUAL_SOURCE_OVERWRITE",
+            "SHARED_STAGE_OUTAGE",
+            "REGISTRATION_STORAGE_FAILED",
+          ].includes(reason),
+      )
+      .map(({ reason }) => reason),
+  ).toEqual([
+    "COUNTERFACTUAL_SOURCE_OVERWRITE",
+    "SHARED_STAGE_OUTAGE",
+    "REGISTRATION_STORAGE_FAILED",
+  ]);
+});
+
 test("incident exposure counts sessions separately and never lets a distrusted session authorize enrollment", () => {
   const input = inputs("emergency");
   const result = run({ ...input, traceAccount: dormant });

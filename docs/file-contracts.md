@@ -44,11 +44,12 @@ Use the first eight digest bytes as an unsigned big-endian integer `x`. At `b` b
 | --- | --- | --- | --- |
 | `return` | `account` | Scheduled slot, including skipped slots | `0` |
 | `alternative` | `account` | `0` | `0` |
-| `compatible` | Device profile alias | `0` | `0` |
+| `compatible`, `secondary-device-available` | Device profile alias | `0` | `0` |
 | `rollout` | Campaign alias | `0` | `0` |
-| `consent`, `create`, `commit`, `prove`, `retirement-consent` | Device profile alias | Scheduled slot | Attempt in the slot |
+| `consent`, `abandon`, `create`, `local-overwrite`, `commit`, `prove`, `retirement-consent` | Device profile alias | Scheduled slot | Attempt in the slot |
 | `recovery-eligible` | Method alias | `0` | `0` |
-| `recovery-contact`, `recovery-complete` | Method alias | Scheduled recovery slot | Attempt in the slot |
+| `recovery-contact` | Absent (account contact) | `0` | Contact attempt |
+| `recovery-complete` | Method alias | `0` | Contact attempt that started recovery |
 
 The rollout event kind reserves a separate namespace. Expanding a campaign compares the same draw with a larger threshold. Policy decisions change which attempts run, not the keys for return slots or stable traits. Never use these draws for authentication. Reports may record the nonsecret scenario seed and draw version, not per-account draws.
 
@@ -83,6 +84,20 @@ An enrollment profile with `coexistence: capabilities` requires `maxCapabilityAg
 Source authority must match the catalogue's exact key parameters. An RSA algorithm ID alone does not establish support for a specific key. An independence witness does not erase an enrollment link.
 
 Storage creates a pending path. A later qualifying assertion can activate it. A separate `retirementConsentBps` can enable modeled retirement evaluation. With no value, the simulator requests no retirement. An independent credential must still authorize retirement. A synthetic credential can declare `independentAuthority` only with a dated proof.
+
+### Operational failures
+
+An outage blocks its named event in the selected profiles from `start` through the instant before `endExclusive`. Overlapping intervals do not count a stage twice. `enrollment` covers offer, consent, create, commit, proof and retirement. `recovery` covers contact and completion. An opportunity outage does not undo a person's return; it prevents the modeled service action at that return. It does not move the policy boundary.
+
+Declining consent or abandoning an accepted prompt cannot create a replacement. `commitDelaySeconds` delays the server write; policy and authority still apply at the delayed instant. `visibilityDelaySeconds` can delay proof after storage. An explicit `secondaryDeviceAvailabilityBps` models a stable availability trait for proof, not observed sync. The optional `unsafeCounterfactual.localOverwriteBps` models a device losing the named source after creation. This changes local reachability, not the stored row or its policy. A failed write cannot undo that device effect or create a pending server row.
+
+`faults` reports counts of events, not counts of distinct accounts. `uncommittedDeviceCreations` is device creations minus confirmed writes. It covers possible orphans, not evidence that a usable copy remains. Outages on creation or storage can use configured bounded enrollment retries. Proof retries keep the same pending row. A refused or abandoned prompt does not automatically retry.
+
+### Recovery workload
+
+For profiles with recovery enabled, `firstNeeds` counts distinct accounts with confirmed absence of direct access at an observation or modeled device loss. Unknown access alone does not establish need. One modeled case per account can generate a first contact, repeat contacts, and attempts under the specified delays, probabilities and retry cap. A contact can occur without an eligible path. A completion needs the same approved independent path to qualify when it starts and when it completes. Pending or completed modeled recovery does not create a passkey, change direct access, or authorize enrollment.
+
+`accountsWithRecoveryModel` is the population for these workload counts, not the whole scenario unless all profiles enable recovery. `unresolvedAtHorizon` counts accounts with recorded need, no modeled completion and no confirmed direct access at the end. `directRestored` counts accounts that regained direct access before any modeled completion. Daily UTC peaks use the earliest tied day; a zero peak is `null`. The optional capacity comparison counts each first contact once as a new case. It carries unused backlog across days and applies no service capacity for partial UTC days. It does not change any modeled authentication or recovery outcome.
 
 The simulator folds each account into UTC day boundaries and requested observations. Fixed bins add separate points. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
 

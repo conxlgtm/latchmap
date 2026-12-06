@@ -565,6 +565,33 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 10000
+                    },
+                    "abandonBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "commitDelaySeconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 63072000
+                    },
+                    "secondaryDeviceAvailabilityBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "unsafeCounterfactual": {
+                      "type": "object",
+                      "properties": {
+                        "localOverwriteBps": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        }
+                      },
+                      "required": ["localOverwriteBps"],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -842,6 +869,33 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 10000
+                      },
+                      "abandonBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "commitDelaySeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63072000
+                      },
+                      "secondaryDeviceAvailabilityBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "unsafeCounterfactual": {
+                        "type": "object",
+                        "properties": {
+                          "localOverwriteBps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000
+                          }
+                        },
+                        "required": ["localOverwriteBps"],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -950,7 +1004,19 @@
           "kind": { "type": "string", "const": "sharedInterval" },
           "affected": {
             "type": "string",
-            "enum": ["opportunity", "enrollment", "recovery"]
+            "enum": [
+              "opportunity",
+              "enrollment",
+              "recovery",
+              "offer",
+              "consent",
+              "create",
+              "commit",
+              "proof",
+              "retirement",
+              "recovery-contact",
+              "recovery-complete"
+            ]
           },
           "strata": {
             "minItems": 1,

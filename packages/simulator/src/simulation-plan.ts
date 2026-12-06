@@ -19,6 +19,7 @@ import { isCompiledPolicy } from "@latchmap/policy/compile";
 import { prepareCampaign } from "./campaign-authority.ts";
 import type { PopulationBundle } from "./generate.ts";
 import { prepareRollout } from "./rollout.ts";
+import { prepareOutages } from "./simulation-faults.ts";
 import {
   maxSimulationViews,
   observationPoints,
@@ -139,13 +140,6 @@ export function prepareSimulation(
     scenario.snapshot !== population.asOf
   )
     throw new TypeError("SIMULATION_SCOPE_MISMATCH");
-  if (
-    scenario.outages.length ||
-    scenario.capacity ||
-    scenario.defaultProfile.profile.recovery.mode !== "disabled" ||
-    scenario.strata.some(({ profile }) => profile.recovery.mode !== "disabled")
-  )
-    throw new TypeError("UNSUPPORTED_SIMULATION_PROFILE");
   const campaign = prepareCampaign(scenario.strategy, policy);
   const maxPoints =
     Math.floor(maxSimulationViews / scenario.limits.replicates) -
@@ -196,12 +190,18 @@ export function prepareSimulation(
   }
   const wavePositions = new Map(waves.map((wave, index) => [wave, index]));
   const capabilities = checkedCapabilities(input);
+  const outages = prepareOutages(scenario.outages);
+  const recoveryEnabled =
+    scenario.defaultProfile.profile.recovery.mode === "enabled" ||
+    scenario.strata.some(({ profile }) => profile.recovery.mode === "enabled");
   return {
     input,
     observations,
     endMs: policyInstant(scenario.endExclusive),
     campaign,
     rollout,
+    outages,
+    recoveryEnabled,
     waves: waves.map((wave) => {
       const observationIndex = byTime.get(wave.atMs);
       if (observationIndex === undefined)

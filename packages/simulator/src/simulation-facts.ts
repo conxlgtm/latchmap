@@ -557,6 +557,9 @@ export function makeAccount(
     activate,
     refresh,
     addDirectAlternative,
+    loseSource(subject: string) {
+      patchCredential(subject, (row) => ({ ...row, usable: "no" }));
+    },
     retire(subject: string) {
       patchCredential(subject, (row) => ({ ...row, state: "retired" }));
     },

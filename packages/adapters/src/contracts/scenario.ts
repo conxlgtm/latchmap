@@ -86,6 +86,12 @@ const enrollment = z.discriminatedUnion("mode", [
     coexistence: z.enum(["assumedGuaranteed", "capabilities"]),
     maxCapabilityAgeSeconds: delay.optional(),
     retirementConsentBps: basisPoints.optional(),
+    abandonBps: basisPoints.optional(),
+    commitDelaySeconds: count.max(horizonDays * 86_400).optional(),
+    secondaryDeviceAvailabilityBps: basisPoints.optional(),
+    unsafeCounterfactual: z
+      .strictObject({ localOverwriteBps: basisPoints })
+      .optional(),
   }),
 ]);
 const recovery = z.discriminatedUnion("mode", [
@@ -225,7 +231,19 @@ const scenarioWire = z.strictObject({
       z.strictObject({
         id: alias,
         kind: z.literal("sharedInterval"),
-        affected: z.enum(["opportunity", "enrollment", "recovery"]),
+        affected: z.enum([
+          "opportunity",
+          "enrollment",
+          "recovery",
+          "offer",
+          "consent",
+          "create",
+          "commit",
+          "proof",
+          "retirement",
+          "recovery-contact",
+          "recovery-complete",
+        ]),
         strata: z
           .array(alias)
           .min(1)
@@ -498,7 +516,11 @@ const integerFields = [
       "visibilityDelaySeconds",
       "maxCapabilityAgeSeconds",
       "retirementConsentBps",
+      "abandonBps",
+      "commitDelaySeconds",
+      "secondaryDeviceAvailabilityBps",
     ].map((key) => [...prefix, "enrollment", key]),
+    [...prefix, "enrollment", "unsafeCounterfactual", "localOverwriteBps"],
     ...[
       "eligibleBps",
       "contactBps",
