@@ -386,6 +386,7 @@ function replacementConsent(data, notice) {
 
 function replacementProof(data, notice) {
   const retest = data.replacement.kind === "proved";
+  const priorProof = retest ? data.replacement.proofAt : null;
   render(
     retest ? "Test the new passkey again" : "Test the new passkey",
     retest
@@ -404,9 +405,13 @@ function replacementProof(data, notice) {
     ),
     actions(
       button("Continue to browser", () =>
-        runPasskey("migrations/proof", {
-          operation: data.replacement.operation,
-        }),
+        runPasskey(
+          "migrations/proof",
+          {
+            operation: data.replacement.operation,
+          },
+          priorProof,
+        ),
       ),
       button("Back to passkeys", () => account(data, notice), "secondary"),
       signOutButton(),
@@ -417,7 +422,7 @@ function replacementProof(data, notice) {
 function replacementReady(data) {
   render(
     "Your new passkey is ready",
-    "This test did not retire the old passkey.",
+    "The lab recorded the proof. The original passkey stays active.",
     element("p", "New passkey: Ready to sign in", "message"),
     actions(
       button("Back to passkeys", () => account(data)),
@@ -590,7 +595,7 @@ async function refresh({
   }
 }
 
-async function runPasskey(operation, optionsBody) {
+async function runPasskey(operation, optionsBody, priorProof = null) {
   const login = operation === "authentication";
   const replacementCreate = operation === "migrations";
   const replacementProof = operation === "migrations/proof";
@@ -715,12 +720,18 @@ async function runPasskey(operation, optionsBody) {
       notice,
       signedOut: signIn,
       showAccount: (data, message) => {
+        const current = data.replacement;
         if (signOutAfterCancel) {
           void signOut();
         } else if (
           replacementProof &&
-          data.replacement?.operation === migration &&
-          data.replacement.kind === "proved"
+          sentFinish &&
+          current?.operation === migration &&
+          current.kind === "proved" &&
+          (completed ||
+            (current.proofAt !== null &&
+              (priorProof === null ||
+                Date.parse(current.proofAt) > Date.parse(priorProof))))
         ) {
           replacementReady(data);
         } else {

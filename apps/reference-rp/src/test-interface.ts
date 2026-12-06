@@ -4,7 +4,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/server";
 import { decideAuthority, lockAccount } from "./authority-scope.ts";
-import { newToken } from "./authority-token.ts";
+import { authorityLifetime, newToken } from "./authority-token.ts";
 import { issueBootstrapGrant } from "./bootstrap-grant.ts";
 import { readKey } from "./credential-store.ts";
 import {
@@ -57,6 +57,7 @@ export async function startRoutineTestLab() {
   let time = Date.parse("2027-01-30T12:00:00.000Z");
   const now = () => new Date(time);
   let witness: CoexistenceObservation | undefined;
+  let observation: object | undefined;
   try {
     const access = await labStorage(directory);
     const database = await openLabDatabase(directory);
@@ -72,6 +73,10 @@ export async function startRoutineTestLab() {
         issueFirstCode: () => issueBootstrapGrant(access, now),
         activateRoutinePolicy: () => activateRoutineLab(directory, now),
         async witnessCoexistence(input: SeparateFixture): Promise<void> {
+          const attempt = {};
+          observation = attempt;
+          witness = undefined;
+          const startedAt = now().getTime();
           const sourceId = Buffer.from(input.sourceId, "base64url");
           if (
             sourceId.length === 0 ||
@@ -139,6 +144,8 @@ export async function startRoutineTestLab() {
           const observed = await decideAuthority(access, async (client) => {
             const state = await lockAccount(client, source.account, now);
             if (state?.epoch !== routineEpoch) return undefined;
+            if (state.at.getTime() - startedAt >= authorityLifetime.challenge)
+              return undefined;
             const current = await routineKey(
               client,
               state.account,
@@ -157,10 +164,15 @@ export async function startRoutineTestLab() {
               origin,
               source: source.reference,
               target: candidate.algorithm,
-              observedAt: state.at.getTime(),
+              observedAt: startedAt,
             };
           });
-          if (observed === undefined || "kind" in observed) notObserved();
+          if (
+            observation !== attempt ||
+            observed === undefined ||
+            "kind" in observed
+          )
+            notObserved();
           witness = observed;
         },
         advance(milliseconds: number): void {
@@ -173,6 +185,7 @@ export async function startRoutineTestLab() {
           time += milliseconds;
         },
         async close(): Promise<void> {
+          observation = undefined;
           witness = undefined;
           try {
             await server.close();

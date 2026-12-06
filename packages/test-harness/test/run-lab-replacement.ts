@@ -305,27 +305,31 @@ async function exercise(scenario: "expiry" | "retirement") {
     assert.deepEqual(stillHeld.replacement, held.replacement);
 
     stage = `${scenario}:separate-authenticators`;
-    let witnessId: string | undefined;
-    await lab.witnessCoexistence({
+    const witness = {
       sourceId,
       original: original.get,
-      destination: {
-        create(options) {
-          const credential = destination.create(options);
-          witnessId = credential.id;
-          return credential;
-        },
-        get(options) {
-          assert(witnessId !== undefined);
-          return destination.get({
-            ...options,
-            allowCredentials: options.allowCredentials?.length
-              ? options.allowCredentials
-              : credentialList([witnessId]),
-          });
-        },
-      },
-    });
+      destination,
+    };
+    await lab.witnessCoexistence(witness);
+    if (scenario === "retirement") {
+      stage = `${scenario}:stale-coexistence-observation`;
+      await assert.rejects(
+        lab.witnessCoexistence({
+          ...witness,
+          destination: {
+            create: destination.create,
+            get(options) {
+              lab.advance(challengeLifetimeMs);
+              return destination.get(options);
+            },
+          },
+        }),
+        { code: "LAB_COEXISTENCE_NOT_OBSERVED" },
+      );
+      assert.deepEqual((await list(source)).replacement, held.replacement);
+      await deny(await post("/migrations/options", selection(), source));
+      await lab.witnessCoexistence(witness);
+    }
     const offer = object((await list(source)).replacement);
     assert.equal(offer.kind, "offer");
     const targets: unknown = offer.targets;
@@ -348,15 +352,22 @@ async function exercise(scenario: "expiry" | "retirement") {
       operation: string,
       kind: "open" | "pending_proof" | "proved",
       states: readonly ("active" | "pending")[],
-    ) {
+    ): Promise<Record<string, unknown>> {
       const view = await list(source);
       assertPasskeys(view, states);
-      assert.deepEqual(
-        view.replacement,
-        kind === "proved"
-          ? { kind, operation, canAct: false, canRetest: true }
-          : { kind, operation, canAct: true },
-      );
+      const result = object(view.replacement);
+      if (kind === "proved") {
+        assert.partialDeepStrictEqual(result, {
+          kind,
+          operation,
+          canAct: false,
+          canRetest: true,
+        });
+        assert(Number.isFinite(Date.parse(string(result.proofAt))));
+      } else {
+        assert.deepEqual(result, { kind, operation, canAct: true });
+      }
+      return result;
     }
 
     if (scenario === "expiry") {
@@ -481,7 +492,10 @@ async function exercise(scenario: "expiry" | "retirement") {
     assert.equal(proved.headers.getSetCookie().length, 0);
     assert.deepEqual(await json(proved), { state: "proved" });
     await assertCredentialSession(source);
-    await checkOperation(savedOperation, "proved", ["active", "active"]);
+    const before = await checkOperation(savedOperation, "proved", [
+      "active",
+      "active",
+    ]);
     const retireRequest = { operation: savedOperation, confirm: true };
     await deny(await post("/migrations/retire", retireRequest, source));
     await checkOperation(savedOperation, "proved", ["active", "active"]);
@@ -511,7 +525,13 @@ async function exercise(scenario: "expiry" | "retirement") {
         ),
         { state: "proved" },
       );
-      await checkOperation(savedOperation, "proved", ["active", "active"]);
+      const after = await checkOperation(savedOperation, "proved", [
+        "active",
+        "active",
+      ]);
+      assert(
+        Date.parse(string(after.proofAt)) > Date.parse(string(before.proofAt)),
+      );
       const afterRetest = await sessionHeaders(
         await login(destination, candidate.id),
       );

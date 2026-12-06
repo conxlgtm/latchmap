@@ -42,7 +42,7 @@ The checked lab policy permits ES256 and RS256. Both are mechanics fixtures. The
 
 ## Replace a passkey in a controlled run
 
-This flow needs the checked ordinary policy and evidence from the separate software authenticator setup. The default server cannot claim that two credentials will coexist. It does not grant replacement authority based on a device label or backup flag.
+This flow needs the checked ordinary policy and evidence from separate test authenticators. The default server cannot claim that two passkeys can coexist. A device label or backup flag does not grant replacement authority.
 
 1. Sign in with the original passkey. Select **Add a passkey** when the lab offers it.
 2. Select the permitted test algorithm and **Continue to browser**, or select **Do this later**. The lab keeps the same account and excludes credentials it already knows.
@@ -86,3 +86,5 @@ Run `pnpm test:lab:authority` for bootstrap, session and challenge checks on Pos
 Run `pnpm test:lab:webauthn` with the pinned Playwright Chromium installed. The command uses fresh disposable runs for the real-browser and software-authenticator lanes. It checks consent, separate proof, restart, sign-in, sign-out and protocol refusals. It does not test a physical device.
 
 Run `pnpm test:lab:replacement` for the signed software lane. It checks the old-only hold, consent, cancel, a discarded response, wrong-key refusal, proof expiry, retest and explicit retirement on disposable PostgreSQL. The controlled preflight verifies both paths and does not save its probe key to the relying party.
+
+Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It checks consent, separate proof and explicit retirement. It also checks that a canceled test does not look successful and that a lost reply does not hide a saved test.

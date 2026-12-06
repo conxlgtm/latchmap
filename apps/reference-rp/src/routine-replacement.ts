@@ -69,10 +69,16 @@ type ReplacementView =
       }[];
     }
   | {
-      readonly kind: Phase;
+      readonly kind: Exclude<Phase, "proved">;
       readonly operation: string;
       readonly canAct: boolean;
-      readonly canRetest?: true;
+    }
+  | {
+      readonly kind: "proved";
+      readonly operation: string;
+      readonly canAct: boolean;
+      readonly canRetest: boolean;
+      readonly proofAt: string | null;
     }
   | null;
 
@@ -154,18 +160,20 @@ export function routineReplacement(
             (operation.state === "open" ||
               (target !== undefined &&
                 allowsReplacementProof(session, source, target, "options"))));
+      const change = { operation: operation.operation_id, canAct };
+      if (operation.state !== "proved")
+        return { kind: operation.state, ...change };
       const canRetest =
-        operation.state === "proved" &&
         fresh &&
         separate &&
         source !== undefined &&
         target !== undefined &&
         allowsReplacementProof(session, source, target, "options");
       return {
-        kind: operation.state,
-        operation: operation.operation_id,
-        canAct,
-        ...(canRetest ? ({ canRetest: true } as const) : {}),
+        kind: "proved",
+        ...change,
+        canRetest,
+        proofAt: target?.provedAt?.toISOString() ?? null,
       };
     }
     if (!fresh) return { kind: "held", reason: "sign_in_again" };

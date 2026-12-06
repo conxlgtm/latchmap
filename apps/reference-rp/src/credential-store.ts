@@ -62,6 +62,7 @@ export async function recordAssertion(
      WHERE rp_id = $1 AND account_id = $2 AND credential_ref = $3 AND version = $4
        AND lifecycle = CASE WHEN $8 = 'proof' THEN 'pending' ELSE 'active' END
        AND created_at <= $7 AND (proved_at IS NULL OR proved_at <= $7)
+       AND ($8 <> 'retest' OR proved_at < $7)
        AND cose_algorithm = $9 AND backup_eligible = $10 AND signature_counter = $11 AND public_key = $12
        AND credential_id = $13 AND EXISTS (SELECT FROM latchmap_rp.accounts a
          WHERE (a.rp_id,a.account_id) = (latchmap_rp.credentials.rp_id,latchmap_rp.credentials.account_id)
