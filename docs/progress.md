@@ -6,8 +6,8 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
 | 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
-| 3 | Implemented and tested; independent review pending | Implementing assistant | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
-| 4 | | | | |
+| 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
+| 4 | In progress: versioned files, schema parity, and independent digest vectors | Implementing assistant | | |
 | 5 | | | | |
 | 6 | | | | |
 | 7 | | | | |
@@ -107,3 +107,7 @@ An independent GPT-6.2 Astra review of `033dc5b` found seven gaps. The correctio
 - The original core import, wrong fixture answer, stale lockfile, and unsupported Node probes still failed for their intended reasons.
 
 The exit reviewer held Phase 2 for three further cases: removing only the fixture assertion, loading a core result type at runtime, and importing private code through an installed workspace copy. All three now have regressions. `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm check` passed in a fresh checkout at `cd1b5ac4036350540184d156a46c648695348753`: 16 tests passed, none skipped. Removing the real assertion alone also failed a separate `pnpm test` run. The reviewer checked the corrections on that revision and cleared Phase 3.
+
+## Phase 3 review
+
+The independent reviewer cleared Phase 4 after checking the code and the [compatibility receipt](compatibility.md#phase-3-observations) at `402e5b8c8dd7f74c813729c6b971e2754df538f9`. The review requested a separate notice for the lab browser. The [component table](compatibility.md#pinned-components) now identifies the notices from the tested Chrome for Testing build.

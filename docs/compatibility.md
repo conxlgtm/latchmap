@@ -26,6 +26,7 @@ The browser probe needs the Chromium build pinned by Playwright, not a personal 
 | [PostgreSQL](https://www.postgresql.org/about/licence/) | 17.12 | PostgreSQL License. Disposable storage probe only. |
 | [pg](https://registry.npmjs.org/pg/8.23.1) and [pg types](https://registry.npmjs.org/@types%2fpg/8.23.1) | 8.23.1 | MIT. Lab client only. |
 | [Playwright and Playwright Core](https://github.com/microsoft/playwright/blob/main/LICENSE) | 1.64.1 | Apache-2.0. Pins Chromium revision 1248 for the browser lane. |
+| Chrome for Testing, lab only | 156.0.8078.4 | Separate from Playwright. The binary's `ABOUT` points to `chrome://credits` for third-party notices and `chrome://terms` for its terms. See the [versioned Chromium source license](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.4/LICENSE). No browser ships with the CLI. |
 | [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) | server 14.1.0, browser 14.0.0 | MIT. WebAuthn options, ceremonies and verification. |
 | [NID WebAuthn Emulator](https://registry.npmjs.org/nid-webauthn-emulator/0.2.18) | 0.2.18 | MIT. Software authenticator only. |
 
