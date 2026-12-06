@@ -39,11 +39,14 @@ function flow(fixture = makeReplacementFixture()) {
   };
 }
 
-function throughRegistration(fixture = makeReplacementFixture()) {
+function throughRegistration(
+  fixture = makeReplacementFixture(),
+  expiresAt = replacementAt(1_000),
+) {
   const run = flow(fixture);
   const { send, events } = run;
   send(events.offer, 1);
-  send(events.consent, 2);
+  send({ ...events.consent, expiresAt }, 2);
   send(events.created, 3);
   expect(
     send(events.registration(4), 4).effects.map((effect) => effect.kind),
@@ -267,6 +270,7 @@ test("registration matches the issued challenge, device, key, owner and time", (
     { ...verify, assurance: { ...verify.assurance, at: replacementAt(1) } },
     { ...verify, assurance: { ...verify.assurance, at: replacementAt(4) } },
     { ...verify, assurance: { ...verify.assurance, at: replacementAt(40) } },
+    { ...verify, keyIdentity: "not an opaque alias" },
   ].entries()) {
     const refused = send(payload, 10 + index);
     expect(refused).toMatchObject({ result: "declined", effects: [] });
@@ -277,34 +281,118 @@ test("registration matches the issued challenge, device, key, owner and time", (
   ).toEqual(["request-registration-storage"]);
 });
 
-test.each(["created", "registration", "storage"] as const)(
-  "expiry during %s leaves only an orphan indication",
+test.each(["created", "registration", "grant"] as const)(
+  "expiry during %s records the device copy but prevents a write",
   (point) => {
     const fixture = makeReplacementFixture();
     const { send, events } = flow(fixture);
     send(events.offer, 1);
     send(events.consent, 2);
     if (point !== "created") send(events.created, 3);
-    if (point === "storage") send(events.registration(4), 4);
+    if (point === "grant") send(events.registration(4), 4);
     const late = send(
       point === "created"
         ? events.created
         : point === "registration"
           ? events.registration(1_000)
-          : events.registrationStorage(),
+          : events.authorizationRegistration,
       1_000,
     );
     expect(late).toMatchObject({
-      result: "unknown",
-      state: { credentials: fixture.state.credentials },
-      effects: [{ kind: "reconcile-registration" }],
+      result: "applied",
+      reason: "CREATION_EXPIRED",
+      state: {
+        credentials: fixture.state.credentials,
+        attempts: [{ stage: { kind: "closed", deviceCopy: "recorded" } }],
+      },
+      effects: [],
     });
     expect(
-      send(events.registrationStorage("confirmed", "same-operation"), 1_001)
-        .state.credentials,
-    ).toEqual(fixture.state.credentials);
+      send(events.registrationStorage("confirmed", "same-operation"), 1_001),
+    ).toMatchObject({
+      result: "declined",
+      reason: "REGISTRATION_STORAGE_NOT_PENDING",
+      state: late.state,
+      effects: [],
+    });
   },
 );
+
+test.each([9, 10, 11] as const)(
+  "registration grant at %i with a cutoff of 10",
+  (grantAt) => {
+    const fixture = makeReplacementFixture();
+    const { send, events } = throughRegistration(fixture, replacementAt(10));
+    const grant = send(events.authorizationRegistration, grantAt);
+    expect(grant.state.credentials).toEqual(fixture.state.credentials);
+    if (grantAt < 10) {
+      expect(grant.effects).toMatchObject([
+        { kind: "write-registration", grant: { decidedAt: replacementAt(9) } },
+      ]);
+      const committed = send(
+        events.registrationStorage("confirmed", "unowned", 9),
+        10,
+      );
+      expect(committed).toMatchObject({
+        result: "applied",
+        effects: [{ kind: "stored-pending", committedAt: replacementAt(9) }],
+      });
+      expect(committed.state.credentials.at(-1)).toMatchObject({
+        lifecycle: "pendingProof",
+        persistedAt: replacementAt(9),
+      });
+    } else {
+      expect(grant).toMatchObject({ reason: "CREATION_EXPIRED", effects: [] });
+      expect(
+        send(
+          events.registrationStorage("confirmed", "same-operation", grantAt),
+          12,
+        ),
+      ).toMatchObject({
+        reason: "REGISTRATION_STORAGE_NOT_PENDING",
+        state: grant.state,
+        effects: [],
+      });
+    }
+  },
+);
+
+test("a receipt must match the granted operation, transaction and commit time", () => {
+  const { send, events } = throughRegistration();
+  const { op, transaction } = events.authorizationRegistration;
+  expect(
+    send({ ...events.authorizationRegistration, transaction: "wrong-tx" }, 5),
+  ).toMatchObject({ reason: "REGISTRATION_TRANSACTION_MISMATCH", effects: [] });
+  const granted = send(events.authorizationRegistration, 5);
+  expect(granted.effects).toMatchObject([
+    { kind: "write-registration", transaction },
+  ]);
+  for (const wrongTime of [4, 6, 7]) {
+    expect(
+      send(
+        events.registrationStorage("confirmed", "same-operation", wrongTime),
+        6,
+      ),
+    ).toMatchObject({
+      result: "declined",
+      reason: "REGISTRATION_RECEIPT_TIME_MISMATCH",
+      state: granted.state,
+      effects: [],
+    });
+  }
+  for (const wrongBinding of [
+    { op: "wrong-op" },
+    { transaction: "wrong-tx" },
+  ]) {
+    expect(
+      send({ ...events.registrationStorage(), ...wrongBinding }, 6),
+    ).toMatchObject({ result: "declined", state: granted.state, effects: [] });
+  }
+  expect(send(events.registrationStorage(), 6)).toMatchObject({
+    result: "applied",
+    effects: [{ kind: "stored-pending", op, committedAt: replacementAt(5) }],
+  });
+});
 
 test.each(["cancel", "defer", "supersede"] as const)(
   "%s preserves recorded device facts and blocks the old operation",
@@ -339,25 +427,64 @@ test.each(["cancel", "defer", "supersede"] as const)(
   },
 );
 
-test("only a bound late device report after cancellation leaves an orphan indication", () => {
-  const { send, events, state: initial } = flow();
+test("only a bound late device report records the copy after cancellation", () => {
+  const run = flow();
+  const { send, events, state: initial } = run;
   send(events.offer, 1);
   send(events.consent, 2);
   send(events.cancel, 3);
-  expect(send({ ...events.created, challenge: "not-issued" }, 4)).toMatchObject(
-    { result: "declined", effects: [] },
-  );
-  expect(send(events.created, 5)).toMatchObject({
-    result: "unknown",
-    effects: [{ kind: "reconcile-registration" }],
+  for (const report of [
+    { ...events.created, challenge: "not-issued" },
+    { ...events.created, subject: "different-device-subject" },
+    { ...events.created, op: "different-operation" },
+  ]) {
+    const before = run.state;
+    expect(send(report, 4)).toMatchObject({
+      result: "declined",
+      state: before,
+      effects: [],
+    });
+  }
+  for (const scope of [{ account: "wrong-account" }, { rp: "wrong-rp" }]) {
+    const before = run.state;
+    const event = replacementEvent(before, events.created, 4);
+    expect(
+      transitionReplacement(
+        before,
+        { ...event, ...scope },
+        makeReplacementFixture().context,
+      ),
+    ).toMatchObject({
+      result: "declined",
+      reason: "EVENT_OWNER_MISMATCH",
+      state: before,
+      effects: [],
+    });
+  }
+  const late = send(events.created, 1_001);
+  expect(late).toMatchObject({
+    result: "applied",
+    reason: "LATE_DEVICE_CREATION",
+    effects: [],
     state: {
       credentials: initial.credentials,
       attempts: [
         {
-          stage: { kind: "closed", cause: "cancelled", deviceCopy: "possible" },
+          stage: { kind: "closed", cause: "cancelled", deviceCopy: "recorded" },
         },
       ],
     },
+  });
+  expect(send(events.created, 1_002)).toMatchObject({
+    result: "declined",
+    reason: "DEVICE_CREATION_ALREADY_RECORDED",
+    state: late.state,
+    effects: [],
+  });
+  expect(send(events.registration(1_003), 1_003)).toMatchObject({
+    result: "declined",
+    state: late.state,
+    effects: [],
   });
 });
 
@@ -380,16 +507,42 @@ test("confirmation stores only pending proof with the current authorizer and eve
     ...fixture.fallback,
     authority: { ...fixture.fallback.authority, links },
   };
-  const { send, events, state } = throughRegistration({
+  const run = throughRegistration({
     ...fixture,
     state: {
       ...fixture.state,
       credentials: [fixture.source, authorizer, ...ancestors],
     },
   });
-  const { op, transaction } = events.registrationStorage();
-  const confirmation = replacementEvent(state, events.registrationStorage(), 5);
-  const committed = send(events.registrationStorage(), 5);
+  const { send, events } = run;
+  const { op, transaction } = events.authorizationRegistration;
+  const { keyIdentity } = events.registration(4);
+  const granted = send(events.authorizationRegistration, 5);
+  expect(granted).toMatchObject({
+    reason: "REGISTRATION_STORAGE_AUTHORIZED",
+    effects: [
+      {
+        ...replacementScope,
+        basis: "execute",
+        kind: "write-registration",
+        op,
+        subject: fixture.candidate.subject,
+        transaction,
+        grant: { decidedAt: replacementAt(5) },
+      },
+    ],
+  });
+  expect(granted.state.credentials).toEqual([
+    fixture.source,
+    authorizer,
+    ...ancestors,
+  ]);
+  const confirmation = replacementEvent(
+    run.state,
+    events.registrationStorage(),
+    6,
+  );
+  const committed = send(events.registrationStorage(), 6);
   expect(committed.effects).toEqual([
     {
       ...replacementScope,
@@ -397,6 +550,7 @@ test("confirmation stores only pending proof with the current authorizer and eve
       kind: "stored-pending",
       op,
       subject: fixture.candidate.subject,
+      committedAt: replacementAt(5),
     },
   ]);
   expect(committed.state.attempts[0]?.stage.kind).toBe("pending-proof");
@@ -408,7 +562,7 @@ test("confirmation stores only pending proof with the current authorizer and eve
     persistedAt: replacementAt(5),
     usable: "unknown",
     contexts: null,
-    enrollment: { op, transaction },
+    enrollment: { op, transaction, keyIdentity },
     authority: {
       ...replacementScope,
       subject: fixture.candidate.subject,
@@ -427,12 +581,12 @@ test("confirmation stores only pending proof with the current authorizer and eve
   expect(
     transitionReplacement(committed.state, confirmation, fixture.context),
   ).toMatchObject({ result: "duplicate", state: committed.state, effects: [] });
-  expect(send(events.registrationStorage(), 6)).toMatchObject({
+  expect(send(events.registrationStorage(), 7)).toMatchObject({
     result: "declined",
     state: committed.state,
     effects: [],
   });
-  expect(send(events.cancel, 7)).toMatchObject({
+  expect(send(events.cancel, 8)).toMatchObject({
     result: "applied",
     effects: [],
     state: {
@@ -454,8 +608,9 @@ test.each([
   (status, ownership) => {
     const fixture = makeReplacementFixture();
     const { events, send } = throughRegistration(fixture);
+    send(events.authorizationRegistration, 5);
     expect(
-      send(events.registrationStorage(status, ownership), 5),
+      send(events.registrationStorage(status, ownership), 6),
     ).toMatchObject({
       effects: [],
       state: {
@@ -473,45 +628,134 @@ test.each([
 test("a transaction token cannot be reused by a fresh creation attempt", () => {
   const fixture = makeReplacementFixture();
   const { send, events } = throughRegistration(fixture);
-  send(events.registrationStorage("failed"), 5);
+  send(events.authorizationRegistration, 5);
+  send(events.registrationStorage("failed"), 6);
   const next = replacementEvents(fixture, "another-operation");
-  send(next.offer, 6);
-  send(next.consent, 7);
-  send(next.created, 8);
-  const registration = next.registration(9);
+  send(next.offer, 7);
+  send(next.consent, 8);
+  send(next.created, 9);
+  const registration = next.registration(10);
   expect(
     send(
       {
         ...registration,
         transaction: events.registrationStorage().transaction,
       },
-      9,
+      10,
     ),
   ).toMatchObject({
     result: "declined",
     effects: [],
     state: { credentials: fixture.state.credentials },
   });
-  expect(send(next.registration(10), 10).effects).toMatchObject([
+  expect(send(next.registration(11), 11).effects).toMatchObject([
     { kind: "request-registration-storage" },
   ]);
 });
 
-test("cancelling an in-flight registration requests reconciliation without accepting late storage", () => {
+test("a verified registration does not authorize storage before or after cancellation", () => {
   const fixture = makeReplacementFixture();
   const { send, events } = throughRegistration(fixture);
-  expect(send(events.cancel, 5)).toMatchObject({
-    result: "applied",
-    effects: [{ kind: "reconcile-registration" }],
-  });
-  expect(
-    send(events.registrationStorage("confirmed", "same-operation"), 6),
-  ).toMatchObject({
+  expect(send(events.registrationStorage(), 5)).toMatchObject({
     result: "declined",
+    reason: "REGISTRATION_STORAGE_NOT_PENDING",
     effects: [],
-    state: { credentials: fixture.state.credentials },
   });
+  const cancelled = send(events.cancel, 6);
+  expect(cancelled).toMatchObject({
+    result: "applied",
+    effects: [],
+    state: {
+      credentials: fixture.state.credentials,
+      attempts: [{ stage: { kind: "closed", cause: "cancelled" } }],
+    },
+  });
+  for (const payload of [
+    events.authorizationRegistration,
+    events.registrationStorage("confirmed", "same-operation"),
+  ]) {
+    expect(send(payload, 7)).toMatchObject({
+      result: "declined",
+      effects: [],
+      state: cancelled.state,
+    });
+  }
 });
+
+test.each([
+  ["cancel", "cancelled"],
+  ["defer", "deferred"],
+  ["supersede", "superseded"],
+] as const)(
+  "%s stops control but preserves an earlier commit",
+  (stop, cause) => {
+    const fixture = makeReplacementFixture();
+    const { send, events } = throughRegistration(fixture);
+    const { op, transaction } = events.authorizationRegistration;
+    send(events.authorizationRegistration, 5);
+    const stopped = send(events[stop], 6);
+    expect(stopped).toMatchObject({
+      result: "applied",
+      effects: [{ kind: "reconcile-registration", op, transaction }],
+      state: { credentials: fixture.state.credentials },
+    });
+    expect(send(events.cancel, 7)).toMatchObject({
+      result: "declined",
+      state: stopped.state,
+      effects: [],
+    });
+    expect(send(events.authorizationRegistration, 8)).toMatchObject({
+      result: "declined",
+      state: stopped.state,
+      effects: [],
+    });
+    const pending = send(events.registrationStorage("unknown"), 9);
+    expect(pending).toMatchObject({
+      result: "unknown",
+      effects: [],
+      state: {
+        attempts: [
+          { stage: { kind: "registration-unresolved", stopped: cause } },
+        ],
+      },
+    });
+    const receipt = events.registrationStorage("confirmed", "same-operation");
+    const confirmed = send(receipt, 1_001);
+    expect(confirmed).toMatchObject({
+      result: "applied",
+      reason: "REGISTRATION_STORED_PENDING",
+      effects: [{ kind: "stored-pending", op, committedAt: replacementAt(5) }],
+      state: {
+        attempts: [
+          { stage: { kind: "closed", cause, deviceCopy: "recorded" } },
+        ],
+      },
+    });
+    expect(confirmed.state.credentials.at(-1)).toMatchObject({
+      lifecycle: "pendingProof",
+      persistedAt: replacementAt(5),
+      usable: "unknown",
+      enrollment: {
+        op,
+        transaction,
+        keyIdentity: events.registration(4).keyIdentity,
+      },
+    });
+    expect(send(receipt, 1_002)).toMatchObject({
+      result: "declined",
+      state: confirmed.state,
+      effects: [],
+    });
+    const resumed = send(events.issueProof(), 1_003);
+    expect(resumed).toMatchObject({
+      result: "applied",
+      effects: [
+        { kind: "request-proof", op, challenge: events.issueProof().challenge },
+      ],
+    });
+    expect(resumed.state.credentials).toEqual(confirmed.state.credentials);
+  },
+);
 
 test.each([
   ["unknown", "unowned"],
@@ -521,38 +765,74 @@ test.each([
   (status, ownership) => {
     const fixture = makeReplacementFixture();
     const { events, send } = throughRegistration(fixture);
+    const { op, transaction } = events.authorizationRegistration;
+    send(events.authorizationRegistration, 5);
     expect(
-      send(events.registrationStorage(status, ownership), 5),
+      send(events.registrationStorage(status, ownership), 6),
     ).toMatchObject({
       result: "unknown",
-      effects: [{ kind: "reconcile-registration" }],
+      effects: [{ kind: "reconcile-registration", op, transaction }],
       state: {
         credentials: fixture.state.credentials,
         attempts: [{ stage: { kind: "registration-unresolved" } }],
       },
     });
+    expect(send(events.authorizationRegistration, 7)).toMatchObject({
+      result: "declined",
+      reason: "REGISTRATION_NOT_READY_TO_WRITE",
+      effects: [],
+    });
     const retry = events.registrationStorage("confirmed", "same-operation");
     expect(
-      send({ ...retry, transaction: "other-transaction" }, 6),
+      send({ ...retry, transaction: "other-transaction" }, 7),
     ).toMatchObject({ result: "declined", effects: [] });
-    expect(send(events.registrationStorage(), 7)).toMatchObject({
+    expect(send(events.registrationStorage(), 8)).toMatchObject({
       result: "unknown",
+      effects: [],
       state: { credentials: fixture.state.credentials },
     });
-    expect(send(retry, 8)).toMatchObject({
+    expect(send(retry, 9)).toMatchObject({
       result: "applied",
-      effects: [{ kind: "stored-pending" }],
+      effects: [{ kind: "stored-pending", committedAt: replacementAt(5) }],
     });
-    expect(send(retry, 9)).toMatchObject({ result: "declined", effects: [] });
+    expect(send(retry, 10)).toMatchObject({ result: "declined", effects: [] });
   },
 );
 
 test("reconciliation preserves an exact durable row and never rewrites a distinct row", () => {
   const fixture = makeReplacementFixture();
-  const { events, send } = throughRegistration(fixture);
-  const unknown = send(events.registrationStorage("unknown"), 5);
+  const { source, fallback, state: initial } = fixture;
+  const ancestor = {
+    ...replacementScope,
+    subject: "ancestor",
+    key: fallback.key,
+    at: replacementAt(-100),
+  };
+  const authorizer = {
+    ...fallback,
+    authority: { ...fallback.authority, links: [ancestor] },
+  };
+  const ancestorRow = {
+    ...fallback,
+    subject: ancestor.subject,
+    authority: { ...fallback.authority, subject: ancestor.subject },
+    assurance: replacementAssurance(ancestor.subject, 0),
+  };
+  const { events, send } = throughRegistration({
+    ...fixture,
+    state: { ...initial, credentials: [source, authorizer, ancestorRow] },
+  });
+  send(events.authorizationRegistration, 5);
+  const unknown = send(events.registrationStorage("unknown"), 6);
   const retry = events.registrationStorage("confirmed", "same-operation");
   const owner = { ...replacementScope, subject: fixture.candidate.subject };
+  const enrollment = {
+    op: retry.op,
+    transaction: retry.transaction,
+    keyIdentity: events.registration(4).keyIdentity,
+  };
+  const { rp, account, subject, key } = fixture.fallback;
+  const link = { rp, account, subject, key, at: replacementAt(5) };
   const pending: ReplacementCredential = {
     ...owner,
     key: fixture.candidate.key,
@@ -560,25 +840,62 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
     contexts: null,
     usable: "unknown",
     lifecycle: "pendingProof",
-    persistedAt: replacementAt(4),
+    persistedAt: replacementAt(5),
     assurance: replacementAssurance(owner.subject, 4),
-    enrollment: { op: retry.op, transaction: retry.transaction },
-    authority: { ...owner, complete: true, links: [] },
-  };
-  const distinct = {
-    ...pending,
-    enrollment: { op: retry.op, transaction: "other-transaction" },
+    enrollment,
+    authority: { ...owner, complete: true, links: [link, ancestor] },
   };
   const active: ReplacementCredential = {
     ...pending,
     lifecycle: "active",
+    assurance: replacementAssurance(owner.subject, 6),
     usable: "yes",
     contexts: fixture.state.requiredContexts,
   };
-  for (const [row, intended] of [
-    [pending, "pending-proof"],
-    [distinct, "registration-unresolved"],
-    [active, "registration-unresolved"],
+  const conflicts: ReplacementCredential[] = [
+    { ...pending, account: "other-account" },
+    { ...pending, rp: "other-rp" },
+    { ...pending, subject: "other-subject" },
+    { ...pending, key: replacementKeys.source },
+    { ...pending, device: null },
+    {
+      ...pending,
+      device: { ...fixture.candidate.device, failureDomain: "other-device" },
+    },
+    { ...pending, persistedAt: replacementAt(4) },
+    {
+      ...pending,
+      enrollment: { ...enrollment, transaction: "other-transaction" },
+    },
+    { ...pending, enrollment: { ...enrollment, op: "other-operation" } },
+    {
+      ...pending,
+      enrollment: { ...enrollment, keyIdentity: "other-identity" },
+    },
+    { ...pending, authority: { ...pending.authority, links: [link] } },
+    { ...pending, authority: { ...pending.authority, complete: false } },
+    {
+      ...pending,
+      authority: {
+        ...pending.authority,
+        links: [{ ...link, at: replacementAt(4) }, ancestor],
+      },
+    },
+    {
+      ...pending,
+      authority: {
+        ...pending.authority,
+        links: [link, { ...ancestor, subject: "other-ancestor" }],
+      },
+    },
+  ];
+  for (const [row, reason, kind] of [
+    [pending, "REGISTRATION_ALREADY_RECORDED", "pending-proof"],
+    [active, "REGISTRATION_ALREADY_RECORDED", "closed"],
+    ...conflicts.map(
+      (row) =>
+        [row, "REGISTRATION_ROW_CONFLICT", "registration-unresolved"] as const,
+    ),
   ] as const) {
     const state = {
       ...unknown.state,
@@ -586,25 +903,60 @@ test("reconciliation preserves an exact durable row and never rewrites a distinc
     };
     const result = transitionReplacement(
       state,
-      replacementEvent(state, retry, 6),
+      replacementEvent(state, retry, 7),
       fixture.context,
     );
-    expect(result.state.credentials.at(-1)).toBe(row);
-    expect(result.state.attempts[0]?.stage.kind).toBe(intended);
-    expect(
-      result.effects.some(
-        ({ kind }) => kind === "stored-pending" || kind === "activated",
-      ),
-    ).toBe(false);
+    expect(result.state.credentials).toBe(state.credentials);
+    expect(result).toMatchObject({
+      result: reason === "REGISTRATION_ROW_CONFLICT" ? "unknown" : "applied",
+      reason,
+      effects: [],
+      state: { attempts: [{ stage: { kind } }] },
+    });
+  }
+  const loss = send(
+    { kind: "record-loss", op: retry.op, subject: owner.subject, usable: "no" },
+    8,
+  );
+  const newerAssertion = {
+    ...active,
+    assurance: replacementAssurance(owner.subject, 9),
+  };
+  const newerLoss = {
+    ...active,
+    usable: "unknown",
+    lossAt: replacementAt(9),
+  } as const;
+  for (const [imported, expected] of [
+    [pending, { ...pending, usable: "no", lossAt: replacementAt(8) }],
+    [active, { ...active, usable: "no", lossAt: replacementAt(8) }],
+    [newerAssertion, newerAssertion],
+    [newerLoss, newerLoss],
+  ] as const) {
+    const state = {
+      ...loss.state,
+      credentials: [...loss.state.credentials, imported],
+    };
+    const resolved = transitionReplacement(
+      state,
+      replacementEvent(state, retry, 10),
+      fixture.context,
+    );
+    expect(resolved).toMatchObject({
+      result: "applied",
+      reason: "REGISTRATION_ALREADY_RECORDED",
+      effects: [],
+    });
+    expect(resolved.state.credentials.at(-1)).toEqual(expected);
   }
 });
 
 test.each([
   ["consent", "freeze"],
   ["verification", "freeze"],
-  ["storage", "freeze"],
+  ["grant", "freeze"],
   ["verification", "ordinary"],
-  ["storage", "ordinary"],
+  ["grant", "ordinary"],
 ] as const)(
   "the policy epoch at %s must permit creation (%s)",
   (step, mode) => {
@@ -628,23 +980,110 @@ test.each([
       expect(send(events.consent, 2).result).toBe("applied");
       expect(send(events.created, 3).result).toBe("applied");
     }
-    if (step === "storage")
+    if (step === "grant")
       expect(send(events.registration(4), 4).result).toBe("applied");
     const after = send(
       step === "consent"
         ? events.consent
         : step === "verification"
           ? events.registration(10)
-          : events.registrationStorage(),
+          : events.authorizationRegistration,
       10,
     );
-    expect(after.state.credentials).toEqual(fixture.state.credentials);
-    expect(after.effects.map(({ kind }) => kind)).toEqual(
-      step === "storage" ? ["reconcile-registration"] : [],
-    );
+    expect(after).toMatchObject({
+      result: "declined",
+      state: { credentials: fixture.state.credentials },
+      effects: [],
+    });
     if (mode === "ordinary") expect(after.reason).toBe("STALE_BINDING");
   },
 );
+
+test("a confirmed earlier registration keeps its original facts after a policy freeze", () => {
+  const fixture = makeReplacementFixture({
+    policyRevision: {
+      id: "next-policy",
+      effective: replacementAt(10),
+      mode: "freeze",
+      register: [],
+      authenticate: [-7, -257],
+      deprecatedForRegistration: [-7],
+      distrust: [],
+      eligibleCohorts: ["pilot"],
+      restrictions: [],
+      retirement: "after-proof",
+    },
+  });
+  const { send, events } = throughRegistration(fixture, replacementAt(10));
+  expect(send(events.authorizationRegistration, 5).effects).toMatchObject([
+    { kind: "write-registration", grant: { decidedAt: replacementAt(5) } },
+  ]);
+  send(events.cancel, 6);
+  const committed = send(events.registrationStorage(), 11);
+  expect(committed).toMatchObject({
+    result: "applied",
+    effects: [{ kind: "stored-pending", committedAt: replacementAt(5) }],
+    state: { attempts: [{ stage: { kind: "closed", cause: "cancelled" } }] },
+  });
+  expect(committed.state.credentials.at(-1)).toMatchObject({
+    lifecycle: "pendingProof",
+    persistedAt: replacementAt(5),
+    usable: "unknown",
+    authority: {
+      links: [{ subject: fixture.authorizer, at: replacementAt(5) }],
+    },
+  });
+  const proof = send(events.issueProof(), 12);
+  expect(proof).toMatchObject({
+    result: "applied",
+    effects: [
+      { kind: "request-proof", challenge: events.issueProof().challenge },
+    ],
+    state: {
+      attempts: [
+        {
+          stage: {
+            kind: "proof-issued",
+            ceremony: { binding: { revision: "next-policy" } },
+          },
+        },
+      ],
+    },
+  });
+  expect(proof.state.credentials).toEqual(committed.state.credentials);
+});
+
+test("the conditional grant refuses a key identity stored for another enrollment", () => {
+  const fixture = makeReplacementFixture();
+  const { state, events } = throughRegistration(fixture);
+  const collided = {
+    ...state,
+    credentials: [
+      ...state.credentials,
+      {
+        ...fixture.source,
+        subject: "another-enrollment",
+        enrollment: {
+          op: "another-op",
+          transaction: "another-tx",
+          keyIdentity: events.registration(4).keyIdentity,
+        },
+      },
+    ],
+  };
+  expect(
+    transitionReplacement(
+      collided,
+      replacementEvent(collided, events.authorizationRegistration, 5),
+      fixture.context,
+    ),
+  ).toMatchObject({
+    result: "declined",
+    reason: "REGISTRATION_ROW_CONFLICT",
+    state: collided,
+    effects: [],
+  });
+});
 
 test.each(["source", "independent"] as const)(
   "source loss before commit uses the current %s authorizer",
@@ -660,17 +1099,23 @@ test.each(["source", "independent"] as const)(
       (row) => row.subject === fixture.source.subject,
     );
     expect(lost).toMatchObject({ lifecycle: "active", usable: "no" });
-    const confirmed = send(events.registrationStorage(), 6);
+    const grant = send(events.authorizationRegistration, 6);
     if (authority === "source") {
-      expect(confirmed).toMatchObject({
-        result: "unknown",
-        effects: [{ kind: "reconcile-registration" }],
-        state: { credentials: loss.state.credentials },
+      expect(grant).toMatchObject({
+        result: "declined",
+        reason: "ENROLLMENT_AUTHORITY_NOT_USABLE",
+        effects: [],
+        state: loss.state,
       });
     } else {
+      expect(grant.effects).toMatchObject([{ kind: "write-registration" }]);
+      const confirmed = send(
+        events.registrationStorage("confirmed", "unowned", 6),
+        7,
+      );
       expect(confirmed).toMatchObject({
         result: "applied",
-        effects: [{ kind: "stored-pending" }],
+        effects: [{ kind: "stored-pending", committedAt: replacementAt(6) }],
       });
       expect(
         confirmed.state.credentials.find(
@@ -678,5 +1123,55 @@ test.each(["source", "independent"] as const)(
         ),
       ).toBe(lost);
     }
+  },
+);
+
+test.each([
+  ["before-grant", "no", 5, 6],
+  ["after-grant", "unknown", 6, 5],
+] as const)(
+  "candidate loss %s remains %s when storage is confirmed",
+  (when, usable, lossAt, grantAt) => {
+    const fixture = makeReplacementFixture();
+    const { send, events } = throughRegistration(fixture);
+    const { op } = events.authorizationRegistration;
+    const loss = {
+      kind: "record-loss",
+      subject: fixture.candidate.subject,
+      usable,
+    } as const;
+    if (when === "after-grant") send(events.authorizationRegistration, grantAt);
+    for (const report of [loss, { ...loss, op: "wrong-op" }]) {
+      expect(send(report, lossAt)).toMatchObject({
+        result: "declined",
+        effects: [],
+      });
+    }
+    expect(send({ ...loss, op }, lossAt)).toMatchObject({
+      result: "applied",
+      effects: [{ kind: "loss-recorded", subject: fixture.candidate.subject }],
+      state: { credentials: fixture.state.credentials },
+    });
+    if (when === "before-grant")
+      send(events.authorizationRegistration, grantAt);
+    const confirmed = send(
+      events.registrationStorage("confirmed", "unowned", grantAt),
+      7,
+    );
+    expect(confirmed.effects).toMatchObject([
+      { kind: "stored-pending", committedAt: replacementAt(grantAt) },
+    ]);
+    expect(confirmed.state.credentials.at(-1)).toMatchObject({
+      lifecycle: "pendingProof",
+      persistedAt: replacementAt(grantAt),
+      usable,
+      lossAt: replacementAt(lossAt),
+      contexts: null,
+    });
+    expect(send(events.proofStorage("confirmed", "", 7), 8)).toMatchObject({
+      result: "declined",
+      state: confirmed.state,
+      effects: [],
+    });
   },
 );

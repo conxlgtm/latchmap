@@ -17,6 +17,7 @@ import type {
   ReplacementCredential,
   ReplacementEvent,
   ReplacementState,
+  StorageReceipt,
 } from "@latchmap/core/replacement-types";
 import { policyDigests } from "../../adapters/src/contracts/policy.ts";
 import { compilePolicy } from "../src/compile.ts";
@@ -278,6 +279,15 @@ export function replacementEvent(
   return { rp, account, id, at: replacementAt(ms), version, ...payload };
 }
 
+function receipt(
+  outcome: StorageReceipt["outcome"],
+  committedMs: number,
+): StorageReceipt {
+  return outcome === "confirmed"
+    ? { outcome, committedAt: replacementAt(committedMs) }
+    : { outcome };
+}
+
 export function replacementEvents(
   fixture: ReplacementFixture,
   op = "replacement-1",
@@ -287,6 +297,7 @@ export function replacementEvents(
   const registration = `${op}-registration`;
   const proof = `${op}-proof`;
   const proofWrite = `${op}-proof-write`;
+  const keyIdentity = `${op}-key`;
   return {
     offer: { kind: "offer", op, source: source.subject, authorizer, candidate },
     consent: {
@@ -310,30 +321,37 @@ export function replacementEvents(
         device: candidate.device,
         assurance: replacementAssurance(candidate.subject, ms),
         transaction: registration,
+        keyIdentity,
       }) as const,
+    authorizationRegistration: {
+      kind: "authorize-registration-storage",
+      op,
+      transaction: registration,
+    },
     registrationStorage: (
-      outcome: Extract<
-        CreationEvent,
-        { kind: "registration-storage" }
-      >["outcome"] = "confirmed",
+      outcome: StorageReceipt["outcome"] = "confirmed",
       ownership: Extract<
         CreationEvent,
         { kind: "registration-storage" }
       >["ownership"] = "unowned",
+      committedMs = 5,
     ) =>
       ({
         kind: "registration-storage",
         op,
         transaction: registration,
-        outcome,
         ownership,
+        ...receipt(outcome, committedMs),
       }) as const,
-    issueProof: (suffix = "") =>
+    issueProof: (suffix = "", proofAuthorizer?: string) =>
       ({
         kind: "issue-proof",
         op,
         challenge: proof + suffix,
         expiresAt: replacementAt(2_000),
+        ...(proofAuthorizer === undefined
+          ? {}
+          : { authorizer: proofAuthorizer }),
       }) as const,
     verifyProof: (ms: number, suffix = "") =>
       ({
@@ -344,34 +362,44 @@ export function replacementEvents(
         device: candidate.device,
         assurance: replacementAssurance(candidate.subject, ms),
         transaction: proofWrite + suffix,
+        keyIdentity,
+      }) as const,
+    authorizeProof: (suffix = "") =>
+      ({
+        kind: "authorize-proof-storage",
+        op,
+        transaction: proofWrite + suffix,
       }) as const,
     proofStorage: (
-      outcome: Extract<
-        CompletionEvent,
-        { kind: "proof-storage" }
-      >["outcome"] = "confirmed",
+      outcome: StorageReceipt["outcome"] = "confirmed",
       suffix = "",
+      committedMs = 8,
     ) =>
       ({
         kind: "proof-storage",
         op,
         transaction: proofWrite + suffix,
-        outcome,
+        ...receipt(outcome, committedMs),
       }) as const,
-    retire: (
-      outcome: Extract<
-        CompletionEvent,
-        { kind: "retire" }
-      >["outcome"] = "confirmed",
-    ) =>
+    retire: (suffix = "") =>
       ({
         kind: "retire",
         op,
         authorizer,
         source: source.subject,
-        transaction: `${op}-retire`,
+        transaction: `${op}-retire${suffix}`,
         consented: true,
-        outcome,
+      }) as const,
+    retirementStorage: (
+      outcome: StorageReceipt["outcome"] = "confirmed",
+      suffix = "",
+      committedMs = 10,
+    ) =>
+      ({
+        kind: "retirement-storage",
+        op,
+        transaction: `${op}-retire${suffix}`,
+        ...receipt(outcome, committedMs),
       }) as const,
     cancel: { kind: "cancel", op },
     defer: { kind: "defer", op },

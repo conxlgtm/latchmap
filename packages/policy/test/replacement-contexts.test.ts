@@ -119,6 +119,34 @@ test("verified authority does not substitute for required registration options o
   }
 });
 
+test("does not offer creation for a device tuple the configured proof verifier cannot assess", () => {
+  const fixture = makeReplacementFixture();
+  const { state, context } = fixture;
+  const { offer } = replacementEvents(fixture);
+  const { candidate } = offer;
+  const { device } = candidate;
+  for (const scope of [
+    { ...device.scope, verifierBuild: "unapproved-build" },
+    { ...device.scope, provider: null },
+  ]) {
+    const request = {
+      ...offer,
+      candidate: { ...candidate, device: { ...device, scope } },
+    };
+    const result = transitionReplacement(
+      state,
+      replacementEvent(state, request, 1),
+      context,
+    );
+    expect(result).toMatchObject({
+      result: "declined",
+      reason: "CREATION_CONTINUITY_UNCONFIRMED",
+      effects: [],
+      state,
+    });
+  }
+});
+
 test("a consent replay or another account with the same event ID cannot reopen the prompt", () => {
   const { state, context, ...fixture } = makeReplacementFixture();
   const forms = replacementEvents({ state, context, ...fixture });

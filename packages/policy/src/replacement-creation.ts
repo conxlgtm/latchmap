@@ -6,6 +6,7 @@ import type {
   Effect,
   ReplacementAttempt,
   ReplacementContext,
+  ReplacementCredential,
   ReplacementEvent,
   ReplacementState,
 } from "@latchmap/core/replacement-types";
@@ -13,10 +14,13 @@ import {
   canOpenCreation,
   decline,
   findCredential,
+  grantMatchesReceipt,
   inCeremony,
+  mayBeRetired,
   outcome,
   registrationDecision,
   sameDevice,
+  sameEnrollment,
   sameKey,
   sameSubject,
   updateAttempt,
@@ -46,6 +50,7 @@ function close(
     stage.kind === "create-issued" ||
     stage.kind === "device-created" ||
     stage.kind === "registration-verified" ||
+    stage.kind === "registration-writing" ||
     stage.kind === "registration-unresolved"
       ? stage.ceremony
       : undefined;
@@ -57,11 +62,12 @@ function close(
   });
 }
 
-function reconcile(attempt: ReplacementAttempt): Effect {
+function reconcile(attempt: ReplacementAttempt, transaction: string): Effect {
   return {
     kind: "reconcile-registration",
     op: attempt.id,
     subject: attempt.candidate.subject,
+    transaction,
   };
 }
 
@@ -85,6 +91,7 @@ function checkOpen(
   if (
     !sourceRow ||
     sourceRow.lifecycle !== "active" ||
+    mayBeRetired(state, source) ||
     sourceRow.persistedAt === null ||
     !(policyInstant(sourceRow.persistedAt) <= policyInstant(at)) ||
     sourceRow.key?.alg == null ||
@@ -99,96 +106,51 @@ function checkOpen(
   return { binding: decision.binding };
 }
 
-function confirmRegistration(
+function authorizeRegistration(
   state: ReplacementState,
-  event: Extract<Event, { kind: "registration-storage" }>,
+  event: Extract<Event, { kind: "authorize-registration-storage" }>,
   context: ReplacementContext,
   attempt: ReplacementAttempt,
 ): DraftTransition {
   const { stage, candidate } = attempt;
-  if (
-    stage.kind !== "registration-verified" &&
-    stage.kind !== "registration-unresolved"
-  )
-    return decline(state, "REGISTRATION_STORAGE_NOT_PENDING");
+  if (stage.kind !== "registration-verified")
+    return decline(state, "REGISTRATION_NOT_READY_TO_WRITE");
   if (event.transaction !== stage.transaction)
     return decline(state, "REGISTRATION_TRANSACTION_MISMATCH");
-  if (event.outcome === "failed" || event.ownership === "other-owner") {
+  if (!inCeremony(stage.ceremony, event.at))
     return outcome(
       close(state, attempt, "failed", "recorded"),
-      event.outcome === "failed"
-        ? "REGISTRATION_STORAGE_FAILED"
-        : "REGISTRATION_OWNERSHIP_UNSAFE",
+      "CREATION_EXPIRED",
     );
-  }
-  const unresolved = (reason: string) =>
-    outcome(
-      withStage(state, attempt, { ...stage, kind: "registration-unresolved" }),
-      reason,
-      [reconcile(attempt)],
-      "unknown",
-    );
+  const { registration } = stage;
   if (
-    event.outcome === "unknown" ||
-    event.ownership === "unknown" ||
-    (stage.kind === "registration-unresolved" &&
-      event.ownership !== "same-operation")
+    findCredential(state, candidate.subject) ||
+    state.credentials.some(
+      (row) => row.enrollment?.keyIdentity === registration.keyIdentity,
+    )
   )
-    return unresolved("REGISTRATION_STORAGE_UNRESOLVED");
-  if (!inCeremony(stage.ceremony, event.at))
-    return unresolved("CREATION_EXPIRED");
+    return decline(state, "REGISTRATION_ROW_CONFLICT");
   const authorizer = findCredential(state, attempt.authorizer);
-  if (!authorizer) return unresolved("ENROLLMENT_AUTHORITY_NOT_USABLE");
+  if (!authorizer) return decline(state, "ENROLLMENT_AUTHORITY_NOT_USABLE");
   const decision = registrationDecision(
     state,
     context,
     attempt,
     event.at,
-    stage.registration.assurance,
+    registration.assurance,
     stage.ceremony.binding,
   );
-  if (decision.verdict !== "allow") return unresolved(decision.reason);
-  const existing = findCredential(state, candidate.subject);
-  if (existing) {
-    if (
-      event.ownership !== "same-operation" ||
-      existing.enrollment?.op !== attempt.id ||
-      existing.enrollment.transaction !== event.transaction ||
-      !sameKey(candidate.key, existing.key) ||
-      existing.persistedAt === null ||
-      !inCeremony(stage.ceremony, existing.persistedAt) ||
-      !(
-        policyInstant(stage.registration.createdAt) <=
-          policyInstant(existing.persistedAt) &&
-        policyInstant(existing.persistedAt) <= policyInstant(event.at)
-      )
-    )
-      return unresolved("REGISTRATION_ROW_CONFLICT");
-    return outcome(
-      existing.lifecycle === "pendingProof"
-        ? withStage(state, attempt, { kind: "pending-proof" })
-        : state,
-      "REGISTRATION_ALREADY_RECORDED",
-    );
-  }
-
-  const owner = {
-    rp: candidate.rp,
-    account: candidate.account,
-    subject: candidate.subject,
-  };
-  const stored = updateCredential(state, {
-    ...owner,
-    key: stage.registration.key,
-    device: candidate.device,
-    lifecycle: "pendingProof",
-    persistedAt: event.at,
-    usable: "unknown",
-    contexts: null,
-    enrollment: { op: attempt.id, transaction: event.transaction },
-    assurance: stage.registration.assurance,
+  if (decision.verdict !== "allow" || decision.binding === null)
+    return decline(state, decision.reason);
+  const grant = { decidedAt: event.at, binding: decision.binding };
+  const enrollment = {
+    op: attempt.id,
+    transaction: stage.transaction,
+    keyIdentity: registration.keyIdentity,
     authority: {
-      ...owner,
+      rp: candidate.rp,
+      account: candidate.account,
+      subject: candidate.subject,
       complete: authorizer.authority.complete,
       links: [
         {
@@ -196,17 +158,148 @@ function confirmRegistration(
           account: authorizer.account,
           subject: authorizer.subject,
           key: authorizer.key,
-          at: event.at,
+          at: grant.decidedAt,
         },
         ...authorizer.authority.links,
       ],
     },
-  });
+  };
   return outcome(
-    withStage(stored, attempt, { kind: "pending-proof" }),
-    "REGISTRATION_STORED_PENDING",
-    [{ kind: "stored-pending", op: attempt.id, subject: candidate.subject }],
+    updateAttempt(state, {
+      ...attempt,
+      enrollment,
+      stage: { ...stage, kind: "registration-writing", grant },
+    }),
+    "REGISTRATION_STORAGE_AUTHORIZED",
+    [
+      {
+        kind: "write-registration",
+        op: event.op,
+        subject: candidate.subject,
+        transaction: event.transaction,
+        grant,
+      },
+    ],
   );
+}
+
+function applyEarlierDeviceLoss(
+  state: ReplacementState,
+  row: ReplacementCredential,
+  loss: ReplacementAttempt["deviceLoss"],
+  committed: number,
+): ReplacementState {
+  if (!loss) return state;
+  const observed = policyInstant(loss.at);
+  if (row.lossAt !== undefined && policyInstant(row.lossAt) >= observed)
+    return state;
+  if (
+    row.lifecycle === "active" &&
+    row.usable === "yes" &&
+    row.assurance.at !== null &&
+    policyInstant(row.assurance.at) > Math.max(committed, observed)
+  )
+    return state;
+  return updateCredential(state, {
+    ...row,
+    usable: loss.usable,
+    lossAt: loss.at,
+  });
+}
+
+function confirmRegistration(
+  state: ReplacementState,
+  event: Extract<Event, { kind: "registration-storage" }>,
+  attempt: ReplacementAttempt,
+): DraftTransition {
+  const { stage, candidate, enrollment, deviceLoss } = attempt;
+  if (
+    (stage.kind !== "registration-writing" &&
+      stage.kind !== "registration-unresolved") ||
+    !enrollment
+  )
+    return decline(state, "REGISTRATION_STORAGE_NOT_PENDING");
+  if (event.transaction !== stage.transaction)
+    return decline(state, "REGISTRATION_TRANSACTION_MISMATCH");
+  if (!grantMatchesReceipt(stage.grant, event))
+    return decline(state, "REGISTRATION_RECEIPT_TIME_MISMATCH");
+  if (event.outcome === "failed" || event.ownership === "other-owner") {
+    return outcome(
+      close(state, attempt, stage.stopped ?? "failed", "recorded"),
+      event.outcome === "failed"
+        ? "REGISTRATION_STORAGE_FAILED"
+        : "REGISTRATION_OWNERSHIP_UNSAFE",
+    );
+  }
+  const unresolved = (reason: string) =>
+    outcome(
+      stage.kind === "registration-unresolved"
+        ? state
+        : withStage(state, attempt, {
+            ...stage,
+            kind: "registration-unresolved",
+          }),
+      reason,
+      stage.kind === "registration-writing" && !stage.stopped
+        ? [reconcile(attempt, stage.transaction)]
+        : [],
+      "unknown",
+    );
+  if (
+    event.outcome !== "confirmed" ||
+    event.ownership === "unknown" ||
+    (stage.kind === "registration-unresolved" &&
+      event.ownership !== "same-operation")
+  )
+    return unresolved("REGISTRATION_STORAGE_UNRESOLVED");
+  const { committedAt } = event;
+  const committed = policyInstant(committedAt);
+  const existing =
+    findCredential(state, candidate.subject) ??
+    state.credentials.find(
+      (row) =>
+        row.enrollment?.keyIdentity === enrollment.keyIdentity ||
+        (row.enrollment?.op === enrollment.op &&
+          row.enrollment.transaction === enrollment.transaction),
+    );
+  if (
+    existing &&
+    (!sameSubject(candidate, existing) ||
+      event.ownership !== "same-operation" ||
+      !sameEnrollment(existing, attempt) ||
+      !sameKey(stage.registration.key, existing.key) ||
+      existing.device === null ||
+      !sameDevice(candidate.device, existing.device) ||
+      existing.persistedAt === null ||
+      policyInstant(existing.persistedAt) !== committed)
+  )
+    return unresolved("REGISTRATION_ROW_CONFLICT");
+  const { op, transaction, keyIdentity, authority } = enrollment;
+  const stored = existing
+    ? applyEarlierDeviceLoss(state, existing, deviceLoss, committed)
+    : updateCredential(state, {
+        rp: candidate.rp,
+        account: candidate.account,
+        subject: candidate.subject,
+        key: stage.registration.key,
+        device: candidate.device,
+        lifecycle: "pendingProof",
+        persistedAt: committedAt,
+        usable: deviceLoss?.usable ?? "unknown",
+        ...(deviceLoss === undefined ? {} : { lossAt: deviceLoss.at }),
+        contexts: null,
+        enrollment: { op, transaction, keyIdentity },
+        assurance: stage.registration.assurance,
+        authority,
+      });
+  const next =
+    stage.stopped || (existing && existing.lifecycle !== "pendingProof")
+      ? close(stored, attempt, stage.stopped ?? "superseded", "recorded")
+      : withStage(stored, attempt, { kind: "pending-proof" });
+  if (existing) return outcome(next, "REGISTRATION_ALREADY_RECORDED");
+  return outcome(next, "REGISTRATION_STORED_PENDING", [
+    { kind: "stored-pending", op, subject: candidate.subject, committedAt },
+  ]);
 }
 
 export function createTransition(
@@ -241,9 +334,12 @@ export function createTransition(
     case "cancel":
     case "supersede": {
       if (stage.kind === "closed") return decline(state, "ATTEMPT_CLOSED");
-      if (stage.kind === "proof-verified" || stage.kind === "proof-unresolved")
+      if (stage.kind === "proof-writing" || stage.kind === "proof-unresolved")
         return decline(state, "PROOF_STORAGE_IN_FLIGHT");
-      if (stage.kind === "retirement-unresolved")
+      if (
+        stage.kind === "retirement-writing" ||
+        stage.kind === "retirement-unresolved"
+      )
         return decline(state, "RETIREMENT_STORAGE_IN_FLIGHT");
       const cause =
         event.kind === "defer"
@@ -251,22 +347,26 @@ export function createTransition(
           : event.kind === "cancel"
             ? "cancelled"
             : "superseded";
+      if (
+        stage.kind === "registration-writing" ||
+        stage.kind === "registration-unresolved"
+      ) {
+        if (stage.stopped) return decline(state, "ATTEMPT_ALREADY_STOPPED");
+        return outcome(
+          withStage(state, attempt, { ...stage, stopped: cause }),
+          "ATTEMPT_STOPPED",
+          stage.kind === "registration-writing"
+            ? [reconcile(attempt, stage.transaction)]
+            : [],
+        );
+      }
       const copy =
         stage.kind === "offered"
           ? "none"
           : stage.kind === "create-issued"
             ? "possible"
             : "recorded";
-      const effects =
-        stage.kind === "registration-verified" ||
-        stage.kind === "registration-unresolved"
-          ? [reconcile(attempt)]
-          : [];
-      return outcome(
-        close(state, attempt, cause, copy),
-        "ATTEMPT_CLOSED",
-        effects,
-      );
+      return outcome(close(state, attempt, cause, copy), "ATTEMPT_CLOSED");
     }
     case "consent-create": {
       if (stage.kind !== "offered")
@@ -306,18 +406,16 @@ export function createTransition(
       )
         return decline(state, "CREATION_BINDING_MISMATCH");
       if (stage.kind === "closed")
-        return outcome(
-          state,
-          "LATE_DEVICE_CREATION",
-          [reconcile(attempt)],
-          "unknown",
-        );
+        return stage.deviceCopy === "possible"
+          ? outcome(
+              withStage(state, attempt, { ...stage, deviceCopy: "recorded" }),
+              "LATE_DEVICE_CREATION",
+            )
+          : decline(state, "DEVICE_CREATION_ALREADY_RECORDED");
       if (!inCeremony(ceremony, event.at))
         return outcome(
-          close(state, attempt, "failed", "possible"),
+          close(state, attempt, "failed", "recorded"),
           "CREATION_EXPIRED",
-          [reconcile(attempt)],
-          "unknown",
         );
       return outcome(
         withStage(state, attempt, {
@@ -343,8 +441,6 @@ export function createTransition(
         return outcome(
           close(state, attempt, "failed", "recorded"),
           "CREATION_EXPIRED",
-          [reconcile(attempt)],
-          "unknown",
         );
       const verifiedAt = event.assurance.at;
       if (
@@ -371,6 +467,7 @@ export function createTransition(
           ceremony,
           registration: {
             key: event.key,
+            keyIdentity: event.keyIdentity,
             assurance: event.assurance,
             createdAt,
           },
@@ -387,7 +484,9 @@ export function createTransition(
         ],
       );
     }
+    case "authorize-registration-storage":
+      return authorizeRegistration(state, event, context, attempt);
     case "registration-storage":
-      return confirmRegistration(state, event, context, attempt);
+      return confirmRegistration(state, event, attempt);
   }
 }

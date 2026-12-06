@@ -1,4 +1,3 @@
-import { scopeFields } from "@latchmap/core/capabilities";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type {
   PolicyAssurance,
@@ -7,7 +6,6 @@ import type {
 import type {
   Availability,
   CompletionEvent,
-  DeviceContext,
   ReplacementAttempt,
   ReplacementContext,
   ReplacementCredential,
@@ -18,10 +16,14 @@ import {
   continuesWithout,
   decidePath,
   decline,
+  deviceEnvironment,
   findCredential,
+  grantMatchesReceipt,
   inCeremony,
+  mayBeRetired,
   outcome,
   sameDevice,
+  sameEnrollment,
   sameKey,
   sameSubject,
   updateAttempt,
@@ -39,6 +41,7 @@ function ownedTarget(state: ReplacementState, attempt: ReplacementAttempt) {
   if (
     !row ||
     row.enrollment?.op !== attempt.id ||
+    !sameEnrollment(row, attempt) ||
     !sameSubject(row, attempt.candidate) ||
     !sameKey(row.key, attempt.candidate.key) ||
     !row.device ||
@@ -48,59 +51,74 @@ function ownedTarget(state: ReplacementState, attempt: ReplacementAttempt) {
   return row;
 }
 
-function proofEnvironment(
-  device: DeviceContext,
-  mode: ReplacementState["mode"],
-  verifier: ReplacementContext["verifier"],
-): string | null {
-  const { lane, scope } = device;
-  if (
-    lane === "server-only" ||
-    lane === "storage-only" ||
-    scope.assertionMode !== "allowlisted" ||
-    scopeFields.some((field) => scope[field] === null) ||
-    typeof scope.environment !== "string" ||
-    !scope.environment.trim() ||
-    typeof scope.verifier !== "string" ||
-    typeof scope.verifierBuild !== "string" ||
-    (mode === "execute" &&
-      `${scope.verifier}-${scope.verifierBuild}` !== verifier)
-  )
-    return null;
-  return scope.environment;
+function hasObservedReachability(
+  state: ReplacementState,
+  context: ReplacementContext,
+  row: ReplacementCredential,
+): boolean {
+  if (!row.device) return false;
+  const environment = deviceEnvironment(
+    row.device,
+    state.mode,
+    context.verifier,
+  );
+  return environment !== null && row.contexts?.includes(environment) === true;
+}
+
+function canActAsAuthorizer(
+  state: ReplacementState,
+  context: ReplacementContext,
+  row: ReplacementCredential,
+): boolean {
+  return (
+    row.usable === "yes" &&
+    row.persistedAt !== null &&
+    row.assurance.at !== null &&
+    policyInstant(row.persistedAt) < policyInstant(row.assurance.at) &&
+    !mayBeRetired(state, row.subject) &&
+    hasObservedReachability(state, context, row)
+  );
 }
 
 function proofAuthorityIssue(
   state: ReplacementState,
   context: ReplacementContext,
-  attempt: ReplacementAttempt,
+  target: string,
+  subject: string,
   at: string,
 ): string | null {
-  const authorizer = findCredential(state, attempt.authorizer);
+  const authorizer = findCredential(state, subject);
   if (
     !authorizer ||
-    authorizer.subject === attempt.candidate.subject ||
-    authorizer.usable !== "yes" ||
-    authorizer.persistedAt === null ||
-    !(policyInstant(authorizer.persistedAt) <= policyInstant(at))
+    authorizer.subject === target ||
+    !canActAsAuthorizer(state, context, authorizer)
   )
     return "PROOF_AUTHORIZER_UNAVAILABLE";
   const decision = decidePath(state, context, authorizer, "authenticate", at);
-  return decision.verdict === "allow"
-    ? null
-    : `PROOF_AUTHORIZER_${decision.reason}`;
+  if (decision.verdict !== "allow")
+    return `PROOF_AUTHORIZER_${decision.reason}`;
+  return decision.binding?.historyHead != null &&
+    authorizer.assurance.independent !== true
+    ? "PROOF_AUTHORIZER_NOT_INDEPENDENT"
+    : null;
 }
 
 function checkedProofIssue(
   state: ReplacementState,
   context: ReplacementContext,
-  attempt: ReplacementAttempt,
+  authorizer: string,
   row: ReplacementCredential,
   assurance: PolicyAssurance,
   binding: PolicyBinding,
   at: string,
 ): string | null {
-  const authorityIssue = proofAuthorityIssue(state, context, attempt, at);
+  const authorityIssue = proofAuthorityIssue(
+    state,
+    context,
+    row.subject,
+    authorizer,
+    at,
+  );
   if (authorityIssue) return authorityIssue;
   const decision = decidePath(
     state,
@@ -128,7 +146,9 @@ function issueProof(
     stage.kind !== "proof-issued" &&
     !(
       stage.kind === "closed" &&
-      stage.cause === "cancelled" &&
+      (stage.cause === "cancelled" ||
+        stage.cause === "deferred" ||
+        stage.cause === "superseded") &&
       stage.deviceCopy === "recorded"
     )
   )
@@ -141,22 +161,31 @@ function issueProof(
   if (!(policyInstant(event.at) < policyInstant(event.expiresAt)))
     return decline(state, "INVALID_PROOF_WINDOW");
   if (
-    proofEnvironment(attempt.candidate.device, state.mode, context.verifier) ===
-    null
+    deviceEnvironment(
+      attempt.candidate.device,
+      state.mode,
+      context.verifier,
+    ) === null
   )
     return decline(state, "MISSING_PROOF_ENVIRONMENT");
-  const authorityIssue = proofAuthorityIssue(state, context, attempt, event.at);
+  const authorizer = event.authorizer ?? attempt.authorizer;
+  const authorityIssue = proofAuthorityIssue(
+    state,
+    context,
+    row.subject,
+    authorizer,
+    event.at,
+  );
   if (authorityIssue) return decline(state, authorityIssue);
 
-  const decision = decidePath(state, context, row, "proof", event.at);
-  // Issuing a challenge does not count as proof. The next assertion supplies its own assurance.
-  if (
-    !decision.binding ||
-    (decision.verdict !== "allow" &&
-      decision.reason !== "MISSING_ASSURANCE" &&
-      decision.reason !== "ASSURANCE_NOT_MET" &&
-      decision.reason !== "PROOF_OUTSIDE_WINDOW")
-  )
+  const { uv } = attempt.candidate.device.scope;
+  const decision = decidePath(state, context, row, "proof", event.at, {
+    proofOptions: {
+      uvRequired:
+        uv === "required" ? true : uv === "not-required" ? false : null,
+    },
+  });
+  if (decision.verdict !== "allow" || !decision.binding)
     return decline(state, decision.reason);
   const ceremony = {
     challenge: event.challenge,
@@ -167,7 +196,7 @@ function issueProof(
   return outcome(
     updateAttempt(state, {
       ...attempt,
-      stage: { kind: "proof-issued", ceremony },
+      stage: { kind: "proof-issued", ceremony, authorizer },
     }),
     "PROOF_REQUESTED",
     [
@@ -179,6 +208,12 @@ function issueProof(
       },
     ],
   );
+}
+
+function hasWitnessTime(
+  assurance: PolicyAssurance,
+): assurance is PolicyAssurance & { readonly at: string } {
+  return assurance.at !== null;
 }
 
 function verifyProof(
@@ -194,13 +229,14 @@ function verifyProof(
     event.challenge !== stage.ceremony.challenge ||
     !inCeremony(stage.ceremony, event.at) ||
     !sameKey(row.key, event.key) ||
+    event.keyIdentity !== row.enrollment?.keyIdentity ||
     !sameDevice(attempt.candidate.device, event.device) ||
     !sameSubject(row, event.assurance)
   )
     return decline(state, "PROOF_SCOPE_MISMATCH");
   const { assurance } = event;
   if (
-    assurance.at === null ||
+    !hasWitnessTime(assurance) ||
     row.persistedAt === null ||
     !inCeremony(stage.ceremony, assurance.at) ||
     !(
@@ -209,10 +245,16 @@ function verifyProof(
     )
   )
     return decline(state, "PROOF_NOT_FRESH_AFTER_PERSISTENCE");
+  const environment = deviceEnvironment(
+    attempt.candidate.device,
+    state.mode,
+    context.verifier,
+  );
+  if (environment === null) return decline(state, "MISSING_PROOF_ENVIRONMENT");
   const issue = checkedProofIssue(
     state,
     context,
-    attempt,
+    stage.authorizer,
     row,
     assurance,
     stage.ceremony.binding,
@@ -226,8 +268,11 @@ function verifyProof(
       stage: {
         kind: "proof-verified",
         ceremony: stage.ceremony,
+        authorizer: stage.authorizer,
         assurance,
         transaction: event.transaction,
+        keyIdentity: event.keyIdentity,
+        environment,
       },
     }),
     "PROOF_VERIFIED",
@@ -242,26 +287,86 @@ function verifyProof(
   );
 }
 
-function finishProofStorage(
+function authorizeProofStorage(
   state: ReplacementState,
-  event: EventOf<"proof-storage">,
+  event: EventOf<"authorize-proof-storage">,
   context: ReplacementContext,
   attempt: ReplacementAttempt,
   row: ReplacementCredential,
 ): DraftTransition {
   const { stage } = attempt;
   if (
-    (stage.kind !== "proof-verified" && stage.kind !== "proof-unresolved") ||
+    stage.kind !== "proof-verified" ||
     event.transaction !== stage.transaction
   )
     return decline(state, "PROOF_TRANSACTION_MISMATCH");
-  if (event.outcome === "failed") {
-    return outcome(
-      updateAttempt(state, { ...attempt, stage: { kind: "pending-proof" } }),
-      "PROOF_STORAGE_FAILED",
-    );
-  }
-  if (event.outcome === "unknown") {
+  if (
+    stage.keyIdentity !== row.enrollment?.keyIdentity ||
+    deviceEnvironment(
+      attempt.candidate.device,
+      state.mode,
+      context.verifier,
+    ) !== stage.environment
+  )
+    return decline(state, "PROOF_SCOPE_MISMATCH");
+  const { ceremony, assurance } = stage;
+  if (
+    !inCeremony(ceremony, event.at) ||
+    !inCeremony(ceremony, assurance.at) ||
+    row.persistedAt === null ||
+    !(policyInstant(row.persistedAt) < policyInstant(assurance.at))
+  )
+    return decline(state, "PROOF_NOT_FRESH_AFTER_PERSISTENCE");
+  const issue = checkedProofIssue(
+    state,
+    context,
+    stage.authorizer,
+    row,
+    assurance,
+    ceremony.binding,
+    event.at,
+  );
+  if (issue) return decline(state, issue);
+
+  const grant = { decidedAt: event.at, binding: ceremony.binding };
+  return outcome(
+    updateAttempt(state, {
+      ...attempt,
+      stage: { ...stage, kind: "proof-writing", grant },
+    }),
+    "PROOF_STORAGE_AUTHORIZED",
+    [
+      {
+        kind: "write-proof",
+        op: attempt.id,
+        subject: row.subject,
+        transaction: stage.transaction,
+        grant,
+      },
+    ],
+  );
+}
+
+function finishProofStorage(
+  state: ReplacementState,
+  event: EventOf<"proof-storage">,
+  attempt: ReplacementAttempt,
+  row: ReplacementCredential,
+): DraftTransition {
+  const { stage } = attempt;
+  if (
+    (stage.kind !== "proof-writing" && stage.kind !== "proof-unresolved") ||
+    event.transaction !== stage.transaction ||
+    stage.keyIdentity !== row.enrollment?.keyIdentity ||
+    !grantMatchesReceipt(stage.grant, event)
+  )
+    return decline(state, "PROOF_TRANSACTION_MISMATCH");
+  if (event.outcome !== "confirmed") {
+    if (event.outcome === "failed")
+      return outcome(
+        updateAttempt(state, { ...attempt, stage: { kind: "pending-proof" } }),
+        "PROOF_STORAGE_FAILED",
+      );
     if (stage.kind === "proof-unresolved")
       return outcome(state, "PROOF_STORAGE_UNKNOWN", [], "unknown");
     return outcome(
@@ -270,34 +375,18 @@ function finishProofStorage(
         stage: { ...stage, kind: "proof-unresolved" },
       }),
       "PROOF_STORAGE_UNKNOWN",
-      [{ kind: "reconcile-proof", op: attempt.id, subject: row.subject }],
+      [
+        {
+          kind: "reconcile-proof",
+          op: attempt.id,
+          subject: row.subject,
+          transaction: stage.transaction,
+        },
+      ],
       "unknown",
     );
   }
-  const { assurance, ceremony } = stage;
-  if (
-    assurance.at === null ||
-    row.persistedAt === null ||
-    !inCeremony(ceremony, assurance.at) ||
-    !(policyInstant(assurance.at) > policyInstant(row.persistedAt))
-  )
-    return decline(state, "PROOF_NOT_FRESH_AFTER_PERSISTENCE");
-  const issue = checkedProofIssue(
-    state,
-    context,
-    attempt,
-    row,
-    assurance,
-    ceremony.binding,
-    event.at,
-  );
-  if (issue) return decline(state, issue);
-  const environment = proofEnvironment(
-    attempt.candidate.device,
-    state.mode,
-    context.verifier,
-  );
-  if (environment === null) return decline(state, "MISSING_PROOF_ENVIRONMENT");
+  const { assurance, environment } = stage;
 
   // A storage result cannot erase a later observation of device loss.
   const reachable =
@@ -312,7 +401,14 @@ function finishProofStorage(
   return outcome(
     updateAttempt(active, { ...attempt, stage: { kind: "proved" } }),
     "PROOF_STORED",
-    [{ kind: "activated", op: attempt.id, subject: row.subject }],
+    [
+      {
+        kind: "activated",
+        op: attempt.id,
+        subject: row.subject,
+        committedAt: event.committedAt,
+      },
+    ],
   );
 }
 
@@ -322,36 +418,16 @@ function retire(
   context: ReplacementContext,
   attempt: ReplacementAttempt,
 ): DraftTransition {
-  const { stage } = attempt;
   if (!event.consented || event.source !== attempt.source)
     return decline(state, "RETIREMENT_SCOPE_OR_CONSENT_MISMATCH");
-  if (
-    stage.kind !== "proved" &&
-    !(
-      stage.kind === "retirement-unresolved" &&
-      stage.source === event.source &&
-      stage.authorizer === event.authorizer &&
-      stage.transaction === event.transaction
-    )
-  )
+  if (attempt.stage.kind !== "proved")
     return decline(state, "RETIREMENT_NOT_READY");
-  if (
-    state.attempts.some(
-      (other) =>
-        other.id !== attempt.id &&
-        other.stage.kind === "retirement-unresolved" &&
-        other.stage.source === event.source,
-    )
-  )
+  if (mayBeRetired(state, event.source))
     return decline(state, "RETIREMENT_ALREADY_UNRESOLVED");
 
-  // A known rollback resolves the transaction even if authority changed during storage.
-  if (event.outcome === "failed" && stage.kind === "retirement-unresolved") {
-    return outcome(
-      updateAttempt(state, { ...attempt, stage: { kind: "proved" } }),
-      "RETIREMENT_STORAGE_FAILED",
-    );
-  }
+  const replacement = ownedTarget(state, attempt);
+  if (replacement && mayBeRetired(state, replacement.subject))
+    return decline(state, "RETIREMENT_REPLACEMENT_UNRESOLVED");
   const source = findCredential(state, event.source);
   const authorizer = findCredential(state, event.authorizer);
   if (!source) return decline(state, "RETIREMENT_SOURCE_UNAVAILABLE");
@@ -359,17 +435,11 @@ function retire(
     !authorizer ||
     authorizer.subject === source.subject ||
     authorizer.subject === attempt.candidate.subject ||
-    authorizer.usable !== "yes" ||
     authorizer.assurance.independent !== true ||
-    authorizer.persistedAt === null ||
-    !(policyInstant(authorizer.persistedAt) <= policyInstant(event.at))
+    !canActAsAuthorizer(state, context, authorizer)
   )
     return decline(state, "RETIREMENT_AUTHORIZER_NOT_INDEPENDENT");
-  const replacement = ownedTarget(state, attempt);
   const decision = decidePath(state, context, source, "retire", event.at, {
-    ...(stage.kind === "retirement-unresolved"
-      ? { use: { kind: "resumed", binding: stage.binding } }
-      : {}),
     authorizer,
     retirement: {
       consented: event.consented,
@@ -381,33 +451,71 @@ function retire(
   });
   if (decision.verdict !== "allow" || !decision.binding)
     return decline(state, decision.reason);
-  if (event.outcome === "failed")
-    return outcome(state, "RETIREMENT_STORAGE_FAILED");
-  if (event.outcome === "unknown") {
+  const grant = { decidedAt: event.at, binding: decision.binding };
+  return outcome(
+    updateAttempt(state, {
+      ...attempt,
+      stage: {
+        kind: "retirement-writing",
+        source: event.source,
+        authorizer: event.authorizer,
+        transaction: event.transaction,
+        grant,
+      },
+    }),
+    "RETIREMENT_STORAGE_AUTHORIZED",
+    [
+      {
+        kind: "write-retirement",
+        op: attempt.id,
+        subject: source.subject,
+        transaction: event.transaction,
+        grant,
+      },
+    ],
+  );
+}
+
+function finishRetirementStorage(
+  state: ReplacementState,
+  event: EventOf<"retirement-storage">,
+  attempt: ReplacementAttempt,
+): DraftTransition {
+  const { stage } = attempt;
+  if (
+    (stage.kind !== "retirement-writing" &&
+      stage.kind !== "retirement-unresolved") ||
+    event.transaction !== stage.transaction ||
+    !grantMatchesReceipt(stage.grant, event)
+  )
+    return decline(state, "RETIREMENT_TRANSACTION_MISMATCH");
+  if (event.outcome !== "confirmed") {
+    if (event.outcome === "failed")
+      return outcome(
+        updateAttempt(state, { ...attempt, stage: { kind: "proved" } }),
+        "RETIREMENT_STORAGE_FAILED",
+      );
     if (stage.kind === "retirement-unresolved")
       return outcome(state, "RETIREMENT_STORAGE_UNKNOWN", [], "unknown");
     return outcome(
       updateAttempt(state, {
         ...attempt,
-        stage: {
-          kind: "retirement-unresolved",
-          source: event.source,
-          authorizer: event.authorizer,
-          transaction: event.transaction,
-          binding: decision.binding,
-        },
+        stage: { ...stage, kind: "retirement-unresolved" },
       }),
       "RETIREMENT_STORAGE_UNKNOWN",
       [
         {
           kind: "reconcile-retirement",
           op: attempt.id,
-          subject: source.subject,
+          subject: stage.source,
+          transaction: stage.transaction,
         },
       ],
       "unknown",
     );
   }
+  const source = findCredential(state, stage.source);
+  if (!source) return decline(state, "RETIREMENT_SOURCE_UNAVAILABLE");
   const retired = updateCredential(state, { ...source, lifecycle: "retired" });
   return outcome(
     updateAttempt(retired, {
@@ -415,7 +523,14 @@ function retire(
       stage: { kind: "closed", cause: "retired", deviceCopy: "recorded" },
     }),
     "RETIREMENT_STORED",
-    [{ kind: "retired", op: attempt.id, subject: source.subject }],
+    [
+      {
+        kind: "retired",
+        op: attempt.id,
+        subject: source.subject,
+        committedAt: event.committedAt,
+      },
+    ],
   );
 }
 
@@ -462,11 +577,13 @@ function reviewRecovery(
     );
     if (
       decision.verdict === "allow" &&
-      row &&
-      (path.key === null ||
-        row.usable === "unknown" ||
-        row.persistedAt === null ||
-        !(policyInstant(row.persistedAt) <= policyInstant(event.at)))
+      (mayBeRetired(state, path.subject) ||
+        (row &&
+          (path.key === null ||
+            row.usable === "unknown" ||
+            row.persistedAt === null ||
+            !hasObservedReachability(state, context, row) ||
+            !(policyInstant(row.persistedAt) <= policyInstant(event.at)))))
     ) {
       eligibility = "unknown";
       reason = "RECOVERY_CREDENTIAL_UNRESOLVED";
@@ -488,16 +605,14 @@ function reviewRecovery(
   );
 }
 
-export function finishTransition(
+function recordLoss(
   state: ReplacementState,
-  event: ReplacementEvent & CompletionEvent,
-  context: ReplacementContext,
+  event: EventOf<"record-loss">,
 ): DraftTransition {
-  if (event.kind === "review-recovery")
-    return reviewRecovery(state, event, context);
-  if (event.kind === "record-loss") {
-    const row = findCredential(state, event.subject);
-    if (!row) return decline(state, "LOSS_CREDENTIAL_UNKNOWN");
+  const row = findCredential(state, event.subject);
+  if (row) {
+    if (event.op !== row.enrollment?.op)
+      return decline(state, "LOSS_OPERATION_MISMATCH");
     return outcome(
       updateCredential(state, {
         ...row,
@@ -505,12 +620,46 @@ export function finishTransition(
         lossAt: event.at,
       }),
       "LOSS_RECORDED",
-      [{ kind: "loss-recorded", subject: row.subject }],
+      [{ kind: "loss-recorded", subject: event.subject }],
     );
   }
+
+  if (event.op === undefined) return decline(state, "LOSS_CREDENTIAL_UNKNOWN");
+  const attempt = state.attempts.find((item) => item.id === event.op);
+  if (!attempt || !sameSubject(attempt.candidate, event))
+    return decline(state, "LOSS_CREDENTIAL_UNKNOWN");
+  const { stage } = attempt;
+  if (
+    stage.kind !== "device-created" &&
+    stage.kind !== "registration-verified" &&
+    stage.kind !== "registration-writing" &&
+    stage.kind !== "registration-unresolved" &&
+    !(stage.kind === "closed" && stage.deviceCopy === "recorded")
+  )
+    return decline(state, "LOSS_DEVICE_NOT_RECORDED");
+  return outcome(
+    updateAttempt(state, {
+      ...attempt,
+      deviceLoss: { at: event.at, usable: event.usable },
+    }),
+    "LOSS_RECORDED",
+    [{ kind: "loss-recorded", subject: event.subject }],
+  );
+}
+
+export function finishTransition(
+  state: ReplacementState,
+  event: ReplacementEvent & CompletionEvent,
+  context: ReplacementContext,
+): DraftTransition {
+  if (event.kind === "review-recovery")
+    return reviewRecovery(state, event, context);
+  if (event.kind === "record-loss") return recordLoss(state, event);
   const attempt = state.attempts.find((item) => item.id === event.op);
   if (!attempt) return decline(state, "UNKNOWN_OPERATION");
   if (event.kind === "retire") return retire(state, event, context, attempt);
+  if (event.kind === "retirement-storage")
+    return finishRetirementStorage(state, event, attempt);
 
   const row = ownedTarget(state, attempt);
   if (
@@ -525,7 +674,9 @@ export function finishTransition(
       return issueProof(state, event, context, attempt, row);
     case "verify-proof":
       return verifyProof(state, event, context, attempt, row);
+    case "authorize-proof-storage":
+      return authorizeProofStorage(state, event, context, attempt, row);
     case "proof-storage":
-      return finishProofStorage(state, event, context, attempt, row);
+      return finishProofStorage(state, event, attempt, row);
   }
 }

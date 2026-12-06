@@ -5,6 +5,7 @@ import type {
   PolicyAssurance,
   PolicyBinding,
   PolicyKey,
+  PolicyLineage,
   PolicyPath,
   PolicySubject,
 } from "./policy-types.ts";
@@ -22,7 +23,7 @@ export interface ReplacementCredential extends PolicyPath {
   readonly usable: Availability;
   readonly contexts: readonly string[] | null;
   readonly device: DeviceContext | null;
-  readonly enrollment?: { readonly op: string; readonly transaction: string };
+  readonly enrollment?: Enrollment;
   readonly lossAt?: string;
 }
 
@@ -31,7 +32,24 @@ export interface Candidate extends PolicySubject {
   readonly device: DeviceContext;
 }
 
-export type StorageOutcome = "confirmed" | "failed" | "unknown";
+/** Synthetic identity from a verifier. This never contains a credential ID or key bytes. */
+export interface Enrollment {
+  readonly op: string;
+  readonly transaction: string;
+  readonly keyIdentity: string;
+}
+
+/** The atomic writer must enforce this decision before it can report a commit. */
+export interface StorageGrant {
+  readonly decidedAt: string;
+  readonly binding: PolicyBinding;
+}
+
+export type StorageReceipt =
+  | { readonly outcome: "confirmed"; readonly committedAt: string }
+  | { readonly outcome: "failed" }
+  | { readonly outcome: "unknown" };
+export type StorageOutcome = StorageReceipt["outcome"];
 
 export interface Ceremony {
   readonly challenge: string;
@@ -43,6 +61,7 @@ export interface Ceremony {
 export interface RegistrationProof {
   readonly assurance: PolicyAssurance;
   readonly key: PolicyKey;
+  readonly keyIdentity: string;
   readonly createdAt: string;
 }
 
@@ -53,9 +72,13 @@ type CheckedRegistration = {
 };
 type CheckedProof = {
   readonly ceremony: Ceremony;
-  readonly assurance: PolicyAssurance;
+  readonly assurance: PolicyAssurance & { readonly at: string };
+  readonly authorizer: string;
+  readonly keyIdentity: string;
+  readonly environment: string;
   readonly transaction: string;
 };
+type StopReason = "deferred" | "cancelled" | "superseded";
 
 export type AttemptStage =
   | { readonly kind: "offered" }
@@ -65,24 +88,34 @@ export type AttemptStage =
       readonly ceremony: Ceremony;
       readonly createdAt: string;
     }
+  | ({ readonly kind: "registration-verified" } & CheckedRegistration)
   | ({
-      readonly kind: "registration-verified" | "registration-unresolved";
+      readonly kind: "registration-writing" | "registration-unresolved";
+      readonly grant: StorageGrant;
+      readonly stopped?: StopReason;
     } & CheckedRegistration)
   | { readonly kind: "pending-proof" }
-  | { readonly kind: "proof-issued"; readonly ceremony: Ceremony }
-  | ({ readonly kind: "proof-verified" | "proof-unresolved" } & CheckedProof)
+  | {
+      readonly kind: "proof-issued";
+      readonly ceremony: Ceremony;
+      readonly authorizer: string;
+    }
+  | ({ readonly kind: "proof-verified" } & CheckedProof)
+  | ({
+      readonly kind: "proof-writing" | "proof-unresolved";
+      readonly grant: StorageGrant;
+    } & CheckedProof)
   | { readonly kind: "proved" }
   | {
-      readonly kind: "retirement-unresolved";
+      readonly kind: "retirement-writing" | "retirement-unresolved";
       readonly source: string;
       readonly authorizer: string;
       readonly transaction: string;
-      readonly binding: PolicyBinding;
+      readonly grant: StorageGrant;
     }
   | {
       readonly kind: "closed";
-      readonly cause:
-        "deferred" | "cancelled" | "superseded" | "failed" | "retired";
+      readonly cause: StopReason | "failed" | "retired";
       readonly deviceCopy: "none" | "possible" | "recorded";
       readonly ceremony?: Ceremony;
     };
@@ -93,6 +126,11 @@ export interface ReplacementAttempt {
   readonly authorizer: string;
   readonly candidate: Candidate;
   readonly stage: AttemptStage;
+  readonly enrollment?: Enrollment & { readonly authority: PolicyLineage };
+  readonly deviceLoss?: {
+    readonly at: string;
+    readonly usable: "no" | "unknown";
+  };
 }
 
 export interface ReplacementState {
@@ -147,18 +185,23 @@ export type CreationEvent =
       readonly op: string;
       readonly challenge: string;
       readonly key: PolicyKey;
+      readonly keyIdentity: string;
       readonly assurance: PolicyAssurance;
       readonly transaction: string;
       readonly device: DeviceContext;
     }
   | {
+      readonly kind: "authorize-registration-storage";
+      readonly op: string;
+      readonly transaction: string;
+    }
+  | ({
       readonly kind: "registration-storage";
       readonly op: string;
       readonly transaction: string;
-      readonly outcome: StorageOutcome;
       readonly ownership:
         "unowned" | "same-operation" | "other-owner" | "unknown";
-    };
+    } & StorageReceipt);
 
 export type CompletionEvent =
   | {
@@ -166,22 +209,28 @@ export type CompletionEvent =
       readonly op: string;
       readonly challenge: string;
       readonly expiresAt: string;
+      readonly authorizer?: string;
     }
   | {
       readonly kind: "verify-proof";
       readonly op: string;
       readonly challenge: string;
       readonly key: PolicyKey;
+      readonly keyIdentity: string;
       readonly assurance: PolicyAssurance;
       readonly transaction: string;
       readonly device: DeviceContext;
     }
   | {
+      readonly kind: "authorize-proof-storage";
+      readonly op: string;
+      readonly transaction: string;
+    }
+  | ({
       readonly kind: "proof-storage";
       readonly op: string;
       readonly transaction: string;
-      readonly outcome: StorageOutcome;
-    }
+    } & StorageReceipt)
   | {
       readonly kind: "retire";
       readonly op: string;
@@ -189,12 +238,17 @@ export type CompletionEvent =
       readonly authorizer: string;
       readonly consented: boolean;
       readonly transaction: string;
-      readonly outcome: StorageOutcome;
     }
+  | ({
+      readonly kind: "retirement-storage";
+      readonly op: string;
+      readonly transaction: string;
+    } & StorageReceipt)
   | {
       readonly kind: "record-loss";
       readonly subject: string;
       readonly usable: "no" | "unknown";
+      readonly op?: string;
     }
   | {
       readonly kind: "review-recovery";
@@ -226,15 +280,24 @@ export type Effect =
       readonly transaction: string;
     }
   | {
+      readonly kind: "write-registration" | "write-proof" | "write-retirement";
+      readonly op: string;
+      readonly subject: string;
+      readonly transaction: string;
+      readonly grant: StorageGrant;
+    }
+  | {
       readonly kind:
         "reconcile-registration" | "reconcile-proof" | "reconcile-retirement";
       readonly op: string;
       readonly subject: string;
+      readonly transaction: string;
     }
   | {
       readonly kind: "stored-pending" | "activated" | "retired";
       readonly op: string;
       readonly subject: string;
+      readonly committedAt: string;
     }
   | { readonly kind: "loss-recorded"; readonly subject: string }
   | {

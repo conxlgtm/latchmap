@@ -90,10 +90,8 @@ function restrictionMatch(
   ctx: PolicyContext,
   alg: number,
   now: number,
+  uv: PolicyAssurance["uv"],
 ): Match {
-  const uv = ctx.registrationOptions
-    ? ctx.registrationOptions.uvRequired
-    : ctx.assurance.uv;
   let restricted = false;
   let unknown = false;
   for (const rule of revision.restrictions) {
@@ -194,9 +192,11 @@ export function decidePolicy(
   }
 
   const { action, key, lifecycle, assurance, authority } = ctx;
-  const options = ctx.registrationOptions;
-  if (options && action !== "register")
+  if (ctx.registrationOptions && action !== "register")
     return deny("INVALID_REGISTRATION_OPTIONS");
+  if (ctx.proofOptions && action !== "proof")
+    return deny("INVALID_PROOF_OPTIONS");
+  const options = ctx.registrationOptions ?? ctx.proofOptions;
   const alg = key?.alg ?? null;
   const externalRecovery = ctx.recoveryMethod === "noncredential";
   if (externalRecovery && (action !== "recover" || key !== null || executed))
@@ -274,7 +274,13 @@ export function decidePolicy(
     } else if (!revision.authenticate.includes(alg)) {
       return deny("AUTHENTICATION_NOT_PERMITTED");
     }
-    const permitted = restrictionMatch(revision, ctx, alg, now);
+    const permitted = restrictionMatch(
+      revision,
+      ctx,
+      alg,
+      now,
+      options ? options.uvRequired : assurance.uv,
+    );
     if (permitted === null) return gap("MISSING_RESTRICTION_FACT");
     if (!permitted) return deny("RESTRICTION_NOT_MET");
   }
@@ -282,10 +288,15 @@ export function decidePolicy(
   if (!profile) return gap("UNKNOWN_PROFILE");
   const required = profile.requirements[action];
   if (options) {
-    if (required.requireUV && options.uvRequired !== true)
+    if (required.requireUV && options.uvRequired !== true) {
+      if (action === "register")
+        return options.uvRequired === null
+          ? gap("MISSING_REGISTRATION_OPTION")
+          : deny("REGISTRATION_OPTIONS_REQUIRE_UV");
       return options.uvRequired === null
-        ? gap("MISSING_REGISTRATION_OPTION")
-        : deny("REGISTRATION_OPTIONS_REQUIRE_UV");
+        ? gap("MISSING_PROOF_OPTION")
+        : deny("PROOF_OPTIONS_REQUIRE_UV");
+    }
   } else {
     const issue = assuranceIssue(
       assurance,
@@ -324,9 +335,11 @@ export function decidePolicy(
     }
   }
   let reason = "MODELED_POLICY_ONLY";
-  if (executed)
-    reason = options ? "REGISTRATION_OPTIONS_PERMITTED" : "EXECUTION_PERMITTED";
-  else if (compiled.branch === "alternate-history")
+  if (executed) {
+    if (ctx.registrationOptions) reason = "REGISTRATION_OPTIONS_PERMITTED";
+    else if (ctx.proofOptions) reason = "PROOF_OPTIONS_PERMITTED";
+    else reason = "EXECUTION_PERMITTED";
+  } else if (compiled.branch === "alternate-history")
     reason = "MODELED_ALTERNATE_HISTORY";
   else if (compiled.continuity === "unverified")
     reason = "MODELED_UNVERIFIED_HISTORY";

@@ -31,26 +31,15 @@ function withheld(
   return { state, reason, result, effects: [] };
 }
 
-function reservedToken(
-  state: ReplacementState,
-  event: ReplacementEvent,
-): string | null {
+function reservedToken(event: ReplacementEvent): string | null {
   switch (event.kind) {
     case "consent-create":
     case "issue-proof":
       return event.challenge;
     case "verify-registration":
     case "verify-proof":
+    case "retire":
       return event.transaction;
-    case "retire": {
-      const stage = state.attempts.find(
-        (attempt) => attempt.id === event.op,
-      )?.stage;
-      return stage?.kind === "retirement-unresolved" &&
-        stage.transaction === event.transaction
-        ? null
-        : event.transaction;
-    }
     default:
       return null;
   }
@@ -71,13 +60,16 @@ function advance(
     case "supersede":
     case "consent-create":
     case "device-created":
+    case "authorize-registration-storage":
     case "registration-storage":
       return createTransition(state, event, context);
     case "verify-proof":
       return finishTransition(state, structuredClone(event), context);
     case "issue-proof":
+    case "authorize-proof-storage":
     case "proof-storage":
     case "retire":
+    case "retirement-storage":
     case "record-loss":
     case "review-recovery":
       return finishTransition(state, event, context);
@@ -92,8 +84,13 @@ export function transitionReplacement(
 ): TransitionResult {
   if (event.rp !== state.rp || event.account !== state.account)
     return withheld(state, "EVENT_OWNER_MISMATCH");
-  if (!alias.test(event.id) || ("op" in event && !alias.test(event.op)))
+  if (
+    !alias.test(event.id) ||
+    ("op" in event && event.op !== undefined && !alias.test(event.op))
+  )
     return withheld(state, "INVALID_EVENT_ALIAS");
+  if ("keyIdentity" in event && !alias.test(event.keyIdentity))
+    return withheld(state, "INVALID_KEY_IDENTITY");
   const shape = eventShape(event);
   const prior = state.receipts.find((receipt) => receipt.event === event.id);
   if (prior)
@@ -113,7 +110,7 @@ export function transitionReplacement(
   if (!Number.isFinite(at) || !Number.isFinite(previous))
     return withheld(state, "INVALID_EVENT_TIME");
   if (at < previous) return withheld(state, "EVENT_BEFORE_STATE");
-  const token = reservedToken(state, event);
+  const token = reservedToken(event);
   if (
     token !== null &&
     (!alias.test(token) || state.usedTokens.includes(token))

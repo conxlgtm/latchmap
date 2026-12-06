@@ -1,6 +1,7 @@
 import {
   resolveCapability,
   sameCapabilityScope,
+  scopeFields,
   type CapabilityKey,
 } from "@latchmap/core/capabilities";
 import { policyInstant } from "@latchmap/core/policy-history";
@@ -11,6 +12,7 @@ import type {
   PolicyContext,
   PolicyDecision,
   PolicyKey,
+  PolicyLineage,
   PolicyPath,
   PolicySubject,
 } from "@latchmap/core/policy-types";
@@ -22,6 +24,8 @@ import type {
   ReplacementContext,
   ReplacementCredential,
   ReplacementState,
+  StorageGrant,
+  StorageReceipt,
   TransitionResult,
 } from "@latchmap/core/replacement-types";
 import { decidePolicy } from "./actions.ts";
@@ -117,6 +121,90 @@ export function sameKey(
   );
 }
 
+export function sameLineage(
+  left: PolicyLineage,
+  right: PolicyLineage,
+): boolean {
+  return (
+    sameSubject(left, right) &&
+    left.complete === right.complete &&
+    left.links.length === right.links.length &&
+    left.links.every((link, index) => {
+      const peer = right.links[index];
+      return (
+        peer !== undefined &&
+        sameSubject(link, peer) &&
+        link.at === peer.at &&
+        (link.key === peer.key || sameKey(link.key, peer.key))
+      );
+    })
+  );
+}
+
+export function sameEnrollment(
+  row: ReplacementCredential,
+  attempt: ReplacementAttempt,
+): boolean {
+  const expected = attempt.enrollment;
+  const actual = row.enrollment;
+  return (
+    expected !== undefined &&
+    actual !== undefined &&
+    expected.op === attempt.id &&
+    sameSubject(row, attempt.candidate) &&
+    actual.op === expected.op &&
+    actual.transaction === expected.transaction &&
+    actual.keyIdentity === expected.keyIdentity &&
+    sameLineage(row.authority, expected.authority)
+  );
+}
+
+export function grantMatchesReceipt(
+  grant: StorageGrant,
+  receipt: StorageReceipt & { readonly at: string },
+): boolean {
+  if (receipt.outcome !== "confirmed") return true;
+  const committed = policyInstant(receipt.committedAt);
+  return (
+    committed === policyInstant(grant.decidedAt) &&
+    committed <= policyInstant(receipt.at)
+  );
+}
+
+export function deviceEnvironment(
+  device: DeviceContext,
+  mode: ReplacementState["mode"],
+  verifier: ReplacementContext["verifier"],
+): string | null {
+  const { lane, scope } = device;
+  if (
+    lane === "server-only" ||
+    lane === "storage-only" ||
+    scope.assertionMode !== "allowlisted" ||
+    scopeFields.some((field) => scope[field] === null) ||
+    typeof scope.environment !== "string" ||
+    !scope.environment.trim() ||
+    typeof scope.verifier !== "string" ||
+    typeof scope.verifierBuild !== "string" ||
+    (mode === "execute" &&
+      `${scope.verifier}-${scope.verifierBuild}` !== verifier)
+  )
+    return null;
+  return scope.environment;
+}
+
+export function mayBeRetired(
+  state: ReplacementState,
+  subject: string,
+): boolean {
+  return state.attempts.some(
+    ({ stage }) =>
+      (stage.kind === "retirement-writing" ||
+        stage.kind === "retirement-unresolved") &&
+      stage.source === subject,
+  );
+}
+
 export function inCeremony(ceremony: Ceremony, at: string): boolean {
   const instant = policyInstant(at);
   return (
@@ -133,6 +221,7 @@ type ActionEvidence = Partial<
     | "use"
     | "recoveryMethod"
     | "registrationOptions"
+    | "proofOptions"
   >
 >;
 
@@ -174,7 +263,16 @@ export function registrationDecision(
   binding?: PolicyBinding,
 ): PolicyDecision {
   const authorizer = findCredential(state, attempt.authorizer);
-  if (!authorizer || !proved(authorizer))
+  const environment = authorizer?.device
+    ? deviceEnvironment(authorizer.device, state.mode, context.verifier)
+    : null;
+  if (
+    !authorizer ||
+    !proved(authorizer) ||
+    environment === null ||
+    authorizer.contexts?.includes(environment) !== true ||
+    mayBeRetired(state, authorizer.subject)
+  )
     return {
       verdict: "deny",
       reason: "ENROLLMENT_AUTHORITY_NOT_USABLE",
@@ -238,6 +336,7 @@ function usableIn(
 ): boolean {
   return (
     proved(row) &&
+    !mayBeRetired(state, row.subject) &&
     row.contexts?.includes(environment) === true &&
     decidePath(state, context, row, "authenticate", at).verdict === "allow"
   );
@@ -326,12 +425,7 @@ export function canOpenCreation(
   at: string,
 ): boolean {
   const { device } = attempt.candidate;
-  if (
-    device.lane === "server-only" ||
-    device.lane === "storage-only" ||
-    typeof device.scope.environment !== "string" ||
-    device.scope.assertionMode !== "allowlisted"
-  )
+  if (deviceEnvironment(device, state.mode, context.verifier) === null)
     return false;
   return (
     state.requiredContexts.length > 0 &&

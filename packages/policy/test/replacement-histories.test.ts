@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
-import type { PolicyRevision } from "@latchmap/core/policy-types";
 import type {
-  CreationEvent,
+  PolicyIncident,
+  PolicyLineage,
+  PolicyPath,
+  PolicyRevision,
+} from "@latchmap/core/policy-types";
+import type {
   CompletionEvent,
+  CreationEvent,
   Effect,
+  Enrollment,
   ReplacementContext,
   ReplacementEvent,
   ReplacementState,
+  StorageGrant,
   TransitionResult,
 } from "@latchmap/core/replacement-types";
 import { expect, it } from "vitest";
+import { policyDigests } from "../../adapters/src/contracts/policy.ts";
+import { compilePolicy } from "../src/compile.ts";
 import { transitionReplacement } from "../src/replacement.ts";
 import {
   makeReplacementFixture,
@@ -39,10 +48,18 @@ const revision: PolicyRevision = {
 const safe = makeReplacementFixture();
 const last = makeReplacementFixture({ lastPath: true });
 const current = makeReplacementFixture({ policyRevision: revision }).context;
+const renewed = makeReplacementFixture({
+  policyRevision: { ...revision, retirement: "after-proof" },
+}).context;
 const { source, fallback, candidate } = replacementSubjects;
 
 type Result = TransitionResult["result"];
 type Payload = CreationEvent | CompletionEvent;
+type Forms = ReturnType<typeof replacementEvents>;
+type Eligibility = Extract<
+  Effect,
+  { kind: "recovery-reviewed" }
+>["eligibility"];
 type Stage = ReplacementState["attempts"][number]["stage"];
 type Closed = Extract<Stage, { kind: "closed" }>;
 type StageObservation =
@@ -53,8 +70,14 @@ type Facts = {
     lifecycle: "pendingProof" | "active";
     persistedAt: string;
     assuranceAt: string;
+    enrollment: Enrollment;
+    authority: PolicyLineage;
+    usable: "unknown" | "no" | "yes";
+    lossAt?: string;
   };
   source: "active" | "retired";
+  enrollments: Record<string, Enrollment & { authority: PolicyLineage }>;
+  deviceLoss: Record<string, { at: string; usable: "no" | "unknown" }>;
   usable: "yes" | "no";
   lossAt?: string;
   stages: Record<string, StageObservation>;
@@ -65,6 +88,7 @@ type Step = {
   readonly payload: Payload;
   readonly expected: Result;
   readonly effects: readonly Effect[];
+  readonly reason: string;
   readonly change?: (facts: Facts, ms: number) => void;
   readonly context?: ReplacementContext;
   readonly replay?: number;
@@ -73,7 +97,7 @@ type Step = {
 };
 type StepOptions = Pick<
   Step,
-  "change" | "context" | "replay" | "foreign" | "staleVersion"
+  "change" | "context" | "replay" | "foreign" | "staleVersion" | "reason"
 >;
 type Plan = {
   readonly steps: readonly Step[];
@@ -82,8 +106,8 @@ type Plan = {
     label: string,
     payload: Payload,
     expected: Result,
-    effects?: readonly Effect[],
-    options?: StepOptions,
+    effects: readonly Effect[],
+    options: StepOptions,
   ) => number;
 };
 
@@ -94,8 +118,8 @@ function plan(start = 10, stride = 1): Plan {
     label: string,
     payload: Payload,
     expected: Result,
-    effects: readonly Effect[] = [],
-    options: StepOptions = {},
+    effects: readonly Effect[],
+    options: StepOptions,
   ) {
     const ms = time();
     steps.push({ ms, label, payload, expected, effects, ...options });
@@ -117,7 +141,10 @@ const close = (
 function creation(p: Plan, fixture: ReplacementFixture, op: string) {
   const events = replacementEvents(fixture, op);
   const { add } = p;
-  add("offer", events.offer, "applied", [], { change: stage(op, "offered") });
+  add("offer", events.offer, "applied", [], {
+    reason: "CREATION_OFFERED",
+    change: stage(op, "offered"),
+  });
   add(
     "consent",
     events.consent,
@@ -130,12 +157,327 @@ function creation(p: Plan, fixture: ReplacementFixture, op: string) {
         challenge: events.consent.challenge,
       },
     ],
-    { change: stage(op, "create-issued") },
+    { reason: "CREATION_ISSUED", change: stage(op, "create-issued") },
   );
   add("device created", events.created, "applied", [], {
+    reason: "DEVICE_CREATION_RECORDED",
     change: stage(op, "device-created"),
   });
   return events;
+}
+
+function grant(
+  ms: number,
+  subject: string,
+  context: ReplacementContext,
+  revisionId = "initial",
+  historyHead: string | null = null,
+): StorageGrant {
+  return {
+    decidedAt: replacementAt(ms),
+    binding: {
+      ...replacementScope,
+      subject,
+      revision: revisionId,
+      policyDigest: context.policy.policyDigest,
+      historyHead,
+    },
+  };
+}
+
+function checkRegistration(p: Plan, events: Forms) {
+  const { op, candidate: target } = events.offer;
+  const verified = events.registration(p.time());
+  p.add(
+    "verify registration",
+    verified,
+    "applied",
+    [
+      {
+        kind: "request-registration-storage",
+        op,
+        subject: target.subject,
+        transaction: verified.transaction,
+      },
+    ],
+    {
+      reason: "REGISTRATION_VERIFIED",
+      change: stage(op, "registration-verified"),
+    },
+  );
+  return verified;
+}
+
+function authorizeRegistration(
+  p: Plan,
+  events: Forms,
+  context: ReplacementContext,
+) {
+  const { op, candidate: target, authorizer } = events.offer;
+  const transaction = events.authorizationRegistration.transaction;
+  const storageGrant = grant(p.time(), target.subject, context);
+  assert.equal(authorizer, fallback);
+  return p.add(
+    "authorize registration storage",
+    events.authorizationRegistration,
+    "applied",
+    [
+      {
+        kind: "write-registration",
+        op,
+        subject: target.subject,
+        transaction,
+        grant: storageGrant,
+      },
+    ],
+    {
+      context,
+      reason: "REGISTRATION_STORAGE_AUTHORIZED",
+      change: (facts) => {
+        facts.enrollments[op] = {
+          op,
+          transaction,
+          keyIdentity: `${op}-key`,
+          authority: {
+            ...replacementScope,
+            subject: target.subject,
+            complete: true,
+            links: [
+              {
+                ...replacementScope,
+                subject: fallback,
+                key: safe.fallback.key,
+                at: storageGrant.decidedAt,
+              },
+            ],
+          },
+        };
+        facts.stages[op] = "registration-writing";
+      },
+    },
+  );
+}
+
+function persistRegistration(
+  p: Plan,
+  events: Forms,
+  verified: ReturnType<Forms["registration"]>,
+  authorizedAt: number,
+  receipt: ReturnType<Forms["registrationStorage"]>,
+  context: ReplacementContext,
+) {
+  const { op } = events.offer;
+  const committedAt = replacementAt(authorizedAt);
+  const assuranceAt = verified.assurance.at;
+  assert.ok(assuranceAt);
+  return p.add(
+    "receive registration commit",
+    receipt,
+    "applied",
+    [{ kind: "stored-pending", op, subject: candidate, committedAt }],
+    {
+      context,
+      reason: "REGISTRATION_STORED_PENDING",
+      change: (facts) => {
+        const loss = facts.deviceLoss[op];
+        const enrolled = facts.enrollments[op];
+        assert.ok(enrolled);
+        const { authority, ...enrollment } = enrolled;
+        facts.target = {
+          lifecycle: "pendingProof",
+          persistedAt: committedAt,
+          assuranceAt,
+          enrollment,
+          authority,
+          usable: loss?.usable ?? "unknown",
+          ...(loss ? { lossAt: loss.at } : {}),
+        };
+        facts.stages[op] = "pending-proof";
+      },
+    },
+  );
+}
+
+function issueProof(
+  p: Plan,
+  events: Forms,
+  issue: ReturnType<Forms["issueProof"]>,
+  context: ReplacementContext,
+) {
+  const { op } = events.offer;
+  p.add(
+    "issue proof",
+    issue,
+    "applied",
+    [
+      {
+        kind: "request-proof",
+        op,
+        subject: candidate,
+        challenge: issue.challenge,
+      },
+    ],
+    { context, reason: "PROOF_REQUESTED", change: stage(op, "proof-issued") },
+  );
+}
+
+function checkProof(
+  p: Plan,
+  events: Forms,
+  suffix: string,
+  context: ReplacementContext,
+) {
+  const { op } = events.offer;
+  const proofAt = p.time();
+  const proof = events.verifyProof(proofAt, suffix);
+  p.add(
+    "verify assertion",
+    proof,
+    "applied",
+    [
+      {
+        kind: "request-proof-storage",
+        op,
+        subject: candidate,
+        transaction: proof.transaction,
+      },
+    ],
+    { context, reason: "PROOF_VERIFIED", change: stage(op, "proof-verified") },
+  );
+  return proofAt;
+}
+
+function authorizeProof(
+  p: Plan,
+  events: Forms,
+  suffix: string,
+  context: ReplacementContext,
+  revisionId?: string,
+  historyHead?: string,
+) {
+  const { op } = events.offer;
+  const payload = events.authorizeProof(suffix);
+  return p.add(
+    "authorize proof storage",
+    payload,
+    "applied",
+    [
+      {
+        kind: "write-proof",
+        op,
+        subject: candidate,
+        transaction: payload.transaction,
+        grant: grant(p.time(), candidate, context, revisionId, historyHead),
+      },
+    ],
+    {
+      context,
+      reason: "PROOF_STORAGE_AUTHORIZED",
+      change: stage(op, "proof-writing"),
+    },
+  );
+}
+
+function activate(
+  p: Plan,
+  events: Forms,
+  proofAt: number,
+  authorizedAt: number,
+  suffix: string,
+  context: ReplacementContext,
+) {
+  const { op } = events.offer;
+  const receipt = events.proofStorage("confirmed", suffix, authorizedAt);
+  const ms = p.add(
+    "receive proof commit",
+    receipt,
+    "applied",
+    [
+      {
+        kind: "activated",
+        op,
+        subject: candidate,
+        committedAt: replacementAt(authorizedAt),
+      },
+    ],
+    {
+      context,
+      reason: "PROOF_STORED",
+      change: (facts) => {
+        assert.ok(facts.target);
+        const witnessedAt = replacementAt(proofAt);
+        facts.target.lifecycle = "active";
+        facts.target.assuranceAt = witnessedAt;
+        if (!facts.target.lossAt || facts.target.lossAt < witnessedAt)
+          facts.target.usable = "yes";
+        facts.stages[op] = "proved";
+      },
+    },
+  );
+  return { receipt, ms };
+}
+
+function authorizeRetirement(
+  p: Plan,
+  events: Forms,
+  context: ReplacementContext,
+  revisionId?: string,
+  suffix = "",
+) {
+  const { op } = events.offer;
+  const retirement = events.retire(suffix);
+  return p.add(
+    "authorize retirement",
+    retirement,
+    "applied",
+    [
+      {
+        kind: "write-retirement",
+        op,
+        subject: source,
+        transaction: retirement.transaction,
+        grant: grant(p.time(), source, context, revisionId),
+      },
+    ],
+    {
+      context,
+      reason: "RETIREMENT_STORAGE_AUTHORIZED",
+      change: stage(op, "retirement-writing"),
+    },
+  );
+}
+
+function retire(
+  p: Plan,
+  events: Forms,
+  authorizedAt: number,
+  context: ReplacementContext,
+  suffix = "",
+) {
+  const { op } = events.offer;
+  const receipt = events.retirementStorage("confirmed", suffix, authorizedAt);
+  const ms = p.add(
+    "receive retirement commit",
+    receipt,
+    "applied",
+    [
+      {
+        kind: "retired",
+        op,
+        subject: source,
+        committedAt: replacementAt(authorizedAt),
+      },
+    ],
+    {
+      context,
+      reason: "RETIREMENT_STORED",
+      change: (facts) => {
+        facts.source = "retired";
+        close(op, "retired", "recorded")(facts);
+      },
+    },
+  );
+  return { receipt, ms };
 }
 
 function history(index: number): readonly Step[] {
@@ -147,7 +489,7 @@ function history(index: number): readonly Step[] {
   const loss = has(2);
   const otherOwner = has(3);
   const unknownRegistration = has(4);
-  const staleRegistration = has(5);
+  const rollover = has(5);
   const replay = has(6);
   const retirementRace = has(7);
   const proofRetry = has(8);
@@ -160,13 +502,16 @@ function history(index: number): readonly Step[] {
     if (cancel) {
       creation(p, safe, prior);
       add("cancel after device creation", before.cancel, "applied", [], {
+        reason: "ATTEMPT_CLOSED",
         change: close(prior, "cancelled", "recorded"),
       });
     } else {
       add("offer before deferral", before.offer, "applied", [], {
+        reason: "CREATION_OFFERED",
         change: stage(prior, "offered"),
       });
       add("defer before consent", before.defer, "applied", [], {
+        reason: "ATTEMPT_CLOSED",
         change: close(prior, "deferred", "none"),
       });
     }
@@ -174,233 +519,244 @@ function history(index: number): readonly Step[] {
       "late registration after close",
       before.registration(time()),
       "declined",
+      [],
+      {
+        reason: "DEVICE_CREATION_REQUIRED",
+      },
     );
   }
   if (otherOwner || (!abort && cancel)) {
-    const lost = "failed-write";
-    const rejected = {
-      ...safe,
-      candidate: { ...safe.candidate, subject: "unavailable-target" },
-    };
-    const before = creation(p, rejected, lost);
-    const verified = before.registration(time());
-    add(
-      "verify abandoned registration",
-      verified,
-      "applied",
-      [
-        {
-          kind: "request-registration-storage",
-          op: lost,
-          subject: rejected.candidate.subject,
-          transaction: verified.transaction,
-        },
-      ],
-      { change: stage(lost, "registration-verified") },
-    );
-    const result = otherOwner
-      ? before.registrationStorage("confirmed", "other-owner")
+    const before = creation(p, safe, "failed-write");
+    checkRegistration(p, before);
+    const decisionAt = authorizeRegistration(p, before, safe.context);
+    const receipt = otherOwner
+      ? before.registrationStorage("confirmed", "other-owner", decisionAt)
       : before.registrationStorage("failed");
     add(
-      otherOwner
-        ? "other owner supplies confirmation"
-        : "registration write failed",
-      result,
+      "reject confirmed foreign ownership or failed write",
+      receipt,
       "applied",
       [],
-      { change: close(lost, "failed", "recorded") },
+      {
+        reason: otherOwner
+          ? "REGISTRATION_OWNERSHIP_UNSAFE"
+          : "REGISTRATION_STORAGE_FAILED",
+        change: close(before.offer.op, "failed", "recorded"),
+      },
     );
   }
 
   const op = "replacement";
   const events = creation(p, safe, op);
-  const registrationAt = time();
-  const verified = events.registration(registrationAt);
-  add(
-    "verify registration",
-    verified,
-    "applied",
-    [
+  const verified = checkRegistration(p, events);
+  if (replay) {
+    add(
+      "receipt cannot authorize registration",
+      events.registrationStorage("confirmed", "unowned", time()),
+      "declined",
+      [],
       {
-        kind: "request-registration-storage",
-        op,
-        subject: candidate,
-        transaction: verified.transaction,
+        reason: "REGISTRATION_STORAGE_NOT_PENDING",
       },
-    ],
-    { change: stage(op, "registration-verified") },
-  );
+    );
+  }
+  const registrationAt = authorizeRegistration(p, events, safe.context);
+  const policy = rollover ? renewed : safe.context;
+  const revisionId = rollover ? revision.id : "initial";
   if (loss) {
     add(
-      "local loss before commit",
-      events.loss,
-      "applied",
-      [{ kind: "loss-recorded", subject: source }],
+      "record candidate loss before persistence",
       {
+        kind: "record-loss",
+        op,
+        subject: candidate,
+        usable: "no",
+      },
+      "applied",
+      [{ kind: "loss-recorded", subject: candidate }],
+      {
+        context: policy,
+        reason: "LOSS_RECORDED",
         change: (facts, ms) => {
-          facts.usable = "no";
-          facts.lossAt = replacementAt(ms);
+          facts.deviceLoss[op] = { at: replacementAt(ms), usable: "no" };
         },
       },
     );
   }
   if (unknownRegistration) {
+    const pending = events.registrationStorage("unknown");
     add(
       "registration write unknown",
-      events.registrationStorage("unknown"),
+      pending,
       "unknown",
-      [{ kind: "reconcile-registration", op, subject: candidate }],
-      { change: stage(op, "registration-unresolved") },
+      [
+        {
+          kind: "reconcile-registration",
+          op,
+          subject: candidate,
+          transaction: verified.transaction,
+        },
+      ],
+      {
+        context: policy,
+        reason: "REGISTRATION_STORAGE_UNRESOLVED",
+        change: stage(op, "registration-unresolved"),
+      },
     );
     if (replay) {
       add(
-        "unowned does not settle an unknown write",
-        events.registrationStorage(),
+        "registration reconciliation is issued once",
+        pending,
         "unknown",
-        [{ kind: "reconcile-registration", op, subject: candidate }],
+        [],
+        {
+          context: policy,
+          reason: "REGISTRATION_STORAGE_UNRESOLVED",
+        },
+      );
+      add(
+        "unowned does not settle an unknown write",
+        events.registrationStorage("confirmed", "unowned", registrationAt),
+        "unknown",
+        [],
+        { context: policy, reason: "REGISTRATION_STORAGE_UNRESOLVED" },
       );
     }
   }
-  const stored = events.registrationStorage(
-    "confirmed",
-    unknownRegistration ? "same-operation" : "unowned",
-  );
-  if (staleRegistration) {
+  const owner = unknownRegistration ? "same-operation" : "unowned";
+  if (replay) {
     add(
-      "stale registration confirmation",
-      stored,
-      "unknown",
-      [{ kind: "reconcile-registration", op, subject: candidate }],
-      { context: current, change: stage(op, "registration-unresolved") },
+      "registration receipt has the wrong commit time",
+      events.registrationStorage("confirmed", owner, time()),
+      "declined",
+      [],
+      { context: policy, reason: "REGISTRATION_RECEIPT_TIME_MISMATCH" },
     );
-    return p.steps;
   }
-  const storedAt = add(
-    "registration commit",
+  const stored = events.registrationStorage("confirmed", owner, registrationAt);
+  const storedAt = persistRegistration(
+    p,
+    events,
+    verified,
+    registrationAt,
     stored,
-    "applied",
-    [{ kind: "stored-pending", op, subject: candidate }],
-    {
-      change: (facts, ms) => {
-        facts.target = {
-          lifecycle: "pendingProof",
-          persistedAt: replacementAt(ms),
-          assuranceAt: replacementAt(registrationAt),
-        };
-        facts.stages[op] = "pending-proof";
-      },
-    },
+    policy,
   );
   if (replay) {
-    add("duplicate registration commit", stored, "duplicate", [], {
+    add("duplicate registration receipt", stored, "duplicate", [], {
+      context: policy,
       replay: storedAt,
+      reason: "EVENT_ALREADY_RECORDED",
     });
-    add("second registration commit under a new event ID", stored, "declined");
+    add("new event cannot store registration twice", stored, "declined", [], {
+      context: policy,
+      reason: "REGISTRATION_STORAGE_NOT_PENDING",
+    });
   }
-  if (retirementRace) add("retire before proof", events.retire(), "declined");
+  if (retirementRace) {
+    add("retire before proof", events.retire(), "declined", [], {
+      context: policy,
+      reason: "RETIREMENT_NOT_READY",
+    });
+  }
 
   let suffix = "";
-  let proofAt = 0;
-  function requestProof() {
-    const issue = events.issueProof(suffix);
-    add(
-      "issue proof",
-      issue,
-      "applied",
-      [
-        {
-          kind: "request-proof",
-          op,
-          subject: candidate,
-          challenge: issue.challenge,
-        },
-      ],
-      { change: stage(op, "proof-issued") },
-    );
-    proofAt = time();
-    const proof = events.verifyProof(proofAt, suffix);
-    add(
-      "verify assertion",
-      proof,
-      "applied",
-      [
-        {
-          kind: "request-proof-storage",
-          op,
-          subject: candidate,
-          transaction: proof.transaction,
-        },
-      ],
-      { change: stage(op, "proof-verified") },
-    );
-  }
-  requestProof();
+  issueProof(p, events, events.issueProof(), policy);
+  let proofAt = checkProof(p, events, suffix, policy);
+  let proofGrantAt = authorizeProof(p, events, suffix, policy, revisionId);
   if (retirementRace) {
-    add("retire while proof write is pending", events.retire(), "declined");
+    add(
+      "retire while proof write is pending",
+      events.retire(),
+      "declined",
+      [],
+      {
+        context: policy,
+        reason: "RETIREMENT_NOT_READY",
+      },
+    );
   }
   if (proofRetry) {
     add("proof write failed", events.proofStorage("failed"), "applied", [], {
+      context: policy,
+      reason: "PROOF_STORAGE_FAILED",
       change: stage(op, "pending-proof"),
     });
     suffix = "-retry";
-    add("failed proof challenge stays spent", events.issueProof(), "declined");
-    requestProof();
+    add(
+      "failed proof challenge stays spent",
+      events.issueProof(),
+      "declined",
+      [],
+      {
+        context: policy,
+        reason: "INVALID_OR_REUSED_TOKEN",
+      },
+    );
+    issueProof(p, events, events.issueProof(suffix), policy);
+    proofAt = checkProof(p, events, suffix, policy);
+    proofGrantAt = authorizeProof(p, events, suffix, policy, revisionId);
   }
   if (unknownProof) {
+    const pending = events.proofStorage("unknown", suffix);
     add(
       "proof write unknown",
-      events.proofStorage("unknown", suffix),
+      pending,
       "unknown",
-      [{ kind: "reconcile-proof", op, subject: candidate }],
-      { change: stage(op, "proof-unresolved") },
-    );
-  }
-  const completed = events.proofStorage("confirmed", suffix);
-  if (proofRetry && unknownProof && !retirementRace) {
-    add("stale proof storage confirmation", completed, "declined", [], {
-      context: current,
-    });
-    return p.steps;
-  }
-  const activated = add(
-    "proof committed",
-    completed,
-    "applied",
-    [{ kind: "activated", op, subject: candidate }],
-    {
-      change: (facts) => {
-        assert.ok(facts.target);
-        facts.target = {
-          ...facts.target,
-          lifecycle: "active",
-          assuranceAt: replacementAt(proofAt),
-        };
-        facts.stages[op] = "proved";
+      [
+        {
+          kind: "reconcile-proof",
+          op,
+          subject: candidate,
+          transaction: events.authorizeProof(suffix).transaction,
+        },
+      ],
+      {
+        context: policy,
+        reason: "PROOF_STORAGE_UNKNOWN",
+        change: stage(op, "proof-unresolved"),
       },
-    },
+    );
+    if (replay)
+      add("proof reconciliation is issued once", pending, "unknown", [], {
+        context: policy,
+        reason: "PROOF_STORAGE_UNKNOWN",
+      });
+  }
+  const proofPolicy =
+    !rollover && proofRetry && unknownProof ? renewed : policy;
+  const proofRevision = proofPolicy === renewed ? revision.id : "initial";
+  const activated = activate(
+    p,
+    events,
+    proofAt,
+    proofGrantAt,
+    suffix,
+    proofPolicy,
   );
   if (replay) {
-    add("duplicate activation", completed, "duplicate", [], {
-      replay: activated,
+    add("duplicate activation", activated.receipt, "duplicate", [], {
+      context: proofPolicy,
+      replay: activated.ms,
+      reason: "EVENT_ALREADY_RECORDED",
     });
-    add("second proof commit under a new event ID", completed, "declined");
+    add("new event cannot activate twice", activated.receipt, "declined", [], {
+      context: proofPolicy,
+      reason: "PERSISTED_PENDING_TARGET_REQUIRED",
+    });
   }
   if (retirementRace) {
-    const retired = events.retire();
-    const retiredAt = add(
-      "retire after proof",
-      retired,
-      "applied",
-      [{ kind: "retired", op, subject: source }],
-      {
-        change: (facts) => {
-          facts.source = "retired";
-          close(op, "retired", "recorded")(facts);
-        },
-      },
+    const decisionAt = authorizeRetirement(
+      p,
+      events,
+      proofPolicy,
+      proofRevision,
     );
-    add("duplicate retirement", retired, "duplicate", [], {
-      replay: retiredAt,
+    const retired = retire(p, events, decisionAt, current);
+    add("duplicate retirement receipt", retired.receipt, "duplicate", [], {
+      context: current,
+      replay: retired.ms,
+      reason: "EVENT_ALREADY_RECORDED",
     });
   } else {
     add(
@@ -410,6 +766,7 @@ function history(index: number): readonly Step[] {
       [],
       {
         context: current,
+        reason: "RETIREMENT_NOT_PERMITTED",
       },
     );
   }
@@ -438,6 +795,8 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
   const facts: Facts = {
     target: null,
     source: "active",
+    enrollments: {},
+    deviceLoss: {},
     usable: "yes",
     stages: {},
   };
@@ -465,6 +824,8 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
       );
       check = "outcome";
       expect(actual.result).toBe(step.expected);
+      check = "decision reason";
+      assert.equal(actual.reason, step.reason);
       check = "effects";
       if (step.effects.length === 0) assert.equal(actual.effects.length, 0);
       else
@@ -511,6 +872,12 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
         ]),
       );
       assert.deepEqual(observed, facts.stages);
+      for (const { id, deviceLoss, enrollment } of state.attempts) {
+        check = "loss before persistence";
+        assert.deepEqual(deviceLoss, facts.deviceLoss[id]);
+        check = "enrollment identity and lineage";
+        assert.deepEqual(enrollment, facts.enrollments[id]);
+      }
       check = "credential subjects";
       const expectedSubjects = facts.target
         ? withTargetSubjects
@@ -530,12 +897,13 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
         state.credentials.find((row) => row.subject === source),
         expectedSource,
       );
-      if (expectedSubjects.includes(fallback)) {
-        check = "fallback retained";
-        assert.deepEqual(
-          state.credentials.find((row) => row.subject === fallback),
-          fixture.fallback,
-        );
+      check = "other credential rows retained";
+      for (const existing of fixture.state.credentials) {
+        if (existing.subject !== source)
+          assert.deepEqual(
+            state.credentials.find((row) => row.subject === existing.subject),
+            existing,
+          );
       }
       if (facts.target) {
         check = "replacement persistence and proof";
@@ -552,9 +920,15 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
           ],
         );
         assert.equal(row.assurance.at, facts.target.assuranceAt);
-        assert.equal(
-          row.usable,
-          facts.target.lifecycle === "active" ? "yes" : "unknown",
+        assert.equal(row.usable, facts.target.usable);
+        assert.equal(row.lossAt, facts.target.lossAt);
+        assert.deepEqual(row.enrollment, facts.target.enrollment);
+        assert.deepEqual(row.authority, facts.target.authority);
+        assert.deepEqual(
+          row.contexts,
+          facts.target.usable === "yes"
+            ? [fixture.candidate.device.scope.environment]
+            : null,
         );
       }
     } catch (error) {
@@ -597,10 +971,16 @@ function checkHistory(
       op: "op" in step.payload ? step.payload.op : undefined,
       label: step.label,
       expected: step.expected,
+      reason: step.reason,
       replay: step.replay,
       foreign: step.foreign,
       staleVersion: step.staleVersion,
-      currentPolicy: step.context === current || undefined,
+      policy:
+        step.context === current
+          ? "retirement-disabled"
+          : step.context === renewed
+            ? "renewed"
+            : undefined,
     }));
     throw new Error(
       `${name}; seed=0x${seed.toString(16)}; minimized=${JSON.stringify(sequence)}; ${error.message}`,
@@ -620,8 +1000,12 @@ for (let start = 0; start < cases; start += 1024) {
 it("does not open creation on a last path without coexistence evidence", () => {
   const p = plan();
   const events = replacementEvents(last);
-  p.add("offer last path", events.offer, "declined");
-  p.add("consent cannot bypass offer", events.consent, "declined");
+  p.add("offer last path", events.offer, "declined", [], {
+    reason: "CREATION_CONTINUITY_UNCONFIRMED",
+  });
+  p.add("consent cannot bypass offer", events.consent, "declined", [], {
+    reason: "ATTEMPT_NOT_FOUND",
+  });
   checkHistory(last, p.steps, "last path");
 });
 
@@ -629,13 +1013,21 @@ it("rejects foreign events and a stale state version before opening creation", (
   const p = plan();
   const events = replacementEvents(safe);
   const op = events.offer.op;
-  p.add("foreign RP", events.offer, "declined", [], { foreign: "rp" });
+  p.add("foreign RP", events.offer, "declined", [], {
+    foreign: "rp",
+    reason: "EVENT_OWNER_MISMATCH",
+  });
   p.add("foreign account", events.offer, "declined", [], {
     foreign: "account",
+    reason: "EVENT_OWNER_MISMATCH",
   });
-  p.add("offer", events.offer, "applied", [], { change: stage(op, "offered") });
+  p.add("offer", events.offer, "applied", [], {
+    reason: "CREATION_OFFERED",
+    change: stage(op, "offered"),
+  });
   p.add("stale consent", events.consent, "declined", [], {
     staleVersion: true,
+    reason: "STALE_STATE_VERSION",
   });
   p.add(
     "consent",
@@ -649,7 +1041,7 @@ it("rejects foreign events and a stale state version before opening creation", (
         challenge: events.consent.challenge,
       },
     ],
-    { change: stage(op, "create-issued") },
+    { reason: "CREATION_ISSUED", change: stage(op, "create-issued") },
   );
   checkHistory(safe, p.steps, "scope and version");
 });
@@ -658,7 +1050,10 @@ it("preserves a possible device copy after cancellation and never commits it", (
   const p = plan();
   const events = replacementEvents(safe);
   const op = events.offer.op;
-  p.add("offer", events.offer, "applied", [], { change: stage(op, "offered") });
+  p.add("offer", events.offer, "applied", [], {
+    reason: "CREATION_OFFERED",
+    change: stage(op, "offered"),
+  });
   p.add(
     "consent",
     events.consent,
@@ -671,15 +1066,334 @@ it("preserves a possible device copy after cancellation and never commits it", (
         challenge: events.consent.challenge,
       },
     ],
-    { change: stage(op, "create-issued") },
+    { reason: "CREATION_ISSUED", change: stage(op, "create-issued") },
   );
   p.add("cancel before device callback", events.cancel, "applied", [], {
+    reason: "ATTEMPT_CLOSED",
     change: close(op, "cancelled", "possible"),
   });
-  p.add("late bound device creation", events.created, "unknown", [
-    { kind: "reconcile-registration", op, subject: candidate },
-  ]);
-  p.add("late verified response", events.registration(p.time()), "declined");
-  p.add("late storage confirmation", events.registrationStorage(), "declined");
+  p.add("late bound device creation", events.created, "applied", [], {
+    change: close(op, "cancelled", "recorded"),
+    reason: "LATE_DEVICE_CREATION",
+  });
+  p.add("second device callback", events.created, "declined", [], {
+    reason: "DEVICE_CREATION_ALREADY_RECORDED",
+  });
+  p.add(
+    "late verified response",
+    events.registration(p.time()),
+    "declined",
+    [],
+    {
+      reason: "DEVICE_CREATION_REQUIRED",
+    },
+  );
+  p.add(
+    "late storage confirmation",
+    events.registrationStorage(),
+    "declined",
+    [],
+    {
+      reason: "REGISTRATION_STORAGE_NOT_PENDING",
+    },
+  );
   checkHistory(safe, p.steps, "late device callback");
+});
+
+function emergencyContext(effectiveMs: number, refusedAlgorithm = -7) {
+  const incident: PolicyIncident = {
+    id: "algorithm-refusal",
+    effective: replacementAt(effectiveMs),
+    suspectedSince: replacementAt(0),
+    selector: { kind: "algorithm", alg: refusedAlgorithm },
+    priorDigest: null,
+    rationale: "Synthetic emergency.",
+  };
+  const prior = safe.context.policy.document;
+  const document = {
+    ...prior,
+    incidents: [incident],
+    revisions: [
+      ...prior.revisions,
+      {
+        ...revision,
+        id: "incident-freeze",
+        effective: incident.effective,
+        mode: "freeze",
+        register: [],
+        authenticate: [-7, -257].filter((alg) => alg !== refusedAlgorithm),
+        distrust: [refusedAlgorithm],
+      } as const,
+    ],
+  };
+  const head = policyDigests.incident(document.rp, incident);
+  const anchor = {
+    rp: document.rp,
+    head,
+    policyDigest: policyDigests.policy(document),
+  };
+  return {
+    head,
+    context: {
+      ...safe.context,
+      policy: compilePolicy(document, policyDigests, anchor),
+      currentAnchor: anchor,
+    },
+  };
+}
+
+function review(
+  p: Plan,
+  path: PolicyPath,
+  eligibility: Eligibility,
+  reason: string,
+  context: ReplacementContext,
+) {
+  p.add(
+    `review ${path.subject}: ${eligibility}`,
+    { kind: "review-recovery", method: "credential", path },
+    eligibility === "unknown" ? "unknown" : "applied",
+    [{ kind: "recovery-reviewed", subject: path.subject, eligibility }],
+    { reason, context },
+  );
+}
+
+function readyForProof(p: Plan, fixture: ReplacementFixture, op: string) {
+  const { context } = fixture;
+  const events = creation(p, fixture, op);
+  const registration = checkRegistration(p, events);
+  const registrationAt = authorizeRegistration(p, events, context);
+  persistRegistration(
+    p,
+    events,
+    registration,
+    registrationAt,
+    events.registrationStorage("confirmed", "unowned", registrationAt),
+    context,
+  );
+  return events;
+}
+
+it("requires fresh independent proof authority after an emergency cutoff", () => {
+  const { head, context } = emergencyContext(24, -8);
+  // Before the cutoff, independence is not required for ordinary proof authority.
+  const dependent = {
+    ...safe.source,
+    assurance: { ...safe.source.assurance, independent: false },
+  };
+  const fixture = {
+    ...safe,
+    source: dependent,
+    context,
+    state: { ...safe.state, credentials: [dependent, safe.fallback] },
+  };
+  const p = plan(10, 2);
+  const events = readyForProof(p, fixture, "emergency-proof");
+  issueProof(p, events, events.issueProof("", dependent.subject), context);
+  p.add(
+    "assertion cannot change bound authority",
+    events.verifyProof(p.time()),
+    "declined",
+    [],
+    { reason: "PROOF_AUTHORIZER_NOT_INDEPENDENT" },
+  );
+  p.add(
+    "emergency challenge cannot use dependent authority",
+    events.issueProof("-dependent", dependent.subject),
+    "declined",
+    [],
+    { reason: "PROOF_AUTHORIZER_NOT_INDEPENDENT" },
+  );
+  review(p, dependent, "no", "ASSURANCE_NOT_MET", context);
+  review(p, safe.fallback, "yes", "EXECUTION_PERMITTED", context);
+
+  const suffix = "-independent";
+  issueProof(p, events, events.issueProof(suffix, fallback), context);
+  p.add(
+    "another enrolled key cannot satisfy the challenge",
+    {
+      ...events.verifyProof(p.time(), suffix),
+      keyIdentity: "other-enrollment",
+    },
+    "declined",
+    [],
+    { reason: "PROOF_SCOPE_MISMATCH" },
+  );
+  const proof = events.verifyProof(p.time(), suffix);
+  p.add(
+    "proof options are not witness assurance",
+    { ...proof, assurance: { ...proof.assurance, uv: false } },
+    "declined",
+    [],
+    { reason: "ASSURANCE_NOT_MET" },
+  );
+  const proofAt = checkProof(p, events, suffix, context);
+  p.add(
+    "proof receipt cannot skip authorization",
+    events.proofStorage("confirmed", suffix, p.time()),
+    "declined",
+    [],
+    { reason: "PROOF_TRANSACTION_MISMATCH" },
+  );
+  const proofGrantAt = authorizeProof(
+    p,
+    events,
+    suffix,
+    context,
+    "incident-freeze",
+    head,
+  );
+  p.add(
+    "device is lost while the proof receipt is in flight",
+    {
+      kind: "record-loss",
+      op: events.offer.op,
+      subject: candidate,
+      usable: "no",
+    },
+    "applied",
+    [{ kind: "loss-recorded", subject: candidate }],
+    {
+      reason: "LOSS_RECORDED",
+      change: (facts, ms) => {
+        assert.ok(facts.target);
+        facts.target.usable = "no";
+        facts.target.lossAt = replacementAt(ms);
+      },
+    },
+  );
+  activate(p, events, proofAt, proofGrantAt, suffix, context);
+  checkHistory(fixture, p.steps, "emergency proof");
+});
+
+for (const resolves of ["confirmed", "failed"] as const) {
+  it(`keeps recovery separate from ${resolves} retirement across an emergency cutoff`, () => {
+    const { context } = emergencyContext(26);
+    const fixture = { ...safe, context };
+    const p = plan();
+    const events = readyForProof(p, fixture, "emergency-retirement");
+    issueProof(p, events, events.issueProof(), context);
+    const proofAt = checkProof(p, events, "", context);
+    const proofGrantAt = authorizeProof(p, events, "", context);
+    activate(p, events, proofAt, proofGrantAt, "", context);
+
+    review(p, safe.source, "yes", "EXECUTION_PERMITTED", context);
+    const retirementAt = authorizeRetirement(p, events, context);
+    review(
+      p,
+      safe.source,
+      "unknown",
+      "RECOVERY_CREDENTIAL_UNRESOLVED",
+      context,
+    );
+    const op = events.offer.op;
+    const pending = events.retirementStorage("unknown");
+    p.add(
+      "retirement outcome is unknown",
+      pending,
+      "unknown",
+      [
+        {
+          kind: "reconcile-retirement",
+          op,
+          subject: source,
+          transaction: pending.transaction,
+        },
+      ],
+      {
+        reason: "RETIREMENT_STORAGE_UNKNOWN",
+        change: stage(op, "retirement-unresolved"),
+      },
+    );
+    review(
+      p,
+      safe.source,
+      "unknown",
+      "RECOVERY_CREDENTIAL_UNRESOLVED",
+      context,
+    );
+    p.add(
+      "new event cannot repeat retirement reconciliation",
+      pending,
+      "unknown",
+      [],
+      {
+        reason: "RETIREMENT_STORAGE_UNKNOWN",
+      },
+    );
+    review(p, safe.source, "no", "DISTRUSTED_KEY", context);
+    review(p, safe.fallback, "yes", "EXECUTION_PERMITTED", context);
+    if (resolves === "failed") {
+      p.add(
+        "source device is lost while retirement is unresolved",
+        events.loss,
+        "applied",
+        [{ kind: "loss-recorded", subject: source }],
+        {
+          reason: "LOSS_RECORDED",
+          change: (facts, ms) => {
+            facts.usable = "no";
+            facts.lossAt = replacementAt(ms);
+          },
+        },
+      );
+      review(p, safe.source, "no", "RECOVERY_CREDENTIAL_UNAVAILABLE", context);
+    }
+    p.add(
+      "retirement receipt cannot name another instant",
+      events.retirementStorage("confirmed", "", p.time()),
+      "declined",
+      [],
+      { reason: "RETIREMENT_TRANSACTION_MISMATCH" },
+    );
+    if (resolves === "confirmed") retire(p, events, retirementAt, context);
+    else
+      p.add(
+        "retirement rolls back after the cutoff",
+        events.retirementStorage("failed"),
+        "applied",
+        [],
+        {
+          reason: "RETIREMENT_STORAGE_FAILED",
+          change: stage(op, "proved"),
+        },
+      );
+    review(
+      p,
+      safe.source,
+      "no",
+      resolves === "failed"
+        ? "RECOVERY_CREDENTIAL_UNAVAILABLE"
+        : "DISTRUSTED_KEY",
+      context,
+    );
+    checkHistory(fixture, p.steps, `emergency retirement: ${resolves}`);
+  });
+}
+
+it("cannot authorize a checked registration at the policy cutoff", () => {
+  const fixture = makeReplacementFixture({
+    policyRevision: { ...revision, effective: replacementAt(14) },
+  });
+  const p = plan();
+  const events = creation(p, fixture, "stale-registration");
+  checkRegistration(p, events);
+  const at = p.time();
+  p.add(
+    "new policy cannot authorize the old ceremony",
+    events.authorizationRegistration,
+    "declined",
+    [],
+    {
+      reason: "STALE_BINDING",
+    },
+  );
+  p.add(
+    "delayed receipt cannot substitute for the missing grant",
+    events.registrationStorage("confirmed", "unowned", at),
+    "declined",
+    [],
+    { reason: "REGISTRATION_STORAGE_NOT_PENDING" },
+  );
+  checkHistory(fixture, p.steps, "registration cutoff");
 });

@@ -155,6 +155,8 @@ export interface PolicyContext extends PolicyPath {
   readonly recoveryMethod?: "noncredential";
   /** Request options only. The verified result must supply its own assurance. */
   readonly registrationOptions?: { readonly uvRequired: boolean | null };
+  /** Request options only. Never use these as assertion evidence. */
+  readonly proofOptions?: { readonly uvRequired: boolean | null };
   readonly verifier: "simplewebauthn-14.1.0" | null;
   readonly use:
     | { readonly kind: "fresh" }
