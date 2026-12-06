@@ -11,6 +11,7 @@ import populationFixture from "../../../examples/population-small.json" with { t
 import scenarioFixture from "../../../examples/scenario-small.json" with { type: "json" };
 import capabilityFixture from "../../../examples/simulation-capabilities.json" with { type: "json" };
 import incidentFixture from "../../../examples/strategies/emergency-policy.json" with { type: "json" };
+import type { SimulationView } from "../src/public-result.ts";
 import { simulate, type SimulationInput } from "../src/simulate.ts";
 
 const boundary = Date.parse("2027-01-03T00:00:00Z");
@@ -188,6 +189,10 @@ const source = stratum?.credentials.find(({ id }) => id === "source");
 const method = stratum?.methods[0];
 const incident = incidentFixture.incidents[0];
 ok(stratum && source && method && incident);
+const sourceWithOrigin = {
+  ...source,
+  authority: { kind: "independent", at: source.createdAt },
+};
 const capability = decode(capabilityFixture);
 ok(capability.kind === "capabilities");
 const capabilities = {
@@ -253,9 +258,8 @@ function facts(sourceRows: number, alternative: Truth, recovery: Recovery) {
         ...stratum,
         count: 1,
         credentials: Array.from({ length: sourceRows }, (_, index) => ({
-          ...source,
+          ...sourceWithOrigin,
           id: `source-${index}`,
-          authority: { kind: "independent", at: source.createdAt },
         })),
         methods: [
           witness("direct", alternative),
@@ -436,7 +440,7 @@ function check(
   );
   const effects = Object.entries(expected.effects);
   for (const [index, { time, phase }] of expectedViews.entries()) {
-    const view = run.views[index];
+    const view: SimulationView | undefined = run.views[index];
     ok(view, label);
     const cutoffView = phase === "after-boundary";
     const reached = (offset: number) =>
