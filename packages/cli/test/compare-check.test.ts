@@ -345,12 +345,8 @@ test("a smaller synthetic schema limit introduces a finding; missing observation
   const good = join(temp.path, "wide.json");
   const narrow = join(temp.path, "narrow.json");
   const absent = join(temp.path, "sample-missing.json");
-  const baseline = await bundle(
-    good,
-    "audit",
-    "--environment",
-    env("wide-env.json", 4096),
-  );
+  await bundle(good, "audit", "--environment", env("wide-env.json", 4096));
+  const trustedPin = (await compare(good, good)).payload.baselineDigest;
   await bundle(narrow, "audit", "--environment", env("narrow-env.json", 2048));
   await bundle(
     absent,
@@ -404,7 +400,7 @@ test("a smaller synthetic schema limit introduces a finding; missing observation
   const correct = gate(
     join(temp.path, "right-pin.json"),
     [newBlockers],
-    baseline.payloadDigest,
+    trustedPin,
   );
   expect((await check(1, diff, correct)).payload.conditions).toMatchObject([
     {
@@ -418,10 +414,13 @@ test("a smaller synthetic schema limit introduces a finding; missing observation
     join(temp.path, "missing-comparison.json"),
     missing,
   );
+  expect((await check(1, missingDiff, correct)).payload.baselineReason).toBe(
+    "BASELINE_MISMATCH",
+  );
   const forMissing = gate(
     join(temp.path, "missing-pin.json"),
     [newBlockers],
-    missing.payload.before.digest,
+    (await compare(narrow, narrow)).payload.baselineDigest,
   );
   expect(
     (await check(1, missingDiff, forMissing)).payload.conditions,

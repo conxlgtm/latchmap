@@ -142,7 +142,8 @@ ${contract}
   latchmap check --input candidate.json --gate ${packageData}/examples/release-gate.json --format json
 
 Use an owner-only saved result or comparison, not a limited share copy.
-Use a saved-report gate. Relative conditions must pin the comparison baseline.
+Use a saved-report gate. For relative conditions, compare the protected
+baseline with itself and pin that comparison's payload.baselineDigest.
 Exit 0: all requested checks passed. Exit 1: a valid run failed a condition;
 it still writes its report. Exit 2: invalid input. Exit 3: failed execution.
 Missing required evidence cannot pass. A pass does not authorize a cutoff.

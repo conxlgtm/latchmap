@@ -224,7 +224,8 @@ export function renderComparison(
       );
   if (detail)
     lines.push(
-      `Baseline SHA-256: ${payload.before.digest}`,
+      `Baseline result SHA-256: ${payload.before.digest}`,
+      `Baseline gate SHA-256: ${payload.baselineDigest}`,
       `Candidate SHA-256: ${payload.after.digest}`,
       `Comparison SHA-256: ${doc.payloadDigest}`,
     );
@@ -319,8 +320,9 @@ function comparisonHtml(doc: ComparisonDocument) {
     "compare-reproduce",
     "How to reproduce this comparison",
     facts([
-      ["Baseline SHA-256", payload.before.digest],
-      ["Candidate SHA-256", payload.after.digest],
+      ["Baseline result SHA-256", payload.before.digest],
+      ["Baseline gate SHA-256", payload.baselineDigest],
+      ["Candidate result SHA-256", payload.after.digest],
       ["Comparison SHA-256", doc.payloadDigest],
     ]) +
       "<pre><code>latchmap compare --before &apos;&lt;baseline&gt;&apos; --after &apos;&lt;candidate&gt;&apos; --out &apos;&lt;comparison&gt;&apos;</code></pre>",

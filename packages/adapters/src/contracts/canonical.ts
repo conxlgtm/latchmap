@@ -8,6 +8,7 @@ const domains = [
   "policy",
   "result",
   "comparison",
+  "comparison-baseline",
   "check-result",
   "registry",
   "scenario",

@@ -94,6 +94,7 @@ const deltas = z.strictObject({
 const comparisonPayload = z.strictObject({
   before: reportFacts,
   after: reportFacts,
+  baselineDigest: sha256Hex,
   comparability,
   changedInputs: z.array(changedInput),
   findings: z.array(findingChange),
@@ -122,6 +123,7 @@ export const comparison = comparisonDocument.superRefine((value, ctx) => {
   const { payload, disposition } = value;
   const expected = compareFacts(payload.before, payload.after);
   for (const key of [
+    "baselineDigest",
     "comparability",
     "changedInputs",
     "findings",
@@ -451,6 +453,7 @@ export function compareFacts(
   const payload: ComparisonDocument["payload"] = {
     before,
     after,
+    baselineDigest: payloadDigest("comparison-baseline", before),
     comparability: { kind, accounts, findings: audit.comparable, reasons },
     changedInputs: changedInputs(before, after),
     findings: audit.changes,

@@ -80,7 +80,7 @@ const messages = {
   POLICY_CONFLICT:
     "Reconcile the conflicting policy rules at the indicated revision.",
   BASELINE_REQUIRED:
-    "Pin the approved baseline bundle's payloadDigest in this gate.",
+    "Pin the baselineDigest from a comparison of the protected baseline with itself.",
   DUPLICATE_GATE_CONDITION: "Give each condition a distinct id.",
   UNSUPPORTED_VERSION:
     "Use a supported reader or convert a copy. Keep the original.",

@@ -39,6 +39,7 @@
       "properties": {
         "before": { "$ref": "#/$defs/__schema4" },
         "after": { "$ref": "#/$defs/__schema4" },
+        "baselineDigest": { "$ref": "#/$defs/__schema5" },
         "comparability": {
           "type": "object",
           "properties": {
@@ -209,6 +210,7 @@
       "required": [
         "before",
         "after",
+        "baselineDigest",
         "comparability",
         "changedInputs",
         "findings",

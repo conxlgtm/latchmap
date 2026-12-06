@@ -459,7 +459,7 @@ function evaluate(
 export function checkFacts(input: CheckInput, gate: ReportGate): CheckResult {
   const facts = input.kind === "result" ? input.facts : input.payload.after;
   const baselineDigest =
-    input.kind === "result" ? null : input.payload.before.digest;
+    input.kind === "result" ? null : input.payload.baselineDigest;
   const expectedBaselineDigest = gate.baselineDigest ?? null;
   const baselineReason = baselineProblem(
     baselineDigest,
