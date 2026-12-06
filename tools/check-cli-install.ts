@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
@@ -206,17 +206,25 @@ assert.partialDeepStrictEqual(JSON.parse(scenario), {
   disposition: { execution: "complete", decision: "unevaluated" },
 });
 
-for (const packagedFile of [
-  "file-contracts.md",
-  "skills/latchmap/SKILL.md",
-  "examples/population-small.json",
+const dist = dirname(installed);
+for (const doc of [
+  "file-contracts",
+  "account-model",
+  "policy",
+  "capabilities",
 ]) {
-  assert.ok(
-    existsSync(
-      join(consumer, "node_modules", manifest.name, "dist", packagedFile),
-    ),
-  );
+  const path = join(dist, "docs", `${doc}.md`);
+  const text = readFileSync(path, "utf8");
+  for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
+    if (link?.startsWith(".") || link?.endsWith(".md")) {
+      assert.ok(
+        existsSync(resolve(dirname(path), link)),
+        `Missing offline contract target: ${link}`,
+      );
+    }
+  }
 }
+assert.ok(existsSync(join(dist, "skills/latchmap/SKILL.md")));
 for (const [example, strategy, at] of [
   ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
   ["emergency", "emergency", "2027-01-01T00:00:00.000Z"],

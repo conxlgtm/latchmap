@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
+import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 
 const root = resolve(import.meta.dirname, "../packages/cli");
 const out = join(root, "dist");
@@ -25,22 +26,32 @@ copyFileSync(
   new URL("../data/registry/initial.json", import.meta.url),
   join(out, "registry.json"),
 );
-mkdirSync(join(out, "examples"), { recursive: true });
-mkdirSync(join(out, "skills/latchmap"), { recursive: true });
-for (const sample of ["cutoff.json", "population-small.json"]) {
-  copyFileSync(
-    new URL(`../examples/${sample}`, import.meta.url),
-    join(out, "examples", sample),
-  );
+const docs = [
+  "file-contracts.md",
+  "account-model.md",
+  "policy.md",
+  "capabilities.md",
+];
+const examples = [
+  "cutoff.json",
+  "emergency-policy.json",
+  "population-small.json",
+];
+const schemas = Object.keys(contracts).map((name) => `${name}.schema.json`);
+for (const [directory, files] of [
+  ["docs", docs],
+  ["examples", examples],
+  ["schemas/v1", schemas],
+  ["skills/latchmap", ["SKILL.md"]],
+] as const) {
+  mkdirSync(join(out, directory), { recursive: true });
+  for (const file of files) {
+    copyFileSync(
+      new URL(`../${directory}/${file}`, import.meta.url),
+      join(out, directory, file),
+    );
+  }
 }
-copyFileSync(
-  new URL("../docs/file-contracts.md", import.meta.url),
-  join(out, "file-contracts.md"),
-);
-copyFileSync(
-  new URL("../skills/latchmap/SKILL.md", import.meta.url),
-  join(out, "skills/latchmap/SKILL.md"),
-);
 
 // Keep the upstream copyright and permission notices with the bundled code.
 const adapters = new URL("../packages/adapters/package.json", import.meta.url);

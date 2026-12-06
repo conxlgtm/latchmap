@@ -10,7 +10,7 @@ If the inputs are sensitive, the operator runs the CLI separately and shares onl
 
 Every top-level file has a `kind` and a string `schemaVersion`. The current reader accepts exactly `1.0`. It rejects newer major and minor revisions without guessing or rewriting the input. A future 1.x reader must either support old bytes explicitly or convert a copy losslessly. A change in interpretation needs its own policy, registry, rule, model, event-order, or draw revision. Product versions do not select file readers.
 
-The [v1 schemas](../schemas/v1/) are generated from the strict runtime decoders. Run `pnpm schemas:write` after changing one; `pnpm check:schemas` rejects stale exports. A recognized header does not validate the body. The CLI reads [inventory manifests](../fixtures/contracts/documents/valid-manifest.json), [run receipts](../fixtures/contracts/documents/valid-receipt.json), [limits](../fixtures/contracts/documents/small-limits.json), [gates](../fixtures/contracts/documents/coverage-gate.json), [validation summaries](../fixtures/contracts/documents/valid-validation.json), [capabilities and registries](capabilities.md), and [algorithm policies](policy.md). Standalone schemas also describe evidence records, support states, evidence reasons, and the [account model](account-model.md). Other input kinds remain unsupported until their CLI reader exists.
+The [v1 schemas](../schemas/v1/) come from the strict runtime decoders. A recognized header does not validate the body. See the schemas for [inventory manifests](../schemas/v1/inventory-manifest.schema.json), [inventories](../schemas/v1/inventory.schema.json), [run receipts](../schemas/v1/receipt.schema.json), [limits](../schemas/v1/limits.schema.json), [gates](../schemas/v1/gate.schema.json), and [validation summaries](../schemas/v1/validation.schema.json). The [account model](account-model.md), [capabilities and registries](capabilities.md), and [algorithm policies](policy.md) describe rules that schemas alone cannot check.
 
 ## Input and evidence
 
@@ -28,7 +28,7 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 - Normalized records: SHA-256 over `latchmap:records:v1:<domain>` plus LF, the canonical semantic header plus LF, then each canonical record plus LF in its declared order.
 - A raw artifact hash covers the original file bytes with no prefix. Keep raw hashes and run measurements in the receipt. Do not include them in the semantic payload. A digest checks integrity against a trusted reference; it does not authenticate the source.
 
-[Digest vectors](../fixtures/contracts/digest-vectors.json) pin the exact bytes and hashes. The [independent Python checker](../tools/reference-contract-digests.py) uses `rfc8785` 0.1.4 and `hashlib`. It checks the vectors without updating them. Independent Ajv tests run the exported draft 2020-12 schemas. Cross-field checks, such as a reversed receipt interval, still require the runtime reader.
+In a source checkout, `fixtures/contracts/digest-vectors.json` pins the exact bytes and hashes. The independent checker `tools/reference-contract-digests.py` uses `rfc8785` 0.1.4 and `hashlib`. It checks the vectors without updating them. Independent Ajv tests run the exported draft 2020-12 schemas. Cross-field checks, such as a reversed receipt interval, still require the runtime reader.
 
 ## Indexed simulation draws
 
@@ -54,11 +54,11 @@ The rollout event kind reserves a separate namespace. Expanding a campaign compa
 
 At the same instant, order events by phase, then by RP, account, subject, and ordinal. Compare aliases by byte order. An absent account or subject sorts first. The phases are before-boundary observation, boundary changes, after-boundary observation, opportunity, authority, consent, creation, commit, proof, retirement, and normal observation.
 
-[Independent draw vectors](../examples/draw-v1-vectors.json) pin encoding, selected draw values, thresholds, and a small replay. The replay checks the draw protocol, not the event engine or real behavior.
+In a source checkout, the independent vectors in `examples/draw-v1-vectors.json` pin encoding, selected draw values, thresholds, and a small replay. The replay checks the draw protocol, not the event engine or real behavior.
 
 ## Strategy simulation
 
-The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The [five strategy examples](../examples/strategies) use one population. They are illustrative, not forecasts for real accounts.
+The simulator takes a validated synthetic population and the artifacts named by its scenario. It binds the actual scenario and population to their fingerprints. The caller supplies capability entries from checked artifacts. The simulator does not open files, use authenticators, or write account state. The five examples in the source checkout's `examples/strategies/` use one population. They do not forecast outcomes for real accounts.
 
 `latchmap simulate --example deadline|emergency` runs one built-in synthetic strategy. It accepts `--format json`, `--out NEW_PATH`, and `--limits PATH`. JSON goes to stdout unless `--out` writes it to a new private file. The command accepts no custom scenario, external policy, or exported data. It is not a forecast for real users. A general simulation CLI remains scheduled.
 
@@ -96,11 +96,13 @@ The simulator checks expanded credential ancestry before it generates accounts. 
 
 `assess --inventory PATH --policy PATH` reads one owner-only JSON inventory. The policy must use its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. `maxInventoryBytes` can lower the separate 16 MiB inventory ceiling. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
 
+For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=ALIAS`. Keep `--out` and the correct RP for any private account explanation.
+
 `generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout. The first line carries `kind`, `schemaVersion`, and `snapshot`. Each following line carries a `table` and one `row`. `maxRecordBytes` and `maxStreamBytes` can lower the ceilings of 1 MiB per line and 4 GiB for the file. The current assessment accepts only single-document JSON, not line inventories.
 
 Only scenario files accept YAML (`.yaml` or `.yml`). They use the same schema and semantic fingerprint as equivalent JSON. YAML cannot contain aliases, anchors, explicit tags, or merge keys. Declare `capabilityChanges` even when there are none, and select the output `granularity`. Scenario validation checks reference syntax and declared digests; it does not open referenced files, evaluate readiness, or simulate events.
 
-The JSON output is a [validation summary](../fixtures/contracts/documents/valid-validation.json). Pass a saved summary to `validate --input` to check its structure and the consistency of its counts, gate verdicts, and evidence status. This does not re-open the original input or make the saved claims independent evidence.
+The JSON output follows the [validation summary schema](../schemas/v1/validation.schema.json). Pass a saved summary to `validate --input` to check its structure and the consistency of its counts, gate verdicts, and evidence status. This does not re-open the original input or make the saved claims independent evidence.
 
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
 
@@ -119,6 +121,8 @@ An aggregate assessment has `kind: "result"`, `schemaVersion: "1.0"`, `command: 
 | `.loss.possible` | Additional included accounts that may newly lose direct access. Neither confirmed prior absence nor confirmed access after refusal qualifies. A case needs confirmed access before, confirmed absence after, or a path exposed to refusal. The count excludes `.loss.certain`. |
 | `.loss.alreadyWithoutDirect` | Included accounts with confirmed absence of direct access now. They are not new losses. |
 | `.loss.retireNowWithoutDirect` | `min` counts confirmed absence after refusal. `max` adds unknown direct outcomes after refusal. Neither field measures new losses. |
+| `.migration` | Campaign results with their own denominators and reasons. If a rate has reason `incompatible-baseline-policy`, the supplied policy cannot evaluate gains from that baseline. |
+| `.credentials` | Counts of stored rows and accounts with those rows. These are not counts of verified sign-ins. |
 | `.disposition` | `execution: "complete"` means the command produced the report. `evidence` can still be `"partial"`. `decision: "unevaluated"` and `gate: "not-requested"` mean the report does not approve the refusal or evaluate a gate. |
 
 The buckets are `T` (verified target), `O` (other direct), `R` (recovery only), `N` (no eligible method), and `U` (not enough evidence). Use each view's `.direct`, `.recovery`, and `.uncertainty` to distinguish unknown direct access from unknown recovery. Recovery eligibility does not mean recovery completed. A stored credential does not prove sign-in, and refusing sign-in is not the same as stopping new registrations.

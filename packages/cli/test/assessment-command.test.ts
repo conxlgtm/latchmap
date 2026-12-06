@@ -310,6 +310,64 @@ test("private explanations require RP and a JSON file destination", async () => 
   });
 });
 
+test("leading-hyphen aliases can select a private account without acting as options", async () => {
+  using dir = workspace();
+  const rp = "--out";
+  const account = "--policy";
+  const alias = (value: string) => (value === "K" ? account : value);
+  const scoped = <Row extends { rp: string; account: string }>(row: Row) => ({
+    ...row,
+    rp,
+    account: alias(row.account),
+  });
+  const source = join(dir.path, "inventory.json");
+  writeFileSync(
+    source,
+    JSON.stringify({
+      ...inventory,
+      snapshot: { ...inventory.snapshot, scope: [rp] },
+      accounts: inventory.accounts.map(scoped),
+      credentials: inventory.credentials.map(scoped),
+      methods: inventory.methods.map(scoped),
+      evidence: inventory.evidence.map((row) => ({
+        ...row,
+        account: alias(row.account),
+        scope: { ...row.scope, rp },
+      })),
+    }),
+    { mode: 0o600 },
+  );
+  const policy = document(dir.path, "cutoff.json", { ...cutoff, rp });
+  const trace = [
+    "assess",
+    "--inventory",
+    source,
+    "--policy",
+    policy,
+    `--rp=${rp}`,
+    `--explain-account=${account}`,
+  ];
+  const saved = join(dir.path, "trace.json");
+  expectFailure(await run(trace), "INVALID_ARGUMENTS");
+  expectFailure(
+    await run([...trace, "--rp", "demo", "--out", saved]),
+    "INVALID_ARGUMENTS",
+  );
+  expect(existsSync(saved)).toBe(false);
+  expect(await run([...trace, "--out", saved])).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+  });
+  expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({
+    basis: "private-account-explanation",
+    rp,
+    account,
+    current: { bucket: "O", direct: "yes" },
+    retireNow: { bucket: "U", direct: "no", recovery: "unknown" },
+  });
+});
+
 test.each([
   ["demo", "unknown-synthetic-alias"],
   ["other", "K"],

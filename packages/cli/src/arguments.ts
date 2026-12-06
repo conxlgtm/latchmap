@@ -31,16 +31,22 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let noColor = false;
   const seen = new Set<string>();
   for (let i = 1; i < argv.length; i++) {
-    const flag = argv[i];
-    if (flag === undefined || seen.has(flag))
+    const option = argv[i];
+    if (option === undefined) throw new CliFault(2, "INVALID_ARGUMENTS");
+    const separator = option.indexOf("=");
+    const flag = separator === -1 ? option : option.slice(0, separator);
+    if (
+      seen.has(flag) ||
+      (separator !== -1 && flag !== "--rp" && flag !== "--explain-account")
+    )
       throw new CliFault(2, "INVALID_ARGUMENTS");
     seen.add(flag);
     if (flag === "--no-color") {
       noColor = true;
       continue;
     }
-    const value = argv[++i];
-    if (!value || value.startsWith("-"))
+    const value = separator === -1 ? argv[++i] : option.slice(separator + 1);
+    if (!value || (separator === -1 && value.startsWith("-")))
       throw new CliFault(2, "INVALID_ARGUMENTS");
     switch (flag) {
       case "--input":

@@ -1,5 +1,5 @@
 const packageData = "node_modules/@latchmap/cli/dist";
-const contract = `Data contract: ${packageData}/file-contracts.md for a local npm install, or docs/file-contracts.md in a checkout.`;
+const contract = `Data contract: ${packageData}/docs/file-contracts.md for a local npm install, or docs/file-contracts.md in a checkout.`;
 
 const top = `Usage: latchmap COMMAND [OPTIONS]
        latchmap --help | --version
@@ -27,6 +27,7 @@ for the same relying party. In a checkout, the example policy is examples/cutoff
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
          --rp RP, --reference-time UTC
 With --explain-account ALIAS, supply --rp and --out for private JSON only.
+For an alias that starts with a hyphen, use --rp=ALIAS or --explain-account=ALIAS.
 Use --reference-time to measure snapshot age, not to change the evaluation time.
 Use --format json for automation. --out saves privately and does not overwrite.
 

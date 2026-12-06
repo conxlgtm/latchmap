@@ -2,7 +2,7 @@
 
 LatchMap counts accounts by `(rp, account)`, not by person or credential. Aliases are case-sensitive. `01` and `1` are different accounts. A credential has exactly one owner within an RP. A second RP can use the same credential alias.
 
-The [synthetic snapshot](../fixtures/domain/scoped-accounts.json) has four observed accounts against a declared universe of five. The unobserved account is a coverage gap, not an empty account. These are the expected facts at 2027-02-01 00:00 UTC with a seven-day proof window:
+The synthetic snapshot at `fixtures/domain/scoped-accounts.json` in the source checkout has four observed accounts against a declared universe of five. The unobserved account is a coverage gap, not an empty account. These are the expected facts at 2027-02-01 00:00 UTC with a seven-day proof window:
 
 | RP / account | Recorded facts | What remains unknown |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. 
 
 Generated account rows retain the activity state, device profile alias, and environment even when there are no paths. A device profile is a synthetic label, not a device identifier. A known synthetic `lastActivity` cannot precede a recorded successful assertion. An unknown time stays `null`.
 
-`storage.lastUsedAt` records a source-side timestamp, not verified proof. `storage.algorithm` distinguishes a mapped ID, an unfamiliar numeric ID, and unreadable metadata. An unreadable key uses `alg: null`. A valid unfamiliar ID stays numeric without claiming support. See the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
+`storage.lastUsedAt` records a source-side timestamp, not verified proof. `storage.algorithm` distinguishes a mapped ID, an unfamiliar numeric ID, and unreadable metadata. An unreadable key uses `alg: null`. A valid unfamiliar ID stays numeric without claiming support. The source checkout describes evidence mapping in `docs/pilots/supabase.md`.
 
 ## Cutoff assessment
 
@@ -29,4 +29,4 @@ An assertion must follow evidence of persistence. `user-verification` and `phish
 
 An approved recovery path is not a completed recovery. The assessment counts distinct RP accounts, including accounts without credentials. It reports credential rows separately. It does not copy account or path aliases into the aggregate. A separate bounded explanation can show them for one account.
 
-The [twelve-account walkthrough](phase-1-review.md) is the hand-labeled oracle. Its campaign baseline uses the same alias namespace as the cutoff snapshot. A missing baseline does not imply that a target was absent. Campaign gains describe the current view. Gains retained under refusal are a separate projection.
+The twelve-account walkthrough in the source checkout's `docs/phase-1-review.md` is the hand-labeled oracle. Its campaign baseline uses the same alias namespace as the cutoff snapshot. A missing baseline does not imply that a target was absent. Campaign gains describe the current view. Gains retained under refusal are a separate projection.

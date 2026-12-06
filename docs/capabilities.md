@@ -1,6 +1,6 @@
 # Capability evidence
 
-The [initial registry](../data/registry/initial.json) separates algorithm names from what actually worked. [IANA](https://www.iana.org/assignments/cose/algorithms.csv) supplies the ES256 and ML-DSA-44 labels. [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864#section-2.1) defines ESP256 (`-9`) separately from ES256 (`-7`). [RFC 8812](https://www.rfc-editor.org/rfc/rfc8812) identifies RS256 (`-257`). A registry label, including a deprecation label, is not a local cutoff policy.
+The initial registry separates algorithm names from what actually worked. [IANA](https://www.iana.org/assignments/cose/algorithms.csv) supplies the ES256 and ML-DSA-44 labels. [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864#section-2.1) defines ESP256 (`-9`) separately from ES256 (`-7`). [RFC 8812](https://www.rfc-editor.org/rfc/rfc8812) identifies RS256 (`-257`). A registry label, including a deprecation label, is not a local cutoff policy.
 
 ## Local observation: `compat-20261206`
 
@@ -12,13 +12,13 @@ On Linux 7.3.5 x64, `pnpm test:browser` ran at `ea572c0b81f6bdb3599bc6a781a62eb9
 | NID 0.2.18, in-process software authenticator | The same four operations with RS256, a 2048-bit RSA modulus and public exponent 65537. | No browser, other RSA parameters, or hardware observation. |
 | ML-DSA-44 | The server runtime reported a verification capability; no ceremony or signature verification was performed. | No observed positive operation in the registry. |
 
-Neither test tried credential discovery without an allowlist. The assertion mode records that limit. The backup setting describes the request, not the credential's backup flags. The [fixture tests](../packages/adapters/test/initial-registry.test.ts) distinguish all eight measured claims from other builds, curves, key sizes and modes.
+Neither test tried credential discovery without an allowlist. The assertion mode records that limit. The backup setting describes the request, not the credential's backup flags. In the source checkout, `packages/adapters/test/initial-registry.test.ts` distinguishes all eight measured claims from other builds, curves, key sizes and modes.
 
 A claimed positive must use compatible key parameters on both paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. For ML-DSA-44, the registry uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) and parameter set `ML-DSA-44`. Unknown algorithm IDs remain available for scoped evidence.
 
 A fresh, definitive rejection counts as unsupported for the exact parameters tested. A key-format rule alone does not turn an untested request into an observed failure.
 
-Validate the source copy with `pnpm --silent latchmap validate --input data/registry/initial.json`. The private CLI package also ships `dist/registry.json`. Validation checks the file without testing a device.
+The [capability](../schemas/v1/capabilities.schema.json) and [registry](../schemas/v1/registry.schema.json) schemas define the file shapes. The initial registry is `data/registry/initial.json` in the source checkout or `dist/registry.json` in the CLI package. `latchmap validate --input PATH` checks the file without testing a device.
 
 ## Decision cases
 
