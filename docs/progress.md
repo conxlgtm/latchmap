@@ -10,7 +10,7 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | 4 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP04Astra`) | `37afee11729b371b880394e3cf868c7445e6914f` | [File contracts](file-contracts.md) · [Conformance](#phase-4-conformance) |
 | 5 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP05Astra`) | `c83ee812307306c90ffb73e02490300ae86d0305` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
-| 7 | In progress: scoped capability evidence and registry | Implementing assistant | | |
+| 7 | Implemented; independent review in progress | Implementing assistant | `ca41b0640bdbc6c3ddd756182826ce7251c57162` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
 | 8 | | | | |
 | 9 | | | | |
 | 10 | | | | |
@@ -144,3 +144,9 @@ At `8ea48263d5259e238d7d592dbb4fde56ad964958`, a clean frozen install passed `pn
 The [hand-labeled cases](account-model.md) cover stale assertions, a missing algorithm, an unknown curve, a pending target, explicit and inherited coverage, and aliases that look alike. Tests also reject impossible dates, conflicting ownership, unsupported proof claims, cyclic enrollment lineage and rounded counts. The [portable schema](../schemas/v1/inventory.schema.json) checks structure. The runtime checks relationships across rows. These observations cover the bounded source model, not provider files or physical authenticators.
 
 The independent reviewer held six issues. The corrected reader checks the latest cited proof, independently witnesses positive path facts, rejects storage-only enrollment authority, verifies explicit evidence ownership, reconciles complete population counts, and distinguishes an unknown scope from one that cannot apply. Re-review found one remaining reachability case: it now rejects an inapplicable environment or algorithm there too. The reviewer cleared `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` after a clean frozen run passed 278 tests, the offline install, and the four-account source check.
+
+## Phase 7 scoped capabilities
+
+On exact commit `ca41b0640bdbc6c3ddd756182826ce7251c57162`, a frozen checkout passed `pnpm check` (308 tests in 22 files). The packed CLI validated its shipped registry with no network grant. A separate source consumer returned supported for the observed ES256 assertion, and unknown for a changed build, physical request, expired record, ML-DSA-44 or synchronization.
+
+Python `rfc8785` and `hashlib` reproduced the [registry digest](capabilities.md#decision-cases) independently. The observations came from a fresh `pnpm test:browser` run. They do not establish real-device compatibility.
