@@ -378,6 +378,27 @@ test("competing mapped SQL declarations do not establish migration order across 
       },
     ],
   });
+  for (const statement of [
+    "ALTER FOREIGN TABLE public.synthetic_credentials ALTER COLUMN signature_wire TYPE text;",
+    "ALTER EXTENSION fixture_extension UPDATE;",
+    "ALTER TABLE aux.parent ATTACH PARTITION public.synthetic_credentials DEFAULT;",
+    "DROP TABLE aux.parent CASCADE;",
+  ]) {
+    writeFileSync(second, statement);
+    const changed = await assessPair();
+    expect(changed.sources).toMatchObject([
+      {
+        patterns: [
+          {
+            status: "uncovered",
+            matches: 0,
+            gaps: [{ reason: "ambiguous-order" }],
+          },
+        ],
+      },
+      { patterns: [{ status: "uncovered", matches: 0 }] },
+    ]);
+  }
   writeFileSync(
     second,
     "ALTER TABLE fixture_db.public.synthetic_credentials DROP COLUMN signature_wire;\n",

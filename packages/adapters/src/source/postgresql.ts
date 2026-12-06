@@ -320,6 +320,7 @@ interface Change extends Range {
 
 const unsupported = { reason: "unsupported-syntax" } as const;
 const malformed = { reason: "parse-error" } as const;
+const unscopedChange = { changes: [], ...unsupported } as const;
 
 function columnType(cursor: Cursor): (Width & Range) | undefined {
   const first = cursor.token;
@@ -468,17 +469,20 @@ function parseStatement(
   const alter = word(first, "alter");
   const drop = word(first, "drop");
   if (word(first, "do") || word(first, "execute") || word(first, "call"))
-    return { changes: [], ...unsupported };
+    return unscopedChange;
   if (!create && !alter && !drop) return { changes: [] };
   let special =
-    create &&
-    (cursor.takeWord("temp") ||
-      cursor.takeWord("temporary") ||
-      cursor.takeWord("unlogged") ||
-      cursor.takeWord("foreign"));
-  if (word(cursor.token, "schema")) return { changes: [], ...unsupported };
-  if (!cursor.takeWord("table"))
-    return drop ? { changes: [], ...unsupported } : { changes: [] };
+    (create &&
+      (cursor.takeWord("temp") ||
+        cursor.takeWord("temporary") ||
+        cursor.takeWord("unlogged"))) ||
+    ((create || alter) && cursor.takeWord("foreign"));
+  if (!cursor.takeWord("table")) {
+    // Unsupported DDL can affect other tables through dependencies.
+    return create && word(cursor.token, "rule")
+      ? { changes: [] }
+      : unscopedChange;
+  }
   if (cursor.takeWord("if")) {
     if ((create && !cursor.takeWord("not")) || !cursor.takeWord("exists")) {
       return { changes: [], ...malformed };
@@ -510,9 +514,10 @@ function parseStatement(
       if (!next) return { changes: [], ...malformed };
       changes.push(blocker("physical" in next ? next.physical : next));
     }
-    if (!cursor.takeWord("cascade")) cursor.takeWord("restrict");
+    const cascade = cursor.takeWord("cascade");
+    if (!cascade) cursor.takeWord("restrict");
     if (cursor.token) return { changes: [], ...malformed };
-    return { changes, ...unsupported };
+    return cascade ? unscopedChange : { changes, ...unsupported };
   }
   if (alter && cursor.takeWord("rename")) {
     if (cursor.takeWord("to")) {
@@ -600,10 +605,9 @@ function parseStatement(
     if (!item.token) return uncertain("parse-error");
     if (alter && !item.takeWord("alter")) {
       const adding = item.takeWord("add");
-      if (!adding && !item.takeWord("drop"))
-        return uncertain("unsupported-syntax");
-      if (word(item.token, "constraint"))
-        return uncertain("unsupported-syntax");
+      // An unsupported table action can change another relation.
+      if (!adding && !item.takeWord("drop")) return unscopedChange;
+      if (word(item.token, "constraint")) return unscopedChange;
       item.takeWord("column");
       if (
         item.takeWord("if") &&
@@ -614,6 +618,8 @@ function parseStatement(
       const affected = item.takeName();
       if (affected === undefined || (adding && !item.token))
         return uncertain("parse-error");
+      if (!adding && item.token && !item.takeWord("restrict"))
+        return unscopedChange;
       changes.push(blocker(target, affected));
       unsupportedAction = true;
       continue;

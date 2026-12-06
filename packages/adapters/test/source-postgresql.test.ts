@@ -168,6 +168,7 @@ test.each([
 test.each([
   "ALTER TABLE records ALTER COLUMN payload SET DATA TYPE varchar(64);",
   "ALTER TABLE records ALTER payload TYPE text;",
+  "ALTER FOREIGN TABLE records ALTER COLUMN payload TYPE varchar(128);",
   "ALTER TABLE records DROP COLUMN payload;",
   "ALTER TABLE records RENAME COLUMN payload TO old_payload;",
   "DROP TABLE other, records;",
@@ -305,9 +306,20 @@ test.each([
 test.each([
   ["DROP OWNED BY fixture_role;", "unsupported-syntax"],
   ["DROP TYPE app.fixture_type CASCADE;", "unsupported-syntax"],
+  ["ALTER EXTENSION fixture_extension UPDATE;", "unsupported-syntax"],
+  [
+    "ALTER TABLE aux.parent ATTACH PARTITION app.records DEFAULT;",
+    "unsupported-syntax",
+  ],
+  [
+    "ALTER TABLE aux.parent DETACH PARTITION app.records;",
+    "unsupported-syntax",
+  ],
+  ["DROP TABLE aux.parent CASCADE;", "unsupported-syntax"],
+  ["ALTER TABLE aux.parent DROP COLUMN related CASCADE;", "unsupported-syntax"],
   ["DROP TABLE known, catalog.app.records.extra;", "parse-error"],
 ])(
-  "withholds limits when a DROP has unknown table scope: %s",
+  "withholds limits when selected DDL has unknown table scope: %s",
   (statement, reason) => {
     const mutations: unknown[] = [];
     const result = inspect(

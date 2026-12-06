@@ -53,6 +53,7 @@ interface Binding {
 interface Scope {
   readonly parent: Scope | undefined;
   readonly variable: boolean;
+  readonly strict: boolean;
   readonly names: Map<string, Binding>;
   dynamic: boolean;
 }
@@ -66,8 +67,12 @@ function configPattern(name: string): ConfigPattern | undefined {
   return undefined;
 }
 
-function createScope(parent: Scope | undefined, variable: boolean): Scope {
-  return { parent, variable, names: new Map(), dynamic: false };
+function createScope(
+  parent: Scope | undefined,
+  variable: boolean,
+  strict = parent?.strict ?? false,
+): Scope {
+  return { parent, variable, strict, names: new Map(), dynamic: false };
 }
 
 function variableScope(scope: Scope): Scope {
@@ -193,12 +198,41 @@ function bindImport(scope: Scope, node: ts.ImportDeclaration): void {
   }
 }
 
-function enclosingScope(node: ts.Node, scope: Scope, sloppy: boolean): Scope {
+function hasStrictDirective(
+  statements: readonly ts.Statement[],
+  file: ts.SourceFile,
+): boolean {
+  for (const statement of statements) {
+    if (
+      !ts.isExpressionStatement(statement) ||
+      !ts.isStringLiteral(statement.expression)
+    )
+      break;
+    if (statement.expression.text === "use strict") {
+      const literal = statement.expression.getText(file);
+      if (literal === "'use strict'" || literal === '"use strict"') return true;
+    }
+  }
+  return false;
+}
+
+function enclosingScope(
+  node: ts.Node,
+  scope: Scope,
+  file: ts.SourceFile,
+): Scope {
   if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
     if (node.name) {
-      bind(scope, node.name, ts.isClassDeclaration(node) ? lexical : local);
       const outer = variableScope(scope);
-      if (sloppy && ts.isFunctionDeclaration(node) && outer !== scope)
+      const block = outer !== scope;
+      bind(
+        scope,
+        node.name,
+        ts.isClassDeclaration(node) || (scope.strict && block)
+          ? lexical
+          : local,
+      );
+      if (!scope.strict && block && ts.isFunctionDeclaration(node))
         bind(outer, node.name);
     }
   } else if (ts.isEnumDeclaration(node)) {
@@ -208,11 +242,17 @@ function enclosingScope(node: ts.Node, scope: Scope, sloppy: boolean): Scope {
   }
 
   if (ts.isFunctionLike(node)) {
-    scope = createScope(scope, true);
+    const body = "body" in node ? node.body : undefined;
+    const strict =
+      scope.strict ||
+      (body !== undefined &&
+        ts.isBlock(body) &&
+        hasStrictDirective(body.statements, file));
+    scope = createScope(scope, true, strict);
     if (ts.isFunctionExpression(node) && node.name) bind(scope, node.name);
     for (const parameter of node.parameters) bind(scope, parameter.name);
   } else if (ts.isClassLike(node)) {
-    scope = createScope(scope, false);
+    scope = createScope(scope, false, true);
     if (node.name) bind(scope, node.name);
   } else if (ts.isModuleBlock(node) || ts.isClassStaticBlockDeclaration(node)) {
     scope = createScope(scope, true);
@@ -284,7 +324,7 @@ function callSite(target: ts.Expression, scope: Scope): Site | undefined {
   if (!access) return undefined;
   const pattern = access.name && configPattern(access.name);
   if (pattern) return { pattern, kind: "unsupported" };
-  if (access.name !== "create") return undefined;
+  if (access.name !== undefined && access.name !== "create") return undefined;
   const receiver = unwrap(access.base);
   const credentials = member(receiver);
   if (credentials?.name !== "credentials") return undefined;
@@ -665,8 +705,11 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       }
   )[] = [];
   const varLists: { node: ts.VariableDeclarationList; scope: Scope }[] = [];
-  const root = createScope(undefined, true);
-  const sloppy = !ts.isExternalModule(file);
+  const root = createScope(
+    undefined,
+    true,
+    ts.isExternalModule(file) || hasStrictDirective(file.statements, file),
+  );
   let count = 0;
   let misplacedImport:
     ts.ImportDeclaration | ts.ImportEqualsDeclaration | undefined;
@@ -687,7 +730,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     const scope =
       ts.isBlock(node) && parent && ts.isFunctionLike(parent)
         ? createScope(outer, true)
-        : enclosingScope(node, outer, sloppy);
+        : enclosingScope(node, outer, file);
     if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node)) {
       if (!validImportContext(node, parent, grandparent)) {
         misplacedImport = node;
@@ -706,7 +749,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     }
     if (ts.isCallExpression(node)) {
       const callee = unwrap(node.expression);
-      if (sloppy && ts.isIdentifier(callee) && callee.text === "eval") {
+      if (!scope.strict && ts.isIdentifier(callee) && callee.text === "eval") {
         variableScope(scope).dynamic = true;
       }
       if (scanConfiguration) candidates.push({ kind: "call", node, scope });

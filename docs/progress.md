@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | In re-review | Implementing assistant; independent approval pending | `909c4af4cb971fc3e3ac1c7ac0c461768f8c9146` | [Selected source inspection](#phase-28-selected-source-inspection) |
+| 28 | In re-review | Implementing assistant; independent approval pending | `cc73b05202eb25981c54a3171feccc8bbbbf31a8` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -555,3 +555,7 @@ The second Sol Max review held for six more findings. The fixes add compiler bin
 Exact revision `909c4af4cb971fc3e3ac1c7ac0c461768f8c9146` passed `pnpm check` (1,173 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 173 tests in six files. Tarball SHA-256: `0ca0f7971b86f360902c8ca9699da3629f844c7357d7b7d091d1c723622cdb01`. A separate bare JavaScript selection matched a browser offer with no network grant.
 
 The third Sol Max review held for seven issues in import placement and lexical collisions, strict module suffixes, method decorators, wrapped member keys, database-qualified SQL targets, unscoped ownership drops, and multiple inline primary keys.
+
+The third repair rejects the reported scope and grammar ambiguities. Repeated `CREATE TABLE` declarations also count as competing table-level changes, even when a second declaration omits the mapped column. Explicitly unrelated SQL schemas remain separate. The precision worksheet now has 33 CLI cases: seven matches, two negatives and 24 gaps. Three invalid selections again produced no report. The input hashes, private mode, inert side-effect check, socket isolation and no-color PTY still passed.
+
+Exact revision `cc73b05202eb25981c54a3171feccc8bbbbf31a8` passed `pnpm check` (1,203 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 203 tests in six files. Tarball SHA-256: `0b8626f730aa996452845a69e188424353f2ad660f672467b4633394c12816e9`. Fresh Sol Max approval is pending.

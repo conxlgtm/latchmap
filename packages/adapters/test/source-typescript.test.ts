@@ -357,6 +357,25 @@ test("implicit modules do not let eval add local bindings", () => {
   });
 });
 
+test("strict directives keep block functions from shadowing later browser calls", () => {
+  const use = `{ function navigator() {} }\n${browserCall};`;
+  const settings = { language: "javascript" as const };
+  for (const source of [
+    `"custom directive"; 'use strict';\n${use}`,
+    `function check() { "use strict";\n${use}\n}`,
+  ]) {
+    expect(scan(source, settings)).toMatchObject({
+      observations: [{ value: [-7] }],
+      gaps: [],
+    });
+  }
+  const escaped = String.raw`"use\x20strict";`;
+  expect(scan(`${escaped}\n${use}`, settings)).toMatchObject({
+    observations: [],
+    gaps: [{ pattern: "webauthn-offers", reason: "unsupported-syntax" }],
+  });
+});
+
 test("does not resolve the browser global inside a merged namespace", () => {
   const browser =
     "navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7}]}});";
@@ -428,7 +447,8 @@ test("method keys and decorators see the enclosing bindings", () => {
 test.each([
   `navigator.credentials[("create")]`,
   `navigator[("credentials")][("create")]`,
-])("reports wrapped literal member calls as uncovered: %s", (callee) => {
+  `navigator.credentials[method]`,
+])("reports computed member calls as uncovered: %s", (callee) => {
   const result = scan(`${callee}(${browserOptions});`);
   expect(result).toMatchObject({
     observations: [],
