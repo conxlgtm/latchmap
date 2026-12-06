@@ -40,7 +40,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 32 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `cfae9da1ad10fbdb485667a7f59f5bbe29f62083` | [Comparison and CI gates](#phase-32-comparison-and-ci-gates) |
 | 33 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8234aa2aafbd671408908d7eaa783dcd6645e27a` | [Local lab isolation](#phase-33-local-lab-isolation) |
 | 34 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e963b15c54ace62bda4f143f66c8b323c66d1d3d` | [PostgreSQL storage](#phase-34-postgresql-storage) |
-| 35 | | | | |
+| 35 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `750971a6f307426004de46d6164a280cba01b461` | [Lab authority](#phase-35-lab-authority) |
 | 36 | | | | |
 | 37 | | | | |
 | 38 | | | | |
@@ -702,3 +702,15 @@ The [local lab](local-lab.md#upgrade-the-schema) records numbered migrations wit
 The first independent Sol Max review held `523de8d92faa0c0d3ae327f8553fc3f8c70c3078`. PostgreSQL normalized UUIDs before the application compared them, so a valid replay could conflict. Version 1 also allowed credential authority references that version 2 could not resolve. The repair compares typed UUIDs in SQL and adds each authority column with its foreign key. New tests cover mixed-case replay and reconciliation, and confirm that the populated prior schema cannot store a reference to a table it lacks.
 
 On `e963b15c54ace62bda4f143f66c8b323c66d1d3d`, `pnpm check` (1,315 tests in 85 files), `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The offline CLI tarball still matched Phase 32. A fresh independent GPT-6.2 Sol Max reviewer closed both findings. The commit acknowledgment faults were test injections, not a transport-failure observation. No WebAuthn or real-account authorization was tested.
+
+## Phase 35 lab authority
+
+| Boundary | Observed result |
+| --- | --- |
+| Bootstrap | Only the checked local baseline allowed a new empty account to redeem its code. Same-code and distinct-code races each opened only one session. Spent and expired codes were refused. A backward clock step did not free the current slot or reopen a replaced slot. |
+| Browser and session | Chromium 158.0.8127.36 accepted the Secure, HttpOnly cookie on localhost. Invalid CSRF and a different port were refused. Logout invalidated authority, and the spent code could not reopen it. The disposable page made no non-loopback requests. |
+| Challenge and limits | PostgreSQL tests refused the wrong purpose, account, operation, origin, credential and options. Only one concurrent claim and one completion succeeded. Tests covered expiry at equality and after lock waits. Six malformed or mismatched attempts spent the session budget. The seventh was limited. |
+
+The first Sol Max review held the phase on five issues: unchecked policy, stale decision time, missing origin scope, concurrent bootstrap sessions, and uncharged failed attempts. The next review closed the first three. It found that malformed UUIDs rolled back the debit and a backward clock step could free the bootstrap slot. The final revision validates identifiers before SQL and stores the current slot durably. A fresh Sol Max reviewer closed both findings.
+
+On `750971a6f307426004de46d6164a280cba01b461`, `pnpm check` (1,315 tests in 85 files), `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The lab ran on PostgreSQL 17.12. The offline CLI tarball still matched Phase 32. The browser and database runs were removed. No WebAuthn signature, physical device, or real account was tested.
