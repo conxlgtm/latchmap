@@ -33,7 +33,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
-| 28 | In re-review | Implementing assistant; independent approval pending | `f5cd050343e25886b8c0cef7a1da730f0f75e5be` | [Selected source inspection](#phase-28-selected-source-inspection) |
+| 28 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `95af9f3d514eff215fae55250ac21c79c7de4c99` | [Selected source inspection](#phase-28-selected-source-inspection) |
 | 29 | | | | |
 | 30 | | | | |
 | 31 | | | | |
@@ -570,4 +570,8 @@ Exact revision `1d0ae62cbbecc1bc45fc71508b95788f9a72979f` passed `pnpm check` (1
 
 The sixth review held for parenthesized `SELECT INTO`, explicit descendant scope, cascade keywords in identifiers, computed import-equals calls, destructured catch bindings, and invalid object-property markers. The repair distinguishes names from clauses and blocks unsupported mutations without dropping independently scoped limits. The TypeScript checks keep the marked calls uncovered and reject the malformed literals.
 
-Exact revision `f5cd050343e25886b8c0cef7a1da730f0f75e5be` passed `pnpm check` (1,229 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 229 tests in six files. Tarball SHA-256: `e75e8dfabbbe26ac0a40dc12d4ca9dadb1cb46cf0aac11f718352913e7310160`. The 53-case worksheet produced 11 matches, two negatives and 40 gaps. A valid width and a gap can coexist for separately scoped SQL clauses. All isolation and refusal checks still passed. Fresh independent approval is pending.
+Exact revision `f5cd050343e25886b8c0cef7a1da730f0f75e5be` passed `pnpm check` (1,229 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 229 tests in six files. Tarball SHA-256: `e75e8dfabbbe26ac0a40dc12d4ca9dadb1cb46cf0aac11f718352913e7310160`. The 53-case worksheet produced 11 matches, two negatives and 40 gaps. A valid width and a gap can coexist for separately scoped SQL clauses. All isolation and refusal checks still passed.
+
+The seventh review held for one remaining blocker: [PostgreSQL can alter descendant tables without an explicit `*`](https://www.postgresql.org/docs/current/sql-altertable.html#SQL-ALTERTABLE-PARAMETERS). The repair keeps competing same-column limits unresolved within a selected file and across selected files in the same component. Distinct columns and disjoint `ONLY` targets retain their evidence. The scanner does not infer ancestry or execution.
+
+Exact revision `95af9f3d514eff215fae55250ac21c79c7de4c99` passed `pnpm check` (1,231 tests, 76 files) and `pnpm test:compat:offline`. Focused run: 231 tests in six files. Tarball SHA-256: `293aa99693ea46977d1422e648f5c1f0043d002b9c423b98087348e1af9b4a3b`. All 57 labeled CLI cases agreed: 13 matches, two negatives and 42 gaps. Private output, unchanged inputs, link/size/depth refusal, no sockets, no source execution and the no-color PTY were checked again. The fresh independent Sol Max reviewer approved the exact revision.
