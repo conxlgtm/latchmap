@@ -1,6 +1,9 @@
 import {
   cohortOverlapBounds,
   maxPopulationAccounts,
+  type CohortAllocationReceipt,
+  type CohortCell,
+  type CohortMarginalsDefinition,
 } from "@latchmap/core/population";
 import { z } from "zod";
 import { validated } from "./checked.ts";
@@ -37,6 +40,14 @@ function comparePairs(a: Pair, b: Pair) {
 }
 
 type Marginal = { id: string; accounts: number; disjoint: Set<Marginal> };
+
+function connect(first: Marginal, second: Marginal) {
+  // Empty subsets satisfy all disjoint claims without using capacity.
+  if (first !== second && first.accounts > 0 && second.accounts > 0) {
+    first.disjoint.add(second);
+    second.disjoint.add(first);
+  }
+}
 
 function disjointOverflow(
   candidates: Set<Marginal>,
@@ -188,16 +199,76 @@ function checkRelations(doc: CohortMarginalsDocument, ctx: z.RefinementCtx) {
       ) {
         ctx.addIssue({ code: "custom", path: ["pairs", index, "relation"] });
       }
-      // An empty marginal satisfies all its disjoint claims without any space.
-      if (first.accounts > 0 && second.accounts > 0) {
-        first.disjoint.add(second);
-        second.disjoint.add(first);
-      }
+      connect(first, second);
     }
   }
   if (ctx.issues.length !== 0) return;
   const issue = disjointCapacityIssue(accounts.values(), doc.population);
   if (issue) ctx.addIssue({ code: "custom", path: ["pairs"], message: issue });
+}
+
+export function assumedOverlapIssue(
+  report: CohortMarginalsDefinition,
+  { left, right, counts }: CohortAllocationReceipt,
+) {
+  const a = left.id;
+  const b = right.id;
+  const selected = (id: string) => id === a || id === b;
+  // Unlinked marginals impose no additional constraints on the selected pair.
+  if (
+    !report.pairs.some(
+      (edge) =>
+        edge.relation === "declared-disjoint" &&
+        selected(edge.left) !== selected(edge.right),
+    )
+  )
+    return undefined;
+
+  // Replace the selected sets with four explicit disjoint cells. Their counts
+  // sum to the universe. Other claims must fit all the cells they exclude.
+  const cell = (id: CohortCell): Marginal => ({
+    id: `:${id}`,
+    accounts: counts[id],
+    disjoint: new Set(),
+  });
+  const both = cell("both");
+  const onlyLeft = cell("left-only");
+  const onlyRight = cell("right-only");
+  const partition = [both, onlyLeft, onlyRight, cell("neither")];
+  for (const first of partition) {
+    for (const second of partition) {
+      if (first === second) break;
+      connect(first, second);
+    }
+  }
+
+  const nodes = [...partition];
+  const endpoints = new Map<string, Marginal[]>([
+    [a, [both, onlyLeft]],
+    [b, [both, onlyRight]],
+  ]);
+  for (const row of report.marginals) {
+    if (selected(row.id)) continue;
+    const node = { ...row, disjoint: new Set<Marginal>() };
+    nodes.push(node);
+    endpoints.set(row.id, [node]);
+  }
+  for (const edge of report.pairs) {
+    if (
+      edge.relation !== "declared-disjoint" ||
+      (selected(edge.left) && selected(edge.right))
+    )
+      continue;
+    const from = endpoints.get(edge.left);
+    const to = endpoints.get(edge.right);
+    if (!from || !to) throw new Error("Unmatched normalized disjoint pair");
+    for (const first of from) for (const second of to) connect(first, second);
+  }
+  // The original pair limits still hold when a set is replaced by a subset.
+  const issue = disjointCapacityIssue(nodes, report.population);
+  if (issue === "CONTRADICTORY_COHORT_CLAIMS")
+    return "INVALID_COHORT_ALLOCATION";
+  return issue === undefined ? undefined : "COHORT_ALLOCATION_UNVERIFIED";
 }
 
 export const cohortMarginals = fields

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  assumedCohortPopulation,
   type CohortMarginalsDocument,
   decodeDocument,
   summarizeMarginals,
@@ -292,6 +293,96 @@ test("requires a witness for non-ring claims that pass the clique checks", () =>
     }),
   );
 });
+
+test.each([
+  {
+    neighbors: [
+      ["a", "c"],
+      ["b", "c"],
+    ],
+    feasible: 1,
+  },
+  {
+    neighbors: [
+      ["a", "c"],
+      ["c", "d"],
+      ["b", "d"],
+    ],
+    feasible: 0,
+  },
+] as const)(
+  "checks the proposed split against other declared disjoint sets ($feasible fits)",
+  ({ neighbors, feasible }) => {
+    const ids = new Set(neighbors.flat());
+    const report = summaryFor({
+      ...specimen,
+      population: 2,
+      marginals: Array.from(ids, (id) => ({ id, accounts: 1 })),
+      pairs: [
+        { left: "a", right: "b", relation: "unmeasured" },
+        ...neighbors.map(([left, right]) => ({
+          left,
+          right,
+          relation: "declared-disjoint" as const,
+        })),
+      ],
+    });
+    expect(
+      report.pairs.find(({ left, right }) => left === "a" && right === "b"),
+    ).toMatchObject({ min: 0, max: 1 });
+    const profile = {
+      activity: "unknown",
+      lastActivity: null,
+      device: null,
+      environment: null,
+      assurance: "standard",
+      coverage: {
+        credentials: "unknown",
+        alternatives: "unknown",
+        recovery: "unknown",
+      },
+      credentials: [],
+      methods: [],
+    } as const;
+    const options = {
+      aliasNamespace: "conditional",
+      left: "a",
+      right: "b",
+      profiles: {
+        both: profile,
+        "left-only": profile,
+        "right-only": profile,
+        neither: profile,
+      },
+    };
+    const variant = assumedCohortPopulation(report.input, {
+      ...options,
+      overlap: feasible,
+    });
+    expect(variant.strata.map(({ id, count }) => [id, count])).toEqual(
+      feasible === 1
+        ? [
+            ["both", 1],
+            ["neither", 1],
+          ]
+        : [
+            ["left-only", 1],
+            ["right-only", 1],
+          ],
+    );
+    expect(() =>
+      assumedCohortPopulation(report.input, {
+        ...options,
+        overlap: 1 - feasible,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: "INVALID_COHORT_ALLOCATION",
+        path: "/allocation/overlap",
+      }),
+    );
+  },
+);
 
 test.each([
   ['"population":100', '"population":100.0000000000000001', "/population"],

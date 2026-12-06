@@ -37,7 +37,9 @@ const messages = {
   INVALID_POPULATION_IDENTITY:
     "Use decimal ordinal identities only with one stratum.",
   INVALID_COHORT_ALLOCATION:
-    "Use one explicit overlap within the bounds and match its disjoint cell counts.",
+    "Use an overlap that fits the reported counts and disjoint claims, and match its cell counts.",
+  COHORT_ALLOCATION_UNVERIFIED:
+    "Supply a joint population if the reported counts and this overlap cannot be verified together.",
   COHORT_MARGINALS_DIGEST_MISMATCH:
     "Use the digest of the embedded normalized cohort marginals report.",
   CONTRADICTORY_COHORT_CLAIMS:

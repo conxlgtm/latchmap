@@ -9,7 +9,7 @@ import { accountActivities } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { compareAliases, payloadDigest } from "./canonical.ts";
 import { validated } from "./checked.ts";
-import { cohortMarginals } from "./cohort-marginals.ts";
+import { assumedOverlapIssue, cohortMarginals } from "./cohort-marginals.ts";
 import type { ContractCode } from "./error.ts";
 import {
   algId,
@@ -295,12 +295,20 @@ export const population = z
       );
       return;
     }
+    let size: ReturnType<typeof populationSize>;
     try {
-      populationSize(definition satisfies PopulationDefinition);
+      size = populationSize(definition satisfies PopulationDefinition);
     } catch (error) {
       if (!(error instanceof PopulationSizeError)) throw error;
       issue(error.code, ...error.path);
       return;
+    }
+    if (allocation && size.allocationReceipt) {
+      const problem = assumedOverlapIssue(
+        allocation.report,
+        size.allocationReceipt,
+      );
+      if (problem) issue(problem, "allocation", "overlap");
     }
 
     uniqueIds(definition.strata, "DUPLICATE_STRATUM", issue, "strata");
