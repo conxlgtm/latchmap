@@ -20,7 +20,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 13 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276` | [Draw and replay checks](#phase-13-indexed-draws) |
 | 14 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `090eb29ac5af03481a839a714e3113a340094bcf` | [Virtual-time checks](#phase-14-ordinary-replacement-in-virtual-time) |
 | 15 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `1eea1098c116363b3d4b36979a4975f9510deedd` | [Strategy comparisons](#phase-15-strategy-and-incident-comparisons) |
-| 15A | In progress: coding-agent use in a clean consumer project | Implementing assistant | | |
+| 15A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `d40e966cd6476a78290aebecb184542a4663e498` | [Clean consumer trials](#phase-15a-coding-agent-use) |
 | 16 | | | | |
 | 17 | | | | |
 | 18 | | | | |
@@ -300,3 +300,7 @@ The consumer entry point was a prepared Node executable from the installed packa
 The independent Sol Max review of `90b175bb3c008f8e0a3e2642ac3d4d453b15ac93` held the phase. The recipe could hide a campaign baseline warning, the installed contract had broken offline links, and the CLI could not select valid aliases that begin with a hyphen.
 
 The first correction run exposed an invalid test fixture: a renamed RP left other accounts' enrollment links in the original scope. The regression now uses only the selected account, its source credential, and its evidence. No parser or authority check was relaxed.
+
+The corrected revision `d40e966cd6476a78290aebecb184542a4663e498` passed `pnpm check` (703 tests in 48 files) and `pnpm test:compat:offline`. The installed tarball SHA-256 was `11ab3073ab8315f700c7f0bf1c5aa04e1d719bdf7ee15ad2fc769415d03e1335`. The installed docs resolve their offline schema links. The packed recipe retains the incompatible-baseline reason and its unknown counts. The alias regression enforces private output and rejects duplicate selectors. The corrected package reproduced the five scored assessment and strategy reports and the bad-input rejection byte for byte. Fresh independent Sol Max re-review closed all three findings.
+
+Repeat the discovery and reproducibility check at Phase 20, check failed-gate interpretation at Phase 32, and repeat the clean consumer trial with the shipping package before release.
