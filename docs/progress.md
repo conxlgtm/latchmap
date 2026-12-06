@@ -16,8 +16,8 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
 | 11A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `92a1672dc11eb9e05efb17f7e72cf8631f7bd988` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
-| 12 | In progress: scenario formats and synthetic generation | Implementing assistant | | |
-| 13 | | | | |
+| 12 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `66852bc2b88b115e6f248489e1db95cf6fe74d5e` | [Scenario and generation checks](#phase-12-scenario-files-and-synthetic-generation) |
+| 13 | In progress: indexed draws and event order | Implementing assistant | | |
 | 14 | | | | |
 | 15 | | | | |
 | 16 | | | | |
@@ -230,3 +230,7 @@ Astra Max approved `87967b5853659d9bf2fcfaf173a4f0060eaa7042`. Reversing the rol
 At `eacb8d447182452587a1c613d2a596731a66c74b`, the frozen checkout passed `pnpm check` (591 tests in 40 files) and the packed offline install. JSON and YAML gave the same semantic SHA-256. Generation emitted six accounts, seven credentials, four methods and 50 evidence rows. Repeated streams matched and made no network calls.
 
 Independent Sol Max reviews held both surfaces. Scenarios inferred omitted settings and rejected harmless selector overlap below a higher priority. Generation could accept an assertion later than known activity and omit device and activity facts for accounts without paths.
+
+Sol Max approved `66852bc2b88b115e6f248489e1db95cf6fe74d5e`. The frozen checkout passed `pnpm check` (594 tests in 40 files) and `pnpm test:compat:offline`. The same JSON and YAML scenario gave semantic SHA-256 `33424e48db2dd0a53540ef14b74b1af5c5dd985b514b5720dffca94d4d9b3f3f`.
+
+The two 33,708-byte inventories matched the [authored histogram](../examples/population-small-oracle.json) and used mode `0600`. Their SHA-256 was `11b8bc2082934562efabd4511ae47131167baefd25176f7e121062d418d7bf87`. The installed command made no network calls. This phase validates scenario declarations and generates synthetic facts. It does not forecast outcomes or import line inventories.
