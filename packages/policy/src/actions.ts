@@ -1,5 +1,6 @@
 import {
   contradictoryPolicyKey,
+  incidentLineageMembership,
   incidentMembership,
   policyInstant,
   registrationHasProofPath,
@@ -213,20 +214,9 @@ export function decidePolicy(
       if (direct === true) return deny("DISTRUSTED_KEY");
       if (direct === null) incidentGap = true;
     }
-    if (!authority.complete) incidentGap = true;
-    const start =
-      incident.suspectedSince === null
-        ? null
-        : policyInstant(incident.suspectedSince);
-    for (const link of authority.links) {
-      const member = incidentMembership(incident.selector, link.key);
-      if (member === false) continue;
-      const at = link.at === null ? NaN : policyInstant(link.at);
-      if (start !== null && at < start) continue;
-      if (member === true && start !== null && at >= start && at <= now)
-        return deny("SUSPECT_AUTHORITY");
-      incidentGap = true;
-    }
+    const suspect = incidentLineageMembership(incident, authority, now);
+    if (suspect === true) return deny("SUSPECT_AUTHORITY");
+    if (suspect === null) incidentGap = true;
   }
   if (contradictoryPolicyKey(key)) return deny("CONTRADICTORY_KEY");
   if (contradictoryLineage) return gap("CONTRADICTORY_LINEAGE_KEY");
@@ -310,7 +300,7 @@ export function decidePolicy(
       }
     }
     if (action === "register") {
-      const later = registrationHasProofPath(document, key, now, ctx.cohort);
+      const later = registrationHasProofPath(document, ctx, now);
       if (later === null) return gap("REGISTRATION_PROOF_PATH_UNKNOWN");
       if (!later) return deny("NO_LATER_PROOF_PATH");
     }

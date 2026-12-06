@@ -995,3 +995,95 @@ it("a proof before a family incident is not enough if sign-in would start after 
         .verdict,
     ).toBe(verdict);
 });
+
+it("a delayed proof cannot rely on a sole authorizer whose enrollment window is entirely suspect", () => {
+  const schedule = withRevision(
+    { mode: "freeze", register: [], authenticate: [-257] },
+    {
+      ...base,
+      revisions: [{ ...revision, authenticate: [-7] }],
+    },
+  );
+  for (const start of [0, null]) {
+    refuses(append(schedule, 20, start), "POLICY_CONFLICT", [
+      "revisions",
+      0,
+      "register",
+    ]);
+  }
+  const doc = append(schedule, 20, 10);
+  const pin = trusted(doc);
+  const compiled = compilePolicy(doc, digests, pin);
+  for (const [ms, verdict] of [
+    [9, "allow"],
+    [10, "deny"],
+    [11, "deny"],
+  ] as const) {
+    const ctx = {
+      ...request(ms),
+      action: "register",
+      lifecycle: "new",
+      authorizer: { ...request(ms, "authorizer"), key: affected },
+    } as const;
+    expect(decidePolicy(compiled, ctx, pin).verdict).toBe(verdict);
+  }
+});
+
+it("an offer tests its authorizer's ancestors against the actual future proof window", () => {
+  const doc = append(
+    {
+      ...base,
+      revisions: [
+        {
+          ...revision,
+          restrictions: [
+            {
+              alg: -257,
+              actions: ["proof"],
+              cohorts: null,
+              from: t(50),
+              until: null,
+              requireUV: false,
+            },
+          ],
+        },
+      ],
+    },
+    20,
+    10,
+  );
+  const pin = trusted(doc);
+  const compiled = compilePolicy(doc, digests, pin);
+  const authorizer = request(12, "authorizer");
+  const ctx = {
+    ...request(12),
+    action: "register",
+    lifecycle: "new",
+    mode: "model",
+  } as const;
+  for (const [at, verdict] of [
+    [t(9), "allow"],
+    [t(10), "deny"],
+    [null, "indeterminate"],
+  ] as const) {
+    const authority = {
+      ...authorizer.authority,
+      links: [{ ...subject, subject: "legacy-parent", key: affected, at }],
+    };
+    expect(
+      decidePolicy(
+        compiled,
+        { ...ctx, authorizer: { ...authorizer, authority } },
+        pin,
+      ).verdict,
+    ).toBe(verdict);
+    const prove = {
+      ...request(50),
+      action: "proof",
+      lifecycle: "pendingProof",
+      mode: "model",
+      authority: { ...ctx.authority, links: authority.links },
+    } as const;
+    expect(decidePolicy(compiled, prove, pin).verdict).toBe(verdict);
+  }
+});

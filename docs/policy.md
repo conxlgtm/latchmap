@@ -22,3 +22,5 @@ Policy restrictions use known fields, never executable expressions. Later revisi
 An enrollment preference does not authorize the person who presents the request. Check the authorizer against current policy. Retirement also requires a currently usable replacement with recorded proof after storage. Every recovery route needs independently verified approval, even outside an incident. An alternate history requires the verified policy and history prefix at a declared fork. Only the model can use it.
 
 Each registration preference needs an interval with an eligible authorizer and a later proof and sign-in path in the same cohort. A real offer also checks that the presented key still has enough time to reach those steps.
+
+The proof and sign-in path must also survive any known incident that would taint the enrollment authority. An accepted authorizer today does not guarantee that a credential created under that authority will still qualify later.

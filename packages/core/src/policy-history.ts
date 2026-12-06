@@ -2,9 +2,12 @@ import { knownKeyRules } from "./capabilities.ts";
 import {
   policyActions,
   type KeySelector,
+  type PolicyContext,
   type PolicyDigests,
   type PolicyDocument,
+  type PolicyIncident,
   type PolicyKey,
+  type PolicyLineage,
   type PolicyRevision,
   type Restriction,
 } from "./policy-types.ts";
@@ -143,6 +146,43 @@ export function incidentMembership(
   return key.curve === null ? null : key.curve === selector.curve;
 }
 
+function inSuspectWindow(
+  member: boolean | null,
+  usedAt: number,
+  since: number | null,
+  asOf: number,
+): boolean | null {
+  if (member === false) return false;
+  if (!Number.isFinite(usedAt) || usedAt > asOf || since === null) return null;
+  return usedAt < since ? false : member;
+}
+
+function suspectStart(incident: PolicyIncident) {
+  return incident.suspectedSince === null
+    ? null
+    : policyInstant(incident.suspectedSince);
+}
+
+export function incidentLineageMembership(
+  incident: PolicyIncident,
+  lineage: PolicyLineage,
+  asOf: number,
+): boolean | null {
+  const since = suspectStart(incident);
+  let gap = !lineage.complete;
+  for (const link of lineage.links) {
+    const member = inSuspectWindow(
+      incidentMembership(incident.selector, link.key),
+      link.at === null ? NaN : policyInstant(link.at),
+      since,
+      asOf,
+    );
+    if (member === true) return true;
+    if (member === null) gap = true;
+  }
+  return gap ? null : false;
+}
+
 function start(r: Restriction) {
   return r.from === null ? -Infinity : policyInstant(r.from);
 }
@@ -247,22 +287,44 @@ function candidateCohorts(
   return candidates;
 }
 
-/** A registration at this instant must leave a later proof and sign-in path for its exact key. */
+/** A registration must leave a proof and sign-in path for the key and its enrollment lineage. */
 export function registrationHasProofPath(
   doc: PolicyDocument,
-  key: PolicyKey | null,
+  { key, cohort, authority, authorizer }: PolicyContext,
   at: number,
-  cohort: string | null,
 ): boolean | null {
   const alg = key?.alg;
-  if (alg == null) return null;
+  if (alg == null || !authorizer) return null;
   let supportedUntil = afterLastInstant;
   let uncertainUntil = afterLastInstant;
   for (const incident of doc.incidents) {
     const member = incidentMembership(incident.selector, key);
-    if (member === false) continue;
+    const enrollment = inSuspectWindow(
+      incidentMembership(incident.selector, authorizer.key),
+      at,
+      suspectStart(incident),
+      at,
+    );
+    const prior = incidentLineageMembership(incident, authority, at);
+    const inherited = incidentLineageMembership(
+      incident,
+      authorizer.authority,
+      at,
+    );
+    if (
+      member === false &&
+      enrollment === false &&
+      prior === false &&
+      inherited === false
+    )
+      continue;
     const effective = policyInstant(incident.effective);
-    if (member === true) {
+    if (
+      member === true ||
+      enrollment === true ||
+      prior === true ||
+      inherited === true
+    ) {
       supportedUntil = effective;
       break;
     }
@@ -283,6 +345,24 @@ export function registrationHasProofPath(
     }
   }
   return false;
+}
+
+function enrollmentCutoff(
+  doc: PolicyDocument,
+  authorizer: number,
+  at: number,
+  until: number,
+): number {
+  for (const incident of doc.incidents) {
+    const effective = policyInstant(incident.effective);
+    if (effective >= until) break;
+    if (
+      coversAlgorithm(incident.selector, authorizer) &&
+      inSuspectWindow(true, at, suspectStart(incident), at) !== false
+    )
+      return effective;
+  }
+  return until;
 }
 
 function targetIssue(
@@ -334,6 +414,19 @@ function targetIssue(
                     hi,
                     cutoffByAlgorithm.get(authorizer) ?? afterLastInstant,
                   ),
+                  (earliest) => {
+                    const until = enrollmentCutoff(
+                      doc,
+                      authorizer,
+                      earliest,
+                      cutoff,
+                    );
+                    return (
+                      (until === cutoff
+                        ? proof
+                        : proofDeadline(doc, alg, cohort, until)) > earliest
+                    );
+                  },
                 ) !== -Infinity,
             ),
         );

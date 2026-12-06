@@ -255,7 +255,8 @@ it("checks all authority at and after an incident, even if a prior action succee
   ];
   for (const action of policyActions) {
     for (const [ms, verdict] of [
-      [99, "allow"],
+      [98, "allow"],
+      [99, action === "register" ? "deny" : "allow"],
       [100, "deny"],
       [101, "deny"],
     ] as const) {
@@ -263,7 +264,7 @@ it("checks all authority at and after an incident, even if a prior action succee
         request(action, ms),
         policy.anchor,
         "initial",
-        ms === 99 ? null : policy.anchor.head,
+        ms < 100 ? null : policy.anchor.head,
       );
       expect(
         policy.evaluate({
