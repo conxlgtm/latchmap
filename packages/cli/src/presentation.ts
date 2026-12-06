@@ -115,15 +115,12 @@ function validation(
     case "result":
       if (gate !== undefined)
         throw new CliFault(2, "RESULT_GATE_UNAVAILABLE", "/gate");
-      return {
-        ...withFacts(undefined, document.kind, {
-          basis: "saved-result",
-          command: document.payload.report.command,
-          payloadDigest: document.payloadDigest,
-          savedEvidence: document.disposition.evidence,
-        }),
-        conditions: [],
-      };
+      return withFacts(undefined, document.kind, {
+        basis: "saved-result",
+        command: document.payload.report.command,
+        payloadDigest: document.payloadDigest,
+        savedEvidence: document.disposition.evidence,
+      });
     case "limits":
     case "registry":
     case "capabilities":

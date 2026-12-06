@@ -725,10 +725,50 @@
           "additionalProperties": false
         },
         "conditions": {
+          "maxItems": 0,
           "type": "array",
-          "prefixItems": [],
-          "items": false,
-          "maxItems": 0
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          }
         },
         "inputKind": { "type": "string", "const": "result" },
         "summary": {

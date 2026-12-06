@@ -264,7 +264,7 @@ export const validation = z
       ...fields,
       inputKind: z.literal("result"),
       summary: savedResultSummary,
-      conditions: z.tuple([]),
+      conditions: z.array(verdict).max(0),
     }),
     z.strictObject({
       ...fields,
