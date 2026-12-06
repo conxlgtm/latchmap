@@ -1038,8 +1038,7 @@ function runAccount(
       if (!view || !point)
         throw new TypeError("SIMULATION_OBSERVATION_MISSING");
       const access = accountAccess(model.bundle, model.evidence, point.view);
-      if (point.phase !== "before-boundary")
-        recovery?.observe(access.direct, next);
+      if (point.recoverySample) recovery?.observe(access.direct, next);
       view.buckets[access.bucket]++;
       view.direct[access.direct]++;
       view.recovery[access.recovery]++;

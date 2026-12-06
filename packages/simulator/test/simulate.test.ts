@@ -573,6 +573,8 @@ function recoveryInput(
   options: {
     rates?: Partial<typeof recoveryProfile.recovery>;
     expiresAt?: string;
+    directExpiresAt?: string;
+    extraObservation?: string;
     dormant?: boolean;
     outage?: boolean;
   } = {},
@@ -585,8 +587,17 @@ function recoveryInput(
   const active = {
     ...template,
     count: 1,
-    credentials: [source],
-    methods: [help],
+    credentials: options.directExpiresAt ? [] : [source],
+    methods: options.directExpiresAt
+      ? [
+          {
+            ...alternateMethod,
+            id: "dated-direct",
+            expiresAt: options.directExpiresAt,
+          },
+          help,
+        ]
+      : [help],
   };
   const standby = { ...active, id: "standby", activity: "dormant" };
   return fixture({
@@ -606,7 +617,12 @@ function recoveryInput(
       strata: options.dormant ? [active, standby] : [active],
     },
     scenario: {
-      observe: [cutoffForRecovery, recoveryContact, recoveryResult],
+      observe: [
+        ...(options.extraObservation ? [options.extraObservation] : []),
+        cutoffForRecovery,
+        recoveryContact,
+        recoveryResult,
+      ],
       strategy: { kind: "no-change" },
       rollout: [],
       ...(options.dormant
@@ -705,6 +721,31 @@ test("modeled recovery needs include dormant accounts, and repeated contacts do 
     phase: "opportunity",
     event: "recovery-complete",
     reason: "MODELED_INDEPENDENT_RECOVERY_COMPLETED",
+  });
+});
+
+test("adding an intermediate report observation does not start recovery sooner", () => {
+  const expires = "2027-01-02T12:00:00.000Z";
+  const basic = firstReplicate(
+    simulate(recoveryInput({ directExpiresAt: expires })),
+  );
+  const detailed = firstReplicate(
+    simulate(
+      recoveryInput({
+        directExpiresAt: expires,
+        extraObservation: expires,
+      }),
+    ),
+  );
+  expect(view(detailed.views, expires).direct).toEqual({
+    yes: 0,
+    no: 1,
+    unknown: 0,
+  });
+  expect(detailed.recoveryWorkload).toEqual(basic.recoveryWorkload);
+  expect(detailed.recoveryWorkload?.peaks.firstContacts).toEqual({
+    day: "2027-01-03",
+    count: 1,
   });
 });
 

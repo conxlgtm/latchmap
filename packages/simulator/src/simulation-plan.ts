@@ -44,7 +44,10 @@ export interface SimulationInput {
 
 export type Profile = ScenarioDocument["defaultProfile"]["profile"];
 export type Enrollment = Extract<Profile["enrollment"], { mode: "enabled" }>;
-export type Observation = ObservationPoint & { readonly view: ModeledContext };
+export type Observation = ObservationPoint & {
+  readonly view: ModeledContext;
+  readonly recoverySample: boolean;
+};
 
 function checkedCapabilities(input: SimulationInput) {
   const { scenario } = input;
@@ -181,6 +184,13 @@ export function prepareSimulation(
     observations.push({
       ...point,
       view: modeledContext(policy, new Date(point.evaluateAtMs).toISOString()),
+      recoverySample:
+        point.phase === "after-boundary" ||
+        (point.phase === "observation" &&
+          point.labels.some(
+            (label) =>
+              label === "start" || label === "daily" || label === "horizon",
+          )),
     });
   }
   const byTime = new Map<number, number>();
