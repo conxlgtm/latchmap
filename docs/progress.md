@@ -32,7 +32,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 24 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `be9243e891885f1388696724d7e335355d1b8b01` | [Partial provider workflow](#phase-24-partial-provider-workflow) |
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
-| 27 | | | | |
+| 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
 | 28 | | | | |
 | 29 | | | | |
 | 30 | | | | |
@@ -503,3 +503,27 @@ This synthetic run evaluated 12 of 40 checks and excluded none. The included acc
 The first Sol Max reviewer held `37cc37ac0a03fac5440cf491996bbfabcdba71c5` for three issues. The fixes keep the forbidden observed value visible when documentation disagrees, reject a verifier target bound to the wrong manifest build, and leave projected recovery inapplicable when no current source can be refused. Separate CLI probes confirmed rejection with no artifact, a valid but unqualified older-build observation, and current-only recovery under an anchored policy that already refuses the source.
 
 Exact revision `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` passed `pnpm check` (1,039 tests, 73 files) and `pnpm test:compat:offline`. The focused runs covered 181 cases in 11 files. Package SHA-256: `6cd0d81046dc3ecda1e10c01692ef8fe39a60027c25688f284398f21d15e513e`. A fresh independent Sol Max reviewer approved the fixes by static review.
+
+## Phase 27 size and transport
+
+The [size rule](file-contracts.md#size-limits) keeps each representation, unit, encoding and version separate. The RFC 9964 raw sizes and independent base64url encodings matched. This worksheet uses inert synthetic bytes and envelopes. It is not cryptographic or live WebAuthn evidence.
+
+| Synthetic representation | Measured size | Unit |
+| --- | ---: | --- |
+| Raw public key | 1,312 | Bytes |
+| CBOR COSE key | 1,322 | Bytes |
+| Credential ID | 24 | Bytes |
+| Attestation | 67 | Bytes |
+| Registration envelope | 357 | Bytes |
+| Assertion envelope | 3,559 | Bytes |
+| Request body | 3,591 | Bytes |
+| Header | 45 | Characters |
+| Queue payload | 3,644 | Bytes |
+| Stored value | 1,322 | Bytes |
+| Base64url signature specimen | 3,227 | Characters |
+
+All 11 exact sizes passed one unit below and at their inclusive limit. All 11 produced a confirmed finding one unit over. With only field measurements, four complete-envelope checks stayed unresolved. Unknown units and boundary semantics did not clear a check. A shorter round trip remained a confirmed length change without a claim about its cause. The equal-capacity report SHA-256 is `99b742c3546886a720eb232fffb463840176cde69b103864fdde7871634b7146`.
+
+The first review held `7aac0ac80a30e98340dfb807254d79d1d75a6dc5`. The repairs prevent a partial envelope measurement from proving fit or fixed-width undersize, retain competing known limits even when another limit is null, and keep incomplete component scope visible after a field passes. Five original CLI reports matched after the repairs. Three extra CLI runs exercised the repaired cases. Inputs stayed unchanged, outputs had mode `0600`, and the socket traces were empty. Actual RP and database round trips remain in Phase 41.
+
+Exact revision `cf46898e744394dbb86f6778b12087df2964501a` passed `pnpm check` (1,059 tests, 74 files) and `pnpm test:compat:offline`. Focused run: 90 tests in five files. Package SHA-256: `75b8271f3c4fcd30ead18ef24601d956d4d8654a614b052108ed01ac3ed495af`. A fresh independent Sol Max reviewer approved the repaired revision.
