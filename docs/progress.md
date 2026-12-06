@@ -13,7 +13,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 7 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP07Astra`) | `911d5b8da1c919a7b34f604d26abe117649a79f4` | [Registry and decision cases](capabilities.md) · [Verification](#phase-7-scoped-capabilities) |
 | 8 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `968b234b576aa9b75e2efe3ae45ac074bbde3748` | [Policy decision cases](policy.md) · [Verification](#phase-8-policy-and-incident-history) |
 | 9 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `03434e503d7af2350e981affbb12ac1ff11c7aba` | [Transition checks](#phase-9-guarded-replacement) |
-| 10 | Independent re-review held; correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `014a54c788dc0b1f371f0bf4fc38e6e85d977987` | [Paired cutoff checks](#phase-10-cutoff-classification) |
+| 10 | Independent re-review held; correction in progress | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `a024426553a4dac2032e64973b4bfe62e9e77a3c` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | | | | |
 | 11A | Pending: after Phase 11 and before Phase 12 | | | [Pilot scope](#phase-11a-supabase-auth-pilot) |
 | 12 | | | | |
@@ -205,3 +205,5 @@ At `8f9a1ef86bbf6d6359eb37dac5cd008924e80315`, all five regressions, 506 tests, 
 At `05aa091c72d734a259e46a72da6e562b2f36ef91`, the frozen checkout passed 509 tests, offline installation, and the network-denied consumer. Sol Max confirmed the three corrections. It held one scoped case: possible loss must use the same verified UV evidence as the method decision. A non-UV method with opaque dependencies cannot depend on a source whose restriction requires UV when the exact witness establishes no UV.
 
 At `014a54c788dc0b1f371f0bf4fc38e6e85d977987`, the frozen checkout passed 510 tests, offline installation, and the network-denied consumer. Sol Max confirmed the method-witness cases. It found that the evaluator could discard a credential's exact scoped assertion when the row's algorithm was unrecorded. The scoped denial must still rule out that algorithm without inferring a missing row value or rejecting unrelated candidates.
+
+At `a024426553a4dac2032e64973b4bfe62e9e77a3c`, the frozen checkout passed 511 tests, offline installation, and the network-denied consumer. Sol Max confirmed the three scoped assertion outcomes. It found that an incompatible algorithm-specific independence claim could still close a lineage chain when an ancestor's algorithm was unrecorded.

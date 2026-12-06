@@ -134,6 +134,7 @@ function independentAuthority(
   row: Credential,
   records: ReadonlyMap<string, Evidence>,
   now: number,
+  key: PolicyKey,
 ): boolean {
   if (row.authority?.kind !== "independent") return false;
   const witness = records.get(row.authority.evidence);
@@ -145,16 +146,26 @@ function independentAuthority(
     !currentWitness(witness, now)
   )
     return false;
+  const alg = witness.scope.alg;
+  if (alg === null) {
+    if (contradictoryPolicyKey(key)) return false;
+  } else if (
+    typeof alg !== "number" ||
+    (key.alg !== null && key.alg !== alg) ||
+    contradictoryPolicyKey({ ...key, alg })
+  )
+    return false;
   // The authority field itself is a validated evidence link.
   const linked = linkedEvidence(row, records, credentialScope);
   const evidence = row.evidence.includes(witness.id)
     ? linked
     : [...linked, witness];
+  const sameEnvironment = environmentMatches(witness.scope.environment);
   const independence = latestFact(
     evidence,
     "independent-authority",
     now,
-    environmentMatches(witness.scope.environment),
+    (record) => record.scope.alg === alg && sameEnvironment(record),
   );
   return independence.status === "yes" && independence.at === at;
 }
@@ -164,10 +175,12 @@ function credentialLineage(
   find: (subject: string) => Credential | undefined,
   evidence: ReadonlyMap<string, Evidence>,
   now: number,
+  subjectKey: PolicyKey,
 ): PolicyLineage {
   const links: Link[] = [];
   const request = { rp: row.rp, account: row.account, subject: row.credential };
   let current = row;
+  let currentKey = subjectKey;
   while (current.authority?.kind === "credential") {
     const edge = current.authority;
     const ancestor = find(edge.credential);
@@ -179,18 +192,19 @@ function credentialLineage(
       ancestor.account !== edge.account
     )
       return { ...request, complete: false, links };
+    currentKey = keyFor(ancestor);
     links.push({
       rp: ancestor.rp,
       account: ancestor.account,
       subject: ancestor.credential,
-      key: keyFor(ancestor),
+      key: currentKey,
       at: edge.at,
     });
     current = ancestor;
   }
   return {
     ...request,
-    complete: independentAuthority(current, evidence, now),
+    complete: independentAuthority(current, evidence, now, currentKey),
     links,
   };
 }
@@ -442,12 +456,11 @@ function credentialOutcome(
     account: row.account,
     subject: row.credential,
   };
-  const authority: PolicyLineage = state.incidents.length
-    ? credentialLineage(row, find, evidence, state.now)
-    : { ...identity, complete: true, links: [] };
-
   function assessKey(key: PolicyKey, records: readonly Evidence[]): Outcome {
     const request: Request = { ...identity, key, action: "authenticate" };
+    const authority: PolicyLineage = state.incidents.length
+      ? credentialLineage(row, find, evidence, state.now, key)
+      : { ...identity, complete: true, links: [] };
     if (state.incidents.length) {
       const incident = modelPath(bundle, request, authority, state);
       if (incident.status === "no") return incident;
@@ -729,7 +742,7 @@ function credentialExposed(
     )
   )
     return true;
-  const lineage = credentialLineage(row, find, evidence, context.now);
+  const lineage = credentialLineage(row, find, evidence, context.now, key);
   return change.incidents.some(
     (incident) =>
       incidentLineageMembership(incident, lineage, context.now) !== false,

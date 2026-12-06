@@ -208,6 +208,51 @@ test("incident distrust removes only B in addition to planned refusal", () => {
   });
 });
 
+test("an incompatible independence claim cannot complete emergency lineage", () => {
+  for (const [alg, target, possible] of [
+    [-7, "unknown", 2],
+    [-257, "yes", 1],
+  ] as const) {
+    const snapshot = mutation((graph) => {
+      const ancestor = graph.credentials.find(
+        (row) => row.credential === "B-source-1",
+      );
+      const independence = graph.evidence.find(
+        (row) => row.id === "B-source-1-independent-authority",
+      );
+      assert(ancestor && independence);
+      ancestor.alg = null;
+      ancestor.keyType = 3;
+      ancestor.curve = { state: "not-applicable" };
+      ancestor.state = "retired";
+      for (const record of graph.evidence)
+        if (record.subject === ancestor.credential) record.scope.alg = -257;
+      independence.scope.alg = alg;
+      if (alg === -257) {
+        const otherScope = {
+          ...independence,
+          id: "B-ancestor-other-scope",
+          scope: { ...independence.scope, alg: -7 },
+          at: proofAt,
+          outcome: "negative",
+        } as const;
+        graph.evidence.push(otherScope);
+        ancestor.evidence.push(otherScope.id);
+      }
+    });
+    const request = { ...emergencyInput, inventory: snapshot.inventory };
+    expect(explanation(request, "B")).toMatchObject({
+      current: { bucket: "T", direct: "yes" },
+      retireNow: {
+        bucket: target === "yes" ? "T" : "U",
+        target,
+        direct: target,
+      },
+    });
+    expect(assess(request).loss).toMatchObject({ certain: 4, possible });
+  }
+});
+
 test("an emergency with no independent history anchor cannot confirm a route", () => {
   const request: AssessmentInput = {
     ...input,
