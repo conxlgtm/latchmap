@@ -280,3 +280,5 @@ Baseline: packed `latchmap` 0.0.0 from `1eea1098c116363b3d4b36979a4975f9510deedd
 - The installed CLI did not run a strategy. The agent derived a comparison from the fixture instead. This failed the run-and-interpret requirement even though it disclosed the limitation.
 
 The fixes must make machine-readable interpretation possible from help and reports alone. They must expose only the two existing synthetic strategy runs.
+
+The first five repaired-CLI trials reached the correct answer without source inspection. Four printed raw synthetic inventory data or individual synthetic aliases to the model before running the command. Those four failed the privacy check. No real records or secrets were used. The follow-up moved the privacy rule to the first lines of the user-facing contract and top-level help. Only the four affected cases need a fresh run.

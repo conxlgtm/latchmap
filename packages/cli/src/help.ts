@@ -10,6 +10,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
   generate  Save a synthetic population as a private inventory stream.
 
 Run latchmap COMMAND --help for examples and input requirements.
+Pass approved paths to the CLI. Do not print inventories into an agent transcript.
 ${contract}
 `;
 
