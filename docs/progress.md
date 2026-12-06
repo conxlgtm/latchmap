@@ -614,3 +614,7 @@ Earlier checks caught lint errors and nonportable empty tuples in two exported s
 Exact revision `b7773e3b334edc629445cf90fb6ec1eb75f77aaf` passed `pnpm check` (1,293 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `53b96b178fe368bf843d165a62a21adfc041089b6ec3e82fce9d3ba6ddc1a758`.
 
 The first independent Sol Max review held for four issues: modeled evidence labels, contradictory audit roster declarations, unresolved frozen paths hidden by a complete label, and mismatched audit provenance. The repair preserves the original evidence label and rejects contradictions even when a caller recalculates the digest.
+
+Exact repaired revision `f7617d3b8c5119b2f3b6f1d4f77d30deabd53282` passed `pnpm check` (1,297 tests, 83 files) and `pnpm test:compat:offline`. Tarball SHA-256: `19ecfe2aa603378b70118af394d35825e2bb88dde78c76cf1d5b5d044baa6164`. All 21 bundles passed the independent schema and arithmetic checks again. The original seven rejection probes still passed. Five added rehashed contradictions exited 2 without publication, and the deadline and grid reports retained `not-applicable` evidence. The focused frozen regression keeps unknown sign-in outcomes visible with known session coverage.
+
+The second review found four more issues. The repair checks phased admission bounds against the fixed draw and profile, ties source receipt hashes to the inspected files, rejects an RP or time that contradicts the saved result, and labels illustrative counts as modeled rather than declared roster size.

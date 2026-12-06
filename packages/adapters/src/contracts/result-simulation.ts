@@ -1049,8 +1049,17 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
       ? undefined
       : doc.assumptions.granularity.seconds * 1000;
   // Ordinary admission schedules are not reported as phased reviews.
-  const schedule =
-    !example && doc.strategy === "phased" ? doc.assumptions.rollout : undefined;
+  const phased =
+    !example && doc.strategy === "phased" ? doc.assumptions : undefined;
+  const schedule = phased?.rollout;
+  const enrollmentByProfile = phased
+    ? new Map(
+        [phased.defaultProfile, ...phased.strata].map(({ id, profile }) => [
+          id,
+          profile.enrollment.mode,
+        ]),
+      )
+    : undefined;
   for (const [i, rep] of doc.replicates.entries()) {
     const prefix: Recheck = (path, valid) =>
       check(["replicates", i, ...path], valid);
@@ -1192,14 +1201,34 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
     );
     checkWorkloads(rep, included, start, end, prefix);
     prefix(["waves"], rep.waves.length === (schedule?.length ?? 0));
-    const previousPoints = new Map<string, number>();
+    const previousWaves = new Map<string, (typeof rep.waves)[number]>();
+    let scheduledAccounts = 0;
     for (const [j, row] of rep.waves.entries()) {
       const t = row.threshold;
       const sampled = waveViews.get(row.at);
+      const previous = previousWaves.get(row.stratum);
+      const enrollment = enrollmentByProfile?.get(row.stratum);
+      if (!previous) scheduledAccounts += row.stratumAccounts;
+      // The same per-account draw is used at every wave. Partial rates are not quotas.
+      const eligible =
+        enrollment !== undefined &&
+        (row.basisPoints === 0 || enrollment === "disabled"
+          ? row.admittedAccounts === 0
+          : row.basisPoints !== 10_000 ||
+            row.admittedAccounts === row.stratumAccounts);
       prefix(
         ["waves", j],
         row.admittedAccounts <= row.stratumAccounts &&
           row.stratumAccounts <= included &&
+          eligible &&
+          scheduledAccounts <= included &&
+          (!previous ||
+            (row.at > previous.at &&
+              row.stratumAccounts === previous.stratumAccounts &&
+              row.basisPoints >= previous.basisPoints &&
+              row.admittedAccounts >= previous.admittedAccounts &&
+              (row.basisPoints !== previous.basisPoints ||
+                row.admittedAccounts === previous.admittedAccounts))) &&
           (j === 0 || (rep.waves[j - 1]?.at ?? "") <= row.at) &&
           (row.action === "resume") === (row.continuation !== undefined) &&
           (row.action === "hold" || !row.pausePrompts),
@@ -1215,7 +1244,7 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
             step.action === row.action &&
             (step.action === "hold"
               ? row.pausePrompts === step.pausePrompts &&
-                row.basisPoints === previousPoints.get(row.stratum)
+                row.basisPoints === previous?.basisPoints
               : row.basisPoints === step.basisPoints) &&
             (step.action !== "resume" ||
               (continuation?.kind === step.continuation.kind &&
@@ -1224,7 +1253,7 @@ function checkSimulation(doc: Simulation, ctx: z.RefinementCtx) {
                     continuation.review === step.continuation.review)))),
         );
       }
-      previousPoints.set(row.stratum, row.basisPoints);
+      previousWaves.set(row.stratum, row);
       prefix(
         ["waves", j, "threshold"],
         t.total === included &&

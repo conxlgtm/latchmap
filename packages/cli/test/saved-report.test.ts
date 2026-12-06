@@ -231,6 +231,10 @@ test("a saved illustrative run does not gain evidence from being bundled", async
   expect(JSON.parse(verified.stdout)).toMatchObject({
     summary: { savedEvidence: "not-applicable" },
   });
+  const terminal = await run("report", "--input", file, "--format", "terminal");
+  expect(terminal.stdout).toContain("modeled accounts per replicate");
+  expect(terminal.stdout).toContain("No organizational roster was supplied.");
+  expect(terminal.stdout).not.toContain("declared roster:");
 });
 
 test("rehashed audit provenance must agree with absent and linked artifacts", async () => {
@@ -319,4 +323,184 @@ test("provider totals remain partial and cannot manufacture an account denominat
     "Direct and recovery outcomes are unavailable.",
   );
   expect(terminal.stdout).toContain("18 recorded credential rows");
+});
+
+test("a saved reproduction recipe cannot name a different RP or time", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const inventory = join(temp.path, "inventory.json");
+  writeFileSync(inventory, readFileSync("examples/provider-inventory.json"), {
+    mode: 0o600,
+  });
+  const produced = await run(
+    "assess",
+    "--inventory",
+    inventory,
+    "--policy",
+    policy,
+    "--rp",
+    "demo",
+    "--reference-time",
+    "2027-02-01T00:00:00Z",
+    "--bundle",
+  );
+  const bundle = readBundle(produced.stdout);
+  const file = join(temp.path, "different-scope.json");
+  for (const replacement of [
+    { flag: "--rp", value: "other" },
+    { flag: "--reference-time", value: "2027-02-02T00:00:00.000Z" },
+  ]) {
+    const recipe = bundle.receipt.recipe;
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...bundle,
+        receipt: {
+          ...bundle.receipt,
+          recipe: {
+            ...recipe,
+            arguments: recipe.arguments.map((arg) =>
+              arg.flag === replacement.flag
+                ? { ...arg, value: replacement.value }
+                : arg,
+            ),
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const result = await run(
+      "report",
+      "--input",
+      file,
+      "--format",
+      "terminal",
+      "--detail",
+    );
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      code: "INCONSISTENT_RESULT",
+    });
+  }
+});
+
+test("an audit bundle binds the source receipt and cannot claim undeclared inventory", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  const source = join(temp.path, "local-example.ts");
+  const bytes = readFileSync("examples/audit-source.ts.txt");
+  writeFileSync(source, bytes, { mode: 0o600 });
+  const produced = await run(
+    "audit",
+    "--environment",
+    "examples/audit-environment.json",
+    "--source",
+    `example-code=${source}`,
+    "--bundle",
+  );
+  const bundle = readBundle(produced.stdout);
+  const role = "source-example-code";
+  expect(bundle.receipt.rawInputDigests).toContainEqual({
+    role,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  });
+  const receipt = {
+    ...bundle.receipt,
+    rawInputDigests: bundle.receipt.rawInputDigests.map((entry) =>
+      entry.role === role ? { ...entry, sha256: "0".repeat(64) } : entry,
+    ),
+  };
+  const payload = {
+    ...bundle.payload,
+    provenance: {
+      ...bundle.payload.provenance,
+      semanticInputs: [
+        ...bundle.payload.provenance.semanticInputs,
+        { role: "inventory", sha256: "0".repeat(64) },
+      ],
+    },
+  };
+  const invalid = join(temp.path, "contradiction.json");
+  for (const broken of [
+    { ...bundle, receipt },
+    {
+      ...bundle,
+      payload,
+      payloadDigest: resultPayloadDigest(bundle.disposition, payload),
+    },
+  ]) {
+    writeFileSync(invalid, JSON.stringify(broken), { mode: 0o600 });
+    const result = await run("validate", "--input", invalid);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      code: "INCONSISTENT_RESULT",
+    });
+  }
+});
+
+test("a phased rollout cannot admit an account at zero basis points", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "saved-latchmap-"));
+  for (const name of [
+    "capabilities.json",
+    "population.json",
+    "planned-policy.json",
+  ])
+    writeFileSync(
+      join(temp.path, name),
+      readFileSync(join("examples/strategies", name)),
+      { mode: 0o600 },
+    );
+  const scenario = decodeDocument(
+    readFileSync("examples/strategies/phased.json"),
+  );
+  if (scenario.kind !== "scenario")
+    throw new Error("Expected a phased fixture");
+  const path = join(temp.path, "zero-wave.json");
+  writeFileSync(
+    path,
+    JSON.stringify({
+      ...scenario,
+      rollout: scenario.rollout.map((step, i) =>
+        i === 0 && step.action === "expand"
+          ? { ...step, basisPoints: 0 }
+          : step,
+      ),
+    }),
+    { mode: 0o600 },
+  );
+  const bundle = readBundle(
+    (await run("simulate", "--scenario", path, "--bundle")).stdout,
+  );
+  const report = bundle.payload.report;
+  if (report.kind !== "simulation")
+    throw new Error("Expected a saved simulation");
+  const first = report.replicates[0]?.waves[0];
+  expect(first).toMatchObject({ basisPoints: 0, admittedAccounts: 0 });
+  expect(first?.stratumAccounts).toBeGreaterThan(0);
+  const payload = {
+    ...bundle.payload,
+    report: {
+      ...report,
+      replicates: report.replicates.map((rep) => ({
+        ...rep,
+        waves: rep.waves.map((wave, index) =>
+          index === 0 ? { ...wave, admittedAccounts: 1 } : wave,
+        ),
+      })),
+    },
+  };
+  const forged = join(temp.path, "false-admission.json");
+  writeFileSync(
+    forged,
+    JSON.stringify({
+      ...bundle,
+      payload,
+      payloadDigest: resultPayloadDigest(bundle.disposition, payload),
+    }),
+    { mode: 0o600 },
+  );
+  const result = await run("report", "--input", forged);
+  expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(result.stderr)).toMatchObject({
+    code: "INCONSISTENT_RESULT",
+    path: "/payload/report/replicates/0/waves/0",
+  });
 });

@@ -73,15 +73,13 @@ export function renderSavedReport(
   if (disposition.evidence === "partial")
     lines.push("Incomplete evidence. Unknown does not mean zero.");
   if (report.kind === "simulation") {
-    const declared =
-      "population" in report
-        ? (report.population.declared ?? "unknown")
-        : report.accounts;
     lines.push(
       `Scope: ${report.scope.join(", ")}.`,
       `Modeled ${report.strategy}; ${report.replicates.length} replicates.`,
       `${report.start} to ${report.endExclusive} (end excluded).`,
-      `${report.accounts} included accounts per replicate; declared population: ${declared}.`,
+      "population" in report
+        ? `${report.accounts} included accounts per replicate; declared roster: ${report.population.declared ?? "unknown"}.`
+        : `${report.accounts} modeled accounts per replicate. No organizational roster was supplied.`,
     );
     let min = Infinity;
     let max = 0;

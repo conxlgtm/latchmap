@@ -150,6 +150,36 @@ export const resultEnvelope = z
       1
     )
       reject(["receipt", "recipe", "arguments"]);
+    let selectedRp = false;
+    let selectedTime = false;
+    for (const [i, arg] of run.recipe.arguments.entries()) {
+      if (arg.flag === "--rp") {
+        if (
+          selectedRp ||
+          report.basis !== "point-in-time-model" ||
+          arg.value !== report.scope.rp ||
+          !run.recipe.arguments.some(({ flag }) => flag === "--inventory")
+        )
+          reject(["receipt", "recipe", "arguments", i]);
+        selectedRp = true;
+      } else if (arg.flag === "--reference-time") {
+        const matches =
+          "snapshotAgeMs" in report
+            ? report.snapshotAgeMs ===
+              Date.parse(arg.value) - Date.parse(report.asOf)
+            : report.basis === "declared-evidence" &&
+              report.gateAt === arg.value;
+        if (selectedTime || !matches)
+          reject(["receipt", "recipe", "arguments", i]);
+        selectedTime = true;
+      }
+    }
+    if (
+      !selectedTime &&
+      (("snapshotAgeMs" in report && report.snapshotAgeMs !== null) ||
+        (report.basis === "declared-evidence" && report.gateAt !== report.asOf))
+    )
+      reject(["receipt", "recipe", "arguments"]);
     for (const [roles, path] of [
       [provenance.semanticInputs, ["payload", "provenance", "semanticInputs"]],
       [run.rawInputDigests, ["receipt", "rawInputDigests"]],
@@ -185,6 +215,20 @@ export const resultEnvelope = z
     if (linkedAudit)
       for (const [role, digest] of Object.entries(linkedAudit.inputDigests))
         inputMatches(`audit-${role}`, digest);
+    const sourceHashes = new Map<string, string>();
+    for (const source of linkedAudit?.sources ?? [])
+      if (source.state === "inspected")
+        sourceHashes.set(`source-${source.id}`, source.sha256);
+    for (const [i, entry] of run.rawInputDigests.entries()) {
+      if (entry.role.startsWith("source-")) {
+        if (sourceHashes.get(entry.role) !== entry.sha256)
+          reject(["receipt", "rawInputDigests", i]);
+        sourceHashes.delete(entry.role);
+      }
+    }
+    if (sourceHashes.size > 0) reject(["receipt", "rawInputDigests"]);
+    if (report.basis !== "point-in-time-model" && semantic.has("inventory"))
+      reject(["payload", "provenance", "semanticInputs"]);
     for (const role of semantic.keys()) {
       if (
         role.startsWith("audit-") &&
