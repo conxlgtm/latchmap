@@ -10,6 +10,7 @@ const help = `Usage: pnpm --silent lab COMMAND
   init                           Create and start a disposable local database.
   start-db DIR                   Restart the named local database.
   inspect DIR                    Check the named run and its database marker.
+  migrate DIR                    Upgrade the named running database if needed.
   serve DIR [--port PORT]        Serve the lab at http://localhost:${defaultPort} by default.
   stop-db DIR                    Stop the named local database.
   reset DIR --confirm            Remove the named disposable run.
@@ -23,7 +24,7 @@ Use --port 0 to let the OS select a free local port.
 type Command =
   | { readonly kind: "init" | "help" }
   | {
-      readonly kind: "start-db" | "inspect" | "stop-db" | "reset";
+      readonly kind: "start-db" | "inspect" | "migrate" | "stop-db" | "reset";
       readonly directory: string;
     }
   | {
@@ -40,7 +41,10 @@ function argumentsFor(args: readonly string[]): Command {
     throw new LabFault("LAB_INVALID_ARGUMENTS");
   if (
     args.length === 2 &&
-    (command === "start-db" || command === "inspect" || command === "stop-db")
+    (command === "start-db" ||
+      command === "inspect" ||
+      command === "migrate" ||
+      command === "stop-db")
   )
     return { kind: command, directory };
   if (command === "reset") {
@@ -123,6 +127,9 @@ async function main() {
       process.stdout.write(
         `${JSON.stringify(await database.inspectLab(command.directory))}\n`,
       );
+      break;
+    case "migrate":
+      await database.migrateLab(command.directory);
       break;
     case "stop-db":
       await database.stopLab(command.directory);

@@ -17,6 +17,7 @@
     "test:compat:offline": "pnpm build && node packages/adapters/test/compat/offline.ts && node tools/check-cli-install.ts",
     "test:db": "node apps/reference-rp/test/compat/postgres.ts",
     "test:lab:isolation": "node apps/reference-rp/test/run-isolation.ts",
+    "test:lab:storage": "node apps/reference-rp/test/run-storage.ts",
     "test:browser": "node packages/test-harness/test/compat/webauthn.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",

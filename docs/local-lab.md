@@ -12,7 +12,7 @@ pnpm --silent lab inspect "$run"
 pnpm --silent lab serve "$run" --port 0
 ```
 
-`init` starts a private database and returns its run directory. `inspect` checks the database marker when the database runs. `serve` verifies the marker before it opens the HTTP port. It prints the exact address. Port 0 selects a free local port. If omitted, the port is 36739.
+`init` starts a private database, installs the current schema and returns its run directory. `inspect` checks the database marker when the database runs. `serve` checks the marker and schema before it opens the HTTP port. It prints the exact address. Port 0 selects a free local port. If omitted, the port is 36739.
 
 Open the printed `http://localhost:PORT` address in a new disposable browser profile. Do not use a personal profile. The listener binds only to `127.0.0.1`. The relying party ID is `localhost`. The server accepts only the configured Host and origin. It does not use forwarded headers. A [trustworthy localhost context](https://www.w3.org/TR/secure-contexts/#is-origin-trustworthy) is for this lab only. Do not replace `localhost` with its IP address in the browser address.
 
@@ -31,6 +31,18 @@ Each run has its own private socket and data directory. PostgreSQL has no TCP li
 
 If init or shutdown fails, do not assume the database stopped. Use `inspect` on the exact run directory you created. On a marker mismatch, unexpected file, or unresolved lifecycle lock, the lab leaves the files in place. Do not remove a process ID, socket, or lock to force reset. Never delete another run or a directory that may contain a running database.
 
+## Upgrade the schema
+
+Stop `serve` before an upgrade. Start only the database for the named run, then run `pnpm --silent lab migrate "$run"`. The controller checks the run marker before it applies missing migrations. Upgrades preserve existing data. An unknown or changed migration record is an error, not a request to reset. If a commit result is unconfirmed, inspect by rerunning `migrate` on the same run. It reads the committed migration records first.
+
+The lab keeps policy history and the active epoch separately from accounts, credentials, operations, challenges, sessions and events. Credentials and digests use `bytea`. Events contain scoped references, state changes and reason codes, not keys, challenges or session tokens.
+
+Storage decisions lock the policy row, then the account. Later transactions that need other locks take operations, challenges, sessions and credentials in that order, with IDs in ascending order within each table. Policy updates take an exclusive policy lock. Storage samples the time after the locks. It commits before any browser interaction. A storage reservation is not permission to enroll or retire a credential.
+
+An exclusive expiry ends an open reservation. A stored pending credential still needs proof and may need fresh authority after expiry. A known serialization or deadlock error allows a bounded database retry. An unconfirmed commit does not: read the operation by its scoped idempotency key in a new transaction. Treat an unavailable reading as unresolved.
+
 ## Verify isolation
 
 Run `pnpm test:lab:isolation` from the workspace root. It creates its own disposable run. It checks HTTP origin and Host rules, database permissions and marker checks, and the stop, restart, and reset commands. It does not test a passkey or use your browser profile.
+
+Run `pnpm test:lab:storage` for migration, constraints, binary round-trips, concurrent reservations and commit reconciliation on the same PostgreSQL version. It uses only synthetic rows in disposable runs.

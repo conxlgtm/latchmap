@@ -27,6 +27,12 @@ import {
   withDirectory,
   type LabMetadata,
 } from "./lab-directory.ts";
+import {
+  applyLabMigrations,
+  labMigrations,
+  verifyLabSchema,
+} from "./migrations.ts";
+import { postgresControl, type StorageAccess } from "./transaction.ts";
 
 const database = "latchmap_lab";
 const admin = "latchmap_admin";
@@ -330,7 +336,11 @@ async function verifyRuntime(lab: LabMetadata): Promise<void> {
   }
 }
 
-async function bootstrap(lab: LabMetadata, password: string): Promise<void> {
+async function bootstrap(
+  lab: LabMetadata,
+  password: string,
+  prepare: (owner: Client) => Promise<void>,
+): Promise<void> {
   const setup = await connect(lab, admin, password, "postgres");
   try {
     // The password is generated hex and is never passed to a process as an argument.
@@ -360,6 +370,7 @@ async function bootstrap(lab: LabMetadata, password: string): Promise<void> {
       lab.runId,
     ]);
     await owner.query("COMMIT");
+    await prepare(owner);
   } finally {
     await owner.end();
   }
@@ -422,7 +433,13 @@ async function verifiedStop(lab: LabMetadata, password: string): Promise<void> {
   throw new LabFault("LAB_POSTGRES_TIMEOUT");
 }
 
-export async function createLab(): Promise<string> {
+async function installCurrentSchema(owner: Client): Promise<void> {
+  await applyLabMigrations(owner, await labMigrations());
+}
+
+export async function createLab(
+  prepare: (owner: Client) => Promise<void> = installCurrentSchema,
+): Promise<string> {
   return safely(async () => {
     const directory = await newDirectory();
     try {
@@ -469,7 +486,7 @@ export async function createLab(): Promise<string> {
       await writeFile(join(data, "pg_hba.conf"), hba);
       await writeFile(join(data, "pg_ident.conf"), "");
       await startServer(directory, async () => {
-        await bootstrap(lab, password);
+        await bootstrap(lab, password, prepare);
         await verifyRuntime(lab);
         await writeFile(
           join(directory, "lab.json"),
@@ -539,19 +556,62 @@ export async function resetLab(directory: string): Promise<void> {
   });
 }
 
-export async function openLabDatabase(directory: string): Promise<LabDatabase> {
+export async function migrateLab(directory: string): Promise<void> {
+  await withDirectory(directory, async (lab) => {
+    await checkConfig(directory);
+    await verifyRuntime(lab);
+    const owner = await connect(lab, admin, await controllerPassword(lab));
+    try {
+      await checkSession(owner, admin);
+      await checkMarker(owner, lab);
+      await installCurrentSchema(owner);
+    } finally {
+      await owner.end();
+    }
+  });
+}
+
+async function openRuntime(lab: LabMetadata) {
+  const client = await connect(lab, runtime, lab.runtimePassword);
+  const verify = async () => {
+    await checkRuntime(client, lab);
+    await verifyLabSchema(client);
+  };
+  try {
+    await verify();
+    return { client, verify };
+  } catch (error) {
+    await client.end();
+    throw error;
+  }
+}
+
+function checkedDirectory(directory: string): Promise<LabMetadata> {
   return withDirectory(directory, async (lab) => {
     await checkConfig(directory);
-    const client = await connect(lab, runtime, lab.runtimePassword);
-    try {
-      await checkRuntime(client, lab);
-    } catch (error) {
-      await client.end();
-      throw error;
-    }
-    return {
-      verify: () => safely(() => checkRuntime(client, lab)),
-      close: () => safely(() => client.end()),
-    };
+    return lab;
   });
+}
+
+export async function labStorage(directory: string): Promise<StorageAccess> {
+  const lab = await checkedDirectory(directory);
+  return (action) =>
+    safely(async () => {
+      const { client } = await openRuntime(lab);
+      try {
+        return await action(client, postgresControl(client));
+      } finally {
+        await client.end();
+      }
+    });
+}
+
+export async function openLabDatabase(directory: string): Promise<LabDatabase> {
+  const { client, verify } = await safely(async () =>
+    openRuntime(await checkedDirectory(directory)),
+  );
+  return {
+    verify: () => safely(verify),
+    close: () => safely(() => client.end()),
+  };
 }
