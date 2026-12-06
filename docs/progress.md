@@ -30,7 +30,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 22 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6b5898a88d456fececd6b532395936428ab1f592` | [CSV import parity](#phase-22-relational-csv-import) |
 | 23 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6150bda961a783aefb66d704e436f3511166df42` | [Indexed import integrity](#phase-23-private-scratch-and-integrity) |
 | 24 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `be9243e891885f1388696724d7e335355d1b8b01` | [Partial provider workflow](#phase-24-partial-provider-workflow) |
-| 25 | | | | |
+| 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
 | 26 | | | | |
 | 27 | | | | |
 | 28 | | | | |
@@ -462,3 +462,17 @@ The first review raised two admission concerns. The unchanged revision rejected 
 The packaged synthetic planned and anchored emergency JSON reports matched Phase 23 byte for byte.
 
 Exact revision `be9243e891885f1388696724d7e335355d1b8b01` passed `pnpm check` (966 tests, 67 files) and `pnpm test:compat:offline`. Package SHA-256: `f8b47db1e2b355342acabcc0c0ea96563b316f6dea64bf490bd670464645f329`. The fresh independent Sol Max review approved the unchanged revision.
+
+## Phase 25 compiled audit
+
+`latchmap audit` checks selected local evidence against one manifest RP and snapshot. [The catalog](file-contracts.md#environment-audit) defines three DATA rules: scoped artifact presence, agreement of configuration records, and roster omissions. The result separates rule coverage from evidence completeness and never authorizes a change. Selected source files contribute size and digest only.
+
+| Synthetic run | Evaluated | Applicable or unresolved | Result |
+| --- | ---: | ---: | --- |
+| Manifest only | 1 | 6 | One potential conflict; five checks lack evidence |
+| Inventory, policy, capabilities and one selected source | 3 | 6 | Two additional checks pass; the conflict stays visible |
+| Rule configuration at the expiry instant | 1 | 6 | The original conflict stays visible with an expired waiver |
+
+The private outputs had mode `0600`. Input digests stayed unchanged and the network traces were empty. The no-color PTY output showed the coverage denominator and expiry state. Focused checks covered 82 cases, including equivalent JSON and NDJSON, ambiguous evidence, exception handling, and refusal to create scratch inside a CSV bundle.
+
+Exact revision `8d9e8277a246b64adfac11509e83d69eb1a6967b` passed `pnpm check` (1,001 tests, 70 files) and `pnpm test:compat:offline`. Package SHA-256: `e26144d42eb761760ce09e625f7cd88b3ef88ebead4e4e926f48798088185f3a`. The independent Sol Max reviewer approved the tested revision by static review.
