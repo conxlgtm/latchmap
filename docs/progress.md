@@ -240,3 +240,9 @@ The two 33,708-byte inventories matched the [authored histogram](../examples/pop
 Sol Max approved `c3257ac8c2a3fb39ceb4ab7dd8f1350110513276`. The frozen checkout passed `pnpm check` (629 tests in 42 files) and `pnpm test:compat:offline`. The [draw vectors](../examples/draw-v1-vectors.json) cover the reference digest, scope and replicate changes, and exact thresholds at zero, one, and equality. Event order tests cover both cutoff observations and stable ties.
 
 The [Python oracle](../tools/reference-simulation-draws.py) and Node replay returned identical bytes after reversing account order, changing batch size, and inserting an unused draw. The Node replay also matched in `en-US`/UTC and `tr-TR`/Pacific/Kiritimati. The 128-account control returned T/O/N of `78/31/19` for planned refusal and `0/71/57` for immediate refusal. Its summary SHA-256 was `6ccf6ba21e4a8de91df6d248def4adde8ac533dcd0da259ec9409439882ccbeb`. This checks the draw protocol, not the event engine, million-account fixture, or real outcomes.
+
+## Phase 14 ordinary replacement in virtual time
+
+At `a034a8f8df7fe6812320482550fe4b46f35d1bdb`, the frozen checkout passed `pnpm check` (652 tests in 44 files), packed offline installation, and a network-denied model consumer. The early proof activated a stored pending path. A proof due at cutoff left the replacement pending and refused the source as proof authority.
+
+Two independent Sol Max reviews held five findings. Planning allocated observation grids before enforcing bounds or checking execution. Fixed bins could masquerade as UTC daily views. Projection could discard lineage, match source capability without exact key parameters, or overwrite an existing evidence ID.

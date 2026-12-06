@@ -27,7 +27,6 @@ import {
   authorityPresent,
   candidateKeys,
   candidatePresent,
-  deviceFor,
   makeAccount,
 } from "./simulation-facts.ts";
 import {
@@ -358,8 +357,8 @@ function runAccount(
       ({ subject }) => subject === event.source,
     );
     if (
-      !source?.key ||
-      !deviceFor(rows, account, source.key.alg, at) ||
+      !source ||
+      !authorityPresent(rows, account, source, at) ||
       !win(
         draw,
         { kind: "compatible", device: account.deviceProfile },
@@ -771,13 +770,13 @@ export function simulate(
 ): SimulationResult {
   const { scenario, population } = input;
   const deadline = performance.now() + scenario.limits.maxWallSeconds * 1_000;
-  const plan = prepareSimulation(input);
   let events = 0;
   function checkExecution() {
     signal?.throwIfAborted();
     if (performance.now() >= deadline)
       throw new RangeError("SIMULATION_TIME_LIMIT");
   }
+  const plan = prepareSimulation(input, checkExecution);
   function charge() {
     if (events >= scenario.limits.maxExecutedEvents)
       throw new RangeError("SIMULATION_EVENT_LIMIT");

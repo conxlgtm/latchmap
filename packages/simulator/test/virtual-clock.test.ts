@@ -136,10 +136,69 @@ test("anchors fixed bins at start and merges the last bin with the horizon", () 
       [],
     ),
   ).toEqual([
-    point(start, "observation", "start", "daily"),
-    point(requested, "observation", "daily", "requested"),
-    point("2027-02-01T08:00:02.500Z", "observation", "daily", "horizon"),
+    point(start, "observation", "start", "fixed-bin"),
+    point(requested, "observation", "fixed-bin", "requested"),
+    point("2027-02-01T08:00:02.500Z", "observation", "fixed-bin", "horizon"),
   ]);
+});
+
+test("fixed bins do not replace UTC day boundaries", () => {
+  const start = "2027-02-01T23:30:00Z";
+  const points = observationPoints(
+    {
+      start,
+      endExclusive: "2027-02-02T01:30:00Z",
+      observe: [],
+      granularity: { kind: "fixedBins", seconds: 3600 },
+    },
+    [],
+  );
+  expect(points).toEqual([
+    point(start, "observation", "start", "fixed-bin"),
+    point("2027-02-02T00:00:00Z", "observation", "daily"),
+    point("2027-02-02T00:30:00Z", "observation", "fixed-bin"),
+    point("2027-02-02T01:29:59.999Z", "observation", "horizon"),
+  ]);
+});
+
+test("rejects a dense grid before opening its boundary iterator", () => {
+  const boundaries: Iterable<string> = {
+    [Symbol.iterator]() {
+      throw new Error("The view budget must fail before visiting boundaries");
+    },
+  };
+  expect(() =>
+    observationPoints(
+      {
+        start: "2027-02-01T00:00:00Z",
+        endExclusive: "2027-02-02T00:00:00Z",
+        observe: [],
+        granularity: { kind: "fixedBins", seconds: 1 },
+      },
+      boundaries,
+      { maxPoints: 16 },
+    ),
+  ).toThrow("SIMULATION_VIEW_LIMIT");
+});
+
+test("can stop while preparing dense fixed bins", () => {
+  let calls = 0;
+  expect(() =>
+    observationPoints(
+      {
+        start: "2027-02-01T00:00:00Z",
+        endExclusive: "2027-02-01T00:04:00Z",
+        observe: [],
+        granularity: { kind: "fixedBins", seconds: 1 },
+      },
+      [],
+      {
+        checkpoint() {
+          if (++calls === 2) throw new RangeError("CONTROLLED_TIME_LIMIT");
+        },
+      },
+    ),
+  ).toThrow("CONTROLLED_TIME_LIMIT");
 });
 
 test("removes pending events by time, phase, RP, account, subject, and ordinal", () => {

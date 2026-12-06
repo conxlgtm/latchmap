@@ -54,9 +54,11 @@ The simulator takes a validated synthetic population and the artifacts named by 
 
 An enrollment profile with `coexistence: capabilities` requires `maxCapabilityAgeSeconds`. `assumedGuaranteed` applies only in a model. It does not establish device support. The catalogue supplies the exact modeled device and key scope. A capability change can stop a pending attempt without erasing a completed storage step.
 
+Source authority must match the catalogue's exact key parameters. An RSA algorithm ID alone does not establish support for a specific key. An independence witness does not erase an enrollment link.
+
 Storage creates a pending path. A later qualifying assertion can activate it. A separate `retirementConsentBps` can enable modeled retirement evaluation. With no value, the simulator requests no retirement. An independent credential must still authorize retirement. A synthetic credential can declare `independentAuthority` only with a dated proof.
 
-The simulator folds each account into UTC bins and requested observations. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
+The simulator folds each account into UTC day boundaries and requested observations. Fixed bins add separate points. Cutoff views separate the last millisecond before the boundary from the boundary itself and the end of that instant. The horizon excludes its end. Captured model evidence cannot qualify a path in an ordinary assessment.
 
 One run has at most 32,768 views across all replicates. Request the one-account trace for a single replicate. It stops at 1,000 events instead of dropping events.
 

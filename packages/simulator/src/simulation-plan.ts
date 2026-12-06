@@ -13,7 +13,11 @@ import {
 } from "@latchmap/core/population";
 import { isCompiledPolicy } from "@latchmap/policy/compile";
 import type { PopulationBundle } from "./generate.ts";
-import { observationPoints, type ObservationPoint } from "./virtual-clock.ts";
+import {
+  maxSimulationViews,
+  observationPoints,
+  type ObservationPoint,
+} from "./virtual-clock.ts";
 
 export interface CapabilityInput {
   readonly kind: "registry" | "capabilities";
@@ -61,7 +65,11 @@ function checkedCapabilities(input: SimulationInput) {
   ];
 }
 
-export function prepareSimulation(input: SimulationInput) {
+export function prepareSimulation(
+  input: SimulationInput,
+  checkpoint: () => void,
+) {
+  checkpoint();
   const { scenario, population, policy } = input;
   if (
     !isCompiledPolicy(policy) ||
@@ -97,13 +105,15 @@ export function prepareSimulation(input: SimulationInput) {
   const { accounts } = populationSize(population);
   if (accounts > scenario.limits.maxAccounts)
     throw new RangeError("SIMULATION_ACCOUNT_LIMIT");
-  const points = observationPoints(scenario, [
-    ...policy.document.revisions.map(({ effective }) => effective),
-    ...policy.document.incidents.map(({ effective }) => effective),
-  ]);
+  function* boundaries() {
+    for (const { effective } of policy.document.revisions) yield effective;
+    for (const { effective } of policy.document.incidents) yield effective;
+  }
   // Each fixed-shape view fits in 512 bytes at the account and row ceilings.
-  if (points.length * scenario.limits.replicates > 32_768)
-    throw new RangeError("SIMULATION_VIEW_LIMIT");
+  const points = observationPoints(scenario, boundaries(), {
+    maxPoints: Math.floor(maxSimulationViews / scenario.limits.replicates),
+    checkpoint,
+  });
   if (input.traceAccount !== undefined && scenario.limits.replicates !== 1)
     throw new RangeError("SIMULATION_TRACE_REPLICATE_REQUIRED");
   if (
@@ -115,10 +125,14 @@ export function prepareSimulation(input: SimulationInput) {
     )
   )
     throw new RangeError("SIMULATION_EVENT_LIMIT");
-  const observations: readonly Observation[] = points.map((point) => ({
-    ...point,
-    view: modeledContext(policy, new Date(point.evaluateAtMs).toISOString()),
-  }));
+  const observations: Observation[] = [];
+  for (const point of points) {
+    checkpoint();
+    observations.push({
+      ...point,
+      view: modeledContext(policy, new Date(point.evaluateAtMs).toISOString()),
+    });
+  }
   const capabilities = checkedCapabilities(input);
   return {
     input,

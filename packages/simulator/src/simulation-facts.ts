@@ -14,6 +14,7 @@ import {
 } from "@latchmap/core/capabilities";
 import type {
   PolicyAssurance,
+  PolicyLineage,
   PolicyKey,
   PolicySubject,
 } from "@latchmap/core/policy-types";
@@ -103,16 +104,34 @@ function availableTemplate(
   );
 }
 
+function exactCapabilityKey(key: PolicyKey, path: CapabilityPeer): boolean {
+  const template = path.key;
+  return (
+    path.alg === key.alg &&
+    template !== null &&
+    template.type === key.type &&
+    (template.type === "RSA"
+      ? template.modulusBits === key.modulusBits &&
+        template.exponent === key.exponent
+      : template.type !== "other" && template.curve === key.curve)
+  );
+}
+
 function* knownPaths(
   rows: readonly CapabilityEntry[],
   account: Profile,
-  alg: number | null,
+  key: PolicyKey | null,
   at: string,
 ) {
+  if (key?.alg == null) return;
   for (const row of rows) {
-    const primary = row.alg === alg && isProfile(row, account);
+    const primary = exactCapabilityKey(key, row) && isProfile(row, account);
     const peer =
-      row.peer?.alg === alg && isProfile(row.peer, account) ? row.peer : null;
+      row.peer !== null &&
+      exactCapabilityKey(key, row.peer) &&
+      isProfile(row.peer, account)
+        ? row.peer
+        : null;
     if ((!primary && peer === null) || !availableTemplate(row, at, rows))
       continue;
     if (primary) yield row;
@@ -131,10 +150,10 @@ function device(path: CapabilityPeer, profile: Profile): DeviceContext {
 export function deviceFor(
   rows: readonly CapabilityEntry[],
   account: Profile,
-  alg: number | null,
+  key: PolicyKey,
   at: string,
 ): DeviceContext | null {
-  for (const path of knownPaths(rows, account, alg, at))
+  for (const path of knownPaths(rows, account, key, at))
     return device(path, account);
   return null;
 }
@@ -146,7 +165,7 @@ export function authorityPresent(
   at: string,
 ): boolean {
   if (!row.device) return false;
-  for (const path of knownPaths(rows, account, row.key?.alg ?? null, at)) {
+  for (const path of knownPaths(rows, account, row.key, at)) {
     if (
       path.lane === row.device.lane &&
       sameCapabilityScope(path.scope, row.device.scope)
@@ -202,6 +221,57 @@ export function candidatePresent(
   return false;
 }
 
+function lineageFor(
+  row: Credential,
+  credentials: readonly Credential[],
+  evidence: ReadonlyMap<string, Evidence>,
+): PolicyLineage {
+  const scope = { rp: row.rp, account: row.account, subject: row.credential };
+  const links: PolicyLineage["links"][number][] = [];
+  let current = row;
+  while (current.authority?.kind === "credential") {
+    const origin = current.authority;
+    if (
+      origin.rp !== row.rp ||
+      origin.account !== row.account ||
+      origin.credential === row.credential ||
+      links.some((link) => link.subject === origin.credential)
+    )
+      return { ...scope, complete: false, links };
+    const ancestor = credentials.find(
+      (candidate) =>
+        candidate.credential === origin.credential &&
+        candidate.rp === row.rp &&
+        candidate.account === row.account,
+    );
+    links.push({
+      ...scope,
+      subject: origin.credential,
+      key: ancestor ? credentialPolicyKey(ancestor) : null,
+      at: origin.at,
+    });
+    if (!ancestor) return { ...scope, complete: false, links };
+    current = ancestor;
+  }
+  const origin = current.authority;
+  const proof =
+    origin?.kind === "independent" ? evidence.get(origin.evidence) : undefined;
+  const complete =
+    origin?.kind === "independent" &&
+    proof?.claim === "independent-authority" &&
+    (proof.class === "observed" || proof.class === "imported-account-fact") &&
+    proof.outcome === "positive" &&
+    proof.subject === current.credential &&
+    proof.account === row.account &&
+    proof.scope.rp === row.rp &&
+    typeof current.environment === "string" &&
+    proof.scope.environment === current.environment &&
+    current.alg !== null &&
+    proof.scope.alg === current.alg &&
+    proof.at === origin.at;
+  return { ...scope, complete, links };
+}
+
 function baselineRow(
   data: PopulationBundle,
   row: Credential,
@@ -213,7 +283,16 @@ function baselineRow(
   function find(claim: string, match: (record: Evidence) => boolean) {
     for (const id of row.evidence) {
       const record = evidence.get(id);
-      if (record?.claim === claim && match(record)) return record;
+      if (
+        record?.claim === claim &&
+        record.subject === row.credential &&
+        record.account === row.account &&
+        record.scope.rp === row.rp &&
+        record.scope.alg === row.alg &&
+        record.scope.environment === (row.environment ?? null) &&
+        match(record)
+      )
+        return record;
     }
     return undefined;
   }
@@ -239,17 +318,21 @@ function baselineRow(
         ? false
         : null;
   }
-  const independent = companion("independent-authority");
+  const independent =
+    row.authority?.kind === "credential"
+      ? null
+      : companion("independent-authority");
+  const key = credentialPolicyKey(row);
   const environment = row.environment ?? null;
   return {
     ...scope,
-    key: credentialPolicyKey(row),
+    key,
     keyIdentity: persistedAt === null ? null : row.credential,
     persistedAt,
     lifecycle: row.state === "quarantined" ? "unknown" : row.state,
     usable: row.usable,
     contexts: environment === null ? null : [environment],
-    device: deviceFor(rows, data.account, row.alg, at),
+    device: deviceFor(rows, data.account, key, at),
     assurance: {
       ...scope,
       at: witness?.at ?? null,
@@ -258,7 +341,7 @@ function baselineRow(
       approved: null,
       independent,
     },
-    authority: { ...scope, complete: independent === true, links: [] },
+    authority: lineageFor(row, data.credentials, evidence),
   };
 }
 
@@ -306,7 +389,9 @@ export function makeAccount(
     positive = true,
   ): string {
     childBudget(credentials.length + methods.length + evidence.size + 1);
-    const id = `sim-e-${nextWitness++}`;
+    let id: string;
+    do id = `sim-e-${nextWitness++}`;
+    while (evidence.has(id));
     evidence.set(id, {
       id,
       claim,
@@ -423,12 +508,10 @@ export function makeAccount(
     const row = {
       ...source,
       assurance,
-      device: deviceFor(
-        activeCapabilities,
-        account,
-        source.key?.alg ?? null,
-        at,
-      ),
+      device:
+        source.key === null
+          ? null
+          : deviceFor(activeCapabilities, account, source.key, at),
     };
     state = {
       ...state,

@@ -71,13 +71,19 @@ interface ScenarioTimes {
 }
 
 export type ObservationLabel =
-  "daily" | "requested" | "start" | "horizon" | "policy-cutoff";
+  "daily" | "fixed-bin" | "requested" | "start" | "horizon" | "policy-cutoff";
 
 export interface ObservationPoint {
   readonly atMs: number;
   readonly evaluateAtMs: number;
   readonly phase: "before-boundary" | "after-boundary" | "observation";
   readonly labels: readonly ObservationLabel[];
+}
+
+export const maxSimulationViews = 32_768;
+interface ObservationBudget {
+  readonly maxPoints?: number;
+  readonly checkpoint?: () => void;
 }
 
 /**
@@ -87,26 +93,43 @@ export interface ObservationPoint {
 export function observationPoints(
   scenarioTimes: ScenarioTimes,
   policyBoundaryTimes: Iterable<string>,
+  budget: ObservationBudget = {},
 ): ObservationPoint[] {
   const { granularity } = scenarioTimes;
   const start = Date.parse(scenarioTimes.start);
   const end = Date.parse(scenarioTimes.endExclusive);
+  const maxPoints = budget.maxPoints ?? maxSimulationViews;
+  const checkpoint = budget.checkpoint;
+  checkpoint?.();
+  let reserved = 0;
+  let visited = 0;
   const instants = new Map<number, ObservationLabel[]>();
   function mark(atMs: number, label: ObservationLabel) {
+    if (++visited % 64 === 0) checkpoint?.();
     if (atMs < start || atMs >= end) return;
     const labels = instants.get(atMs);
+    if (labels?.includes(label)) return;
+    reserved +=
+      Number(labels === undefined) +
+      (label === "policy-cutoff" ? (atMs === start ? 1 : 2) : 0);
+    if (reserved > maxPoints) throw new RangeError("SIMULATION_VIEW_LIMIT");
     if (labels === undefined) instants.set(atMs, [label]);
-    else if (!labels.includes(label)) labels.push(label);
+    else labels.push(label);
   }
 
   mark(start, "start");
-  const fixed = granularity.kind === "fixedBins";
-  const firstBin = fixed ? start : Math.ceil(start / dayMs) * dayMs;
-  const binMs = fixed ? granularity.seconds * 1_000 : dayMs;
-  for (let atMs = firstBin; atMs < end; atMs += binMs) mark(atMs, "daily");
+  const midnight = Math.ceil(start / dayMs) * dayMs;
+  for (let atMs = midnight; atMs < end; atMs += dayMs) mark(atMs, "daily");
+  if (granularity.kind === "fixedBins") {
+    const binMs = granularity.seconds * 1_000;
+    if (Math.ceil((end - start) / binMs) > maxPoints)
+      throw new RangeError("SIMULATION_VIEW_LIMIT");
+    for (let atMs = start; atMs < end; atMs += binMs) mark(atMs, "fixed-bin");
+  }
   for (const at of scenarioTimes.observe) mark(Date.parse(at), "requested");
   mark(end - 1, "horizon");
   for (const at of policyBoundaryTimes) mark(Date.parse(at), "policy-cutoff");
+  checkpoint?.();
 
   const points: ObservationPoint[] = [];
   for (const [atMs, labels] of [...instants].sort(([a], [b]) => a - b)) {
@@ -129,6 +152,7 @@ export function observationPoints(
     }
     points.push({ atMs, evaluateAtMs: atMs, phase: "observation", labels });
   }
+  checkpoint?.();
   return points;
 }
 
