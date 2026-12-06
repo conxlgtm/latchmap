@@ -1,4 +1,9 @@
-import type { Coverage } from "@latchmap/core/vocabulary";
+import type { AuditRuleId } from "@latchmap/core/audit-input";
+import type {
+  Coverage,
+  EvidenceClass,
+  confidenceLevels,
+} from "@latchmap/core/vocabulary";
 
 export type Bucket = "T" | "O" | "R" | "N" | "U";
 export type Status = "yes" | "no" | "unknown";
@@ -147,4 +152,153 @@ export interface AccountExplanation {
   readonly asOf: string;
   readonly current: ExplainedView;
   readonly retireNow: ExplainedView;
+}
+
+export interface AuditInventoryFacts {
+  readonly asOf: string;
+  readonly rp: string;
+  readonly included: number;
+  readonly declared: number | null;
+  readonly omitted: number | null;
+  readonly coverage: Coverage;
+}
+
+export type AuditFactKind =
+  | "policy-revision"
+  | "capability-evidence"
+  | "configuration"
+  | "observed-configuration"
+  | "roster-omitted-count";
+
+export type AuditMissingReason =
+  | "policy-absent"
+  | "policy-rp-mismatch"
+  | "policy-revision-absent"
+  | "capabilities-absent"
+  | "capability-scope-mismatch"
+  | "capability-outside-snapshot"
+  | "components-unknown"
+  | "operations-unknown"
+  | "configuration-absent"
+  | "configuration-value-unknown"
+  | "configuration-comparison-absent"
+  | "observed-configuration-absent"
+  | "inventory-absent"
+  | "inventory-rp-mismatch"
+  | "inventory-snapshot-mismatch"
+  | "roster-omitted-count-unknown";
+
+export type AuditEvidence =
+  | {
+      readonly kind: "policy-revision";
+      readonly id: string;
+      readonly effective: string;
+    }
+  | {
+      readonly kind: "capability";
+      readonly id: string;
+      readonly source: string;
+      readonly at: string;
+      readonly evidenceClass: EvidenceClass;
+    }
+  | {
+      readonly kind: "configuration";
+      readonly id: string;
+      readonly source: string;
+      readonly at: string;
+      readonly provenance: "declared" | "observed" | "static-source";
+      readonly version: string | null;
+      readonly artifactDigest: string | null;
+      readonly coverage: Coverage;
+      /** Records in the same value group agree. Null means the value is unknown. */
+      readonly valueGroup: number | null;
+    };
+
+type AuditScope = {
+  readonly rule: AuditRuleId;
+  readonly revision: "1";
+  readonly component: string | null;
+  readonly rp: string;
+  readonly condition: string;
+};
+
+export type AuditWaiver = AuditScope & {
+  readonly component: string;
+  readonly owner: string;
+  readonly issue: string;
+  readonly id: string;
+  readonly state: "active" | "expired";
+  readonly expiresAt: string;
+};
+
+export type AuditDisposition =
+  | {
+      readonly disposition: "evaluated";
+      readonly status: "pass" | "confirmed-finding" | "potential-finding";
+      readonly applicability: "applicable";
+    }
+  | {
+      readonly disposition: "unresolved";
+      readonly status: "not-evaluated";
+      readonly applicability: "applicable" | "unknown";
+    }
+  | {
+      readonly disposition: "excluded";
+      readonly status: "not-evaluated";
+      readonly applicability: "not-assessed";
+    }
+  | {
+      readonly disposition: "not-applicable";
+      readonly status: "not-applicable";
+      readonly applicability: "not-applicable";
+    };
+
+export type AuditOutcome = AuditScope &
+  AuditDisposition & {
+    readonly severity: "info" | "low" | "medium";
+    readonly confidence: {
+      readonly level: (typeof confidenceLevels)[number];
+      readonly reason: string;
+    };
+    readonly requiredFacts: readonly AuditFactKind[];
+    readonly missingReasons: readonly AuditMissingReason[];
+    readonly evidence: readonly AuditEvidence[];
+    readonly limitation: string;
+    readonly ownerRole: string;
+    readonly remediation: string;
+    readonly retest: string;
+    readonly waiver: AuditWaiver | null;
+  };
+
+/** Counts of checks, not accounts or inspected source locations. */
+export interface AuditCoverage {
+  readonly evaluated: number;
+  readonly applicableOrUnresolved: number;
+  readonly excluded: number;
+  readonly notApplicable: number;
+}
+
+export interface AuditResult {
+  readonly kind: "result";
+  readonly schemaVersion: "1.0";
+  readonly command: "audit";
+  readonly basis: "declared-evidence";
+  readonly disposition: {
+    readonly execution: "complete";
+    readonly evidence: "complete" | "partial";
+    readonly decision: "unevaluated";
+    readonly gate: "not-requested";
+  };
+  readonly asOf: string;
+  readonly rp: string;
+  readonly environment: string;
+  readonly gateAt: string;
+  readonly catalogVersion: "1";
+  readonly outcomes: readonly AuditOutcome[];
+  readonly coverage: {
+    readonly global: AuditCoverage;
+    readonly byRule: Readonly<Record<AuditRuleId, AuditCoverage>>;
+  };
+  readonly population?: AuditInventoryFacts;
+  readonly expiredWaivers: readonly AuditWaiver[];
 }

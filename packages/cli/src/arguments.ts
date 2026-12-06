@@ -1,6 +1,8 @@
+import { aliasPattern, maxAliasLength } from "@latchmap/core/vocabulary";
 import { CliFault } from "./fault.ts";
 import { isCommand } from "./help.ts";
 import type { SimulationExample } from "./public-result.ts";
+import type { SelectedAuditSource } from "./audit-file.ts";
 
 type Format = "terminal" | "json";
 
@@ -26,6 +28,10 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let scenario: string | undefined;
   let historyAnchor: string | undefined;
   let policy: string | undefined;
+  let environment: string | undefined;
+  let capabilities: string | undefined;
+  let rules: string | undefined;
+  const selectedSources = new Map<string, SelectedAuditSource>();
   let account: string | undefined;
   let rp: string | undefined;
   let referenceTime: string | undefined;
@@ -39,7 +45,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     const separator = option.indexOf("=");
     const flag = separator === -1 ? option : option.slice(0, separator);
     if (
-      seen.has(flag) ||
+      (seen.has(flag) && flag !== "--source") ||
       (separator !== -1 && flag !== "--rp" && flag !== "--explain-account")
     )
       throw new CliFault(2, "INVALID_ARGUMENTS");
@@ -81,7 +87,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         else historyAnchor = value;
         break;
       case "--inventory":
-        if (kind !== "assess" && kind !== "simulate")
+        if (kind !== "assess" && kind !== "simulate" && kind !== "audit")
           throw new CliFault(2, "INVALID_ARGUMENTS");
         inventory = value;
         break;
@@ -90,13 +96,39 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         providerTotals = value;
         break;
       case "--reference-time":
-        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "assess" && kind !== "audit")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         referenceTime = value;
         break;
       case "--policy":
-        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "assess" && kind !== "audit")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         policy = value;
         break;
+      case "--environment":
+      case "--capabilities":
+      case "--rules":
+        if (kind !== "audit") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (flag === "--environment") environment = value;
+        else if (flag === "--capabilities") capabilities = value;
+        else rules = value;
+        break;
+      case "--source": {
+        if (kind !== "audit") throw new CliFault(2, "INVALID_ARGUMENTS");
+        const binding = value.indexOf("=");
+        const id = value.slice(0, binding);
+        if (
+          binding < 1 ||
+          binding === value.length - 1 ||
+          id.length > maxAliasLength ||
+          !aliasPattern.test(id) ||
+          selectedSources.has(id) ||
+          selectedSources.size >= 64
+        )
+          throw new CliFault(2, "INVALID_AUDIT_SOURCE", "/source");
+        selectedSources.set(id, { id, path: value.slice(binding + 1) });
+        break;
+      }
       case "--explain-account":
       case "--rp":
         if (kind !== "assess" || !/^[A-Za-z0-9_-]{1,96}$/.test(value))
@@ -181,6 +213,21 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   if (kind === "validate") {
     if (!input) throw new CliFault(2, "INVALID_ARGUMENTS");
     return { kind, ...common, input, gate } as const;
+  }
+  if (kind === "audit") {
+    if (environment === undefined)
+      throw new CliFault(2, "AUDIT_ENVIRONMENT_REQUIRED", "/environment");
+    return {
+      kind,
+      ...common,
+      environment,
+      inventory,
+      policy,
+      capabilities,
+      rules,
+      referenceTime,
+      sources: [...selectedSources.values()],
+    } as const;
   }
   const sources = [example, inventory, providerTotals];
   const source =

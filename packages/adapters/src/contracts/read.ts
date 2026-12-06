@@ -1,5 +1,7 @@
 import { policyActions } from "@latchmap/core/policy-types";
 import type { z } from "zod";
+import { environment } from "./audit-environment.ts";
+import { ruleConfiguration } from "./audit-rules.ts";
 import { defaultLimits, type InventoryCountLimits } from "./budgets.ts";
 import { capabilities, registry } from "./capabilities.ts";
 import { documentKind, validated } from "./checked.ts";
@@ -126,6 +128,31 @@ export function decodeDocument(
       if (gridPath !== undefined) note("scenario-grid", gridPath);
       const totalsPath = providerTotalsIntegerPath(path);
       if (totalsPath !== undefined) note("provider-totals", totalsPath);
+      const [auditTable, auditIndex, auditField, auditItem] = path;
+      if (typeof auditIndex === "number") {
+        if (auditTable === "facts") {
+          if (
+            path.length === 3 &&
+            (auditField === "alg" ||
+              auditField === "limit" ||
+              auditField === "length")
+          ) {
+            note("environment", `/facts/${auditIndex}/${auditField}`);
+          } else if (
+            path.length === 4 &&
+            auditField === "value" &&
+            typeof auditItem === "number"
+          ) {
+            note("environment", `/facts/${auditIndex}/value/${auditItem}`);
+          }
+        } else if (
+          auditTable === "rules" &&
+          path.length === 3 &&
+          auditField === "maxOmittedAccounts"
+        ) {
+          note("rule-configuration", `/rules/${auditIndex}/maxOmittedAccounts`);
+        }
+      }
       note("population", "");
       if (path.length === 1 && path[0] === "population") {
         note("cohort-marginals", "/population");
@@ -270,6 +297,10 @@ export function decodeDocument(
       return validated(cohortMarginals, input);
     case "provider-totals":
       return validated(providerTotals, input);
+    case "environment":
+      return validated(environment, input);
+    case "rule-configuration":
+      return validated(ruleConfiguration, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -292,4 +323,6 @@ export type DecodedDocument =
       | typeof population
       | typeof cohortMarginals
       | typeof providerTotals
+      | typeof environment
+      | typeof ruleConfiguration
     >;

@@ -182,6 +182,32 @@ Use the same population, RP, snapshot, horizon, goal and draw version. Within ea
 
 `settings[].perSeed` records each run or its failure reason. Within a setting, count summaries show the observed range. At 20 or more usable values, they also show nearest-rank p05, median and p95. Across settings the report compares exact per-setting means and excludes missing or incomplete settings. A goal not reached by the horizon is censored; an unknown outcome or a missing run is separate. Time summaries use only the first confirmation at reported points. These spreads describe illustrative draws or chosen assumptions, not confidence in customer adoption.
 
+## Environment audit
+
+Use [an environment manifest](../schemas/v1/environment.schema.json) to name one RP, observation time, components and facts. Give each component an alias, version, declared coverage and operations. The manifest can record configuration, schema limits and measured sizes or lower bounds. Keep each size in its recorded representation, encoding and unit. An unknown value is not zero. These rules do not compare size limits or test what a deployed system accepts.
+
+Run the [synthetic environment](../examples/audit-environment.json) with an optional [rule configuration](../examples/audit-rules.json). Set `EXAMPLES` to `examples` in a checkout, or `node_modules/@latchmap/cli/dist/examples` in a local install. `latchmap` must be on `PATH`.
+
+```sh
+latchmap audit --environment "$EXAMPLES/audit-environment.json" \
+  --rules "$EXAMPLES/audit-rules.json" \
+  --policy "$EXAMPLES/cutoff.json" --reference-time 2027-02-01T00:00:00Z --format json
+```
+
+Add `--inventory PATH` for approved private JSON, line records, or a CSV bundle at the same RP and snapshot. Without it, roster coverage stays unevaluated. Use `--capabilities PATH` for approved capability observations. Supply only sanitized aliases and facts. `validate` checks the [rule configuration schema](../schemas/v1/rule-configuration.schema.json) and the environment structure, not the result of the audit.
+
+| Rule | Checks | Does not show |
+| --- | --- | --- |
+| `DATA-ARTIFACTS` | Whether the scope has applicable policy and capability inputs. | Whether an authenticator or server accepts a path. |
+| `DATA-CONFIG` | Whether configuration records for the same component, operation and key agree. | Whether a matching declaration proves a deployed setting. |
+| `DATA-ROSTER` | Whether the recorded omission count exceeds the configured maximum. | Access or recovery for any omitted account. |
+
+Coverage counts evaluated checks over applicable and unresolved checks. Exclusions and inapplicable checks stay visible outside that denominator. Missing facts and contradictory records are not passes. Each outcome includes the rule revision, condition, scope, evidence and retest. An evaluator error fails the run instead of producing a partial audit.
+
+Configure exclusions only for the listed optional checks. Scope each waiver to an RP, component, rule revision and condition. Supply a reason, owner and issue reference. Pass an explicit UTC `--reference-time` for a run with waivers. At the expiration instant, the waiver is expired. Waivers do not change findings or supply evidence.
+
+The manifest names source aliases and languages, not file paths. To select a source, pass `--source ALIAS=PATH` with a separate operator-approved owner-only file. This records the file's hash and size, not its contents. The report marks source files uninspected. The CLI does not execute code or SQL, load plugins, follow imports or contact a provider.
+
 ## Command-line files
 
 `validate --input PATH` checks one document or one CSV directory. For a standalone manifest it checks declarations only. For a private JSON, NDJSON or [CSV inventory](organization-export.md#export-csv-tables) it checks all rows and references and reports the observed row counts, declared coverage, snapshot and semantic digest. `--gate FILE` can require complete recorded coverage or a known account universe. Missing or inapplicable evidence fails a required condition. A valid partial inventory is not a failed import.
@@ -206,13 +232,13 @@ The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS
 
 ### Streaming import scratch
 
-`validate`, `normalize` and `assess` index CSV and NDJSON/JSONL on local disk. A private per-run SQLite index checks identities and joins across chunks. Rows stream in canonical order after validation. The CLI does not open a supplied database or execute SQL from inputs. A synthetic simulation override remains a single bounded file; its line reader allows at most 100,000 rows and 32 MiB of line payload.
+`validate`, `normalize`, `assess` and `audit` index CSV and NDJSON/JSONL on local disk. A private per-run SQLite index checks identities and joins across chunks. Rows stream in canonical order after validation. The CLI does not open a supplied database or execute SQL from inputs. A synthetic simulation override remains a single bounded file; its line reader allows at most 100,000 rows and 32 MiB of line payload.
 
 The scratch allowance (`maxScratchBytes`) defaults to 8 GiB and includes space reserved for the rollback journal. SQLite uses a 4 MiB page-cache target with bounded write batches. `maxImportMs` defaults to 3,600,000 ms. Disk, time, record, and expansion limits return exit 3 instead of a partial result.
 
 A rejected streaming input can report `diagnostics.issues` with safe codes and locations. `count` is the number recorded, not an estimate of unseen errors. `maxImportErrors` stops the scan at 100 errors by default. A malformed CSV stream can make later records unreadable. Invalid rows or duplicate identities prevent relationship checks that need the complete input. In all three cases `diagnostics.stopped` tells the caller why the check was incomplete. No diagnosis publishes an assessment, or treats incomplete evidence as an all-clear.
 
-Use a private local temporary directory outside the input, or a trusted sticky temporary directory such as `/tmp`. Set `TMPDIR` when you need a different local filesystem. Each scratch directory has mode `0700`; its index has mode `0600`. A completed run or handled interrupt removes its scratch files before publishing a result.
+Use a private local temporary directory outside the input, or a trusted sticky temporary directory such as `/tmp`. The importer rejects `TMPDIR` inside a CSV input bundle. Each scratch directory has mode `0700`; its index has mode `0600`. The run removes its scratch files after completion or a handled interrupt.
 
 If the OS kills a run, its `.latchmap-import-*` directory and a sibling output staging directory named `.latchmap-*` can remain. Check that the specific run has ended, that you own the directories, and that they are not links. In those exact directories, remove only `inventory.sqlite`, its SQLite sidecars, or the staged `body`, then remove the empty directories. Do not use a wildcard cleanup or remove another run's files. Do not reuse a stale index. Retry with the original approved inputs and a new unused output path.
 

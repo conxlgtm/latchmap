@@ -40,6 +40,7 @@ import manifest from "../package.json" with { type: "json" };
 import { parseArguments } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
+import { renderAudit, runAuditFile } from "./audit-file.ts";
 import { decodeLocalDocument, readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
@@ -63,6 +64,29 @@ interface CommandResult {
 const guidance: Record<string, string> = {
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
+  AUDIT_ENVIRONMENT_REQUIRED: "Supply a local --environment manifest.",
+  EXPECTED_ENVIRONMENT: "Use an environment document for --environment.",
+  EXPECTED_RULE_CONFIGURATION: "Use a rule-configuration document for --rules.",
+  EXPECTED_AUDIT_CAPABILITIES: "Use a capabilities or registry document.",
+  INVALID_AUDIT_SOURCE:
+    "Use --source ALIAS=PATH once for each declared source alias.",
+  UNDECLARED_AUDIT_SOURCE:
+    "Select an alias from the environment's sources list.",
+  AUDIT_SOURCE_LANGUAGE_MISMATCH:
+    "Choose a file with the extension for the declared language.",
+  AUDIT_SOURCE_LIMIT: "Select fewer files or reduce their size.",
+  AUDIT_REFERENCE_TIME_REQUIRED:
+    "Supply an explicit UTC --reference-time when using waivers.",
+  AUDIT_REFERENCE_BEFORE_ENVIRONMENT:
+    "Use a reference time at or after the environment snapshot.",
+  AUDIT_EVALUATION_FAILED:
+    "Check the installed rule version and the evidence for this rule. No audit was produced.",
+  AUDIT_POLICY_SCOPE_MISMATCH:
+    "Use a policy for the environment's relying party.",
+  AUDIT_INVENTORY_SCOPE_MISMATCH:
+    "Use a single-RP inventory for the environment's relying party and snapshot time.",
+  "scratch-in-input-directory":
+    "Set TMPDIR to a private directory outside the CSV input.",
   NORMALIZE_INPUT_REQUIRED: "Supply --input with a private inventory file.",
   NORMALIZE_OUTPUT_REQUIRED: "Supply --out with a new .ndjson or .jsonl path.",
   ASSESSMENT_INPUT_REQUIRED:
@@ -327,6 +351,16 @@ export async function runCommand(
           if (options.source.kind !== "example")
             sources.push(options.source.path);
           break;
+        case "audit":
+          sources.push(
+            options.environment,
+            options.inventory,
+            options.policy,
+            options.capabilities,
+            options.rules,
+            ...options.sources.map(({ path }) => path),
+          );
+          break;
         case "simulate":
           // The scenario reader also reserves the files named by the scenario.
           break;
@@ -423,6 +457,14 @@ export async function runCommand(
           options.format,
           options.color,
         ));
+      source = "output";
+    } else if (options.kind === "audit") {
+      source = "input";
+      text = renderAudit(
+        await runAuditFile(options, limits, signal),
+        options.format,
+        options.color,
+      );
       source = "output";
     } else if (options.kind === "simulate") {
       source = "input";

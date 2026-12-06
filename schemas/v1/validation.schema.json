@@ -792,7 +792,13 @@
         },
         "inputKind": {
           "type": "string",
-          "enum": ["scenario", "population", "scenario-grid"]
+          "enum": [
+            "scenario",
+            "population",
+            "scenario-grid",
+            "environment",
+            "rule-configuration"
+          ]
         },
         "summary": {
           "type": "object",

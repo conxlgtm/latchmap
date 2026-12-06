@@ -25,6 +25,8 @@
     "dist/schemas/v1/*.schema.json",
     "dist/schemas/v1/inventory-csv.layout.json",
     "dist/skills/latchmap/SKILL.md",
+    "dist/examples/audit-environment.json",
+    "dist/examples/audit-rules.json",
     "dist/examples/cohort-marginals.json",
     "dist/examples/coverage-gate.json",
     "dist/examples/cutoff.json",

@@ -1,0 +1,23 @@
+{
+  "kind": "rule-configuration",
+  "schemaVersion": "1.0",
+  "rules": [
+    { "id": "DATA-CONFIG", "requireObserved": false },
+    { "id": "DATA-ROSTER", "maxOmittedAccounts": 0 }
+  ],
+  "exclusions": [],
+  "waivers": [
+    {
+      "id": "example-waiver",
+      "rule": "DATA-CONFIG",
+      "rp": "demo",
+      "component": "rp-service",
+      "revision": "1",
+      "condition": "configuration_registration_separate-proof",
+      "owner": "example-reviewer",
+      "issue": "example-1",
+      "reason": "The synthetic retest has not reconciled the declarations.",
+      "expiresAt": "2027-02-01T00:00:00.000Z"
+    }
+  ]
+}

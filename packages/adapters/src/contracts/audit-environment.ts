@@ -1,0 +1,183 @@
+import {
+  algorithmConfigurationKeys,
+  auditComponentKinds,
+  auditEncodings,
+  auditOperations,
+  auditRepresentations,
+  auditSourceLanguages,
+  auditUnits,
+  booleanConfigurationKeys,
+} from "@latchmap/core/audit-input";
+import { z } from "zod";
+import { compareAliases } from "./canonical.ts";
+import {
+  algId,
+  alias,
+  count,
+  coverage,
+  schemaVersion,
+  sha256Hex,
+  utc,
+} from "./wire.ts";
+
+const version = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/);
+const operation = z.enum(auditOperations);
+const component = z.strictObject({
+  id: alias,
+  kind: z.enum(auditComponentKinds),
+  version: version.nullable(),
+  coverage,
+  operations: z
+    .array(operation)
+    .max(auditOperations.length)
+    .meta({ uniqueItems: true }),
+});
+const source = z.strictObject({
+  id: alias,
+  component: alias,
+  language: z.enum(auditSourceLanguages),
+});
+const factScope = {
+  id: alias,
+  component: alias,
+  operation,
+  coverage,
+  provenance: z.strictObject({
+    source: alias,
+    at: utc,
+    kind: z.enum(["declared", "observed", "static-source"]),
+    version: version.nullable(),
+    artifactDigest: sha256Hex.nullable(),
+  }),
+};
+const representation = {
+  representation: z.enum(auditRepresentations),
+  unit: z.enum(auditUnits),
+  encoding: z.enum(auditEncodings),
+  field: alias,
+};
+const algorithms = z
+  .array(algId)
+  .max(256)
+  .superRefine((values, ctx) => {
+    const seen = new Set<number>();
+    for (const [index, value] of values.entries()) {
+      if (seen.has(value)) ctx.addIssue({ code: "custom", path: [index] });
+      seen.add(value);
+    }
+  })
+  .meta({ uniqueItems: true });
+const fact = z.union([
+  z.strictObject({
+    ...factScope,
+    kind: z.literal("configuration"),
+    key: z.enum(algorithmConfigurationKeys),
+    value: algorithms.nullable(),
+  }),
+  z.strictObject({
+    ...factScope,
+    kind: z.literal("configuration"),
+    key: z.enum(booleanConfigurationKeys),
+    value: z.boolean().nullable(),
+  }),
+  z.strictObject({
+    ...factScope,
+    ...representation,
+    kind: z.literal("schema-limit"),
+    limit: count.nullable(),
+    boundary: z.enum(["inclusive", "unknown"]),
+  }),
+  z.strictObject({
+    ...factScope,
+    ...representation,
+    kind: z.literal("size-observation"),
+    alg: algId.nullable(),
+    length: count.nullable(),
+    bound: z.enum(["measured", "lower-bound"]),
+  }),
+]);
+
+const byId = (a: { id: string }, b: { id: string }) =>
+  compareAliases(a.id, b.id);
+
+export const environment = z
+  .strictObject({
+    kind: z.literal("environment"),
+    schemaVersion,
+    id: alias,
+    rp: alias,
+    asOf: utc,
+    components: z.array(component).max(256),
+    facts: z.array(fact).max(4096),
+    sources: z.array(source).max(64),
+  })
+  .superRefine((doc, ctx) => {
+    const components = new Map<string, Set<string>>();
+    for (const [index, item] of doc.components.entries()) {
+      if (components.has(item.id))
+        ctx.addIssue({ code: "custom", path: ["components", index, "id"] });
+      const operations = new Set(item.operations);
+      if (operations.size !== item.operations.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["components", index, "operations"],
+        });
+      components.set(item.id, operations);
+    }
+    const sources = new Map<string, string>();
+    for (const [index, item] of doc.sources.entries()) {
+      if (sources.has(item.id))
+        ctx.addIssue({ code: "custom", path: ["sources", index, "id"] });
+      if (!components.has(item.component))
+        ctx.addIssue({ code: "custom", path: ["sources", index, "component"] });
+      sources.set(item.id, item.component);
+    }
+    const ids = new Set<string>();
+    for (const [index, item] of doc.facts.entries()) {
+      if (ids.has(item.id))
+        ctx.addIssue({ code: "custom", path: ["facts", index, "id"] });
+      ids.add(item.id);
+      const operations = components.get(item.component);
+      if (!operations) {
+        ctx.addIssue({ code: "custom", path: ["facts", index, "component"] });
+      } else if (!operations.has(item.operation)) {
+        ctx.addIssue({ code: "custom", path: ["facts", index, "operation"] });
+      }
+      const { provenance } = item;
+      if (provenance.at > doc.asOf)
+        ctx.addIssue({
+          code: "custom",
+          path: ["facts", index, "provenance", "at"],
+          message: "INVALID_CHRONOLOGY",
+        });
+      if (
+        provenance.kind === "static-source" &&
+        sources.get(provenance.source) !== item.component
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["facts", index, "provenance", "source"],
+        });
+    }
+  })
+  .overwrite((doc) => {
+    doc.components.sort(byId);
+    doc.facts.sort(byId);
+    doc.sources.sort(byId);
+    for (const item of doc.components) item.operations.sort(compareAliases);
+    for (const item of doc.facts) {
+      if (
+        item.kind === "configuration" &&
+        item.key !== "registration-offers" &&
+        Array.isArray(item.value)
+      )
+        item.value.sort((a, b) => a - b);
+    }
+    return doc;
+  });
+
+export type EnvironmentDocument = z.output<typeof environment>;

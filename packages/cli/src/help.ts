@@ -5,6 +5,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
        latchmap --help | --version
 
   assess    Compare access on an inventory snapshot, or report partial provider totals.
+  audit     Check declared scope, inventory coverage, and configuration evidence.
   simulate  Run a local scenario or compare synthetic strategies.
   validate  Check a local document and, optionally, a coverage gate.
   normalize Convert a validated inventory to private canonical line records.
@@ -16,6 +17,24 @@ ${contract}
 `;
 
 const subcommands = {
+  audit: `Usage: latchmap audit --environment PATH [OPTIONS]
+
+Example (local npm install):
+  latchmap audit --environment ${packageData}/examples/audit-environment.json --format json
+
+Use a declarative JSON environment manifest for one relying party.
+In a checkout, use examples/audit-environment.json.
+Add --inventory PATH, --policy PATH, or --capabilities PATH to supply evidence.
+Use --rules PATH for rule settings, exclusions, and scoped waivers. With waivers,
+set --reference-time UTC. A waiver does not hide an observation.
+Pass --source ALIAS=PATH for each approved source file. No code or SQL is run.
+Selected files are recorded but not inspected for source patterns.
+
+Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color.
+Read outcomes and coverage together. An unevaluated rule is not a pass.
+A completed audit does not approve a rollout or establish live readiness.
+${contract}
+`,
   assess: `Usage: latchmap assess --inventory PATH --policy PATH [OPTIONS]
        latchmap assess --provider-totals PATH --policy PATH [OPTIONS]
        latchmap assess --example twelve|supabase --policy PATH [OPTIONS]

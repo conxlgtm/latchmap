@@ -1,0 +1,166 @@
+import type { Coverage } from "./vocabulary.ts";
+
+export const auditRuleIds = [
+  "DATA-ARTIFACTS",
+  "DATA-CONFIG",
+  "DATA-ROSTER",
+] as const;
+export type AuditRuleId = (typeof auditRuleIds)[number];
+
+export const auditComponentKinds = [
+  "relying-party",
+  "application",
+  "storage",
+  "transport",
+  "queue",
+] as const;
+export const auditOperations = [
+  "registration",
+  "authentication",
+  "recovery",
+  "retirement",
+  "persistence",
+  "transport",
+] as const;
+export type AuditOperation = (typeof auditOperations)[number];
+
+export const algorithmConfigurationKeys = [
+  "registration-offers",
+  "registration-allowlist",
+  "assertion-allowlist",
+] as const;
+export const booleanConfigurationKeys = [
+  "separate-proof",
+  "retirement-proof-required",
+  "independent-recovery-required",
+] as const;
+export const auditRepresentations = [
+  "raw-public-key",
+  "cose-public-key",
+  "credential-id",
+  "signature",
+  "attestation",
+  "registration-envelope",
+  "assertion-envelope",
+  "request-body",
+  "header",
+  "queue-payload",
+  "stored-value",
+] as const;
+export const auditUnits = ["bytes", "characters", "unknown"] as const;
+export const auditEncodings = [
+  "binary",
+  "base64url",
+  "json",
+  "cbor",
+  "utf8",
+  "unknown",
+] as const;
+export const auditSourceLanguages = [
+  "typescript",
+  "javascript",
+  "postgresql",
+] as const;
+
+export interface AuditComponent {
+  readonly id: string;
+  readonly kind: (typeof auditComponentKinds)[number];
+  readonly version: string | null;
+  readonly coverage: Coverage;
+  readonly operations: readonly AuditOperation[];
+}
+
+export interface AuditSourceSelection {
+  readonly id: string;
+  readonly component: string;
+  readonly language: (typeof auditSourceLanguages)[number];
+}
+
+interface AuditEvidenceLocation {
+  readonly source: string;
+  readonly at: string;
+  readonly kind: "declared" | "observed" | "static-source";
+  readonly version: string | null;
+  readonly artifactDigest: string | null;
+}
+
+interface FactScope {
+  readonly id: string;
+  readonly component: string;
+  readonly operation: AuditOperation;
+  readonly provenance: AuditEvidenceLocation;
+  readonly coverage: Coverage;
+}
+
+export type AuditConfigurationFact = FactScope & {
+  readonly kind: "configuration";
+} & (
+    | {
+        readonly key: (typeof algorithmConfigurationKeys)[number];
+        readonly value: readonly number[] | null;
+      }
+    | {
+        readonly key: (typeof booleanConfigurationKeys)[number];
+        readonly value: boolean | null;
+      }
+  );
+
+interface Representation {
+  readonly representation: (typeof auditRepresentations)[number];
+  readonly unit: (typeof auditUnits)[number];
+  readonly encoding: (typeof auditEncodings)[number];
+  readonly field: string;
+}
+
+export type AuditFact =
+  | AuditConfigurationFact
+  | (FactScope &
+      Representation & {
+        readonly kind: "schema-limit";
+        readonly limit: number | null;
+        readonly boundary: "inclusive" | "unknown";
+      })
+  | (FactScope &
+      Representation & {
+        readonly kind: "size-observation";
+        readonly alg: number | null;
+        readonly length: number | null;
+        readonly bound: "measured" | "lower-bound";
+      });
+
+export interface AuditEnvironment {
+  readonly kind: "environment";
+  readonly schemaVersion: "1.0";
+  readonly id: string;
+  readonly rp: string;
+  readonly asOf: string;
+  readonly components: readonly AuditComponent[];
+  readonly facts: readonly AuditFact[];
+  readonly sources: readonly AuditSourceSelection[];
+}
+
+interface ScopedRule {
+  readonly rule: "DATA-CONFIG";
+  readonly rp: string;
+  readonly component: string;
+  readonly revision: "1";
+}
+
+export interface AuditRuleConfiguration {
+  readonly kind: "rule-configuration";
+  readonly schemaVersion: "1.0";
+  readonly rules: readonly (
+    | { readonly id: "DATA-ARTIFACTS" }
+    | { readonly id: "DATA-CONFIG"; readonly requireObserved: boolean }
+    | { readonly id: "DATA-ROSTER"; readonly maxOmittedAccounts: number }
+  )[];
+  readonly exclusions: readonly (ScopedRule & { readonly reason: string })[];
+  readonly waivers: readonly (ScopedRule & {
+    readonly id: string;
+    readonly condition: string;
+    readonly owner: string;
+    readonly issue: string;
+    readonly reason: string;
+    readonly expiresAt: string;
+  })[];
+}

@@ -283,16 +283,18 @@ for (const file of [
     readFileSync(join(dist, "examples", file)),
     { mode: 0o600 },
   );
-const providerCommand = (...args: string[]) =>
-  spawnSync(process.execPath, [...restricted, installed, ...args], cwd);
-function providerResult(code: number, ...args: string[]): unknown {
-  const result = providerCommand(...args);
+function installedResult(code: number, ...args: string[]): unknown {
+  const result = spawnSync(
+    process.execPath,
+    [...restricted, installed, ...args],
+    cwd,
+  );
   assert.equal(result.status, code, result.stderr);
   assert.equal(result.stderr, "");
   return JSON.parse(result.stdout);
 }
 assert.partialDeepStrictEqual(
-  providerResult(
+  installedResult(
     0,
     "assess",
     "--inventory",
@@ -303,7 +305,7 @@ assert.partialDeepStrictEqual(
   { population: { included: 1, declared: 1 }, loss: { certain: 1 } },
 );
 assert.partialDeepStrictEqual(
-  providerResult(
+  installedResult(
     0,
     "simulate",
     "--scenario",
@@ -321,7 +323,7 @@ const totalsOnly = {
   credentials: { rows: 18 },
 };
 assert.partialDeepStrictEqual(
-  providerResult(
+  installedResult(
     0,
     "assess",
     "--provider-totals",
@@ -332,11 +334,11 @@ assert.partialDeepStrictEqual(
   totalsOnly,
 );
 assert.partialDeepStrictEqual(
-  providerResult(0, "simulate", "--scenario", "provider-totals-scenario.yaml"),
+  installedResult(0, "simulate", "--scenario", "provider-totals-scenario.yaml"),
   { ...totalsOnly, replicates: null },
 );
 assert.partialDeepStrictEqual(
-  providerResult(
+  installedResult(
     1,
     "validate",
     "--input",
@@ -347,6 +349,25 @@ assert.partialDeepStrictEqual(
   {
     inputKind: "provider-totals",
     disposition: { evidence: "partial", gate: "fail" },
+  },
+);
+
+assert.partialDeepStrictEqual(
+  installedResult(
+    0,
+    "audit",
+    "--environment",
+    join(dist, "examples/audit-environment.json"),
+  ),
+  {
+    command: "audit",
+    kind: "result",
+    asOf: "2027-01-31T23:59:59.000Z",
+    disposition: {
+      execution: "complete",
+      evidence: "partial",
+      decision: "unevaluated",
+    },
   },
 );
 for (const [example, strategy, at] of [
@@ -781,5 +802,7 @@ console.log(
       "CSV, JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
     provider:
       "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
+    audit:
+      "declared environment assessment with missing inputs, no network grant",
   }),
 );

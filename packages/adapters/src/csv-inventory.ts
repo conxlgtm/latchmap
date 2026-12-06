@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { isAbsolute, relative } from "node:path";
 import { csvRowPath, decodeCsvRow } from "./contracts/inventory-csv.ts";
 import { validated } from "./contracts/checked.ts";
@@ -47,6 +48,8 @@ export function scanCsvInventoryDirectory<T>(
   return withLocalInputDirectory(directory, signal, async (openEntry) => {
     if (output !== undefined && within(directory, output))
       throw new LocalFileFault(2, "output-in-input-directory");
+    if (within(directory, tmpdir()))
+      throw new LocalFileFault(2, "scratch-in-input-directory");
     const index = await openEntry("manifest.json", "/manifest");
     let bytes = 0n;
     function reserve(size: bigint, path: string) {

@@ -5,7 +5,9 @@ import type {
 import type {
   AccountExplanation,
   AssessmentResult,
+  AuditResult,
 } from "@latchmap/auditor/public-result";
+import type { AuditSourceSelection } from "@latchmap/core/audit-input";
 import type {
   ExperimentReport,
   SimulationResult,
@@ -228,3 +230,24 @@ export type SimulationFileReport = SimulationDisposition &
         >;
       })
   );
+
+export type AuditSourceReceipt = AuditSourceSelection &
+  (
+    | { readonly state: "not-selected" }
+    | {
+        readonly state: "selected-not-inspected";
+        readonly bytes: number;
+        readonly sha256: string;
+      }
+  );
+
+export interface AuditFileReport extends AuditResult {
+  readonly inputDigests: Readonly<{
+    environment: string;
+    inventory: string | null;
+    policy: string | null;
+    capabilities: string | null;
+    rules: string | null;
+  }>;
+  readonly sources: readonly AuditSourceReceipt[];
+}

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { environment } from "./audit-environment.ts";
+import { ruleConfiguration } from "./audit-rules.ts";
 import { capabilities, registry } from "./capabilities.ts";
 import { cohortMarginals } from "./cohort-marginals.ts";
 import { gate, limits } from "./controls.ts";
@@ -40,6 +42,8 @@ export const contracts = {
   "provider-totals": providerTotals,
   scenario,
   "scenario-grid": scenarioGrid,
+  environment,
+  "rule-configuration": ruleConfiguration,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

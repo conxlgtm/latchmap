@@ -1,0 +1,100 @@
+{
+  "kind": "environment",
+  "schemaVersion": "1.0",
+  "id": "synthetic-a",
+  "rp": "demo",
+  "asOf": "2027-01-31T23:59:59.000Z",
+  "components": [
+    {
+      "id": "rp-service",
+      "kind": "relying-party",
+      "version": "example-1",
+      "coverage": "complete",
+      "operations": ["authentication", "registration"]
+    },
+    {
+      "id": "state-store",
+      "kind": "storage",
+      "version": "example-1",
+      "coverage": "partial",
+      "operations": ["persistence"]
+    }
+  ],
+  "facts": [
+    {
+      "kind": "configuration",
+      "id": "offered",
+      "component": "rp-service",
+      "operation": "registration",
+      "key": "registration-offers",
+      "value": [-257, -7],
+      "coverage": "complete",
+      "provenance": {
+        "source": "demo-config",
+        "at": "2027-01-30T12:00:00.000Z",
+        "kind": "declared",
+        "version": "example-1",
+        "artifactDigest": null
+      }
+    },
+    {
+      "kind": "configuration",
+      "id": "proof-separate-a",
+      "component": "rp-service",
+      "operation": "registration",
+      "key": "separate-proof",
+      "value": true,
+      "coverage": "complete",
+      "provenance": {
+        "source": "first-declaration",
+        "at": "2027-01-30T12:00:00.000Z",
+        "kind": "declared",
+        "version": "example-1",
+        "artifactDigest": null
+      }
+    },
+    {
+      "kind": "configuration",
+      "id": "proof-separate-b",
+      "component": "rp-service",
+      "operation": "registration",
+      "key": "separate-proof",
+      "value": false,
+      "coverage": "complete",
+      "provenance": {
+        "source": "second-declaration",
+        "at": "2027-01-30T12:00:00.000Z",
+        "kind": "declared",
+        "version": "example-1",
+        "artifactDigest": null
+      }
+    },
+    {
+      "kind": "schema-limit",
+      "id": "stored-size",
+      "component": "state-store",
+      "operation": "persistence",
+      "representation": "stored-value",
+      "field": "public-key-metadata",
+      "encoding": "utf8",
+      "unit": "characters",
+      "limit": 4096,
+      "boundary": "inclusive",
+      "coverage": "partial",
+      "provenance": {
+        "source": "schema-declaration",
+        "at": "2027-01-30T12:00:00.000Z",
+        "kind": "declared",
+        "version": "example-1",
+        "artifactDigest": null
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "example-code",
+      "component": "rp-service",
+      "language": "typescript"
+    }
+  ]
+}

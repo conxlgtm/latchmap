@@ -97,9 +97,14 @@ function validation(
     case "scenario":
     case "scenario-grid":
     case "population":
+    case "environment":
+    case "rule-configuration":
       return withFacts(gate, document.kind, {
         basis: "document-structure",
-        semanticDigest: payloadDigest(document.kind, document),
+        semanticDigest: payloadDigest(
+          document.kind === "rule-configuration" ? "rules" : document.kind,
+          document,
+        ),
       });
     case "cohort-marginals":
       return withFacts(gate, document.kind, summarizeMarginals(document));

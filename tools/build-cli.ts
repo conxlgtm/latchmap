@@ -34,6 +34,8 @@ const docs = [
   "organization-export.md",
 ];
 const examples = [
+  "audit-environment.json",
+  "audit-rules.json",
   "cohort-marginals.json",
   "cutoff.json",
   "coverage-gate.json",

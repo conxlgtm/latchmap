@@ -1,4 +1,6 @@
 export { normalizeInventory } from "../normalized-inventory.ts";
+export type { EnvironmentDocument } from "./audit-environment.ts";
+export type { RuleConfigurationDocument } from "./audit-rules.ts";
 export { defaultLimits } from "./budgets.ts";
 export { canonicalInventoryLines, payloadDigest } from "./canonical.ts";
 export {

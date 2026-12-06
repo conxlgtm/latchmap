@@ -1,0 +1,259 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import environment from "../../../examples/audit-environment.json" with { type: "json" };
+import rules from "../../../examples/audit-rules.json" with { type: "json" };
+import { runCommand } from "../src/command.ts";
+import type { AuditFileReport } from "../src/public-result.ts";
+
+const environmentPath = "examples/audit-environment.json";
+const policy = "examples/cutoff.json";
+const rulePath = "examples/audit-rules.json";
+const capabilities = "examples/retirement-control-capabilities.json";
+const audit = (...args: string[]) =>
+  runCommand(["audit", ...args], new AbortController().signal);
+
+function report(response: Awaited<ReturnType<typeof audit>>) {
+  expect(response).toMatchObject({ exitCode: 0, stderr: "" });
+  return JSON.parse(response.stdout) as AuditFileReport;
+}
+
+function copyPrivate(root: string, file: string) {
+  const path = join(root, file);
+  writeFileSync(path, readFileSync(join("examples", file)), { mode: 0o600 });
+  return path;
+}
+
+test("audit is deterministic and retains a configuration conflict and missing required evidence", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const original = await audit("--environment", environmentPath);
+  const parsed = report(original);
+  expect(parsed).toMatchObject({
+    kind: "result",
+    schemaVersion: "1.0",
+    command: "audit",
+    basis: "declared-evidence",
+    disposition: {
+      execution: "complete",
+      evidence: "partial",
+      decision: "unevaluated",
+      gate: "not-requested",
+    },
+    inputDigests: {
+      inventory: null,
+      policy: null,
+      capabilities: null,
+      rules: null,
+    },
+    sources: [{ id: "example-code", state: "not-selected" }],
+  });
+  expect(parsed.outcomes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        rule: "DATA-ARTIFACTS",
+        status: "not-evaluated",
+      }),
+      expect.objectContaining({ rule: "DATA-ROSTER", status: "not-evaluated" }),
+      expect.objectContaining({
+        rule: "DATA-CONFIG",
+        condition: "configuration_registration_separate-proof",
+        status: "potential-finding",
+      }),
+    ]),
+  );
+  const reordered = join(temp.path, "reordered.json");
+  writeFileSync(
+    reordered,
+    JSON.stringify({
+      ...environment,
+      components: environment.components.toReversed(),
+      facts: environment.facts.toReversed(),
+    }),
+    { mode: 0o600 },
+  );
+  expect(await audit("--environment", reordered)).toEqual(original);
+});
+
+test("audit binds inventory, policy, capability and explicitly selected source without inspecting code", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const inventory = copyPrivate(temp.path, "provider-inventory.json");
+  const source = join(temp.path, "private-synthetic-input.ts");
+  const sentinel = "this inert text is not code and must not be emitted\n";
+  writeFileSync(source, sentinel, { mode: 0o600 });
+  const args = [
+    "--environment",
+    environmentPath,
+    "--policy",
+    policy,
+    "--capabilities",
+    capabilities,
+    "--inventory",
+    inventory,
+  ];
+  const response = await audit(...args, "--source", `example-code=${source}`);
+  const result = report(response);
+  expect(result).toMatchObject({
+    population: { included: 1, declared: 1, omitted: 0 },
+    sources: [
+      {
+        id: "example-code",
+        state: "selected-not-inspected",
+        bytes: Buffer.byteLength(sentinel),
+        sha256: createHash("sha256").update(sentinel).digest("hex"),
+      },
+    ],
+  });
+  expect(
+    result.outcomes.find(({ rule }) => rule === "DATA-ROSTER")?.status,
+  ).toBe("pass");
+  expect(response.stdout).not.toContain(sentinel.trim());
+  expect(response.stdout).not.toContain(source);
+  expect(readFileSync(source, "utf8")).toBe(sentinel);
+  const normalized = join(temp.path, "normalized.ndjson");
+  const reencoded = await runCommand(
+    ["normalize", "--input", inventory, "--out", normalized],
+    new AbortController().signal,
+  );
+  expect(reencoded).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(
+    await audit(
+      ...args.slice(0, -1),
+      normalized,
+      "--source",
+      `example-code=${source}`,
+    ),
+  ).toEqual(response);
+});
+
+test("a waiver at the exact expiry stays on the raw finding and is marked expired", async () => {
+  const args = ["--environment", environmentPath, "--rules", rulePath];
+  const missing = await audit(...args);
+  expect(missing).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(missing.stderr)).toMatchObject({
+    code: "AUDIT_REFERENCE_TIME_REQUIRED",
+  });
+  const before = report(
+    await audit(...args, "--reference-time", "2027-01-31T23:59:59.999Z"),
+  );
+  const expired = report(
+    await audit(...args, "--reference-time", "2027-02-01T00:00:00Z"),
+  );
+  const conflict = (data: AuditFileReport) =>
+    data.outcomes.find(
+      ({ condition }) =>
+        condition === "configuration_registration_separate-proof",
+    );
+  expect(conflict(before)).toMatchObject({
+    status: "potential-finding",
+    waiver: { state: "active" },
+  });
+  expect(conflict(expired)).toMatchObject({
+    status: "potential-finding",
+    waiver: { state: "expired" },
+  });
+});
+
+test("unknown rule fields and unpinned source aliases fail before publishing an audit", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const badRules = join(temp.path, "rules.json");
+  const out = join(temp.path, "report.json");
+  const stale = "prior private audit\n";
+  writeFileSync(out, stale, { mode: 0o600 });
+  writeFileSync(
+    badRules,
+    JSON.stringify({
+      ...rules,
+      rules: [
+        { id: "DATA-ROSTER", inventedFlag: false, maxOmittedAccounts: 0 },
+      ],
+    }),
+    { mode: 0o600 },
+  );
+  const invalid = await audit(
+    "--environment",
+    environmentPath,
+    "--rules",
+    badRules,
+    "--out",
+    out,
+  );
+  expect(invalid).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(invalid.stderr)).toMatchObject({
+    code: "INVALID_DOCUMENT",
+    path: "/rules/rules/0",
+  });
+  expect(readFileSync(out, "utf8")).toBe(stale);
+  const unbound = await audit(
+    "--environment",
+    environmentPath,
+    "--source",
+    "undeclared=missing.ts",
+  );
+  expect(unbound).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(unbound.stderr)).toMatchObject({
+    code: "UNDECLARED_AUDIT_SOURCE",
+  });
+  const link = join(temp.path, "source.ts");
+  symlinkSync("missing.ts", link);
+  const linked = await audit(
+    "--environment",
+    environmentPath,
+    "--source",
+    `example-code=${link}`,
+  );
+  expect(linked).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(linked.stderr)).toMatchObject({
+    code: "invalid-path",
+    path: "/source",
+  });
+});
+
+test("a CSV audit rejects scratch inside its input before the source directory changes", () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const bundle = join(temp.path, "input");
+  mkdirSync(bundle, { mode: 0o700 });
+  cpSync("examples/inventory-csv", bundle, { recursive: true });
+  const nested = join(bundle, "nested");
+  mkdirSync(nested, { mode: 0o700 });
+  const outfile = join(temp.path, "report.json");
+  for (const directory of [bundle, nested]) {
+    const before = statSync(directory, { bigint: true });
+    const result = spawnSync(
+      process.execPath,
+      [
+        "packages/cli/src/main.ts",
+        "audit",
+        "--environment",
+        environmentPath,
+        "--inventory",
+        bundle,
+        "--out",
+        outfile,
+      ],
+      {
+        env: { ...process.env, TMPDIR: directory },
+        encoding: "utf8",
+        timeout: 5000,
+      },
+    );
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      code: "scratch-in-input-directory",
+    });
+    expect(statSync(directory, { bigint: true }).mtimeNs).toBe(before.mtimeNs);
+    expect(existsSync(outfile)).toBe(false);
+  }
+});

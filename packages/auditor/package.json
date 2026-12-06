@@ -6,6 +6,7 @@
   "exports": {
     "./account-view": "./src/account-view.ts",
     "./assess": "./src/assess.ts",
+    "./audit": "./src/audit.ts",
     "./public-result": "./src/public-result.ts"
   },
   "dependencies": {
