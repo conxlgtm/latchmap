@@ -112,6 +112,15 @@ test("source owners can import only their permitted code and interfaces", () => 
   consumer("packages/test-harness", "harness", "@probe/simulator", true);
   consumer("packages/reporting", "reporting", "@probe/simulator", false);
   write(
+    "fixtures/package.json",
+    JSON.stringify({
+      name: "@probe/fixtures",
+      version: "1.0.0",
+      main: "id.js",
+    }),
+  );
+  write("fixtures/id.js", "export {};\n");
+  write(
     "packages/simulator/package.json",
     JSON.stringify({
       name: "@probe/simulator",

@@ -46,7 +46,15 @@ function publicEntry(roots, name) {
 }
 
 const publicResult = publicEntry(
-  "packages/(?:core|policy|adapters|simulator|auditor|reporting|cli)",
+  [
+    "core",
+    "policy",
+    "adapters",
+    "simulator",
+    "auditor",
+    "reporting",
+    "cli",
+  ].map((owner) => `packages/${owner}`),
   "public-result",
 );
 const labInterface = publicEntry(["apps/reference-rp"], "test-interface");
