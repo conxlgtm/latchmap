@@ -1,6 +1,11 @@
 import { matchesCredential } from "@latchmap/core/inventory-model";
 import { policyInstant } from "@latchmap/core/policy-history";
-import type { Credential, Evidence, Method } from "./inventory-input.ts";
+import type {
+  Credential,
+  Evidence,
+  EvidenceLookup,
+  Method,
+} from "./inventory-input.ts";
 
 type Environment = Evidence["scope"]["environment"];
 type Outcome = "yes" | "no" | "unknown";
@@ -70,7 +75,7 @@ export function linkedEvidence<
   Row extends { readonly evidence: readonly string[] },
 >(
   row: Row,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   inScope: (row: Row, record: Evidence, modeled: boolean) => boolean,
   modeled: boolean,
 ): readonly Evidence[] {

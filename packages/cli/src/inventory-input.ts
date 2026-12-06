@@ -3,7 +3,7 @@ import {
   inventoryLineDecoder,
 } from "@latchmap/adapters/account-model";
 import { decodeDocument } from "@latchmap/adapters/contracts";
-import { readCsvInventoryDirectory } from "@latchmap/adapters/csv-inventory";
+import type { StreamImportLimits } from "@latchmap/adapters/indexed-inventory";
 import {
   forEachLocalLine,
   LocalFileFault,
@@ -12,15 +12,7 @@ import {
 } from "@latchmap/adapters/local-files";
 import { readDocument } from "./document-input.ts";
 
-export interface InventoryLimits {
-  readonly maxInputBytes: number;
-  readonly maxInventoryBytes: number;
-  readonly maxDepth: number;
-  readonly maxRecordBytes: number;
-  readonly maxStreamBytes: number;
-  readonly maxRows: number;
-  readonly maxAccounts: number;
-}
+export type InventoryLimits = StreamImportLimits;
 
 function isLineInventory(name: string): boolean {
   return /\.(?:ndjson|jsonl)$/iu.test(name);
@@ -47,27 +39,14 @@ async function readInventoryLines(
   return decoder.finish();
 }
 
+/** Read one bounded file, including the simulator's single-file override. */
 export async function readInventory(
   name: string,
   limits: InventoryLimits,
   signal: AbortSignal,
-  options?: {
-    readonly output?: string | undefined;
-    readonly onBytes?: (bytes: Uint8Array) => void;
-  },
+  options?: { readonly onBytes?: (bytes: Uint8Array) => void },
 ) {
   const onBytes = options?.onBytes;
-  // The simulator's raw-file receipt takes exactly one input stream. Normalize
-  // an equivalent synthetic CSV bundle before supplying it as an override.
-  if (onBytes === undefined) {
-    const csv = await readCsvInventoryDirectory(
-      name,
-      limits,
-      signal,
-      options?.output,
-    );
-    if (csv !== undefined) return csv;
-  }
   if (isLineInventory(name))
     return readInventoryLines(name, limits, signal, onBytes);
   const bytes = await readLocalFile(name, limits.maxInventoryBytes, signal, {
@@ -87,11 +66,7 @@ export async function readValidationInput(
   name: string,
   limits: InventoryLimits,
   signal: AbortSignal,
-  output?: string,
 ) {
-  const csv = await readCsvInventoryDirectory(name, limits, signal, output);
-  if (csv !== undefined) return csv;
-  if (isLineInventory(name)) return readInventoryLines(name, limits, signal);
   if (/\.ya?ml$/iu.test(name)) return readDocument(name, limits, signal, true);
   const { bytes, ownerOnly } = await readLocalJsonWithPrivacy(
     name,

@@ -17,6 +17,9 @@ export const limits = z.strictObject({
   maxRows: budget(defaultLimits.maxRows),
   maxAccounts: budget(defaultLimits.maxAccounts),
   maxOutputBytes: budget(defaultLimits.maxOutputBytes),
+  maxScratchBytes: budget(defaultLimits.maxScratchBytes),
+  maxImportMs: budget(defaultLimits.maxImportMs),
+  maxImportErrors: budget(defaultLimits.maxImportErrors),
 });
 
 const metrics = ["complete-coverage", "known-account-universe"] as const;

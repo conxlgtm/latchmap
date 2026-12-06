@@ -19,6 +19,7 @@ import type {
   AccountBundle,
   Credential,
   Evidence,
+  EvidenceLookup,
   Method,
 } from "./inventory-input.ts";
 import {
@@ -134,7 +135,7 @@ function keyGap(row: Credential, key: PolicyKey): string | undefined {
 
 function independentAuthority(
   row: Credential,
-  records: ReadonlyMap<string, Evidence>,
+  records: EvidenceLookup,
   context: Pick<AssessmentContext, "now" | "mode">,
   key: PolicyKey,
 ): boolean {
@@ -176,7 +177,7 @@ function independentAuthority(
 export function credentialLineage(
   row: Credential,
   find: (subject: string) => Credential | undefined,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   context: Pick<AssessmentContext, "now" | "mode">,
   subjectKey: PolicyKey,
 ): PolicyLineage {
@@ -430,7 +431,7 @@ function scopedNegative(
 function credentialOutcome(
   bundle: AccountBundle,
   row: Credential,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   state: AssessmentContext,
   find: (subject: string) => Credential | undefined,
   exposure?: RefusalExposure,
@@ -630,7 +631,7 @@ function dependencyGap(
 function methodOutcome(
   bundle: AccountBundle,
   row: Method,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   state: AssessmentContext,
   exposure?: RefusalExposure,
 ): Outcome {
@@ -733,7 +734,7 @@ function credentialExposed(
   row: Credential,
   exposure: RefusalExposure,
   context: AssessmentContext,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   find: (subject: string) => Credential | undefined,
   key: PolicyKey,
   uv: Uv,
@@ -795,7 +796,7 @@ function methodExposed(
 
 export function* evaluatePaths(
   bundle: AccountBundle,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   context: AssessmentContext,
   exposure?: RefusalExposure,
 ): Iterable<PathEvaluation> {

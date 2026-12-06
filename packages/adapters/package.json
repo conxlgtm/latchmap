@@ -6,7 +6,7 @@
   "exports": {
     "./contracts": "./src/contracts/index.ts",
     "./account-model": "./src/account-model.ts",
-    "./csv-inventory": "./src/csv-inventory.ts",
+    "./indexed-inventory": "./src/indexed-inventory.ts",
     "./local-files": "./src/local-files.ts",
     "./normalized-inventory": "./src/normalized-inventory.ts"
   },

@@ -7,6 +7,9 @@ export const defaultLimits = Object.freeze({
   maxRows: 10_000_000,
   maxAccounts: 2_000_000,
   maxOutputBytes: 32 * 1024 * 1024,
+  maxScratchBytes: 8 * 1024 * 1024 * 1024,
+  maxImportMs: 60 * 60 * 1000,
+  maxImportErrors: 100,
 });
 
 export const maxAccountChildren = 4096;

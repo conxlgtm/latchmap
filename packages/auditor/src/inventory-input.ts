@@ -111,5 +111,6 @@ interface Tables extends InventoryTables {
 export type AssessmentInventory = AccountGraph<Tables>;
 export type AccountBundle = AssessmentInventory["accounts"][number];
 export type Evidence = AssessmentInventory["evidence"][number];
+export type EvidenceLookup = Pick<ReadonlyMap<string, Evidence>, "get">;
 export type Credential = AccountBundle["credentials"][number];
 export type Method = AccountBundle["methods"][number];

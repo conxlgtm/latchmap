@@ -115,13 +115,17 @@ export function* canonicalInventoryLines(
   for (const record of records) yield `${canonicalJson(record)}\n`;
 }
 
+export function inventoryRecordHash() {
+  return createHash("sha256").update("latchmap:records:v1:inventory\n");
+}
+
 export function recordStreamDigest(
   domain: "inventory",
   header: unknown,
   records: Iterable<unknown>,
 ): string {
   if (domain !== "inventory") throw new RangeError("Unsupported digest domain");
-  const hash = createHash("sha256").update(`latchmap:records:v1:${domain}\n`);
+  const hash = inventoryRecordHash();
   for (const line of canonicalInventoryLines(header, records))
     hash.update(line);
   return hash.digest("hex");

@@ -13,6 +13,10 @@ const messages = {
   MAX_ACCOUNTS: "Use an inventory within the account limit.",
   MAX_ACCOUNT_CHILDREN: "Use an inventory within the per-account record limit.",
   INVENTORY_MEMORY_LIMIT: "Use a smaller inventory with this reader.",
+  INVENTORY_SCRATCH_LIMIT:
+    "Use a smaller inventory or a supported scratch byte limit.",
+  INVENTORY_TIME_LIMIT:
+    "Use a smaller inventory or a supported import deadline.",
   INVALID_NUMBER: "Use a finite number within the supported range.",
   INVALID_LIMIT: "Use a supported nonnegative integer limit.",
   NON_JSON_VALUE: "Use only values from the JSON data model.",
@@ -102,7 +106,9 @@ export type InventoryLimitCode =
   | "MAX_ROWS"
   | "MAX_ACCOUNTS"
   | "MAX_ACCOUNT_CHILDREN"
-  | "INVENTORY_MEMORY_LIMIT";
+  | "INVENTORY_MEMORY_LIMIT"
+  | "INVENTORY_SCRATCH_LIMIT"
+  | "INVENTORY_TIME_LIMIT";
 
 export class InventoryLimitError extends ContractError {
   declare readonly code: InventoryLimitCode;

@@ -1,4 +1,5 @@
 import type { InventoryData } from "@latchmap/adapters/account-model";
+import type { IndexedInventory } from "@latchmap/adapters/indexed-inventory";
 import {
   type DecodedDocument,
   payloadDigest,
@@ -119,7 +120,37 @@ export function renderValidation(
   format: "terminal" | "json",
   color: boolean,
 ) {
-  const result = validation(document, gate);
+  return formatValidation(validation(document, gate), format, color);
+}
+
+export async function renderIndexedValidation(
+  input: IndexedInventory,
+  gate: Gate | undefined,
+  format: "terminal" | "json",
+  color: boolean,
+) {
+  const { snapshot } = input.facts;
+  return formatValidation(
+    withFacts(gate, "inventory", {
+      basis: "inventory",
+      asOf: snapshot.asOf,
+      declaredScopes: snapshot.scope.length,
+      declaredAccountUniverse: snapshot.accountUniverse,
+      declaredCoverage: snapshot.coverage,
+      accountPathCoverage: input.accountPathCoverage,
+      rows: input.counts,
+      semanticDigest: await input.digest(),
+    }),
+    format,
+    color,
+  );
+}
+
+function formatValidation(
+  result: Validation,
+  format: "terminal" | "json",
+  color: boolean,
+) {
   const { disposition, summary } = result;
   const failedGate = result.disposition.gate === "fail";
   if (format === "json")

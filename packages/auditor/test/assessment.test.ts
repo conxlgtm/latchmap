@@ -14,7 +14,13 @@ import {
   policyDigests,
 } from "../../adapters/src/contracts/index.ts";
 import { compilePolicy } from "../../policy/src/compile.ts";
-import { assess, explainAccount, type AssessmentInput } from "../src/assess.ts";
+import {
+  assess,
+  createAssessmentAccumulator,
+  explainAccount,
+  explainAccountBundle,
+  type AssessmentInput,
+} from "../src/assess.ts";
 
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const example = (name: string) =>
@@ -1221,20 +1227,35 @@ test("an ambiguous schedule needs an explicit source and a missing baseline stay
   ).toThrow("INVALID_RETIREMENT_SET");
 });
 
-test("an omitted snapshot account does not shrink the fixed campaign denominator", () => {
+test("streaming facts retain the campaign denominator and account path order", () => {
   const request = mutation((graph) => {
     graph.snapshot.coverage.accounts = "partial";
     graph.accounts = graph.accounts.filter((row) => row.account !== "I");
     graph.credentials = graph.credentials.filter((row) => row.account !== "I");
     graph.evidence = graph.evidence.filter((row) => row.account !== "I");
   });
-  expect(assess(request)).toMatchObject({
+  const {
+    inventory: { accounts, evidence, ...inventoryFacts },
+    ...policyFacts
+  } = request;
+  const facts = { ...policyFacts, inventory: inventoryFacts };
+  const records = new Map(evidence.map((record) => [record.id, record]));
+  const lookup = { get: (id: string) => records.get(id) };
+  const accumulator = createAssessmentAccumulator(facts);
+  for (const bundle of accounts) accumulator.count(bundle, lookup);
+  const result = accumulator.finish();
+  expect(result).toMatchObject({
     population: { included: 11, declared: 12, omitted: 1 },
     migration: {
       baselineAccountsOmitted: 1,
       campaignSuccess: { numerator: 2, denominator: 8, unknownOutcomes: 2 },
     },
   });
+  expect(bytes(result)).toEqual(bytes(assess(request)));
+  const bundle = accounts.find(({ account }) => account.account === "H");
+  expect(bytes(explainAccountBundle(facts, bundle, lookup, 1))).toEqual(
+    bytes(explanation(request, "H", 1)),
+  );
 });
 
 test("a known target excludes an account even if its source inventory is incomplete", () => {

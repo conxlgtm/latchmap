@@ -1,9 +1,6 @@
-import { relative } from "node:path";
+import { isAbsolute, relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import {
-  InventoryLimitError,
-  inventoryLineMemoryLimits,
-} from "@latchmap/adapters/account-model";
+import { InventoryLimitError } from "@latchmap/adapters/account-model";
 import {
   canonicalInventoryLines,
   ContractError,
@@ -13,19 +10,22 @@ import {
   policyDigests,
 } from "@latchmap/adapters/contracts";
 import {
+  InventoryInputError,
+  withIndexedLocalInventory,
+} from "@latchmap/adapters/indexed-inventory";
+import {
   LocalFileFault,
   publishFile,
   publishLines,
+  publishLinesFrom,
 } from "@latchmap/adapters/local-files";
-import {
-  inventoryTables,
-  normalizeInventory,
-} from "@latchmap/adapters/normalized-inventory";
+import { normalizeInventory } from "@latchmap/adapters/normalized-inventory";
 import {
   assess,
   AssessmentError,
+  createAssessmentAccumulator,
   explainAccount,
-  type AssessmentInput,
+  explainAccountBundle,
 } from "@latchmap/auditor/assess";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
 import { policyInstant } from "@latchmap/core/policy-history";
@@ -42,7 +42,7 @@ import { readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
 import { readInventory, readValidationInput } from "./inventory-input.ts";
-import { renderValidation } from "./presentation.ts";
+import { renderIndexedValidation, renderValidation } from "./presentation.ts";
 import type { PrivateAssessmentExplanation } from "./public-result.ts";
 import { runSimulationExample } from "./simulation-example.ts";
 import { renderSimulationFile, runSimulationFile } from "./simulation-file.ts";
@@ -215,6 +215,19 @@ export function failure(error: unknown, source: Source): CommandResult {
     code,
     path,
     fix,
+    ...(error instanceof InventoryInputError
+      ? {
+          diagnostics: {
+            count: error.issues.length,
+            stopped: error.stopped,
+            issues: error.issues.map(({ code, path, message }) => ({
+              code,
+              path,
+              fix: message,
+            })),
+          },
+        }
+      : {}),
   };
   return { exitCode, stdout: "", stderr: `${JSON.stringify(diagnostic)}\n` };
 }
@@ -228,6 +241,19 @@ async function readLimits(name: string | undefined, signal: AbortSignal) {
   const document = await readDocument(name, defaultLimits, signal);
   if (document.kind !== "limits") throw new CliFault(2, "EXPECTED_LIMITS");
   return document;
+}
+
+function requireAssessmentScope(
+  scopes: readonly string[],
+  policyRp: string,
+  selectedRp: string | undefined,
+) {
+  if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");
+  if (
+    scopes[0] !== policyRp ||
+    (selectedRp !== undefined && selectedRp !== policyRp)
+  )
+    throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
 }
 
 export async function runCommand(
@@ -281,28 +307,29 @@ export async function runCommand(
     const limits = await readLimits(options.limits, signal);
     if (options.kind === "normalize") {
       source = "input";
-      const input = await readInventory(options.input, limits, signal, {
-        output: options.out,
+      const location = relative(options.input, options.out);
+      if (
+        !isAbsolute(location) &&
+        location !== ".." &&
+        !location.startsWith("../")
+      )
+        throw new CliFault(2, "output-in-input-directory");
+      await publishLinesFrom(options.out, limits, signal, async (write) => {
+        const indexed = await withIndexedLocalInventory(
+          options.input,
+          limits,
+          signal,
+          async (input) => {
+            await write(input.lines());
+          },
+          options.out,
+        );
+        if (indexed === undefined) {
+          const input = await readInventory(options.input, limits, signal);
+          await write(normalizeInventory(input).lines());
+        }
+        source = "output";
       });
-      const rows = inventoryTables.reduce(
-        (total, table) => total + input[table].length,
-        0,
-      );
-      source = "output";
-      if (rows > inventoryLineMemoryLimits.maxRows)
-        throw new InventoryLimitError("INVENTORY_MEMORY_LIMIT", "");
-      const normalized = normalizeInventory(input);
-      const outputLimits = {
-        maxRecordBytes: limits.maxRecordBytes,
-        // The header and every record use exactly one LF delimiter.
-        maxStreamBytes: Math.min(
-          limits.maxStreamBytes,
-          inventoryLineMemoryLimits.maxPayloadBytes + rows + 1,
-        ),
-      };
-      await setImmediate();
-      checkSignal(signal);
-      await publishLines(options.out, normalized.lines(), outputLimits, signal);
       return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (options.kind === "generate") {
@@ -347,19 +374,23 @@ export async function runCommand(
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
       source = "input";
-      const document = await readValidationInput(
+      const indexed = await withIndexedLocalInventory(
         options.input,
         limits,
         signal,
+        (input) =>
+          renderIndexedValidation(input, gate, options.format, options.color),
         options.out,
       );
+      ({ text, failedGate } =
+        indexed?.value ??
+        renderValidation(
+          await readValidationInput(options.input, limits, signal),
+          gate,
+          options.format,
+          options.color,
+        ));
       source = "output";
-      ({ text, failedGate } = renderValidation(
-        document,
-        gate,
-        options.format,
-        options.color,
-      ));
     } else if (options.kind === "simulate") {
       source = "input";
       text =
@@ -382,28 +413,65 @@ export async function runCommand(
       if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
       const policy = compilePolicy(document, policyDigests);
       source = "input";
-      let input: AssessmentInput;
-      if (options.source.kind === "example") {
-        input = exampleAssessment(options.source.name, policy, limits);
-      } else {
-        const inventory = takeAccountBundles(
-          await readInventory(options.source.path, limits, signal, {
-            output: options.out,
-          }),
-        );
-        const scopes = inventory.snapshot.scope;
-        if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");
-        if (
-          scopes[0] !== policy.document.rp ||
-          (options.source.rp !== undefined &&
-            options.source.rp !== policy.document.rp)
-        )
-          throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
-        input = { inventory, policy };
+      const trace = options.explain;
+      function evaluate(input: Parameters<typeof assess>[0]) {
+        return trace === undefined
+          ? ({ kind: "assessment", result: assess(input) } as const)
+          : ({
+              kind: "explanation",
+              explanation: explainAccount(input, trace.account),
+            } as const);
       }
-      if (options.explain) {
-        const explanation = explainAccount(input, options.explain.account);
-        if (!explanation || explanation.rp !== options.explain.rp)
+      let evaluation: ReturnType<typeof evaluate>;
+      const inputSource = options.source;
+      if (inputSource.kind === "example") {
+        evaluation = evaluate(
+          exampleAssessment(inputSource.name, policy, limits),
+        );
+      } else {
+        const policyRp = policy.document.rp;
+        const indexed = await withIndexedLocalInventory(
+          inputSource.path,
+          limits,
+          signal,
+          async (inventory): Promise<ReturnType<typeof evaluate>> => {
+            requireAssessmentScope(
+              inventory.facts.snapshot.scope,
+              policyRp,
+              inputSource.rp,
+            );
+            const input = { inventory: inventory.facts, policy };
+            const evidence = inventory.evidenceFor(policyRp);
+            if (trace !== undefined) {
+              const account = await inventory.account(policyRp, trace.account);
+              return {
+                kind: "explanation",
+                explanation: explainAccountBundle(input, account, evidence),
+              };
+            }
+            const accumulator = createAssessmentAccumulator(input);
+            for await (const bundle of inventory.accounts())
+              accumulator.count(bundle, evidence);
+            return { kind: "assessment", result: accumulator.finish() };
+          },
+          options.out,
+        );
+        if (indexed !== undefined) evaluation = indexed.value;
+        else {
+          const inventory = takeAccountBundles(
+            await readInventory(inputSource.path, limits, signal),
+          );
+          requireAssessmentScope(
+            inventory.snapshot.scope,
+            policyRp,
+            inputSource.rp,
+          );
+          evaluation = evaluate({ inventory, policy });
+        }
+      }
+      if (evaluation.kind === "explanation") {
+        const { explanation } = evaluation;
+        if (!explanation || explanation.rp !== trace?.rp)
           throw new CliFault(2, "UNKNOWN_ACCOUNT");
         const report: PrivateAssessmentExplanation = {
           kind: "result",
@@ -414,7 +482,7 @@ export async function runCommand(
         };
         text = `${JSON.stringify(report)}\n`;
       } else {
-        const result = assess(input);
+        const { result } = evaluation;
         let snapshotAgeMs: number | null = null;
         if (options.referenceTime !== undefined) {
           source = "arguments";

@@ -45,10 +45,94 @@ function earliestOrigin(row: Credential) {
   return null;
 }
 
-type InventoryIssue = (
+export type InventoryIssue = (
   message: ContractCode,
   ...path: (string | number)[]
 ) => void;
+
+type Snapshot = InventoryData["snapshot"];
+type Session = InventoryData["sessions"][number];
+
+export interface InventoryRelations {
+  readonly snapshot: Snapshot;
+  readonly scopes: ReadonlySet<string>;
+  hasAccount(rp: string, account: string): boolean;
+  credential(rp: string, credential: string): Credential | undefined;
+  evidence(id: string): Evidence | undefined;
+  ambiguousMethod(rp: string, method: string): boolean;
+}
+
+export function checkInventoryUniverse(
+  snapshot: Snapshot,
+  observed: number,
+  issue: InventoryIssue,
+) {
+  const { accountUniverse, coverage } = snapshot;
+  if (accountUniverse === null) return;
+  if (accountUniverse < observed)
+    issue("ACCOUNT_UNIVERSE_TOO_SMALL", "snapshot", "accountUniverse");
+  else if (accountUniverse > observed && coverage.accounts === "complete")
+    issue("INCOMPLETE_ACCOUNT_UNIVERSE", "snapshot", "accountUniverse");
+}
+
+export function checkInventoryOwner(
+  row: Owner,
+  relations: InventoryRelations,
+  table: Table,
+  index: number,
+  issue: InventoryIssue,
+): boolean {
+  if (!relations.scopes.has(row.rp)) issue("UNDECLARED_RP", table, index, "rp");
+  else if (!relations.hasAccount(row.rp, row.account))
+    issue("UNKNOWN_ACCOUNT", table, index, "account");
+  else return true;
+  return false;
+}
+
+export function checkInventoryAccount(
+  row: InventoryData["accounts"][number],
+  relations: InventoryRelations,
+  index: number,
+  issue: InventoryIssue,
+) {
+  if (!relations.scopes.has(row.rp))
+    issue("UNDECLARED_RP", "accounts", index, "rp");
+  if (row.lastActivity != null && row.lastActivity > relations.snapshot.asOf)
+    issue("INVALID_CHRONOLOGY", "accounts", index, "lastActivity");
+}
+
+export function checkInventoryEvidence(
+  record: Evidence,
+  relations: InventoryRelations,
+  index: number,
+  issue: InventoryIssue,
+) {
+  const rp = record.scope.rp;
+  if (typeof rp === "string" && !relations.scopes.has(rp))
+    issue("UNDECLARED_RP", "evidence", index, "scope", "rp");
+  if (record.account !== undefined) {
+    if (typeof rp !== "string")
+      issue("EVIDENCE_SCOPE_MISMATCH", "evidence", index, "scope", "rp");
+    else if (!relations.hasAccount(rp, record.account))
+      issue("UNKNOWN_ACCOUNT", "evidence", index, "account");
+    else if (isCredentialClaim(record.claim)) {
+      const credential = relations.credential(rp, record.subject);
+      if (credential !== undefined && credential.account !== record.account)
+        issue("EVIDENCE_SCOPE_MISMATCH", "evidence", index, "account");
+    }
+  }
+  if (record.at > relations.snapshot.asOf)
+    issue("INVALID_CHRONOLOGY", "evidence", index, "at");
+}
+
+export function checkInventorySessionTotal(issue: InventoryIssue) {
+  let total = 0;
+  return (row: Session, index: number) => {
+    if (row.count > Number.MAX_SAFE_INTEGER - total)
+      issue("INVALID_NUMBER", "sessions", index, "count");
+    else total += row.count;
+  };
+}
 
 function addInventoryChild(
   counts: Map<string, number>,
@@ -115,7 +199,15 @@ export function checkInventory(
   const methodOwnerCounts = new Map<string, number>();
   const evidence = new Map<string, Evidence>();
   const children = countedChildren ?? new Map<string, number>();
-  const inheritedEvidence = new Map<string, Set<Evidence>>();
+  const relations: InventoryRelations = {
+    snapshot,
+    scopes,
+    hasAccount: (rp, account) => accounts.has(scoped(rp, account)),
+    credential: (rp, id) => credentials.get(scoped(rp, id)),
+    evidence: (id) => evidence.get(id),
+    ambiguousMethod: (rp, id) =>
+      (methodOwnerCounts.get(scoped(rp, id)) ?? 0) > 1,
+  };
 
   function checkChild(
     rp: string,
@@ -127,53 +219,20 @@ export function checkInventory(
       issue("MAX_ACCOUNT_CHILDREN", table, index);
   }
 
-  function addInheritedEvidence(
-    table: Table,
-    index: number,
-    row: Owner,
-    record: Evidence,
-  ) {
-    if (record.account !== undefined) return;
-    const key = scoped(row.rp, row.account);
-    let assigned = inheritedEvidence.get(key);
-    if (assigned === undefined) {
-      assigned = new Set();
-      inheritedEvidence.set(key, assigned);
-    }
-    if (!assigned.has(record)) {
-      checkChild(row.rp, row.account, table, index);
-      assigned.add(record);
-    }
-  }
-
   for (const [i, row] of data.accounts.entries()) {
-    if (!scopes.has(row.rp)) issue("UNDECLARED_RP", "accounts", i, "rp");
+    checkInventoryAccount(row, relations, i, issue);
     const key = scoped(row.rp, row.account);
     if (accounts.has(key)) issue("DUPLICATE_ACCOUNT", "accounts", i, "account");
     accounts.add(key);
-    if (row.lastActivity != null && row.lastActivity > snapshot.asOf)
-      issue("INVALID_CHRONOLOGY", "accounts", i, "lastActivity");
   }
-  if (
-    snapshot.accountUniverse !== null &&
-    snapshot.accountUniverse < accounts.size
-  )
-    issue("ACCOUNT_UNIVERSE_TOO_SMALL", "snapshot", "accountUniverse");
-  else if (
-    snapshot.accountUniverse !== null &&
-    snapshot.accountUniverse > accounts.size &&
-    snapshot.coverage.accounts === "complete"
-  )
-    issue("INCOMPLETE_ACCOUNT_UNIVERSE", "snapshot", "accountUniverse");
+  checkInventoryUniverse(snapshot, accounts.size, issue);
 
   function checkOwner(table: Table, i: number, row: Owner) {
-    if (!scopes.has(row.rp)) issue("UNDECLARED_RP", table, i, "rp");
-    else {
-      const key = scoped(row.rp, row.account);
-      if (!accounts.has(key)) issue("UNKNOWN_ACCOUNT", table, i, "account");
-      else if (countedChildren === undefined)
-        checkChild(row.rp, row.account, table, i);
-    }
+    if (
+      checkInventoryOwner(row, relations, table, i, issue) &&
+      countedChildren === undefined
+    )
+      checkChild(row.rp, row.account, table, i);
   }
   for (const [i, row] of data.credentials.entries()) {
     checkOwner("credentials", i, row);
@@ -193,29 +252,64 @@ export function checkInventory(
     }
   }
   for (const [i, record] of data.evidence.entries()) {
+    checkInventoryEvidence(record, relations, i, issue);
     const rp = record.scope.rp;
-    if (typeof rp === "string" && !scopes.has(rp))
-      issue("UNDECLARED_RP", "evidence", i, "scope", "rp");
-    if (record.account !== undefined) {
-      if (typeof rp !== "string")
-        issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "scope", "rp");
-      else if (!accounts.has(scoped(rp, record.account)))
-        issue("UNKNOWN_ACCOUNT", "evidence", i, "account");
-      else {
-        if (countedChildren === undefined)
-          checkChild(rp, record.account, "evidence", i);
-        if (isCredentialClaim(record.claim)) {
-          const credential = credentials.get(scoped(rp, record.subject));
-          if (credential !== undefined && credential.account !== record.account)
-            issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "account");
-        }
-      }
-    }
-    if (record.at > snapshot.asOf)
-      issue("INVALID_CHRONOLOGY", "evidence", i, "at");
+    if (
+      countedChildren === undefined &&
+      record.account !== undefined &&
+      typeof rp === "string" &&
+      relations.hasAccount(rp, record.account)
+    )
+      checkChild(rp, record.account, "evidence", i);
     if (evidence.has(record.id))
       issue("DUPLICATE_EVIDENCE", "evidence", i, "id");
     else evidence.set(record.id, record);
+  }
+
+  const sessions = new Set<string>();
+  const checkSessionTotal = checkInventorySessionTotal(issue);
+  checkInventoryPaths(data, relations, issue, checkChild, (row, index) => {
+    checkOwner("sessions", index, row);
+    // Aliases, normalized times and exposure states exclude the separator.
+    const key = `${row.rp}|${row.account}|${row.authority ?? ""}|${row.since ?? ""}|${row.until ?? ""}|${row.incidentExposure}|${row.count}|${row.evidence.join(",")}`;
+    if (sessions.has(key)) issue("DUPLICATE_SESSION", "sessions", index);
+    sessions.add(key);
+    checkSessionTotal(row, index);
+  });
+}
+
+export function checkInventoryPaths(
+  data: Pick<InventoryData, "credentials" | "methods" | "sessions">,
+  relations: InventoryRelations,
+  issue: InventoryIssue,
+  countInherited: (
+    rp: string,
+    account: string,
+    table: Table,
+    index: number,
+  ) => void,
+  beforeSession?: (row: Session, index: number) => void,
+): void {
+  const { snapshot } = relations;
+  const inheritedEvidence = new Map<string, Set<string>>();
+
+  function addInheritedEvidence(
+    table: Table,
+    index: number,
+    row: Owner,
+    record: Evidence,
+  ) {
+    if (record.account !== undefined) return;
+    const key = scoped(row.rp, row.account);
+    let assigned = inheritedEvidence.get(key);
+    if (assigned === undefined) {
+      assigned = new Set();
+      inheritedEvidence.set(key, assigned);
+    }
+    if (!assigned.has(record.id)) {
+      countInherited(row.rp, row.account, table, index);
+      assigned.add(record.id);
+    }
   }
 
   function checkReferences(
@@ -226,7 +320,7 @@ export function checkInventory(
     visit?: (record: Evidence) => void,
   ) {
     for (const id of row.evidence) {
-      const record = evidence.get(id);
+      const record = relations.evidence(id);
       if (record === undefined) issue("UNKNOWN_EVIDENCE", table, i, "evidence");
       else if (
         (typeof record.scope.rp === "string" && record.scope.rp !== row.rp) ||
@@ -254,7 +348,7 @@ export function checkInventory(
     else if (declared != null && latest !== declared)
       issue("MISSING_PATH_EVIDENCE", table, i, "evidence");
   }
-  const parents = new Map<Credential, { origin: Credential; index: number }>();
+  const parents = new Map<string, { origin: string; index: number }>();
   for (const [i, row] of data.credentials.entries()) {
     const { createdAt, lastAssertion, authority } = row;
     if (createdAt != null && createdAt > snapshot.asOf)
@@ -327,7 +421,7 @@ export function checkInventory(
     )
       issue("INVALID_CHRONOLOGY", "credentials", i, "authority", "at");
     if (authority.kind === "independent") {
-      const record = evidence.get(authority.evidence);
+      const record = relations.evidence(authority.evidence);
       if (record === undefined)
         issue("UNKNOWN_EVIDENCE", "credentials", i, "authority", "evidence");
       else if (
@@ -356,9 +450,7 @@ export function checkInventory(
         );
       else addInheritedEvidence("credentials", i, row, record);
     } else {
-      const origin = credentials.get(
-        scoped(authority.rp, authority.credential),
-      );
+      const origin = relations.credential(authority.rp, authority.credential);
       if (
         authority.rp !== row.rp ||
         authority.account !== row.account ||
@@ -369,12 +461,15 @@ export function checkInventory(
         const earliest = earliestOrigin(origin);
         if (earliest !== null && earliest > authority.at)
           issue("INVALID_CHRONOLOGY", "credentials", i, "authority", "at");
-        parents.set(row, { origin, index: i });
+        parents.set(scoped(row.rp, row.credential), {
+          origin: scoped(origin.rp, origin.credential),
+          index: i,
+        });
       }
     }
   }
   // Each enrollment has at most one parent. Walk each edge once, without recursion.
-  const visited = new Map<Credential, Credential>();
+  const visited = new Map<string, string>();
   for (const start of parents.keys()) {
     let current = start;
     while (!visited.has(current)) {
@@ -401,8 +496,7 @@ export function checkInventory(
       issue("INVALID_CHRONOLOGY", "methods", i, "lastVerified");
     if (lastVerified != null && expiresAt != null && expiresAt <= lastVerified)
       issue("INVALID_CHRONOLOGY", "methods", i, "expiresAt");
-    const ambiguous =
-      (methodOwnerCounts.get(scoped(row.rp, row.method)) ?? 0) > 1;
+    const ambiguous = relations.ambiguousMethod(row.rp, row.method);
     let approved = false;
     let independent = false;
     let available = false;
@@ -425,23 +519,14 @@ export function checkInventory(
     )
       issue("MISSING_PATH_EVIDENCE", "methods", i, "evidence");
   }
-  const sessions = new Set<string>();
-  let sessionCount = 0;
   for (const [i, row] of data.sessions.entries()) {
-    checkOwner("sessions", i, row);
-    // Aliases, normalized times and exposure states exclude the separator.
-    const key = `${row.rp}|${row.account}|${row.authority ?? ""}|${row.since ?? ""}|${row.until ?? ""}|${row.incidentExposure}|${row.count}|${row.evidence.join(",")}`;
-    if (sessions.has(key)) issue("DUPLICATE_SESSION", "sessions", i);
-    sessions.add(key);
-    if (row.count > Number.MAX_SAFE_INTEGER - sessionCount)
-      issue("INVALID_NUMBER", "sessions", i, "count");
-    else sessionCount += row.count;
+    beforeSession?.(row, i);
     if (row.since !== null && row.since > snapshot.asOf)
       issue("INVALID_CHRONOLOGY", "sessions", i, "since");
     if (row.since !== null && row.until !== null && row.until <= row.since)
       issue("INVALID_CHRONOLOGY", "sessions", i, "until");
     if (row.authority !== null) {
-      const origin = credentials.get(scoped(row.rp, row.authority));
+      const origin = relations.credential(row.rp, row.authority);
       if (origin?.account !== row.account)
         issue("INVALID_AUTHORITY", "sessions", i, "authority");
       else {

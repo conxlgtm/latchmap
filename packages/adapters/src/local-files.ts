@@ -8,6 +8,7 @@ import {
   statfs,
   unlink,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { jsonKindByteBudget, probeJsonKind } from "./contracts/json-kind.ts";
 
 export class LocalFileFault extends Error {
@@ -116,7 +117,7 @@ async function checkDirectory(
 
 async function withParent<T>(
   name: string,
-  writing: boolean,
+  writing: boolean | "scratch",
   signal: AbortSignal,
   use: (parent: FileHandle, path: string) => Promise<T>,
 ): Promise<T> {
@@ -143,7 +144,7 @@ async function withParent<T>(
         await previous.close();
       }
       await checkFileSystem(parent);
-      if (writing) await checkDirectory(parent, uid, true);
+      if (writing) await checkDirectory(parent, uid, writing === true);
       checkAbort(signal);
       return await use(parent, `${fdPath(parent)}/${leaf}`);
     } finally {
@@ -158,6 +159,51 @@ async function withParent<T>(
     }
     throw fileFault(error, signal);
   }
+}
+
+async function removeInventoryScratchFiles(index: string) {
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+    try {
+      await unlink(index + suffix);
+    } catch (error) {
+      if (errno(error) !== "ENOENT") throw error;
+    }
+  }
+}
+
+/** The caller closes the index before returning. Remove only files we created. */
+export function withLocalInventoryScratch<T>(
+  signal: AbortSignal,
+  use: (databasePath: string) => Promise<T>,
+): Promise<T> {
+  return withParent(
+    `${tmpdir()}/.latchmap-import-`,
+    "scratch",
+    signal,
+    async (_parent, path) => {
+      const directory = await mkdtemp(path);
+      try {
+        const root = await open(directory, directoryOnly);
+        try {
+          if (!isOwnerOnly(await root.stat({ bigint: true })))
+            throw new LocalFileFault(3, "unsafe-directory");
+          const index = `${fdPath(root)}/inventory.sqlite`;
+          await (await open(index, "wx", 0o600)).close();
+          try {
+            return await use(index);
+          } catch (error) {
+            throw new InputConsumerFault(error);
+          } finally {
+            await removeInventoryScratchFiles(index);
+          }
+        } finally {
+          await root.close();
+        }
+      } finally {
+        await rmdir(directory);
+      }
+    },
+  );
 }
 
 export async function readObservedFile(
@@ -487,6 +533,18 @@ export function publishLines(
   limits: { readonly maxRecordBytes: number; readonly maxStreamBytes: number },
   signal: AbortSignal,
 ): Promise<void> {
+  return publishLinesFrom(name, limits, signal, (write) => write(lines));
+}
+
+/** Publish only after the producer has closed and rechecked its inputs. */
+export function publishLinesFrom(
+  name: string,
+  limits: { readonly maxRecordBytes: number; readonly maxStreamBytes: number },
+  signal: AbortSignal,
+  produce: (
+    write: (lines: Iterable<string> | AsyncIterable<string>) => Promise<void>,
+  ) => Promise<void>,
+): Promise<void> {
   return stageNewFile(name, signal, async (file) => {
     const buffer = Buffer.allocUnsafe(
       Math.min(64 * 1024, limits.maxStreamBytes),
@@ -499,20 +557,27 @@ export function publishLines(
       if (bytesWritten !== buffered) throw new LocalFileFault(3, "file-io");
       buffered = 0;
     }
-    for (const line of lines) {
-      checkAbort(signal);
-      const bytes = Buffer.byteLength(line);
-      if (bytes > limits.maxRecordBytes)
-        throw new LocalFileFault(3, "output-record-limit");
-      if (bytes > limits.maxStreamBytes - size)
-        throw new LocalFileFault(3, "output-byte-limit");
-      size += bytes;
-      if (buffered + bytes > buffer.length) await flush();
-      if (bytes > buffer.length) {
-        await file.writeFile(line, { signal });
-      } else {
-        buffered += buffer.write(line, buffered, bytes, "utf8");
+    async function write(lines: Iterable<string> | AsyncIterable<string>) {
+      for await (const line of lines) {
+        checkAbort(signal);
+        const bytes = Buffer.byteLength(line);
+        if (bytes > limits.maxRecordBytes)
+          throw new LocalFileFault(3, "output-record-limit");
+        if (bytes > limits.maxStreamBytes - size)
+          throw new LocalFileFault(3, "output-byte-limit");
+        size += bytes;
+        if (buffered + bytes > buffer.length) await flush();
+        if (bytes > buffer.length) {
+          await file.writeFile(line, { signal });
+        } else {
+          buffered += buffer.write(line, buffered, bytes, "utf8");
+        }
       }
+    }
+    try {
+      await produce(write);
+    } catch (error) {
+      throw new InputConsumerFault(error);
     }
     await flush();
     return size;

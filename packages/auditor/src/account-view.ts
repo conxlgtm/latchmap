@@ -1,7 +1,7 @@
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { CompiledPolicy } from "@latchmap/core/policy-types";
 import { revisionAt } from "@latchmap/policy/actions";
-import type { AccountBundle, Evidence } from "./inventory-input.ts";
+import type { AccountBundle, EvidenceLookup } from "./inventory-input.ts";
 import {
   aRefusedAlgorithmMayWork,
   credentialPossibilities,
@@ -70,7 +70,7 @@ function either(left: Status, right: Status): Status {
 
 export function accountAccess(
   bundle: AccountBundle,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   context: AssessmentContext,
   onPath?: (path: PathEvaluation) => void,
   exposure?: RefusalExposure,
@@ -121,7 +121,7 @@ export function accountAccess(
 
 export function accountAccessWithEvidence(
   bundle: AccountBundle,
-  evidence: ReadonlyMap<string, Evidence>,
+  evidence: EvidenceLookup,
   context: AssessmentContext,
   options: {
     readonly change?: RefusalChange;

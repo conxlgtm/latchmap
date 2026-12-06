@@ -54,6 +54,31 @@ type InventoryLineLimits = InventoryCountLimits & {
   maxRecordBytes?: number;
 };
 
+export function decodeInventoryLine(
+  bytes: Uint8Array,
+  first: boolean,
+  maxRecordBytes: number,
+  maxDepth: number,
+) {
+  if (bytes.includes(10) || bytes.includes(13))
+    throw new ContractError("INVALID_JSON", "");
+  let badNumber: string | undefined;
+  const raw = parseInventoryText(readJsonText(bytes, maxRecordBytes), {
+    maxDepth,
+    pointer: inventoryPointer,
+    onUnsafeInteger(path) {
+      badNumber ??= inventoryPointer(path);
+    },
+  });
+  if (first && documentKind(raw) !== "inventory")
+    throw new ContractError("INVALID_DOCUMENT", "/kind");
+  if (badNumber !== undefined)
+    throw new ContractError("INVALID_NUMBER", badNumber);
+  return first
+    ? { header: validated(inventoryLineHeader, raw) }
+    : { item: validated(inventoryLineRecord, raw) };
+}
+
 export function inventoryLineDecoder(limits?: InventoryLineLimits) {
   const maxRecordBytes = jsonLimit(
     limits?.maxRecordBytes,
@@ -92,28 +117,17 @@ export function inventoryLineDecoder(limits?: InventoryLineLimits) {
             inventoryLineMemoryLimits.maxPayloadBytes - payloadBytes
         )
           throw new InventoryLimitError("INVENTORY_MEMORY_LIMIT", "");
-        if (bytes.includes(10) || bytes.includes(13))
-          throw new ContractError("INVALID_JSON", "");
-        let badNumber: string | undefined;
-        const raw = parseInventoryText(readJsonText(bytes, maxRecordBytes), {
+        const decoded = decodeInventoryLine(
+          bytes,
+          inventory === undefined,
+          maxRecordBytes,
           maxDepth,
-          pointer: inventoryPointer,
-          onUnsafeInteger(path) {
-            badNumber ??= inventoryPointer(path);
-          },
-        });
-        if (inventory === undefined) {
-          if (documentKind(raw) !== "inventory")
-            throw new ContractError("INVALID_DOCUMENT", "/kind");
-        }
-        if (badNumber !== undefined)
-          throw new ContractError("INVALID_NUMBER", badNumber);
-        if (inventory === undefined) {
-          inventory = emptyInventory(validated(inventoryLineHeader, raw));
-        } else {
-          const item = validated(inventoryLineRecord, raw);
-          appendInventoryRecord(inventory, item, children, maxAccounts);
-          lines[item.table].push(line);
+        );
+        if (decoded.header !== undefined)
+          inventory = emptyInventory(decoded.header);
+        else if (inventory !== undefined) {
+          appendInventoryRecord(inventory, decoded.item, children, maxAccounts);
+          lines[decoded.item.table].push(line);
         }
         payloadBytes += bytes.byteLength;
         next++;

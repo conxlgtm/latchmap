@@ -188,7 +188,7 @@ For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=A
 
 `generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout.
 
-`--limits FILE` can lower the configuration, JSON inventory, record, stream, depth and output ceilings. Budgets must be positive. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per line or CSV record including its delimiter, and 4 GiB per stream or CSV bundle. The CSV record ceiling counts raw quoting, newlines and any leading BOM. Import limits include `maxRows` (10 million), `maxAccounts` (2 million), and 4,096 child records per account. The in-memory readers also refuse more than 32 MiB or 100,000 rows. The line reader counts line payload bytes; the CSV reader counts the whole bundle, including the manifest. Neither silently samples records.
+`--limits FILE` can lower the configuration, JSON inventory, record, stream, depth and output ceilings. Budgets must be positive. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per line or CSV record including its delimiter, and 4 GiB per stream or CSV bundle. The CSV record ceiling counts raw quoting, newlines and any leading BOM. Import limits include `maxRows` (10 million), `maxAccounts` (2 million), and 4,096 child records per account. A streamed account can hold at most 32 MiB of normalized child rows. No input is silently sampled.
 
 Only scenario files accept YAML (`.yaml` or `.yml`). They use the same schema and semantic fingerprint as equivalent JSON. YAML cannot contain aliases, anchors, explicit tags, or merge keys. Declare `capabilityChanges` even when there are none, and select the output `granularity`. Scenario validation checks reference syntax and declared digests; it does not open referenced files, evaluate readiness, or simulate events.
 
@@ -197,6 +197,18 @@ The JSON output follows the [validation summary schema](../schemas/v1/validation
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
 
 The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS, Btrfs, tmpfs, or overlayfs with trusted local backing. Supply a finished export, not a file another process is writing. Use explicit paths, not URLs, environment substitutions or paths through symlinks. For output, use a directory you own that others cannot write. The CLI writes a private sibling file and publishes it without replacing an existing file. Unsupported filesystems fail closed. These protections do not cover shell redirects, privileged users, backups or snapshots. Cleanup is not secure erasure.
+
+### Streaming import scratch
+
+`validate`, `normalize` and `assess` index CSV and NDJSON/JSONL on local disk. A private per-run SQLite index checks identities and joins across chunks. Rows stream in canonical order after validation. The CLI does not open a supplied database or execute SQL from inputs. A synthetic simulation override remains a single bounded file; its line reader allows at most 100,000 rows and 32 MiB of line payload.
+
+The scratch allowance (`maxScratchBytes`) defaults to 8 GiB and includes space reserved for the rollback journal. SQLite uses a 4 MiB page-cache target with bounded write batches. `maxImportMs` defaults to 3,600,000 ms. Disk, time, record, and expansion limits return exit 3 instead of a partial result.
+
+A rejected streaming input can report `diagnostics.issues` with safe codes and locations. `count` is the number recorded, not an estimate of unseen errors. `maxImportErrors` stops the scan at 100 errors by default. A malformed CSV stream can make later records unreadable. Invalid rows or duplicate identities prevent relationship checks that need the complete input. In all three cases `diagnostics.stopped` tells the caller why the check was incomplete. No diagnosis publishes an assessment, or treats incomplete evidence as an all-clear.
+
+Use a private local temporary directory outside the input, or a trusted sticky temporary directory such as `/tmp`. Set `TMPDIR` when you need a different local filesystem. Each scratch directory has mode `0700`; its index has mode `0600`. A completed run or handled interrupt removes its scratch files before publishing a result.
+
+If the OS kills a run, its `.latchmap-import-*` directory and a sibling output staging directory named `.latchmap-*` can remain. Check that the specific run has ended, that you own the directories, and that they are not links. In those exact directories, remove only `inventory.sqlite`, its SQLite sidecars, or the staged `body`, then remove the empty directories. Do not use a wildcard cleanup or remove another run's files. Do not reuse a stale index. Retry with the original approved inputs and a new unused output path.
 
 ## Assessment JSON
 

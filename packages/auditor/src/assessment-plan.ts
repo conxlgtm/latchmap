@@ -39,6 +39,13 @@ export interface AssessmentInput {
   };
 }
 
+export type AssessmentFacts = Omit<AssessmentInput, "inventory"> & {
+  readonly inventory: Pick<
+    AssessmentInventory,
+    "snapshot" | "observedAccounts" | "declaredUniverse" | "unobservedAccounts"
+  >;
+};
+
 export type AssessmentErrorCode =
   | "ASSESSMENT_SCOPE_MISMATCH"
   | "UNCOMPILED_POLICY"
@@ -187,7 +194,7 @@ function emergencyBoundary(
   return { at: added.effective, firstNewIncident: count };
 }
 
-export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
+export function prepareAssessment(input: AssessmentFacts): AssessmentPlan {
   const { policy, inventory, retirement } = input;
   if (!isCompiledPolicy(policy)) throw new AssessmentError("UNCOMPILED_POLICY");
   const { asOf, scope } = inventory.snapshot;

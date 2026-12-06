@@ -229,10 +229,17 @@ for (const example of [
     new URL(`../examples/${example}`, import.meta.url),
     join(consumer, example),
   );
-const scenarioOutput = (input: string) =>
+const scenarioOutput = (input: string, needsScratch = false) =>
   execFileSync(
     process.execPath,
-    [...restricted, installed, "validate", "--input", input],
+    [
+      ...restricted,
+      ...(needsScratch ? ["--allow-fs-write=*"] : []),
+      installed,
+      "validate",
+      "--input",
+      input,
+    ],
     cwd,
   );
 const scenario = scenarioOutput("scenario-small.json");
@@ -610,18 +617,19 @@ assert.equal(readFileSync(trace, "utf8").trim(), "");
 assert.equal((await traceOut.stat()).size, 0);
 assert.equal((await traceErr.stat()).size, 0);
 const importSummary = scenarioOutput(importFile);
-assert.equal(importSummary, scenarioOutput(normalizedFile));
+assert.equal(importSummary, scenarioOutput(normalizedFile, true));
 assert.partialDeepStrictEqual(JSON.parse(importSummary), {
   inputKind: "inventory",
   summary: {
     rows: { accounts: 2, credentials: 0, methods: 0, evidence: 0, sessions: 0 },
   },
 });
-const compareInventory = (name: string) =>
+const compareInventory = (name: string, needsScratch = false) =>
   execFileSync(
     process.execPath,
     [
       ...restricted,
+      ...(needsScratch ? ["--allow-fs-write=*"] : []),
       installed,
       "assess",
       "--inventory",
@@ -632,7 +640,7 @@ const compareInventory = (name: string) =>
     cwd,
   );
 const importedAssessment = compareInventory(importFile);
-assert.equal(importedAssessment, compareInventory(normalizedFile));
+assert.equal(importedAssessment, compareInventory(normalizedFile, true));
 assert.partialDeepStrictEqual(JSON.parse(importedAssessment), {
   population: { included: 2, declared: 2 },
   current: { buckets: { T: 0, O: 0, R: 0, N: 2, U: 0 } },
@@ -649,8 +657,8 @@ for (const file of readdirSync(csvExample)) {
     { mode: 0o600 },
   );
 }
-assert.equal(importSummary, scenarioOutput(csvInput));
-assert.equal(importedAssessment, compareInventory(csvInput));
+assert.equal(importSummary, scenarioOutput(csvInput, true));
+assert.equal(importedAssessment, compareInventory(csvInput, true));
 const fromCsv = spawnSync(
   "strace",
   [

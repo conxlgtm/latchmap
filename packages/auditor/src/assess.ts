@@ -12,9 +12,15 @@ import {
   AssessmentError,
   campaignAlgorithmsMatch,
   prepareAssessment,
+  type AssessmentFacts,
   type AssessmentInput,
+  type AssessmentPlan,
 } from "./assessment-plan.ts";
-import type { AccountBundle, Evidence } from "./inventory-input.ts";
+import type {
+  AccountBundle,
+  Evidence,
+  EvidenceLookup,
+} from "./inventory-input.ts";
 import type {
   AccountExplanation,
   AssessmentResult,
@@ -26,7 +32,12 @@ import type {
 } from "./public-result.ts";
 
 export { AssessmentError } from "./assessment-plan.ts";
-export type { AssessmentInput } from "./assessment-plan.ts";
+export type { AssessmentFacts, AssessmentInput } from "./assessment-plan.ts";
+export type {
+  AccountBundle,
+  AssessmentInventory,
+  EvidenceLookup,
+} from "./inventory-input.ts";
 
 const coverageKeys = ["credentials", "alternatives", "recovery"] as const;
 
@@ -65,11 +76,7 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
   >();
   let targetUnknown = 0;
   return {
-    count(
-      bundle: AccountBundle,
-      evidence: ReadonlyMap<string, Evidence>,
-      index: number,
-    ) {
+    count(bundle: AccountBundle, evidence: EvidenceLookup, index: number) {
       function note(status: "no" | "unknown", code: string) {
         const key = `${status}:${code}`;
         const entry = reasons.get(key);
@@ -146,7 +153,7 @@ function rate(
   };
 }
 
-function campaignCounter(input: AssessmentInput, rp: string) {
+function campaignCounter(input: AssessmentFacts, rp: string) {
   const scope = input.inventory.snapshot;
   const baseline = input.campaign;
   let facts:
@@ -282,11 +289,10 @@ function policyBasis({ policy, revision }: AssessmentContext) {
   };
 }
 
-/** Model one RP on the same facts and clock before and after refusal. */
-export function assess(input: AssessmentInput): AssessmentResult {
+/** Count each validated account once with policy RP evidence. Call finish after traversal. */
+export function createAssessmentAccumulator(input: AssessmentFacts) {
   const plan = prepareAssessment(input);
   const { inventory } = input;
-  const evidence = scopedEvidence(inventory, plan.rp);
   const current = viewCounter(plan.current, plan.change);
   const retireNow = viewCounter(plan.retireNow);
   const campaign = campaignCounter(input, plan.rp);
@@ -328,8 +334,8 @@ export function assess(input: AssessmentInput): AssessmentResult {
     if (newestVerification === null || at > newestVerification)
       newestVerification = at;
   }
-  for (const bundle of inventory.accounts) {
-    if (bundle.account.rp !== plan.rp) continue;
+  function count(bundle: AccountBundle, evidence: EvidenceLookup): void {
+    if (bundle.account.rp !== plan.rp) return;
     included++;
     for (const kind of coverageKeys) paths[kind][bundle.coverage[kind]]++;
     let sourceBearing = false;
@@ -373,55 +379,75 @@ export function assess(input: AssessmentInput): AssessmentResult {
     if (loss === "certain") certain++;
     else if (loss === "possible") possible++;
   }
-  const before = current.result(included);
-  const after = retireNow.result(included);
-  const exactScope = inventory.snapshot.scope.length === 1;
-  return {
-    kind: "result",
-    schemaVersion: schemaRevision,
-    command: "assess",
-    basis: "point-in-time-model",
-    asOf: plan.current.asOf,
-    scope: { rp: plan.rp, mappingRevision: inventory.snapshot.mappingRevision },
-    inventorySource: inventory.snapshot.sourceClass,
-    verificationAge: {
-      newestMs:
-        newestVerification === null
-          ? null
-          : plan.current.now - policyInstant(newestVerification),
-      oldestMs:
-        oldestVerification === null
-          ? null
-          : plan.current.now - policyInstant(oldestVerification),
-    },
-    cutoff: plan.cutoff,
-    policy: {
-      current: policyBasis(plan.current),
-      retireNow: policyBasis(plan.retireNow),
-    },
-    population: {
-      included,
-      declared: exactScope ? inventory.declaredUniverse : null,
-      omitted: exactScope ? inventory.unobservedAccounts : null,
-      excludedObserved: inventory.observedAccounts - included,
-      coverage: inventory.snapshot.coverage.accounts,
-      paths,
-    },
-    current: before,
-    retireNow: after,
-    transitions,
-    loss: {
-      certain,
-      possible,
-      alreadyWithoutDirect: before.direct.no,
-      retireNowWithoutDirect: {
-        min: after.direct.no,
-        max: after.direct.no + after.direct.unknown,
+  function finish(): AssessmentResult {
+    const before = current.result(included);
+    const after = retireNow.result(included);
+    const exactScope = inventory.snapshot.scope.length === 1;
+    return {
+      kind: "result",
+      schemaVersion: schemaRevision,
+      command: "assess",
+      basis: "point-in-time-model",
+      asOf: plan.current.asOf,
+      scope: {
+        rp: plan.rp,
+        mappingRevision: inventory.snapshot.mappingRevision,
       },
-    },
-    migration: campaign.result(after.buckets.T - before.buckets.T),
-    credentials,
-  };
+      inventorySource: inventory.snapshot.sourceClass,
+      verificationAge: {
+        newestMs:
+          newestVerification === null
+            ? null
+            : plan.current.now - policyInstant(newestVerification),
+        oldestMs:
+          oldestVerification === null
+            ? null
+            : plan.current.now - policyInstant(oldestVerification),
+      },
+      cutoff: plan.cutoff,
+      policy: {
+        current: policyBasis(plan.current),
+        retireNow: policyBasis(plan.retireNow),
+      },
+      population: {
+        included,
+        declared: exactScope ? inventory.declaredUniverse : null,
+        omitted: exactScope ? inventory.unobservedAccounts : null,
+        excludedObserved: inventory.observedAccounts - included,
+        coverage: inventory.snapshot.coverage.accounts,
+        paths,
+      },
+      current: before,
+      retireNow: after,
+      transitions,
+      loss: {
+        certain,
+        possible,
+        alreadyWithoutDirect: before.direct.no,
+        retireNowWithoutDirect: {
+          min: after.direct.no,
+          max: after.direct.no + after.direct.unknown,
+        },
+      },
+      migration: campaign.result(after.buckets.T - before.buckets.T),
+      credentials,
+    };
+  }
+  return { count, finish };
+}
+
+/** Model one RP on the same facts and clock before and after refusal. */
+export function assess(input: AssessmentInput): AssessmentResult {
+  const accumulator = createAssessmentAccumulator(input);
+  const evidence = scopedEvidence(input.inventory, input.policy.document.rp);
+  for (const bundle of input.inventory.accounts)
+    accumulator.count(bundle, evidence);
+  return accumulator.finish();
+}
+
+function requireExplanationLimit(limit: number): void {
+  if (!Number.isInteger(limit) || limit < 0 || limit > 100)
+    throw new AssessmentError("INVALID_EXPLANATION_LIMIT");
 }
 
 /** Return at most `limit` path entries per view, for one local account in policy scope. */
@@ -430,14 +456,40 @@ export function explainAccount(
   account: string,
   limit = 20,
 ): AccountExplanation | null {
-  if (!Number.isInteger(limit) || limit < 0 || limit > 100)
-    throw new AssessmentError("INVALID_EXPLANATION_LIMIT");
+  requireExplanationLimit(limit);
   const plan = prepareAssessment(input);
   const bundle = input.inventory.accounts.find(
     ({ account: row }) => row.rp === plan.rp && row.account === account,
   );
-  if (!bundle) return null;
-  const evidence = scopedEvidence(input.inventory, plan.rp);
+  return bundle
+    ? explainBundle(
+        plan,
+        bundle,
+        scopedEvidence(input.inventory, plan.rp),
+        limit,
+      )
+    : null;
+}
+
+export function explainAccountBundle(
+  input: AssessmentFacts,
+  bundle: AccountBundle | undefined,
+  evidence: EvidenceLookup,
+  limit = 20,
+): AccountExplanation | null {
+  requireExplanationLimit(limit);
+  const plan = prepareAssessment(input);
+  return bundle?.account.rp === plan.rp
+    ? explainBundle(plan, bundle, evidence, limit)
+    : null;
+}
+
+function explainBundle(
+  plan: AssessmentPlan,
+  bundle: AccountBundle,
+  evidence: EvidenceLookup,
+  limit: number,
+): AccountExplanation {
   const incompleteLists = coverageKeys.filter(
     (kind) => bundle.coverage[kind] !== "complete",
   );
@@ -460,7 +512,7 @@ export function explainAccount(
   };
   return {
     rp: plan.rp,
-    account,
+    account: bundle.account.account,
     asOf: plan.current.asOf,
     current: view(plan.current),
     retireNow: view(plan.retireNow),

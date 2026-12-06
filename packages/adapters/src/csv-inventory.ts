@@ -1,33 +1,23 @@
 import { isAbsolute, relative } from "node:path";
-import {
-  checkedInventoryCounts,
-  checkInventory,
-  appendInventoryRecord,
-  rejectInventoryIssue,
-} from "./contracts/inventory.ts";
 import { csvRowPath, decodeCsvRow } from "./contracts/inventory-csv.ts";
-import { inventoryLineMemoryLimits } from "./contracts/budgets.ts";
 import { validated } from "./contracts/checked.ts";
 import { ContractError, InventoryLimitError } from "./contracts/error.ts";
 import {
-  emptyInventory,
   inventoryLineRecord,
-  inventoryPointer,
+  type InventoryTable,
   inventoryTables,
-  isInventoryTable,
 } from "./contracts/inventory-rows.ts";
 import { decodeDocument } from "./contracts/read.ts";
 import { readCsvRecords } from "./csv-records.ts";
+import {
+  type InventoryInputSink,
+  inventoryErrorAt,
+} from "./inventory-ingest.ts";
 import { LocalFileFault, withLocalInputDirectory } from "./local-files.ts";
 
 type CsvLimits = Readonly<
   Record<
-    | "maxInputBytes"
-    | "maxStreamBytes"
-    | "maxRecordBytes"
-    | "maxDepth"
-    | "maxAccounts"
-    | "maxRows",
+    "maxInputBytes" | "maxStreamBytes" | "maxRecordBytes" | "maxDepth",
     number
   >
 >;
@@ -37,26 +27,21 @@ function within(directory: string, path: string): boolean {
   return !isAbsolute(name) && name !== ".." && !name.startsWith("../");
 }
 
-function atInput(error: unknown, prefix: string, stripRow = false): never {
+function manifestError(error: unknown): never {
   if (error instanceof LocalFileFault)
     throw new LocalFileFault(
       error.exitCode,
       error.code,
-      `${prefix}${error.path}`,
+      `/manifest${error.path}`,
     );
-  if (error instanceof ContractError) {
-    const path = `${prefix}${stripRow ? error.path.replace(/^\/row(?=\/|$)/u, "") : error.path}`;
-    if (error instanceof InventoryLimitError)
-      throw new InventoryLimitError(error.code, path);
-    throw new ContractError(error.code, path);
-  }
-  throw error;
+  throw inventoryErrorAt(error, "/manifest");
 }
 
-export function readCsvInventoryDirectory(
+export function scanCsvInventoryDirectory<T>(
   directory: string,
   limits: CsvLimits,
   signal: AbortSignal,
+  consume: (load: (sink: InventoryInputSink) => Promise<void>) => Promise<T>,
   output?: string,
 ) {
   return withLocalInputDirectory(directory, signal, async (openEntry) => {
@@ -68,8 +53,6 @@ export function readCsvInventoryDirectory(
       bytes += size;
       if (bytes > BigInt(limits.maxStreamBytes))
         throw new InventoryLimitError("INPUT_TOO_LARGE", path);
-      if (bytes > BigInt(inventoryLineMemoryLimits.maxPayloadBytes))
-        throw new InventoryLimitError("INVENTORY_MEMORY_LIMIT", path);
     }
     reserve(index.size, "/manifest");
     let manifest: ReturnType<typeof decodeDocument>;
@@ -80,11 +63,14 @@ export function readCsvInventoryDirectory(
         maxDepth: limits.maxDepth,
       });
     } catch (error) {
-      atInput(error, "/manifest");
+      manifestError(error);
     }
     if (manifest.kind !== "inventory-manifest")
       throw new ContractError("INVALID_DOCUMENT", "/manifest/kind");
-    const tables = [];
+    const tables: {
+      table: InventoryTable;
+      file: Awaited<ReturnType<typeof openEntry>>;
+    }[] = [];
     for (const table of inventoryTables) {
       const name = manifest.files[table];
       if (name === undefined) continue;
@@ -92,49 +78,45 @@ export function readCsvInventoryDirectory(
       reserve(file.size, `/files/${table}`);
       tables.push({ table, file });
     }
-    const inventory = emptyInventory({
-      kind: "inventory",
-      schemaVersion: manifest.schemaVersion,
-      snapshot: manifest.snapshot,
-    });
-    const { maxRows, maxAccounts } = checkedInventoryCounts(limits);
-    const children = new Map<string, number>();
-    let rows = 0;
-    for (const { table, file } of tables) {
-      await readCsvRecords(
-        file.chunks(),
-        table,
-        limits.maxRecordBytes,
-        signal,
-        (cells, record) => {
-          const path = csvRowPath(table, record);
-          if (rows >= maxRows) throw new InventoryLimitError("MAX_ROWS", path);
-          if (rows >= inventoryLineMemoryLimits.maxRows)
-            throw new InventoryLimitError("INVENTORY_MEMORY_LIMIT", path);
-          const row = decodeCsvRow(table, cells, record, limits.maxDepth);
-          try {
-            const item = validated(inventoryLineRecord, { table, row });
-            appendInventoryRecord(inventory, item, children, maxAccounts);
-          } catch (error) {
-            atInput(error, path, true);
-          }
-          rows++;
+    return consume(async (sink) => {
+      sink.header(
+        {
+          kind: "inventory",
+          schemaVersion: manifest.schemaVersion,
+          snapshot: manifest.snapshot,
         },
+        "/manifest",
       );
-    }
-    checkInventory(
-      inventory,
-      (code, ...path) => {
-        const [table, index, ...field] = path;
-        rejectInventoryIssue(
-          code,
-          isInventoryTable(table) && typeof index === "number"
-            ? `${csvRowPath(table, index + 2)}${inventoryPointer(field)}`
-            : `/manifest${inventoryPointer(path)}`,
-        );
-      },
-      children,
-    );
-    return inventory;
+      for (const { table, file } of tables) {
+        try {
+          await readCsvRecords(
+            file.chunks(),
+            table,
+            limits.maxRecordBytes,
+            signal,
+            (cells, record) => {
+              const path = csvRowPath(table, record);
+              sink.reserveRow(path);
+              let item;
+              try {
+                // The cell decoder already reports its specific column path.
+                const row = decodeCsvRow(table, cells, record, limits.maxDepth);
+                try {
+                  item = validated(inventoryLineRecord, { table, row });
+                } catch (error) {
+                  throw inventoryErrorAt(error, path, true);
+                }
+              } catch (error) {
+                sink.reject(inventoryErrorAt(error, ""));
+                return;
+              }
+              sink.row(item, path);
+            },
+          );
+        } catch (error) {
+          sink.reject(inventoryErrorAt(error, ""), true);
+        }
+      }
+    });
   });
 }

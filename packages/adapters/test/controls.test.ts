@@ -24,6 +24,9 @@ const ceilings = {
   maxRows: 10000000,
   maxAccounts: 2000000,
   maxOutputBytes: 33554432,
+  maxScratchBytes: 8589934592,
+  maxImportMs: 3600000,
+  maxImportErrors: 100,
 };
 
 const ajv = new Ajv2020({ strict: true, ownProperties: true });
