@@ -165,6 +165,7 @@ export function runAudit(input: AuditInput): AuditResult {
     POL: emptyCoverage(),
     SESSION: emptyCoverage(),
     CAP: emptyCoverage(),
+    SIZE: emptyCoverage(),
   } satisfies Record<AuditRuleId, AuditCoverage>;
   let population: AuditInventoryFacts | undefined;
   let evidenceGap = false;

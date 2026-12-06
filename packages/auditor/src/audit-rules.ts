@@ -19,6 +19,7 @@ import {
 import { capabilityAuditRules } from "./audit-capability.ts";
 import { inventoryAuditRules } from "./audit-inventory.ts";
 import { policyAuditRules } from "./audit-policy.ts";
+import { sizeAuditRule } from "./audit-size.ts";
 import type {
   AuditEvidence,
   AuditFactKind,
@@ -434,4 +435,5 @@ export const auditCatalog: Readonly<Record<AuditRuleId, CompiledRule>> = {
   ...policyAuditRules,
   ...inventoryAuditRules,
   ...capabilityAuditRules,
+  SIZE: sizeAuditRule,
 };

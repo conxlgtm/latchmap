@@ -135,7 +135,9 @@ export function decodeDocument(
             path.length === 3 &&
             (auditField === "alg" ||
               auditField === "limit" ||
-              auditField === "length")
+              auditField === "length" ||
+              auditField === "before" ||
+              auditField === "after")
           ) {
             note("environment", `/facts/${auditIndex}/${auditField}`);
           } else if (

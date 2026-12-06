@@ -1,4 +1,9 @@
-import type { AuditRuleId } from "@latchmap/core/audit-input";
+import type {
+  AuditRoundTrip,
+  AuditRuleId,
+  AuditSizeLimit,
+  AuditSizeObservation,
+} from "@latchmap/core/audit-input";
 import type {
   CapabilityResult,
   Lane,
@@ -181,7 +186,10 @@ export type AuditFactKind =
   | "account-path-evidence"
   | "replacement-proof"
   | "credential-lineage"
-  | "session-inventory";
+  | "session-inventory"
+  | "schema-limit"
+  | "size-observation"
+  | "round-trip-observation";
 
 export type AuditMissingReason =
   | "policy-absent"
@@ -214,9 +222,32 @@ export type AuditMissingReason =
   | "credential-lineage-unverified"
   | "session-inventory-incomplete"
   | "session-authority-unverified"
-  | "incident-algorithm-membership-unknown";
+  | "incident-algorithm-membership-unknown"
+  | "size-limit-absent"
+  | "size-limit-unknown"
+  | "size-limit-conflict"
+  | "size-observation-absent"
+  | "size-observation-unknown"
+  | "size-encoding-or-unit-unknown"
+  | "size-scope-version-unknown"
+  | "size-boundary-unknown"
+  | "size-lower-bound-only"
+  | "size-envelope-unmeasured"
+  | "size-round-trip-unknown";
 
 export type AuditEvidence =
+  | AuditSizeLimit
+  | AuditSizeObservation
+  | AuditRoundTrip
+  | {
+      readonly kind: "published-size";
+      readonly id: "RFC9964";
+      readonly alg: number;
+      readonly representation: "raw-public-key" | "signature";
+      readonly encoding: "binary" | "base64url";
+      readonly unit: "bytes" | "characters";
+      readonly length: number;
+    }
   | {
       readonly kind: "capability-target";
       readonly id: string;

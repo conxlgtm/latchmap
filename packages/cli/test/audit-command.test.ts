@@ -71,6 +71,12 @@ test("audit is deterministic and retains a configuration conflict and missing re
         condition: "configuration_registration_separate-proof",
         status: "potential-finding",
       }),
+      expect.objectContaining({
+        rule: "SIZE",
+        condition:
+          "capacity-persistence_signature_characters_base64url_signature-text",
+        status: "confirmed-finding",
+      }),
     ]),
   );
   const reordered = join(temp.path, "reordered.json");

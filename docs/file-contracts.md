@@ -184,7 +184,7 @@ Use the same population, RP, snapshot, horizon, goal and draw version. Within ea
 
 ## Environment audit
 
-Use [an environment manifest](../schemas/v1/environment.schema.json) to name one RP, observation time, components and facts. Give each component an alias, version, declared coverage and operations. The manifest can record configuration, schema limits and measured sizes or lower bounds. Keep each size in its recorded representation, encoding and unit. An unknown value is not zero. These rules do not yet compare size limits or test what a deployed system accepts.
+Use [an environment manifest](../schemas/v1/environment.schema.json) to name one RP, observation time, components and facts. Give each component an alias, version, declared coverage and operations. The audit compares recorded limits and measurements. It does not test what a deployed system accepts.
 
 Run the [synthetic environment](../examples/audit-environment.json) with an optional [rule configuration](../examples/audit-rules.json). Set `EXAMPLES` to `examples` in a checkout, or `node_modules/@latchmap/cli/dist/examples` in a local install. `latchmap` must be on `PATH`.
 
@@ -210,12 +210,29 @@ The optional `compatibility` list binds a target to a component and operation. I
 | `ACCESS` | Direct sign-in dependence in the included inventory, at the same snapshot. | Future behavior or impact on omitted accounts. |
 | `REC` | Qualifying independent paths under the current policy and, separately, under modeled refusal where applicable. | Successful recovery or authorization to weaken assurance. |
 | `POL` / `SESSION` | Policy timeline and continuity, ordinary retirement controls, and suspect or unresolved session authority. | Actions actually taken by a live system. |
+| `SIZE` | Capacity and byte preservation for the named representations and component versions. | Fit at a different boundary, or support for an algorithm. |
 
 Coverage counts evaluated checks over applicable and unresolved checks. Exclusions and inapplicable checks stay visible outside that denominator. Findings can retain missing evidence. Where present, `.impact` reports an affected count, its denominator, unit, and unresolved count. Do not substitute recorded sessions or credential rows for accounts. Each outcome includes the rule revision, condition, scope, evidence and retest. An evaluator error fails the run instead of producing a partial audit.
 
 Configure exclusions only for the optional `DATA-CONFIG` comparison. Scope a waiver to the environment, RP, component (null for an RP-wide finding), rule revision and condition. Supply a reason, owner and issue reference. Pass an explicit UTC `--reference-time` for a run with waivers. At the expiration instant, the waiver is expired. Waivers do not change findings or supply evidence.
 
 The manifest names source aliases and languages, not file paths. To select a source, pass `--source ALIAS=PATH` with a separate operator-approved owner-only file. This records the file's hash and size, not its contents. The report marks source files uninspected. The CLI does not execute code or SQL, load plugins, follow imports or contact a provider.
+
+### Size limits
+
+Use separate field aliases for independent boundaries. For each, record the representation, encoding, unit, component version and time. For example, a raw public key, a CBOR COSE key, an encoded JSON field and the complete request body are different boundaries. Include relevant headers, queues, storage fields and serialization steps. A `characters` limit is not a `bytes` limit. A credential ID is a separate field; [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#credential-id) defines a ceiling of 1,023 bytes, not a typical or required size.
+
+`schema-limit` uses a maximum unless `constraint` is `fixed-width`. With a known inclusive maximum, an exact measurement can fit at equality. A lower bound at or below the limit does not prove fit. Conflicting limits, unknown units and limits for a different version do not clear a check. Use complete measured registration, assertion, request and queue payloads for their own boundaries. In these facts, `base64url` is unpadded.
+
+An observed `round-trip-observation` records lengths before and after, byte identity, and a leading-zero result. Changed length alone does not establish truncation or its cause. Use `specimen: "inert-padding"` for synthetic encoding and storage probes. The bundled example compares a 3,227-character inert value to a 2,048-character field. It does not test a signature.
+
+[RFC 9964, §5 and §8.1.1](https://www.rfc-editor.org/rfc/rfc9964.html#section-5) supplies exact raw lengths for the scoped ML-DSA targets. The audit derives base64url lengths for those fields only. It does not add or assume overhead for COSE or a WebAuthn envelope.
+
+| COSE ID | Raw key bytes | Raw signature bytes | Unpadded key characters | Unpadded signature characters |
+| ---: | ---: | ---: | ---: | ---: |
+| -48 | 1,312 | 2,420 | 1,750 | 3,227 |
+| -49 | 1,952 | 3,309 | 2,603 | 4,412 |
+| -50 | 2,592 | 4,627 | 3,456 | 6,170 |
 
 ## Command-line files
 

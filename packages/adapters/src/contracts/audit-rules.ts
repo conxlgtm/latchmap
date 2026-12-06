@@ -24,7 +24,7 @@ const reason = z
   .max(256)
   .regex(/^[ -~]+$/)
   .regex(/\S/);
-const condition = z.string().min(1).max(128).regex(aliasPattern);
+const condition = z.string().min(1).max(192).regex(aliasPattern);
 const exclusion = z.strictObject({ ...scope, reason });
 const waiver = z.strictObject({
   rule: z.enum(auditRuleIds),

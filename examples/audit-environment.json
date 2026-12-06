@@ -88,6 +88,48 @@
         "version": "example-1",
         "artifactDigest": null
       }
+    },
+    {
+      "kind": "schema-limit",
+      "id": "signature-text-limit",
+      "component": "state-store",
+      "operation": "persistence",
+      "representation": "signature",
+      "field": "signature-text",
+      "encoding": "base64url",
+      "unit": "characters",
+      "limit": 2048,
+      "boundary": "inclusive",
+      "coverage": "complete",
+      "provenance": {
+        "source": "synthetic-schema",
+        "at": "2027-01-31T23:59:59.000Z",
+        "kind": "declared",
+        "version": "example-1",
+        "artifactDigest": null
+      }
+    },
+    {
+      "kind": "size-observation",
+      "id": "encoded-inert-signature",
+      "component": "state-store",
+      "operation": "persistence",
+      "representation": "signature",
+      "field": "signature-text",
+      "encoding": "base64url",
+      "unit": "characters",
+      "length": 3227,
+      "alg": null,
+      "bound": "measured",
+      "specimen": "inert-padding",
+      "coverage": "complete",
+      "provenance": {
+        "source": "synthetic-encoding",
+        "at": "2027-01-31T23:59:59.000Z",
+        "kind": "observed",
+        "version": "example-1",
+        "artifactDigest": null
+      }
     }
   ],
   "compatibility": [

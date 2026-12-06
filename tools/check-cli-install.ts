@@ -367,7 +367,7 @@ assert.partialDeepStrictEqual(audit, {
     evidence: "partial",
     decision: "unevaluated",
   },
-  coverage: { byRule: { VER: { evaluated: 0 } } },
+  coverage: { byRule: { VER: { evaluated: 0 }, SIZE: { evaluated: 1 } } },
 });
 for (const [example, strategy, at] of [
   ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
@@ -802,6 +802,6 @@ console.log(
     provider:
       "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
     audit:
-      "readiness audit without inventory or verifier evidence stays partial, no network grant",
+      "inert 3227-character value exceeds a 2048-character field; missing verifier evidence remains partial; no network grant",
   }),
 );

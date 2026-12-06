@@ -98,6 +98,7 @@ const fact = z.union([
     kind: z.literal("schema-limit"),
     limit: count.nullable(),
     boundary: z.enum(["inclusive", "unknown"]),
+    constraint: z.enum(["maximum", "fixed-width"]).default("maximum"),
   }),
   z.strictObject({
     ...factScope,
@@ -106,7 +107,37 @@ const fact = z.union([
     alg: algId.nullable(),
     length: count.nullable(),
     bound: z.enum(["measured", "lower-bound"]),
+    specimen: z.literal("inert-padding").optional(),
   }),
+  z
+    .strictObject({
+      ...factScope,
+      ...representation,
+      kind: z.literal("round-trip-observation"),
+      before: count.nullable(),
+      after: count.nullable(),
+      integrity: z.enum(["identical", "changed", "unknown"]),
+      leadingZero: z.enum([
+        "preserved",
+        "lost",
+        "not-tested",
+        "not-applicable",
+      ]),
+      specimen: z.literal("inert-padding").optional(),
+    })
+    .superRefine(({ before, after, integrity, leadingZero }, ctx) => {
+      if (
+        integrity === "identical" &&
+        ((before !== null && after !== null && before !== after) ||
+          leadingZero === "lost")
+      )
+        ctx.addIssue({ code: "custom", path: ["integrity"] });
+      if (
+        before === 0 &&
+        (leadingZero === "preserved" || leadingZero === "lost")
+      )
+        ctx.addIssue({ code: "custom", path: ["leadingZero"] });
+    }),
 ]);
 
 const byId = (a: { id: string }, b: { id: string }) =>

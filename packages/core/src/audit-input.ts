@@ -16,6 +16,7 @@ export const auditRuleIds = [
   "POL",
   "SESSION",
   "CAP",
+  "SIZE",
 ] as const;
 export type AuditRuleId = (typeof auditRuleIds)[number];
 
@@ -128,21 +129,37 @@ interface Representation {
   readonly field: string;
 }
 
+type SizeScope = FactScope & Representation;
+
+export type AuditSizeLimit = SizeScope & {
+  readonly kind: "schema-limit";
+  readonly limit: number | null;
+  readonly boundary: "inclusive" | "unknown";
+  readonly constraint?: "maximum" | "fixed-width" | undefined;
+};
+
+export type AuditSizeObservation = SizeScope & {
+  readonly kind: "size-observation";
+  readonly alg: number | null;
+  readonly length: number | null;
+  readonly bound: "measured" | "lower-bound";
+  readonly specimen?: "inert-padding" | undefined;
+};
+
+export type AuditRoundTrip = SizeScope & {
+  readonly kind: "round-trip-observation";
+  readonly before: number | null;
+  readonly after: number | null;
+  readonly integrity: "identical" | "changed" | "unknown";
+  readonly leadingZero: "preserved" | "lost" | "not-tested" | "not-applicable";
+  readonly specimen?: "inert-padding" | undefined;
+};
+
 export type AuditFact =
   | AuditConfigurationFact
-  | (FactScope &
-      Representation & {
-        readonly kind: "schema-limit";
-        readonly limit: number | null;
-        readonly boundary: "inclusive" | "unknown";
-      })
-  | (FactScope &
-      Representation & {
-        readonly kind: "size-observation";
-        readonly alg: number | null;
-        readonly length: number | null;
-        readonly bound: "measured" | "lower-bound";
-      });
+  | AuditSizeLimit
+  | AuditSizeObservation
+  | AuditRoundTrip;
 
 export interface AuditCompatibilityTarget {
   readonly id: string;

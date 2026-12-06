@@ -309,3 +309,40 @@ test("does not expose unknown field names or values in audit diagnostics", () =>
     expect.objectContaining({ code: "INVALID_DOCUMENT", path: "/facts/0" }),
   );
 });
+
+test("rejects impossible byte identity and rounded round-trip sizes", () => {
+  const roundTrip = {
+    ...representation,
+    kind: "round-trip-observation",
+    encoding: "binary",
+    before: 7,
+    after: 7,
+    integrity: "identical",
+    leadingZero: "preserved",
+    specimen: "inert-padding",
+  };
+  expect(
+    decodeDocument(encode({ ...environment, facts: [roundTrip] })),
+  ).toMatchObject({
+    facts: [{ before: 7, after: 7, leadingZero: "preserved" }],
+  });
+  for (const invalid of [
+    { ...roundTrip, after: 6 },
+    { ...roundTrip, leadingZero: "lost" },
+    { ...roundTrip, before: 0, after: 0 },
+  ]) {
+    expect(() =>
+      decodeDocument(encode({ ...environment, facts: [invalid] })),
+    ).toThrow(expect.objectContaining({ code: "INVALID_DOCUMENT" }));
+  }
+  const rounded = JSON.stringify({
+    ...environment,
+    facts: [roundTrip],
+  }).replace('"before":7', '"before":7.00000000000000001');
+  expect(() => decodeDocument(Buffer.from(rounded))).toThrow(
+    expect.objectContaining({
+      code: "INVALID_NUMBER",
+      path: "/facts/0/before",
+    }),
+  );
+});
