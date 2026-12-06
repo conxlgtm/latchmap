@@ -23,7 +23,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 15A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `d40e966cd6476a78290aebecb184542a4663e498` | [Clean consumer trials](#phase-15a-coding-agent-use) |
 | 16 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f426a2a1351c86aff20973d0e5563d70a6da0ffd` | [Faults and recovery workload](#phase-16-operational-faults-and-recovery) |
 | 17 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `42632d29974f1db3f5a80d8bfb351b30f396106d` | [Time series](#phase-17-time-series-and-goal-attainment) |
-| 18 | | | | |
+| 18 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `24406f88b7df3dca53f9cb99d9763394a8704e13` | [Joint cohorts and bounds](#phase-18-cohort-totals-and-allocations) |
 | 19 | | | | |
 | 20 | | | | |
 | 21 | | | | |
@@ -345,3 +345,22 @@ The first caller check caught the same overcount in the source-only Supabase ora
 Correction revision `42632d29974f1db3f5a80d8bfb351b30f396106d` passed `pnpm check` (743 tests in 50 files) and `pnpm test:compat:offline`. Package SHA-256: `a6bfadaaaae91a3e209de3a728a4226fabf97f3d03b8c94cdfd9f6dd5b92abfd`. Both installed strategies reproduced the golden rows with sockets denied. Independent GPT-6.2 Sol Max re-review closed the remaining finding.
 
 Only the affected export question ran again in a clean consumer directory. A fresh unaided Sol Max session used the prepared executable from that package, with no recipe or manual help. It ran `assess --inventory INPUT --policy POLICY --format json`, gave the corrected counts and a hold recommendation, and left input hashes unchanged. It used 12 shell calls, with two unsuccessful exploratory calls. It printed raw synthetic rows despite the public privacy guidance. Interpretation passed; privacy failed. No real data or secrets were used. For sensitive inputs, use an operator-run assessment and share an approved aggregate instead of granting shell access to the inventory.
+
+## Phase 18 cohort totals and allocations
+
+The [cohort contract](file-contracts.md#cohort-input-and-overlap) separates reported counts, bounds, assumptions, and model results. A two-account authored inventory and its lazy cohort used decimal aliases `0` and `1`. Both complete reports matched across two replicates. Both accounts started with other direct access, needed separate proof after enrollment, and had verified target access at the cutoff.
+
+The [marginal example](../examples/cohort-marginals.json) reports two counts of 60 over 100 accounts. Its pair-only overlap bounds are 20–60. Neither bound measures membership. The explicit synthetic variants fix one split at each bound. Only the assumed overlap can migrate in this control.
+
+| Assumed overlap | Both | Left only | Right only | Neither | Target at cutoff | No path at cutoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20 | 20 | 40 | 40 | 0 | 20 | 80 |
+| 60 | 60 | 0 | 0 | 40 | 60 | 40 |
+
+The private cases and their allocation receipts have SHA-256 `64279aef8529e34de741259dd427bee4e8c6c22a31fa75f994678c68775041ed`. Network-denied runs matched across two time zones. The installed `validate` command returned the bounds with no access decision. The installed strategy command still accepts only its built-in examples.
+
+Independent review held `a52829f086c5160fe00af032dcc57e9b6d41ecb5`: pair and clique checks missed an impossible odd disjoint ring, an assumption receipt could mislabel its source, and expanded replay did not verify per-account session coverage. The correction added capacity checks, bound the report and its digest, and moved session coverage and operational group into the expanded account rows. The first local gates also caught stricter type and lint requirements and a fixture whose renamed profile lacked a rollout.
+
+Re-review of `8f33864169e717cf66f660487937f7420530778c` held one remaining defect: a pair split could fit the two counts but contradict other reported disjoint sets. The final reader checks the split against those sets. A network-denied oracle enumerated the membership of four labels in two accounts across 32 claim graphs. The reader accepted 1,340 feasible splits, rejected 2,329 impossible splits, and rejected 1,369 impossible reports. It does not claim to solve arbitrary large constraint graphs; unsupported claims fail without a forecast.
+
+Exact revision `24406f88b7df3dca53f9cb99d9763394a8704e13` passed `pnpm check` (780 tests in 52 files) and `pnpm test:compat:offline`. Offline package SHA-256: `e6f0a17cbca61139e46af4d86bf4586b7faf029b829bc7545530cc62aedd0252`. The two assumptions receipts still matched. Independent GPT-6.2 Sol Max re-review approved the corrected revision.
