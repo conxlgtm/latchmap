@@ -16,6 +16,8 @@ Neither test tried credential discovery without an allowlist. The assertion mode
 
 A claimed positive must use compatible key parameters on both paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. For ML-DSA-44, the registry uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) and parameter set `ML-DSA-44`. Unknown algorithm IDs remain available for scoped evidence.
 
+A fresh, definitive rejection counts as unsupported for the exact parameters tested. A key-format rule alone does not turn an untested request into an observed failure.
+
 Validate the source copy with `pnpm --silent latchmap validate --input data/registry/initial.json`. The private CLI package also ships `dist/registry.json`. Validation checks the file without testing a device.
 
 ## Decision cases

@@ -206,3 +206,55 @@ test("an impossible combination cannot establish support for either tested path"
     }).state,
   ).toBe("supported");
 });
+
+test("a measured rejection of a short RSA key remains distinct from no experiment", () => {
+  const verifier = observations.find((e) => e.id === "nid-verify-assertion");
+  assert(verifier);
+  const rejected = {
+    ...verifier,
+    id: "short-rsa",
+    key: { type: "RSA", modulusBits: 1024, exponent: 65537 },
+    outcome: "negative",
+    reason: "definitive-unsupported",
+    steps: [],
+  } as const;
+  const doc = decodeDocument(
+    new TextEncoder().encode(
+      JSON.stringify({
+        kind: "capabilities",
+        schemaVersion: "1.0",
+        revision: "fixture",
+        entries: [rejected],
+      }),
+    ),
+  );
+  assert(doc.kind === "capabilities");
+  const query = {
+    ...base,
+    alg: rejected.alg,
+    key: rejected.key,
+    lane: rejected.lane,
+    scope: rejected.scope,
+    operation: rejected.operation,
+  };
+  expect(resolveCapability(doc.entries, query)).toMatchObject({
+    state: "unsupported",
+    basis: "observed",
+  });
+  expect(resolveCapability([], query).state).toBe("unknown");
+  expect(resolveCapability(doc.entries, { ...query, maxAgeMs: 0 }).state).toBe(
+    "unknown",
+  );
+  const impossible = {
+    ...rejected,
+    id: "bad-correction",
+    at: query.asOf,
+    outcome: "positive",
+    reason: "completed",
+    steps: ["fresh-assertion", "verified-signature"],
+    supersedes: { id: rejected.id, rationale: "Synthetic contradiction." },
+  } as const;
+  expect(resolveCapability([rejected, impossible], query).state).toBe(
+    "unsupported",
+  );
+});

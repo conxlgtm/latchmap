@@ -291,15 +291,18 @@ function completePath(
   );
 }
 
-type ClaimGap =
-  "LANE_CANNOT_TEST" | "INCOMPLETE_SCOPE" | "INCOMPATIBLE_KEY_PARAMETERS";
+type ClaimGap = "LANE_CANNOT_TEST" | "INCOMPLETE_SCOPE";
+
+function contradictsPositiveKey(entry: CapabilityEntry): boolean {
+  return (
+    entry.outcome === "positive" &&
+    (incompatibleCapabilityKey(entry.alg, entry.key) ||
+      (entry.peer !== null &&
+        incompatibleCapabilityKey(entry.peer.alg, entry.peer.key)))
+  );
+}
 
 function claimGap(claim: Claim): ClaimGap | null {
-  if (
-    incompatibleCapabilityKey(claim.alg, claim.key) ||
-    (claim.peer && incompatibleCapabilityKey(claim.peer.alg, claim.peer.key))
-  )
-    return "INCOMPATIBLE_KEY_PARAMETERS";
   if (!laneCanTest(claim.operation, claim.lane)) return "LANE_CANNOT_TEST";
   if (!completePath(claim, claim.operation)) return "INCOMPLETE_SCOPE";
   if (!isPairOperation(claim.operation))
@@ -415,6 +418,7 @@ function qualify(
     (entry.outcome !== "negative" || entry.reason !== "definitive-unsupported")
   )
     return "INCONCLUSIVE";
+  if (contradictsPositiveKey(entry)) return "INCOMPATIBLE_KEY_PARAMETERS";
   if (entry.class === "vendor-documentation") {
     return entry.outcome === "positive"
       ? "DOCUMENTED_POSITIVE"
@@ -444,7 +448,11 @@ export function resolveCapability(
   const replacements = new Map<string, CapabilityEntry>();
   for (const entry of entries) {
     // After a correction takes effect, its expiry must not revive the old claim.
-    if (entry.supersedes?.rationale.trim() && Date.parse(entry.at) <= now)
+    if (
+      entry.supersedes?.rationale.trim() &&
+      Date.parse(entry.at) <= now &&
+      !contradictsPositiveKey(entry)
+    )
       replacements.set(entry.supersedes.id, entry);
   }
   let positive: Basis = "none";
