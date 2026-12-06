@@ -4,6 +4,7 @@ import {
   populationSize,
   type PopulationDefinition,
 } from "@latchmap/core/population";
+import { accountActivities } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { compareAliases } from "./canonical.ts";
 import type { ContractCode } from "./error.ts";
@@ -68,7 +69,7 @@ const method = z.strictObject({
 const stratum = z.strictObject({
   id: templateAlias,
   count: count.min(1),
-  activity: z.enum(["active", "dormant", "unknown"]),
+  activity: z.enum(accountActivities),
   lastActivity: utc.nullable(),
   device: alias.nullable(),
   environment: alias.nullable(),
@@ -192,7 +193,8 @@ export const population = z
           if (
             lastAssertion > definition.asOf ||
             (createdAt !== null && lastAssertion <= createdAt) ||
-            (row.persistedAt !== null && lastAssertion <= row.persistedAt)
+            (row.persistedAt !== null && lastAssertion <= row.persistedAt) ||
+            (group.lastActivity !== null && lastAssertion > group.lastActivity)
           ) {
             issue(
               "INVALID_CHRONOLOGY",

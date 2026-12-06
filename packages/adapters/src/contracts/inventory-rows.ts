@@ -1,3 +1,4 @@
+import { accountActivities } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { inventoryManifest } from "./documents.ts";
 import {
@@ -41,8 +42,11 @@ const account = z.strictObject({
     }),
   ]),
   cohort: alias.nullish(),
+  activity: z.enum(accountActivities).optional(),
   lastActivity: utc.nullish(),
   criticality: alias.nullish(),
+  deviceProfile: alias.nullish(),
+  environment: alias.nullish(),
 });
 
 const authority = z.discriminatedUnion("kind", [

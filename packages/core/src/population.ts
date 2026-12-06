@@ -1,4 +1,4 @@
-import type { Coverage } from "./vocabulary.ts";
+import type { accountActivities, Coverage } from "./vocabulary.ts";
 
 export const maxPopulationAccounts = 2_000_000;
 export const maxPopulationRows = 10_000_000;
@@ -44,7 +44,7 @@ export interface PopulationMethod {
 export interface PopulationStratum {
   readonly id: string;
   readonly count: number;
-  readonly activity: "active" | "dormant" | "unknown";
+  readonly activity: (typeof accountActivities)[number];
   readonly lastActivity: string | null;
   readonly device: string | null;
   readonly environment: string | null;

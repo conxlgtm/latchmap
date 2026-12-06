@@ -54,12 +54,16 @@ test("the bundled scenario pins the exact synthetic population, cutoff, and capa
   }
 });
 
-test("resolves optional output settings identically in JSON and YAML", () => {
-  const doc = fresh();
-  const omitted = { ...doc, granularity: undefined };
-  expect(decodeDocument(jsonBytes(omitted))).toEqual(doc);
-  expect(decodeYaml(yaml.replace(/^granularity: .*\n/mu, ""))).toEqual(doc);
-});
+test.each(["capabilityChanges", "granularity"] as const)(
+  "requires an explicit %s in both scenario formats",
+  (field) => {
+    rejectJson({ ...fresh(), [field]: undefined }, `/${field}`);
+    const input = yaml.replace(new RegExp(`^${field}: .*\\n`, "mu"), "");
+    expect(() => decodeYaml(input)).toThrowError(
+      expect.objectContaining({ code: "INVALID_DOCUMENT", path: `/${field}` }),
+    );
+  },
+);
 
 test("validates an explicit daily schedule and a shared outage during a wave hold", () => {
   const doc = fresh();
@@ -287,6 +291,72 @@ test("rejects impossible times, including the exclusive endpoint", () => {
     },
     "/defaultProfile/profile/activity/opportunities/0",
     "INVALID_CHRONOLOGY",
+  );
+});
+
+test("permits equal priorities only where higher-priority selectors fully cover the overlap", () => {
+  const doc = fresh();
+  const profile = doc.defaultProfile.profile;
+  const staff = {
+    id: "staff",
+    priority: 1,
+    selector: { cohort: "staff" },
+    profile,
+  };
+  const high = {
+    id: "high",
+    priority: 1,
+    selector: { criticality: "high" },
+    profile,
+  };
+  const intersection = { cohort: "staff", criticality: "high" };
+  const higher = {
+    id: "staff-high",
+    priority: 2,
+    selector: intersection,
+    profile,
+  };
+  const scope = ["demo", "other"];
+  const scenario = { ...doc, scope, strata: [staff, high, higher] };
+  expect(decodeDocument(jsonBytes(scenario))).toMatchObject({
+    strata: [{ id: "staff-high" }, { id: "high" }, { id: "staff" }],
+  });
+  const first = {
+    ...higher,
+    id: "demo-high",
+    selector: { ...intersection, rp: "demo" },
+  };
+  const second = {
+    ...higher,
+    id: "other-high",
+    selector: { ...intersection, rp: "other" },
+  };
+  expect(
+    decodeDocument(
+      jsonBytes({ ...scenario, strata: [staff, high, first, second] }),
+    ),
+  ).toMatchObject({
+    strata: [
+      { id: "demo-high" },
+      { id: "other-high" },
+      { id: "high" },
+      { id: "staff" },
+    ],
+  });
+  rejectJson(
+    { ...scenario, strata: [staff, high, first] },
+    "/strata/1/priority",
+  );
+  rejectJson(
+    {
+      ...scenario,
+      strata: [
+        staff,
+        high,
+        { ...higher, selector: { ...intersection, operationalGroup: "ops" } },
+      ],
+    },
+    "/strata/1/priority",
   );
 });
 

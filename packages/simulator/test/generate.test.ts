@@ -31,9 +31,7 @@ test("expands the synthetic population into the independently listed memberships
   const membership = (filter: (row: (typeof rows)[number]) => boolean) =>
     rows.filter(filter).map(({ account }) => account.account);
   expect({
-    dormant: membership(
-      ({ account }) => account.lastActivity === "2026-11-01T12:00:00.000Z",
-    ),
+    dormant: membership(({ account }) => account.activity === "dormant"),
     knownEmpty: membership(
       ({ account, credentials, methods }) =>
         !credentials.length &&
@@ -213,6 +211,30 @@ test("an explicit empty universe emits no rows without inventing session coverag
   expect([
     ...populationRecords(empty, payloadDigest("population", empty)),
   ]).toEqual([]);
+});
+
+test("a known last-activity instant cannot precede the same account's successful assertion", () => {
+  const overlap = sampleStratum("target-overlap");
+  const source = { ...example, accountTotal: 2, strata: [overlap] };
+  const inconsistent = population.safeParse({
+    ...source,
+    strata: [{ ...overlap, lastActivity: "2026-12-31T23:58:59.999Z" }],
+  });
+  expect(inconsistent.success ? [] : inconsistent.error.issues).toMatchObject([
+    {
+      message: "INVALID_CHRONOLOGY",
+      path: ["strata", 0, "credentials", 1, "lastAssertion"],
+    },
+  ]);
+  const unknown = population.parse({
+    ...source,
+    strata: [{ ...overlap, lastActivity: null }],
+  });
+  const [owner] = generatePopulation(
+    unknown,
+    payloadDigest("population", unknown),
+  );
+  expect(owner).toMatchObject({ account: { lastActivity: null } });
 });
 
 test("rejects malformed profiles and preflights weighted resource limits", () => {

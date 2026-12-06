@@ -43,9 +43,12 @@ const selectorFields = {
   criticality: alias.optional(),
   operationalGroup: alias.optional(),
 };
-const dimensions = Object.keys(
-  selectorFields,
-) as (keyof typeof selectorFields)[];
+const profileDimensions = [
+  "cohort",
+  "criticality",
+  "operationalGroup",
+] as const;
+const dimensions = ["rp", ...profileDimensions] as const;
 const selector = z
   .strictObject(selectorFields)
   .refine((value) => dimensions.some((key) => value[key] !== undefined));
@@ -181,8 +184,7 @@ const scenarioWire = z.strictObject({
         capabilities: capabilityArtifact,
       }),
     )
-    .max(maxGroups)
-    .default(() => []),
+    .max(maxGroups),
   seed: alias,
   drawVersion: version,
   modelVersion: version,
@@ -227,13 +229,51 @@ const scenarioWire = z.strictObject({
     )
     .max(maxGroups),
   capacity: capacity.optional(),
-  granularity: granularity.default((): z.output<typeof granularity> => ({
-    kind: "observations",
-  })),
+  granularity,
   limits,
 });
 
 type Path = (string | number)[];
+type Stratum = z.output<typeof scenarioWire>["strata"][number];
+
+function ambiguousPriority(
+  first: Stratum,
+  second: Stratum,
+  strata: readonly Stratum[],
+  scopes: ReadonlySet<string>,
+): boolean {
+  const a = first.selector;
+  const b = second.selector;
+  if (
+    first.priority !== second.priority ||
+    dimensions.some(
+      (key) =>
+        a[key] !== undefined && b[key] !== undefined && a[key] !== b[key],
+    )
+  )
+    return false;
+
+  const rp = a.rp ?? b.rp;
+  if (rp !== undefined && !scopes.has(rp)) return false;
+  let coveredRps: Set<string> | undefined;
+  for (const { priority, selector } of strata) {
+    if (priority <= first.priority) continue;
+    // An unconstrained profile field can avoid all narrower matches.
+    if (
+      profileDimensions.some(
+        (key) =>
+          selector[key] !== undefined && selector[key] !== (a[key] ?? b[key]),
+      )
+    )
+      continue;
+    if (selector.rp === undefined || selector.rp === rp) return false;
+    if (rp === undefined && scopes.has(selector.rp)) {
+      (coveredRps ??= new Set()).add(selector.rp);
+      if (coveredRps.size === scopes.size) return false;
+    }
+  }
+  return true;
+}
 
 export const scenario = scenarioWire
   .superRefine((doc, ctx) => {
@@ -320,15 +360,7 @@ export const scenario = scenarioWire
         issue([...path, "selector", "rp"], "UNDECLARED_RP");
       for (const [j, other] of doc.strata.entries()) {
         if (j === i) break;
-        if (
-          other.priority === stratum.priority &&
-          dimensions.every(
-            (key) =>
-              other.selector[key] === undefined ||
-              stratum.selector[key] === undefined ||
-              other.selector[key] === stratum.selector[key],
-          )
-        ) {
+        if (ambiguousPriority(stratum, other, doc.strata, scopes)) {
           issue([...path, "priority"]);
           break;
         }

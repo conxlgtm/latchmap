@@ -102,6 +102,20 @@ test("generation publishes deterministic, normalized private line inventory only
       )
       .map(({ account }) => account),
   ).toEqual(oracle.memberships.targetWithAssertion);
+  expect(
+    decoded.accounts.find(({ cohort }) => cohort === "empty"),
+  ).toMatchObject({
+    activity: "active",
+    deviceProfile: "device-b",
+    environment: "synthetic-b",
+  });
+  expect(
+    decoded.accounts.find(({ cohort }) => cohort === "uncertain"),
+  ).toMatchObject({
+    activity: "unknown",
+    deviceProfile: null,
+    environment: null,
+  });
   const roster = decoded.accounts.map((row) => row.account);
   expect(roster).toEqual([...new Set(roster)].sort());
   expect(roster).toHaveLength(small.accountTotal);

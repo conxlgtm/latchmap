@@ -11,6 +11,7 @@ capabilities:
   kind: capabilities
   file: simulation-capabilities.json
   digest: "75c5e80928159138f48cb63a6fa209ee36b86922f7cce4d3c106884b91e072c3"
+capabilityChanges: []
 seed: small-control-1
 drawVersion: "1"
 modelVersion: "1"

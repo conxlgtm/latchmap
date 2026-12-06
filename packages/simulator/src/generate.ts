@@ -9,12 +9,14 @@ import type { Coverage } from "@latchmap/core/vocabulary";
 
 type Owner = { rp: string; account: string };
 type NotApplicable = { state: "not-applicable" };
-type Account = Owner & {
-  assurance: string;
-  coverage: PopulationStratum["coverage"];
-  cohort: string;
-  lastActivity: string | null;
-};
+type Account = Owner &
+  Pick<
+    PopulationStratum,
+    "activity" | "assurance" | "coverage" | "environment" | "lastActivity"
+  > & {
+    cohort: string;
+    deviceProfile: string | null;
+  };
 type Credential = Owner &
   Omit<
     PopulationCredential,
@@ -326,6 +328,9 @@ function* accountRecords(
         assurance: group.assurance,
         coverage: { ...group.coverage },
         cohort: group.id,
+        activity: group.activity,
+        deviceProfile: group.device,
+        environment: group.environment,
         lastActivity: group.lastActivity,
       },
     };

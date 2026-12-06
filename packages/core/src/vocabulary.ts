@@ -37,6 +37,7 @@ export const observationTypes = [
 ] as const;
 export const confidenceLevels = ["low", "medium", "high"] as const;
 export const coverageLevels = ["complete", "partial", "unknown"] as const;
+export const accountActivities = ["active", "dormant", "unknown"] as const;
 export const supportStates = [
   "supported",
   "unsupported",

@@ -149,6 +149,10 @@
               { "type": "null" }
             ]
           },
+          "activity": {
+            "type": "string",
+            "enum": ["active", "dormant", "unknown"]
+          },
           "lastActivity": {
             "anyOf": [
               {
@@ -159,6 +163,28 @@
             ]
           },
           "criticality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "deviceProfile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "environment": {
             "anyOf": [
               {
                 "type": "string",

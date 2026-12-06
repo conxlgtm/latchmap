@@ -224,3 +224,9 @@ At `3063b3ef99d58803223af79dc881db9af3c0d7da`, `pnpm check` passed 526 tests in 
 Astra Max held that revision. The same RP could reuse the bundled campaign baseline after reversing the source and target algorithms. That would give a false success rate. The cutoff assessment can still run with a different compatible policy scope; campaign figures need matching algorithm roles.
 
 Astra Max approved `87967b5853659d9bf2fcfaf173a4f0060eaa7042`. Reversing the roles leaves the cutoff counts valid and marks all three campaign rates unavailable. A matching policy still reports 2/8. The clean checkout passed `pnpm check` (527 tests in 34 files), packed offline installation, and the built command checks for changed cutoff and recovery. The reversed-policy terminal report states why the campaign rate is unavailable.
+
+## Phase 12 scenario files and synthetic generation
+
+At `eacb8d447182452587a1c613d2a596731a66c74b`, the frozen checkout passed `pnpm check` (591 tests in 40 files) and the packed offline install. JSON and YAML gave the same semantic SHA-256. Generation emitted six accounts, seven credentials, four methods and 50 evidence rows. Repeated streams matched and made no network calls.
+
+Independent Sol Max reviews held both surfaces. Scenarios inferred omitted settings and rejected harmless selector overlap below a higher priority. Generation could accept an assertion later than known activity and omit device and activity facts for accounts without paths.

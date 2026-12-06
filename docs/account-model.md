@@ -17,6 +17,8 @@ A claim of persistence requires a `persist-credential` witness; a claim of reach
 
 The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. The reader checks ownership, evidence references, chronology, backup flags, and enrollment lineage. Validation errors name a field and row index, never an account alias. The assessor accepts one owner-only, size-limited JSON inventory for one RP. It does not accept streams or provider dumps. No raw key, token, or user handle belongs in these rows.
 
+Generated account rows retain the activity state, device profile alias, and environment even when there are no paths. A device profile is a synthetic label, not a device identifier. A known synthetic `lastActivity` cannot precede a recorded successful assertion. An unknown time stays `null`.
+
 `storage.lastUsedAt` records a source-side timestamp, not verified proof. `storage.algorithm` distinguishes a mapped ID, an unfamiliar numeric ID, and unreadable metadata. An unreadable key uses `alg: null`. A valid unfamiliar ID stays numeric without claiming support. See the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
 
 ## Cutoff assessment

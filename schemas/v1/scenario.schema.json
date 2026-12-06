@@ -67,7 +67,6 @@
       "additionalProperties": false
     },
     "capabilityChanges": {
-      "default": [],
       "maxItems": 256,
       "type": "array",
       "items": {
@@ -945,7 +944,6 @@
       "additionalProperties": false
     },
     "granularity": {
-      "default": { "kind": "observations" },
       "oneOf": [
         {
           "type": "object",
@@ -1000,6 +998,7 @@
     "population",
     "policy",
     "capabilities",
+    "capabilityChanges",
     "seed",
     "drawVersion",
     "modelVersion",
@@ -1016,6 +1015,7 @@
     "defaultProfile",
     "strata",
     "outages",
+    "granularity",
     "limits"
   ],
   "additionalProperties": false
