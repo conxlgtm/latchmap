@@ -11,7 +11,6 @@ import populationFixture from "../../../examples/population-small.json" with { t
 import scenarioFixture from "../../../examples/scenario-small.json" with { type: "json" };
 import capabilityFixture from "../../../examples/simulation-capabilities.json" with { type: "json" };
 import incidentFixture from "../../../examples/strategies/emergency-policy.json" with { type: "json" };
-import type { SimulationView } from "../src/public-result.ts";
 import { simulate, type SimulationInput } from "../src/simulate.ts";
 
 const boundary = Date.parse("2027-01-03T00:00:00Z");
@@ -439,9 +438,10 @@ function check(
     `${label}; trace ${run.trace.events.map(({ reason }) => reason).join(", ")}`,
   );
   const effects = Object.entries(expected.effects);
-  for (const [index, { time, phase }] of expectedViews.entries()) {
-    const view: SimulationView | undefined = run.views[index];
-    ok(view, label);
+  run.views.forEach((view, index) => {
+    const point = expectedViews[index];
+    ok(point, label);
+    const { time, phase } = point;
     const cutoffView = phase === "after-boundary";
     const reached = (offset: number) =>
       cutoffView ? offset < time : offset <= time;
@@ -474,7 +474,7 @@ function check(
         times.filter(reached).length,
         `${at} ${effect}`,
       );
-  }
+  });
   for (const [effect, times] of effects)
     deepStrictEqual(
       run.counts[effect as Effect],
