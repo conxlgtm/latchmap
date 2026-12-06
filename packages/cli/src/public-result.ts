@@ -6,6 +6,7 @@ import type {
   AccountExplanation,
   AssessmentResult,
   AuditResult,
+  AuditSourcePatternResult,
 } from "@latchmap/auditor/public-result";
 import type { AuditSourceSelection } from "@latchmap/core/audit-input";
 import type {
@@ -231,13 +232,17 @@ export type SimulationFileReport = SimulationDisposition &
       })
   );
 
-export type AuditSourceReceipt = AuditSourceSelection &
+export type AuditSourceReceipt = Pick<
+  AuditSourceSelection,
+  "id" | "component" | "language"
+> &
   (
     | { readonly state: "not-selected" }
     | {
-        readonly state: "selected-not-inspected";
+        readonly state: "inspected";
         readonly bytes: number;
         readonly sha256: string;
+        readonly patterns: readonly AuditSourcePatternResult[];
       }
   );
 

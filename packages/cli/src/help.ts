@@ -28,8 +28,8 @@ Add --inventory PATH, --policy PATH, or --capabilities PATH to supply evidence.
 Use --history-anchor PATH with --policy to compare the selected history anchor.
 Use --rules PATH for rule settings, exclusions, and scoped waivers. With waivers,
 set --reference-time UTC. A waiver does not hide an observation.
-Pass --source ALIAS=PATH for each approved source file. No code or SQL is run.
-Selected files are recorded but not inspected for source patterns.
+Pass --source ALIAS=PATH to inspect only the named patterns in that file.
+The CLI does not execute the file, follow imports, or load plugins.
 
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color.
 Read outcomes and coverage together. An unevaluated rule is not a pass.

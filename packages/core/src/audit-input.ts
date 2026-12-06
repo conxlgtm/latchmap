@@ -5,6 +5,7 @@ export const auditRuleIds = [
   "DATA-ARTIFACTS",
   "DATA-CONFIG",
   "DATA-ROSTER",
+  "DATA-SOURCE",
   "ALG",
   "ALG-INVENTORY",
   "REG",
@@ -78,6 +79,32 @@ export const auditSourceLanguages = [
   "javascript",
   "postgresql",
 ] as const;
+export const auditSourcePatterns = [
+  "webauthn-offers",
+  "verifier-allowlist",
+  "length-guard",
+  "postgres-column",
+] as const;
+export type AuditSourcePattern = (typeof auditSourcePatterns)[number];
+
+export type AuditSourceField = Representation & {
+  readonly operation: AuditOperation;
+} & (
+    | { readonly kind: "identifier"; readonly name: string }
+    | {
+        readonly kind: "column";
+        readonly table: string;
+        readonly column: string;
+        readonly schema?: string | undefined;
+      }
+  );
+
+export interface AuditSourceSpan {
+  readonly startLine: number;
+  readonly startColumn: number;
+  readonly endLine: number;
+  readonly endColumn: number;
+}
 
 export interface AuditComponent {
   readonly id: string;
@@ -91,6 +118,39 @@ export interface AuditSourceSelection {
   readonly id: string;
   readonly component: string;
   readonly language: (typeof auditSourceLanguages)[number];
+  readonly patterns?: readonly AuditSourcePattern[] | undefined;
+  readonly fields?: readonly AuditSourceField[] | undefined;
+}
+
+export function allowsSourcePattern(
+  language: AuditSourceSelection["language"],
+  pattern: AuditSourcePattern,
+  registration: boolean,
+): boolean {
+  if (language === "postgresql") return pattern === "postgres-column";
+  return (
+    pattern === "length-guard" ||
+    (registration &&
+      (pattern === "webauthn-offers" || pattern === "verifier-allowlist"))
+  );
+}
+
+export function sourcePatterns(
+  source: AuditSourceSelection,
+  operations: readonly AuditOperation[],
+): readonly AuditSourcePattern[] {
+  return (
+    source.patterns ??
+    auditSourcePatterns.filter(
+      (pattern) =>
+        allowsSourcePattern(
+          source.language,
+          pattern,
+          operations.includes("registration"),
+        ) &&
+        (pattern !== "length-guard" || (source.fields?.length ?? 0) > 0),
+    )
+  );
 }
 
 interface AuditEvidenceLocation {
@@ -99,6 +159,7 @@ interface AuditEvidenceLocation {
   readonly kind: "declared" | "observed" | "static-source";
   readonly version: string | null;
   readonly artifactDigest: string | null;
+  readonly span?: AuditSourceSpan;
 }
 
 interface FactScope {

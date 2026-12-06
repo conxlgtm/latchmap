@@ -109,7 +109,14 @@ function exactStandard(
 
 function selectLimit(entries: readonly AuditSizeLimit[]) {
   let latest: AuditSizeLimit | undefined;
+  let preferNonSource = false;
   for (const limit of entries) {
+    const fromSource = limit.provenance.kind === "static-source";
+    if (preferNonSource && fromSource) continue;
+    if (!fromSource && !preferNonSource) {
+      preferNonSource = true;
+      latest = undefined;
+    }
     if (
       !latest ||
       limit.provenance.at > latest.provenance.at ||
@@ -123,6 +130,7 @@ function selectLimit(entries: readonly AuditSizeLimit[]) {
   let unknown = false;
   for (const entry of entries) {
     if (
+      (preferNonSource && entry.provenance.kind === "static-source") ||
       entry.provenance.at !== latest.provenance.at ||
       (latest.provenance.kind === "observed" &&
         entry.provenance.kind !== "observed")
@@ -206,6 +214,8 @@ function capacity(
   const evidence = reference.length ? [...ordered, ...reference] : ordered;
   const missing = new Set<AuditMissingReason>();
   if (fact.boundary === "unknown") missing.add("size-boundary-unknown");
+  const staticLimit = fact.provenance.kind === "static-source";
+  if (staticLimit) missing.add("static-limit-not-observed");
   if (hasOtherVersion && observations.length === 0 && reference.length === 0)
     missing.add("size-scope-version-unknown");
   const sizes: {
@@ -237,8 +247,10 @@ function capacity(
         : `A recorded or necessary length of ${undersize} ${fact.unit} is below the stated fixed width of ${limit} ${fact.unit}.`;
     return evaluated(
       target,
-      fact.boundary === "inclusive" ? "confirmed-finding" : "potential-finding",
-      fact.boundary === "inclusive" ? "high" : "medium",
+      fact.boundary === "inclusive" && !staticLimit
+        ? "confirmed-finding"
+        : "potential-finding",
+      fact.boundary === "inclusive" && !staticLimit ? "high" : "medium",
       reason,
       evidence,
       [...missing],

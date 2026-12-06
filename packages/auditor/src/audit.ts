@@ -19,6 +19,7 @@ import type {
   AuditInventoryFacts,
   AuditOutcome,
   AuditResult,
+  AuditSourcePatternResult,
   AuditWaiver,
 } from "./public-result.ts";
 
@@ -32,6 +33,10 @@ export interface AuditInput {
   readonly readiness?: AuditReadinessInventory;
   readonly policy?: CompiledPolicy;
   readonly capabilities?: readonly CapabilityEntry[];
+  readonly sourceReviews?: ReadonlyMap<
+    string,
+    readonly AuditSourcePatternResult[]
+  >;
   readonly gateAt: string;
 }
 
@@ -154,6 +159,7 @@ export function runAudit(input: AuditInput): AuditResult {
     "DATA-ARTIFACTS": emptyCoverage(),
     "DATA-CONFIG": emptyCoverage(),
     "DATA-ROSTER": emptyCoverage(),
+    "DATA-SOURCE": emptyCoverage(),
     ALG: emptyCoverage(),
     "ALG-INVENTORY": emptyCoverage(),
     REG: emptyCoverage(),

@@ -1,0 +1,11 @@
+import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+} from "@simplewebauthn/server";
+
+generateRegistrationOptions({ supportedAlgorithmIDs: [-257, -7] });
+verifyRegistrationResponse({ supportedAlgorithmIDs: [-257] });
+
+if (signature.byteLength > 2400) {
+  throw new Error("Synthetic length guard");
+}

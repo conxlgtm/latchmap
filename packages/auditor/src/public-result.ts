@@ -3,6 +3,8 @@ import type {
   AuditRuleId,
   AuditSizeLimit,
   AuditSizeObservation,
+  AuditSourcePattern,
+  AuditSourceSpan,
 } from "@latchmap/core/audit-input";
 import type {
   CapabilityResult,
@@ -173,6 +175,24 @@ export interface AuditInventoryFacts {
   readonly coverage: Coverage;
 }
 
+export interface AuditSourceGap {
+  readonly reason:
+    | "parse-error"
+    | "unsupported-syntax"
+    | "dynamic-value"
+    | "ambiguous-order"
+    | "unbound-field"
+    | "invalid-utf8";
+  readonly span: AuditSourceSpan | null;
+}
+
+export interface AuditSourcePatternResult {
+  readonly pattern: AuditSourcePattern;
+  readonly status: "matched" | "no-match" | "uncovered";
+  readonly matches: number;
+  readonly gaps: readonly AuditSourceGap[];
+}
+
 export type AuditFactKind =
   | "policy-revision"
   | "capability-evidence"
@@ -189,7 +209,8 @@ export type AuditFactKind =
   | "session-inventory"
   | "schema-limit"
   | "size-observation"
-  | "round-trip-observation";
+  | "round-trip-observation"
+  | "source-inspection";
 
 export type AuditMissingReason =
   | "policy-absent"
@@ -233,12 +254,22 @@ export type AuditMissingReason =
   | "size-boundary-unknown"
   | "size-lower-bound-only"
   | "size-envelope-unmeasured"
-  | "size-round-trip-unknown";
+  | "size-round-trip-unknown"
+  | "audit-source-not-selected"
+  | "source-pattern-uncovered"
+  | "static-limit-not-observed";
 
 export type AuditEvidence =
   | AuditSizeLimit
   | AuditSizeObservation
   | AuditRoundTrip
+  | {
+      readonly kind: "source-pattern";
+      readonly id: string;
+      readonly pattern: AuditSourcePattern;
+      readonly matches: number;
+      readonly uncovered: number;
+    }
   | {
       readonly kind: "published-size";
       readonly id: "RFC9964";
@@ -288,6 +319,7 @@ export type AuditEvidence =
       readonly provenance: "declared" | "observed" | "static-source";
       readonly version: string | null;
       readonly artifactDigest: string | null;
+      readonly span?: AuditSourceSpan;
       readonly coverage: Coverage;
       /** Records in the same value group agree. Null means the value is unknown. */
       readonly valueGroup: number | null;

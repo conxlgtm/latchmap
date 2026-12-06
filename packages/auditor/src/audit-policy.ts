@@ -192,6 +192,7 @@ function select({ component, at, records }: Scope, key: Key): Selection {
       at: time,
       kind: provenance,
       artifactDigest,
+      span,
     } = fact.provenance;
     const factVersion = fact.provenance.version;
     if (
@@ -213,6 +214,7 @@ function select({ component, at, records }: Scope, key: Key): Selection {
       provenance,
       version: factVersion,
       artifactDigest,
+      ...(span === undefined ? {} : { span }),
       coverage: fact.coverage,
       valueGroup,
     });

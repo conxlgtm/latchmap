@@ -1,0 +1,257 @@
+import { expect, test } from "vitest";
+import { inspectPostgres } from "../src/source/postgresql.ts";
+import { SourceScanLimit, type SourceScanInput } from "../src/source/scan.ts";
+
+type Column = Extract<SourceScanInput["fields"][number], { kind: "column" }>;
+const column = {
+  kind: "column",
+  table: "records",
+  column: "payload",
+  field: "fixture-value",
+  operation: "persistence",
+  representation: "signature",
+  encoding: "base64url",
+  unit: "characters",
+} satisfies Column;
+
+function inspect(text: string, fields: SourceScanInput["fields"] = [column]) {
+  return inspectPostgres({
+    text,
+    fields,
+    language: "postgresql",
+    jsx: false,
+    patterns: ["postgres-column"],
+  });
+}
+
+test("finds a character maximum and the type span", () => {
+  const text = [
+    "-- note",
+    "CREATE TABLE App.Records (",
+    "  payload CHARACTER /* width */ VARYING(128) NOT NULL,",
+    "  raw bytea",
+    ");",
+  ].join("\r\n");
+  expect(inspect(text, [{ ...column, schema: "app" }])).toEqual({
+    observations: [
+      {
+        kind: "schema-limit",
+        pattern: "postgres-column",
+        field: "fixture-value",
+        limit: 128,
+        unit: "characters",
+        constraint: "maximum",
+        span: { startLine: 3, startColumn: 11, endLine: 3, endColumn: 45 },
+      },
+    ],
+    gaps: [],
+  });
+});
+
+test("matches quoted names exactly and decodes doubled quotes", () => {
+  const text =
+    'ALTER TABLE "App"."Records" ALTER COLUMN "a""b" SET DATA\nTYPE varchar(64)';
+  expect(
+    inspect(text, [
+      { ...column, table: "Records", schema: "App", column: 'a"b' },
+    ]),
+  ).toEqual({
+    observations: [
+      {
+        kind: "schema-limit",
+        pattern: "postgres-column",
+        field: "fixture-value",
+        limit: 64,
+        unit: "characters",
+        constraint: "maximum",
+        span: { startLine: 2, startColumn: 6, endLine: 2, endColumn: 17 },
+      },
+    ],
+    gaps: [],
+  });
+  const result = inspect(text, [
+    { ...column, table: "records", schema: "app", column: 'a"b' },
+  ]);
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([
+    { pattern: "postgres-column", reason: "unbound-field" },
+  ]);
+});
+
+test("requires an explicit matching character selector", () => {
+  for (const fields of [
+    [],
+    [{ ...column, unit: "bytes" }],
+    [{ ...column, schema: "elsewhere" }],
+    [{ ...column, column: "other" }],
+    [{ ...column, kind: "identifier", name: "payload" }],
+  ] satisfies SourceScanInput["fields"][]) {
+    const result = inspect(
+      "CREATE TABLE records (payload varchar(64));",
+      fields,
+    );
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([{ reason: "unbound-field" }]);
+  }
+});
+
+test("ignores DDL in comments, literals, dollar blocks, and nested statements", () => {
+  const text = String.raw`
+-- CREATE TABLE records (payload varchar(1));
+/* /* comment */ CREATE TABLE records (payload varchar(2)); */
+SELECT 'embedded ''; ALTER TABLE records ALTER payload TYPE varchar(3);';
+SELECT E'escaped \'; ALTER TABLE records ALTER payload TYPE varchar(4);';
+DO $tag$ BEGIN EXECUTE $$CREATE TABLE records (payload varchar(5));$$; END $tag$;
+CREATE RULE r AS ON INSERT TO other DO ALSO (SELECT 'irrelevant;'; SELECT 1);
+CREATE TABLE records (unused text DEFAULT E'literal \';', payload varchar(6));`;
+  const result = inspect(text);
+  expect(result.observations).toMatchObject([{ limit: 6 }]);
+  expect(result.gaps).toEqual([]);
+});
+
+test.each([
+  "varchar",
+  "character varying",
+  "text",
+  "bytea",
+  "char(8)",
+  "varchar(8)[]",
+  '"varchar"(8)',
+])("leaves %s uncovered instead of claiming a maximum", (type) => {
+  const result = inspect(`CREATE TABLE records (payload ${type});`);
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+});
+
+test.each(["width", "2 * 8", "16.0", "1e2", "'16'", "-16", "+16"])(
+  "does not coerce or evaluate width %s",
+  (width) => {
+    const result = inspect(
+      `ALTER TABLE records ALTER payload TYPE varchar(${width});`,
+    );
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([{ reason: "dynamic-value" }]);
+  },
+);
+
+test.each(["0", "10485761", "9007199254740993"])(
+  "rejects invalid PostgreSQL width %s",
+  (width) => {
+    const result = inspect(`CREATE TABLE records (payload varchar(${width}));`);
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+  },
+);
+
+test.each([
+  "ALTER TABLE records ALTER COLUMN payload SET DATA TYPE varchar(64);",
+  "ALTER TABLE records ALTER payload TYPE text;",
+  "ALTER TABLE records DROP COLUMN payload;",
+  "ALTER TABLE records RENAME COLUMN payload TO old_payload;",
+  "DROP TABLE other, records;",
+])("does not choose a current width after %s", (later) => {
+  const result = inspect(
+    `CREATE TABLE records (payload varchar(64)); ${later}`,
+  );
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toContainEqual(
+    expect.objectContaining({ reason: "ambiguous-order" }),
+  );
+});
+
+test("does not use either width when one ALTER statement changes the same column twice", () => {
+  const result = inspect(
+    "ALTER TABLE records ALTER payload TYPE varchar(64), ALTER payload TYPE varchar(32);",
+  );
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([{ reason: "ambiguous-order" }]);
+});
+
+test("tracks binding order without conflating distinct columns or explicit schemas", () => {
+  const text = `
+CREATE TABLE app.records (payload varchar(64));
+ALTER TABLE app.records ALTER metadata TYPE varchar(12);
+ALTER TABLE alt.records ALTER payload TYPE varchar(8);`;
+  const bindings = [
+    { ...column, schema: "app" },
+    { ...column, schema: "app", column: "metadata", field: "fixture-metadata" },
+    { ...column, schema: "alt", field: "fixture-other" },
+  ];
+  const result = inspect(text, bindings);
+  expect(result.observations).toMatchObject([
+    { field: "fixture-value", limit: 64 },
+    { field: "fixture-metadata", limit: 12 },
+    { field: "fixture-other", limit: 8 },
+  ]);
+  expect(result.gaps).toEqual([]);
+  const uncertain = inspect(
+    `${text}\nALTER TABLE records ALTER payload TYPE text;`,
+    bindings,
+  );
+  expect(uncertain.observations).toMatchObject([
+    { field: "fixture-metadata", limit: 12 },
+  ]);
+  expect(uncertain.gaps).toMatchObject([
+    { reason: "ambiguous-order" },
+    { reason: "ambiguous-order" },
+  ]);
+});
+
+test.each([
+  "CREATE TABLE broken (x varchar(32),);",
+  "CREATE TABLE broken (x varchar(32), x text);",
+  "CREATE TABLE broken (x varchar(32) NOT);",
+  "CREATE TABLE broken (x varchar(), y text);",
+  "CREATE TABLE broken (x varchar(32) y text);",
+])("discards the entire malformed statement %s", (broken) => {
+  const result = inspect(
+    `${broken}\nCREATE TABLE records (payload varchar(3));`,
+    [{ ...column, table: "broken", column: "x" }, column],
+  );
+  expect(result.observations).toMatchObject([{ limit: 3 }]);
+  expect(result.gaps).toMatchObject([{ reason: "parse-error" }]);
+});
+
+test.each([
+  "/* unclosed",
+  "SELECT 'unclosed",
+  "SELECT $tag$unclosed",
+  'SELECT "unclosed',
+  "SELECT (1]",
+  "SELECT (1",
+])(
+  "refuses the whole file when boundaries cannot be verified: %s",
+  (broken) => {
+    const result = inspect(
+      `CREATE TABLE records (payload varchar(8)); ${broken}`,
+    );
+    expect(result.observations).toEqual([]);
+    expect(result.gaps).toMatchObject([{ reason: "parse-error" }]);
+  },
+);
+
+test.each([
+  "CREATE TABLE IF NOT EXISTS records (payload varchar(8));",
+  "CREATE TABLE records AS SELECT 'literal' AS payload;",
+  "COPY records FROM STDIN;\nCREATE TABLE records (payload varchar(8));\n\\.",
+  "CREATE PROCEDURE p() LANGUAGE SQL BEGIN ATOMIC SELECT 1; CREATE TABLE records (payload varchar(8)); END;",
+  String.raw`SELECT 'settings-dependent \'; CREATE TABLE records (payload varchar(8));`,
+  String.raw`CREATE TABLE U&"records" (payload varchar(8));`,
+  String.raw`\include generated.sql`,
+])("does not extract evidence from unsupported input %s", (text) => {
+  const result = inspect(text);
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([{ reason: "unsupported-syntax" }]);
+});
+
+test("throws instead of truncating results when a scan exceeds its budget", () => {
+  for (const text of [
+    `${"/*".repeat(129)}${"*/".repeat(129)}`,
+    `SELECT ${"(".repeat(129)}1${")".repeat(129)};`,
+    "SELECT 1;".repeat(50_001),
+    "CREATE TABLE other (a varchar(1));".repeat(1025),
+    " ".repeat(2 * 1024 * 1024 + 1),
+  ]) {
+    expect(() => inspect(text)).toThrow(SourceScanLimit);
+  }
+});

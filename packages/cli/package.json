@@ -19,6 +19,8 @@
   },
   "files": [
     "dist/main.js",
+    "dist/parser-typescript.js",
+    "dist/parser-scan.js",
     "dist/registry.json",
     "dist/THIRD-PARTY-NOTICES.txt",
     "dist/docs/*.md",
@@ -27,6 +29,8 @@
     "dist/skills/latchmap/SKILL.md",
     "dist/examples/audit-environment.json",
     "dist/examples/audit-rules.json",
+    "dist/examples/audit-source.sql",
+    "dist/examples/audit-source.ts.txt",
     "dist/examples/cohort-marginals.json",
     "dist/examples/coverage-gate.json",
     "dist/examples/cutoff.json",

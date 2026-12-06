@@ -228,6 +228,8 @@ test("rule, scope, and evidence order do not depend on input order", () => {
     ["DATA-CONFIG", "a", "configuration_registration_registration-offers"],
     ["DATA-CONFIG", "z", "configuration_registration_registration-offers"],
     ["DATA-ROSTER", null, "omitted-roster-accounts"],
+    ["DATA-SOURCE", "a", "source-a-source-verifier-allowlist"],
+    ["DATA-SOURCE", "a", "source-a-source-webauthn-offers"],
   ]);
   expect(result.outcomes[0]?.evidence.map(({ id }) => id)).toEqual([
     "current",
@@ -243,6 +245,7 @@ test("missing artifacts, configuration scope, and roster stay unresolved", () =>
     "applicable",
     "unknown",
     "applicable",
+    "not-applicable",
   ]);
   expect(
     data.map(({ status, missingReasons }) => [status, missingReasons]),
@@ -250,11 +253,17 @@ test("missing artifacts, configuration scope, and roster stay unresolved", () =>
     ["not-evaluated", ["policy-absent", "capabilities-absent"]],
     ["not-evaluated", ["components-unknown"]],
     ["not-evaluated", ["inventory-absent"]],
+    ["not-applicable", []],
   ]);
   expect(result.coverage.byRule).toMatchObject({
     "DATA-ARTIFACTS": { evaluated: 0, applicableOrUnresolved: 1 },
     "DATA-CONFIG": { evaluated: 0, applicableOrUnresolved: 1 },
     "DATA-ROSTER": { evaluated: 0, applicableOrUnresolved: 1 },
+    "DATA-SOURCE": {
+      evaluated: 0,
+      applicableOrUnresolved: 0,
+      notApplicable: 1,
+    },
   });
   expect(result.population).toBeUndefined();
 });

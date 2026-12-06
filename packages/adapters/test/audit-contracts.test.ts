@@ -346,3 +346,32 @@ test("rejects impossible byte identity and rounded round-trip sizes", () => {
     }),
   );
 });
+
+test("source selectors cannot widen component or language scope", () => {
+  const declared = auditExample.sources.find(({ id }) => id === "example-code");
+  const field = declared?.fields[0];
+  if (!declared || !field)
+    throw new Error("Expected synthetic source selector");
+  const mapped = { ...declared, component: "a", fields: [field] };
+  expect(
+    decodeDocument(encode({ ...environment, sources: [mapped], facts: [] })),
+  ).toMatchObject({
+    sources: [{ id: "example-code", fields: [{ field: field.field }] }],
+  });
+  for (const [source, pointer] of [
+    [{ ...mapped, patterns: ["postgres-column"] }, "/sources/0/patterns/0"],
+    [
+      { ...mapped, fields: [{ ...field, operation: "transport" }] },
+      "/sources/0/fields/0",
+    ],
+    [
+      { ...mapped, fields: [field, { ...field, field: "different" }] },
+      "/sources/0/fields/1",
+    ],
+  ] as const)
+    expect(() =>
+      decodeDocument(encode({ ...environment, sources: [source], facts: [] })),
+    ).toThrow(
+      expect.objectContaining({ code: "INVALID_DOCUMENT", path: pointer }),
+    );
+});

@@ -20,6 +20,7 @@ import { capabilityAuditRules } from "./audit-capability.ts";
 import { inventoryAuditRules } from "./audit-inventory.ts";
 import { policyAuditRules } from "./audit-policy.ts";
 import { sizeAuditRule } from "./audit-size.ts";
+import { sourceAuditRule } from "./audit-source.ts";
 import type {
   AuditEvidence,
   AuditFactKind,
@@ -126,6 +127,7 @@ function compareConfiguration(
       at,
       version,
       artifactDigest,
+      span,
     } = fact.provenance;
     let valueGroup = null;
     if (value !== null) {
@@ -151,6 +153,7 @@ function compareConfiguration(
       provenance,
       version,
       artifactDigest,
+      ...(span === undefined ? {} : { span }),
       coverage: fact.coverage,
       valueGroup,
     });
@@ -432,6 +435,7 @@ export const auditCatalog: Readonly<Record<AuditRuleId, CompiledRule>> = {
       "The result applies only to the reported roster snapshot. It does not measure account readiness.",
     evaluate: roster,
   },
+  "DATA-SOURCE": sourceAuditRule,
   ...policyAuditRules,
   ...inventoryAuditRules,
   ...capabilityAuditRules,

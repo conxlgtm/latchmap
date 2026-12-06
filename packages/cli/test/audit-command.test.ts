@@ -8,6 +8,7 @@ import {
   readFileSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,7 +58,10 @@ test("audit is deterministic and retains a configuration conflict and missing re
       capabilities: null,
       rules: null,
     },
-    sources: [{ id: "example-code", state: "not-selected" }],
+    sources: [
+      { id: "example-code", state: "not-selected" },
+      { id: "example-ddl", state: "not-selected" },
+    ],
   });
   expect(parsed.outcomes).toEqual(
     expect.arrayContaining([
@@ -92,7 +96,7 @@ test("audit is deterministic and retains a configuration conflict and missing re
   expect(await audit("--environment", reordered)).toEqual(original);
 });
 
-test("audit binds inventory, policy, capability and explicitly selected source without inspecting code", async () => {
+test("audit binds inventory, policy and capability evidence while malformed source stays uncovered", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
   const inventory = copyPrivate(temp.path, "provider-inventory.json");
   const source = join(temp.path, "private-synthetic-input.ts");
@@ -115,12 +119,24 @@ test("audit binds inventory, policy, capability and explicitly selected source w
     sources: [
       {
         id: "example-code",
-        state: "selected-not-inspected",
+        state: "inspected",
         bytes: Buffer.byteLength(sentinel),
         sha256: createHash("sha256").update(sentinel).digest("hex"),
       },
+      { id: "example-ddl", state: "not-selected" },
     ],
   });
+  const inspected = result.sources[0];
+  expect(inspected?.state).toBe("inspected");
+  if (inspected?.state === "inspected") {
+    expect(
+      inspected.patterns.map(({ status, matches, gaps }) => [
+        status,
+        matches,
+        gaps[0]?.reason,
+      ]),
+    ).toEqual(Array.from({ length: 3 }, () => ["uncovered", 0, "parse-error"]));
+  }
   expect(
     result.outcomes.find(({ rule }) => rule === "DATA-ROSTER")?.status,
   ).toBe("pass");
@@ -141,6 +157,189 @@ test("audit binds inventory, policy, capability and explicitly selected source w
       `example-code=${source}`,
     ),
   ).toEqual(response);
+});
+
+test("selected literal sources produce scoped spans without executing code or SQL", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const source = join(temp.path, "selected.ts");
+  const sql = copyPrivate(temp.path, "audit-source.sql");
+  const marker = join(temp.path, "side-effect");
+  const text =
+    readFileSync("examples/audit-source.ts.txt", "utf8") +
+    `\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "private synthetic marker");\n`;
+  writeFileSync(source, text, { mode: 0o600 });
+  const response = await audit(
+    "--environment",
+    environmentPath,
+    "--source",
+    `example-code=${source}`,
+    "--source",
+    `example-ddl=${sql}`,
+  );
+  const result = report(response);
+  expect(result.sources).toMatchObject([
+    {
+      id: "example-code",
+      state: "inspected",
+      sha256: createHash("sha256").update(text).digest("hex"),
+      patterns: [
+        { pattern: "webauthn-offers", status: "matched", matches: 1 },
+        { pattern: "verifier-allowlist", status: "matched", matches: 1 },
+        { pattern: "length-guard", status: "matched", matches: 1 },
+      ],
+    },
+    {
+      id: "example-ddl",
+      state: "inspected",
+      patterns: [{ pattern: "postgres-column", status: "matched", matches: 1 }],
+    },
+  ]);
+  expect(
+    result.outcomes.find(
+      ({ rule, condition }) =>
+        rule === "REG" && condition === "offer-allowlist",
+    ),
+  ).toMatchObject({ status: "potential-finding" });
+  const sqlLimit = result.outcomes
+    .find(
+      ({ rule, condition }) =>
+        rule === "SIZE" && condition.endsWith("_signature-text"),
+    )
+    ?.evidence.find(
+      (item) =>
+        item.kind === "schema-limit" &&
+        item.provenance.kind === "static-source",
+    );
+  expect(sqlLimit).toMatchObject({
+    limit: 2048,
+    provenance: { source: "example-ddl", span: { startLine: 2, endLine: 2 } },
+  });
+  expect(result.disposition.evidence).toBe("partial");
+  expect(existsSync(marker)).toBe(false);
+  expect(response.stdout).not.toContain(temp.path);
+  expect(response.stdout).not.toContain("signature_wire");
+  expect(response.stdout).not.toContain("private synthetic marker");
+});
+
+test("competing mapped SQL declarations do not establish migration order across files", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const first = copyPrivate(temp.path, "audit-source.sql");
+  const second = join(temp.path, "selected-migration.sql");
+  writeFileSync(second, readFileSync(first, "utf8").replace("2048", "4096"), {
+    mode: 0o600,
+  });
+  const ddl = environment.sources.find(({ id }) => id === "example-ddl");
+  if (!ddl) throw new Error("Expected synthetic SQL declaration");
+  const manifest = join(temp.path, "environment.json");
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...environment,
+      sources: [
+        ddl,
+        {
+          ...ddl,
+          id: "second-ddl",
+          fields: ddl.fields.map((binding) => ({
+            ...binding,
+            field: "other-logical-name",
+          })),
+        },
+      ],
+    }),
+    { mode: 0o600 },
+  );
+  const result = report(
+    await audit(
+      "--environment",
+      manifest,
+      "--source",
+      `example-ddl=${first}`,
+      "--source",
+      `second-ddl=${second}`,
+    ),
+  );
+  expect(
+    result.sources.map((entry) =>
+      entry.state === "inspected" ? entry.patterns[0] : null,
+    ),
+  ).toMatchObject(
+    Array.from({ length: 2 }, () => ({
+      status: "uncovered",
+      matches: 0,
+      gaps: [{ reason: "ambiguous-order" }],
+    })),
+  );
+  expect(
+    result.outcomes.some(({ evidence }) =>
+      evidence.some(
+        (item) =>
+          item.kind === "schema-limit" &&
+          item.provenance.kind === "static-source",
+      ),
+    ),
+  ).toBe(false);
+  writeFileSync(
+    second,
+    "ALTER TABLE public.synthetic_credentials ALTER signature_wire TYPE text;\n",
+  );
+  const withUnsupported = report(
+    await audit(
+      "--environment",
+      manifest,
+      "--source",
+      `example-ddl=${first}`,
+      "--source",
+      `second-ddl=${second}`,
+    ),
+  );
+  expect(withUnsupported.sources).toMatchObject([
+    {
+      patterns: [
+        {
+          status: "uncovered",
+          matches: 0,
+          gaps: [{ reason: "ambiguous-order" }],
+        },
+      ],
+    },
+    {
+      patterns: [
+        {
+          status: "uncovered",
+          matches: 0,
+          gaps: [{ reason: "unsupported-syntax" }],
+        },
+      ],
+    },
+  ]);
+});
+
+test("oversized sources and links escaping the selected directory do not publish", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const file = join(temp.path, "too-large.ts");
+  writeFileSync(file, "", { mode: 0o600 });
+  truncateSync(file, 2 * 1024 * 1024 + 1);
+  const output = join(temp.path, "report.json");
+  const common = ["--environment", environmentPath, "--out", output];
+  const tooLarge = await audit(...common, "--source", `example-code=${file}`);
+  expect(tooLarge).toMatchObject({ exitCode: 3, stdout: "" });
+  expect(JSON.parse(tooLarge.stderr)).toMatchObject({ path: "/source" });
+  const other = join(temp.path, "other");
+  mkdirSync(other, { mode: 0o700 });
+  writeFileSync(join(other, "source.ts"), "throw new Error('not inspected');", {
+    mode: 0o600,
+  });
+  const link = join(temp.path, "escape");
+  symlinkSync(other, link);
+  const escaped = await audit(
+    ...common,
+    "--source",
+    `example-code=${join(link, "source.ts")}`,
+  );
+  expect(escaped).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(escaped.stderr)).toMatchObject({ path: "/source" });
+  expect(existsSync(output)).toBe(false);
 });
 
 test("correcting only the tested verifier build resolves the compatibility gap", async () => {

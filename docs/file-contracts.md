@@ -203,6 +203,7 @@ The optional `compatibility` list binds a target to a component and operation. I
 | `DATA-ARTIFACTS` | Whether the scope has applicable policy and capability inputs. | Whether an authenticator or server accepts a path. |
 | `DATA-CONFIG` | Whether configuration records for the same component, operation and key agree. | Whether a matching declaration proves a deployed setting. |
 | `DATA-ROSTER` | Whether the recorded omission count exceeds the configured maximum. | Access or recovery for any omitted account. |
+| `DATA-SOURCE` | Whether a selected file matches a narrow syntactic pattern or has uncovered forms. | Runtime values or whole-project coverage. |
 | `ALG` / `ALG-INVENTORY` | Algorithm mappings, one-element offers, and unresolved key metadata in recorded inventory. | Whether a stored key still provides access. |
 | `REG` | Offer versus verifier disagreements, enrollment policy and unintended fallback. | The algorithm an actual ceremony would return. |
 | `VER` / `CAP` | Exact, dated verification and client compatibility evidence. | Support on an untested lane or build. |
@@ -216,7 +217,23 @@ Coverage counts evaluated checks over applicable and unresolved checks. Exclusio
 
 Configure exclusions only for the optional `DATA-CONFIG` comparison. Scope a waiver to the environment, RP, component (null for an RP-wide finding), rule revision and condition. Supply a reason, owner and issue reference. Pass an explicit UTC `--reference-time` for a run with waivers. At the expiration instant, the waiver is expired. Waivers do not change findings or supply evidence.
 
-The manifest names source aliases and languages, not file paths. To select a source, pass `--source ALIAS=PATH` with a separate operator-approved owner-only file. This records the file's hash and size, not its contents. The report marks source files uninspected. The CLI does not execute code or SQL, load plugins, follow imports or contact a provider.
+### Selected source inspection
+
+The manifest names source aliases and languages, not paths to open. `--source ALIAS=PATH` selects one operator-approved, owner-only file. The CLI rejects symbolic links and paths deeper than 32 components. It bounds inspection to 2 MiB per file, 16 MiB total, and 64 selections. It does not walk directories, resolve imports, load configuration or plugins from a file, execute code or SQL, or contact a service.
+
+The [inert TypeScript](../examples/audit-source.ts.txt) and [PostgreSQL](../examples/audit-source.sql) examples match the bundled manifest. Copy them to a private directory before selection:
+
+```sh
+run=$(mktemp -d)
+(umask 077; cp "$EXAMPLES/audit-source.ts.txt" "$run/source.ts"; cp "$EXAMPLES/audit-source.sql" "$run/schema.sql")
+latchmap audit --environment "$EXAMPLES/audit-environment.json" \
+  --source "example-code=$run/source.ts" --source "example-ddl=$run/schema.sql" \
+  --format json
+```
+
+Inspection covers direct WebAuthn option literals, known verifier allowlists, mapped literal length guards, and mapped PostgreSQL `varchar` or `character varying` declarations. The manifest's `fields` bind an identifier or table column to a component operation, representation, encoding and unit. For JS and TS, bind `byteLength` to bytes or `length` to base64url characters. Omitting `patterns` selects the applicable named patterns. Computed values, unsupported syntax and ambiguous migration order stay uncovered. An unselected or unsupported migration can change the applied schema. Use observed facts for runtime values and deployed limits.
+
+Each selected receipt includes a digest, byte count and statuses for its named patterns: `matched`, `no-match`, or `uncovered`. Match evidence uses the declared file alias and one-based line and column spans. The end is exclusive; columns count UTF-16 code units. Receipts do not contain host paths, source snippets, or selector names. A negative scan clears only the named pattern in that file. A source-declared limit can flag a concern; it does not prove the deployed limit or clear capacity.
 
 ### Size limits
 

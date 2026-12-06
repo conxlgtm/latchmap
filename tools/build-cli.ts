@@ -15,7 +15,9 @@ const bundle = await rolldown({
 });
 try {
   await bundle.write({
-    file: join(out, "main.js"),
+    dir: out,
+    entryFileNames: "main.js",
+    chunkFileNames: "parser-[name].js",
     format: "esm",
     minify: false,
   });
@@ -36,6 +38,8 @@ const docs = [
 const examples = [
   "audit-environment.json",
   "audit-rules.json",
+  "audit-source.sql",
+  "audit-source.ts.txt",
   "cohort-marginals.json",
   "cutoff.json",
   "coverage-gate.json",
@@ -86,6 +90,8 @@ const notices = [
   ["zod", "LICENSE"],
   ["jsonc-parser", "LICENSE.md"],
   ["yaml", "LICENSE"],
+  ["typescript", "LICENSE.txt"],
+  ["typescript", "ThirdPartyNoticeText.txt"],
 ] as const;
 writeFileSync(
   join(out, "THIRD-PARTY-NOTICES.txt"),

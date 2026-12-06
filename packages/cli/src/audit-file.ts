@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { extname } from "node:path";
 import {
   ContractError,
   normalizeInventory,
@@ -9,28 +7,24 @@ import {
   type InventoryData,
 } from "@latchmap/adapters/contracts";
 import { withIndexedLocalInventory } from "@latchmap/adapters/indexed-inventory";
-import { LocalFileFault, readLocalFile } from "@latchmap/adapters/local-files";
+import { LocalFileFault } from "@latchmap/adapters/local-files";
 import {
   AuditEvaluationError,
   createInventoryAuditAccumulator,
   runAudit,
 } from "@latchmap/auditor/audit";
-import type {
-  AuditEnvironment,
-  AuditSourceSelection,
-} from "@latchmap/core/audit-input";
+import type { AuditEnvironment } from "@latchmap/core/audit-input";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
 import type { CompiledPolicy } from "@latchmap/core/policy-types";
 import { compilePolicy } from "@latchmap/policy/compile";
+import {
+  inspectAuditSources,
+  type SelectedAuditSource,
+} from "./audit-source.ts";
 import { readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { readInventory, type InventoryLimits } from "./inventory-input.ts";
-import type { AuditFileReport, AuditSourceReceipt } from "./public-result.ts";
-
-export interface SelectedAuditSource {
-  readonly id: string;
-  readonly path: string;
-}
+import type { AuditFileReport } from "./public-result.ts";
 
 interface AuditFiles {
   readonly environment: string;
@@ -43,15 +37,6 @@ interface AuditFiles {
   readonly sources: readonly SelectedAuditSource[];
   readonly out: string | undefined;
 }
-
-const sourceExtensions: Readonly<
-  Record<AuditSourceSelection["language"], readonly string[]>
-> = {
-  typescript: [".ts", ".mts", ".cts", ".tsx"],
-  javascript: [".js", ".mjs", ".cjs", ".jsx"],
-  postgresql: [".sql"],
-};
-const maxSourceBytes = 16 * 1024 * 1024;
 
 function inventoryFacts(
   snapshot: InventoryData["snapshot"],
@@ -127,63 +112,6 @@ async function readAuditInventory(
     if (row.scope.rp === environment.rp) evidence.set(row.id, row);
   for (const bundle of graph.accounts) accumulator.count(bundle, evidence);
   return { facts, readiness: accumulator.finish(), digest };
-}
-
-async function bindSources(
-  declarations: readonly AuditSourceSelection[],
-  requested: readonly SelectedAuditSource[],
-  limits: InventoryLimits,
-  signal: AbortSignal,
-): Promise<AuditSourceReceipt[]> {
-  const files = new Map(requested.map(({ id, path }) => [id, path]));
-  if (
-    requested.some(({ id }) => !declarations.some((source) => source.id === id))
-  )
-    throw new CliFault(2, "UNDECLARED_AUDIT_SOURCE", "/source");
-  let remaining = maxSourceBytes;
-  const receipts: AuditSourceReceipt[] = [];
-  const processed = new Map<
-    string,
-    { readonly bytes: number; readonly sha256: string }
-  >();
-  for (const declaration of declarations) {
-    const path = files.get(declaration.id);
-    if (path === undefined) {
-      receipts.push({ ...declaration, state: "not-selected" });
-      continue;
-    }
-    if (!sourceExtensions[declaration.language].includes(extname(path)))
-      throw new CliFault(2, "AUDIT_SOURCE_LANGUAGE_MISMATCH", "/source");
-    let artifact = processed.get(path);
-    if (artifact === undefined) {
-      if (remaining === 0)
-        throw new CliFault(3, "AUDIT_SOURCE_LIMIT", "/source");
-      try {
-        const bytes = await readLocalFile(
-          path,
-          Math.min(remaining, limits.maxInputBytes),
-          signal,
-          { ownerOnly: true },
-        );
-        remaining -= bytes.byteLength;
-        artifact = {
-          bytes: bytes.byteLength,
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-        };
-        processed.set(path, artifact);
-      } catch (error) {
-        if (error instanceof LocalFileFault)
-          throw new CliFault(error.exitCode, error.code, "/source");
-        throw error;
-      }
-    }
-    receipts.push({
-      ...declaration,
-      state: "selected-not-inspected",
-      ...artifact,
-    });
-  }
-  return receipts;
 }
 
 export async function runAuditFile(
@@ -266,6 +194,12 @@ export async function runAuditFile(
     capabilityDocument?.kind === "registry"
       ? capabilityDocument.capabilities
       : capabilityDocument?.entries;
+  const sources = await inspectAuditSources(
+    environment,
+    files.sources,
+    limits.maxInputBytes,
+    signal,
+  );
   const inventory = await readAuditInventory(
     files,
     environment,
@@ -273,14 +207,12 @@ export async function runAuditFile(
     limits,
     signal,
   );
-  const sources = await bindSources(
-    environment.sources,
-    files.sources,
-    limits,
-    signal,
-  );
   const report = evaluateAudit({
-    environment,
+    environment:
+      sources.facts.length === 0
+        ? environment
+        : { ...environment, facts: [...environment.facts, ...sources.facts] },
+    sourceReviews: sources.reviews,
     gateAt,
     ...(configuration === undefined ? {} : { configuration }),
     ...(inventory === undefined
@@ -292,7 +224,7 @@ export async function runAuditFile(
   return {
     ...report,
     disposition:
-      sources.length === 0
+      sources.receipts.length === 0
         ? report.disposition
         : { ...report.disposition, evidence: "partial" },
     inputDigests: {
@@ -312,7 +244,7 @@ export async function runAuditFile(
           ? null
           : payloadDigest("rules", configuration),
     },
-    sources,
+    sources: sources.receipts,
   };
 }
 
@@ -361,6 +293,8 @@ export function renderAudit(
     if (outcome.waiver) lines.push(`  Waiver: ${outcome.waiver.state}.`);
   }
   if (report.sources.length !== 0)
-    lines.push("Declared source files were not inspected for source patterns.");
+    lines.push(
+      "Source inspection covers only named patterns in selected files.",
+    );
   return `${lines.join("\n")}\n`;
 }

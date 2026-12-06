@@ -2,7 +2,7 @@ import { aliasPattern, maxAliasLength } from "@latchmap/core/vocabulary";
 import { CliFault } from "./fault.ts";
 import { isCommand } from "./help.ts";
 import type { SimulationExample } from "./public-result.ts";
-import type { SelectedAuditSource } from "./audit-file.ts";
+import type { SelectedAuditSource } from "./audit-source.ts";
 
 type Format = "terminal" | "json";
 

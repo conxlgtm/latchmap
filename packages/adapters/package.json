@@ -7,7 +7,10 @@
     "./contracts": "./src/contracts/index.ts",
     "./account-model": "./src/account-model.ts",
     "./indexed-inventory": "./src/indexed-inventory.ts",
-    "./local-files": "./src/local-files.ts"
+    "./local-files": "./src/local-files.ts",
+    "./source-postgresql": "./src/source/postgresql.ts",
+    "./source-scan": "./src/source/scan.ts",
+    "./source-typescript": "./src/source/typescript.ts"
   },
   "dependencies": {
     "@latchmap/core": "workspace:*",

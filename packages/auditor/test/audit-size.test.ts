@@ -198,6 +198,27 @@ test("a known passing field does not clear partial component coverage", () => {
   });
 });
 
+test("a static limit can flag a potential shortage but cannot clear deployed capacity", () => {
+  const fromSource = capacity(10, {
+    provenance: { ...provenance, kind: "static-source" },
+  });
+  expect(stored([fromSource, measured(11)])).toMatchObject({
+    status: "potential-finding",
+    missingReasons: ["static-limit-not-observed"],
+  });
+  expect(stored([fromSource, measured(10)])).toMatchObject({
+    status: "not-evaluated",
+    missingReasons: ["static-limit-not-observed"],
+  });
+  const earlierObservation = capacity(9, {
+    id: "observed-limit",
+    provenance: { ...provenance, at: "2027-01-30T00:00:00.000Z" },
+  });
+  const result = stored([fromSource, earlierObservation, measured(10)]);
+  expect(result?.status).toBe("confirmed-finding");
+  expect(result?.evidence.map(({ id }) => id)).toContain("observed-limit");
+});
+
 test("does not turn foreign-build, incomparable, or conflicting evidence into a pass", () => {
   expect(
     stored([

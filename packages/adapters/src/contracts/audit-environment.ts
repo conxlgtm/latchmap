@@ -1,10 +1,12 @@
 import {
   algorithmConfigurationKeys,
+  allowsSourcePattern,
   auditComponentKinds,
   auditEncodings,
   auditOperations,
   auditRepresentations,
   auditSourceLanguages,
+  auditSourcePatterns,
   auditUnits,
   booleanConfigurationKeys,
   capabilityAuditOperations,
@@ -39,10 +41,38 @@ const component = z.strictObject({
     .max(auditOperations.length)
     .meta({ uniqueItems: true }),
 });
+const representation = {
+  representation: z.enum(auditRepresentations),
+  unit: z.enum(auditUnits),
+  encoding: z.enum(auditEncodings),
+  field: alias,
+};
+const sourceDimensions = { ...representation, operation };
+const sourceField = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...sourceDimensions,
+    kind: z.literal("identifier"),
+    name: alias.regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+  }),
+  z.strictObject({
+    ...sourceDimensions,
+    kind: z.literal("column"),
+    schema: alias.optional(),
+    table: alias,
+    column: alias,
+  }),
+]);
 const source = z.strictObject({
   id: alias,
   component: alias,
   language: z.enum(auditSourceLanguages),
+  patterns: z
+    .array(z.enum(auditSourcePatterns))
+    .min(1)
+    .max(auditSourcePatterns.length)
+    .meta({ uniqueItems: true })
+    .optional(),
+  fields: z.array(sourceField).max(64).optional(),
 });
 const compatibilityTarget = z.strictObject({
   id: alias,
@@ -61,12 +91,6 @@ const factScope = {
     version: version.nullable(),
     artifactDigest: sha256Hex.nullable(),
   }),
-};
-const representation = {
-  representation: z.enum(auditRepresentations),
-  unit: z.enum(auditUnits),
-  encoding: z.enum(auditEncodings),
-  field: alias,
 };
 const algorithms = z
   .array(algId)
@@ -178,8 +202,45 @@ export const environment = z
     for (const [index, item] of doc.sources.entries()) {
       if (sources.has(item.id))
         ctx.addIssue({ code: "custom", path: ["sources", index, "id"] });
-      if (!components.has(item.component))
+      const declared = components.get(item.component);
+      if (!declared)
         ctx.addIssue({ code: "custom", path: ["sources", index, "component"] });
+      const seenPatterns = new Set<string>();
+      for (const [i, pattern] of (item.patterns ?? []).entries()) {
+        if (
+          seenPatterns.has(pattern) ||
+          !allowsSourcePattern(
+            item.language,
+            pattern,
+            declared?.operations.has("registration") ?? false,
+          )
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["sources", index, "patterns", i],
+          });
+        seenPatterns.add(pattern);
+      }
+      const fields = new Set<string>();
+      const targets = new Set<string>();
+      for (const [i, field] of (item.fields ?? []).entries()) {
+        const target =
+          field.kind === "identifier"
+            ? field.name
+            : `${field.schema ?? ""}/${field.table}/${field.column}`;
+        if (
+          fields.has(field.field) ||
+          targets.has(target) ||
+          !declared?.operations.has(field.operation) ||
+          (item.language === "postgresql") !== (field.kind === "column")
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["sources", index, "fields", i],
+          });
+        fields.add(field.field);
+        targets.add(target);
+      }
       sources.set(item.id, item.component);
     }
     const targetIds = new Set<string>();
@@ -257,6 +318,10 @@ export const environment = z
     doc.components.sort(byId);
     doc.facts.sort(byId);
     doc.sources.sort(byId);
+    for (const item of doc.sources) {
+      item.patterns?.sort(compareAliases);
+      item.fields?.sort((a, b) => compareAliases(a.field, b.field));
+    }
     doc.compatibility?.sort(byId);
     for (const item of doc.components) item.operations.sort(compareAliases);
     for (const item of doc.facts) {

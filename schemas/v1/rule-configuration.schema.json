@@ -86,6 +86,7 @@
               "DATA-ARTIFACTS",
               "DATA-CONFIG",
               "DATA-ROSTER",
+              "DATA-SOURCE",
               "ALG",
               "ALG-INVENTORY",
               "REG",

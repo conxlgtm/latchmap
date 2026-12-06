@@ -1,0 +1,346 @@
+import { expect, test } from "vitest";
+import { SourceScanLimit, type SourceScanInput } from "../src/source/scan.ts";
+import { inspectTypescript } from "../src/source/typescript.ts";
+
+const serverImport = `import { generateRegistrationOptions, verifyRegistrationResponse } from '@simplewebauthn/server';`;
+const options = `{ supportedAlgorithmIDs: [-7] }`;
+const credential = {
+  kind: "identifier",
+  name: "credential",
+  field: "credential-bytes",
+  operation: "registration",
+  representation: "credential-id",
+  encoding: "binary",
+  unit: "bytes",
+} satisfies SourceScanInput["fields"][number];
+const encoded = {
+  kind: "identifier",
+  name: "encoded",
+  field: "credential-text",
+  operation: "registration",
+  representation: "credential-id",
+  encoding: "base64url",
+  unit: "characters",
+} satisfies SourceScanInput["fields"][number];
+
+function scan(
+  text: string,
+  options: Partial<Omit<SourceScanInput, "text">> = {},
+) {
+  return inspectTypescript({
+    text,
+    language: "typescript",
+    jsx: false,
+    patterns: ["webauthn-offers", "verifier-allowlist", "length-guard"],
+    fields: [credential, encoded],
+    ...options,
+  });
+}
+
+test("reads ordered registration offers and the verifier list from unaliased imports", () => {
+  const found = scan(
+    `${serverImport}\r\n  generateRegistrationOptions({supportedAlgorithmIDs:[-7, -8, -48]});\r\nverifyRegistrationResponse({supportedAlgorithmIDs:[-8]});`,
+  );
+  expect(found.gaps).toEqual([]);
+  expect(found.observations).toEqual([
+    {
+      kind: "configuration",
+      pattern: "webauthn-offers",
+      key: "registration-offers",
+      value: [-7, -8, -48],
+      span: { startLine: 2, startColumn: 3, endLine: 2, endColumn: 69 },
+    },
+    {
+      kind: "configuration",
+      pattern: "verifier-allowlist",
+      key: "registration-allowlist",
+      value: [-8],
+      span: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 57 },
+    },
+  ]);
+});
+
+test("reads direct browser registration in JS and ignores password creation and source text", () => {
+  const found = scan(
+    `// navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -48}]}});\nconst bait = "verifyRegistrationResponse({ supportedAlgorithmIDs: [-48] })";\nconst object = { supportedAlgorithmIDs: [-48], pubKeyCredParams: [{type: 'public-key', alg: -48}] };\nconst re = /([(){}\\[\\]])+/;\nthrow new Error('source must not run');\nnavigator.credentials.create({password: password});\nnavigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -8}, {'type': 'public-key', 'alg': -7}]}});`,
+    { language: "javascript" },
+  );
+  expect(found.gaps).toEqual([]);
+  expect(found.observations).toMatchObject([
+    {
+      key: "registration-offers",
+      value: [-8, -7],
+      span: { startLine: 7 },
+    },
+  ]);
+});
+
+test("selects JSX syntax and does not read JSX text as code", () => {
+  const source = `${serverImport}\nconst view: unknown = <div title="verifyRegistrationResponse()">generateRegistrationOptions() {generateRegistrationOptions(${options})}</div>;`;
+  expect(scan(source, { jsx: true })).toMatchObject({
+    gaps: [],
+    observations: [{ key: "registration-offers", value: [-7] }],
+  });
+  expect(scan(source).observations).toEqual([]);
+});
+
+test.each([
+  ["settings", "dynamic-value"],
+  ["makeOptions()", "dynamic-value"],
+  ["{ userName: name }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [alg] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [1 + 2] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [7.0] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [7e0] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [-2147483649] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [2147483648] }", "dynamic-value"],
+  ["{ supportedAlgorithmIDs: [7n] }", "dynamic-value"],
+  ["{ ...override, supportedAlgorithmIDs: [-7] }", "unsupported-syntax"],
+  ["{ supportedAlgorithmIDs: [-7], ...override }", "unsupported-syntax"],
+  [`{ ['supportedAlgorithmIDs']: [-7] }`, "unsupported-syntax"],
+  [
+    "{ supportedAlgorithmIDs: [-7], supportedAlgorithmIDs: [-8] }",
+    "unsupported-syntax",
+  ],
+  ["{ supportedAlgorithmIDs: [-7, ...more] }", "unsupported-syntax"],
+  ["{ supportedAlgorithmIDs: [-7, , -8] }", "unsupported-syntax"],
+  ["{ supportedAlgorithmIDs: [-7, -7] }", "unsupported-syntax"],
+])("does not claim a library list for %s", (argument, reason) => {
+  expect(
+    scan(`${serverImport}\ngenerateRegistrationOptions(${argument});`),
+  ).toEqual({
+    observations: [],
+    gaps: [expect.objectContaining({ pattern: "webauthn-offers", reason })],
+  });
+});
+
+test.each([
+  [`{publicKey: getOptions()}`, "dynamic-value"],
+  [`{publicKey: {pubKeyCredParams: params}}`, "dynamic-value"],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'public-key', alg: id}]}}`,
+    "dynamic-value",
+  ],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'password', alg: -7}]}}`,
+    "unsupported-syntax",
+  ],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7, ...extra}]}}`,
+    "unsupported-syntax",
+  ],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7, alg: -8}]}}`,
+    "unsupported-syntax",
+  ],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'public-key', ['alg']: -7}]}}`,
+    "unsupported-syntax",
+  ],
+  [
+    `{publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -7}]}, ...extra}`,
+    "unsupported-syntax",
+  ],
+])("does not claim browser offers for %s", (argument, reason) => {
+  expect(scan(`navigator.credentials.create(${argument});`)).toEqual({
+    observations: [],
+    gaps: [expect.objectContaining({ pattern: "webauthn-offers", reason })],
+  });
+});
+
+test("reports known unsupported library bindings without trusting other packages", () => {
+  const source = `import {generateRegistrationOptions} from 'lookalike';
+import {verifyRegistrationResponse as check} from '@simplewebauthn/server';
+import * as server from '@simplewebauthn/server';
+generateRegistrationOptions(${options});
+check(${options});
+server.generateRegistrationOptions(${options});`;
+  const found = scan(source);
+  expect(found.observations).toEqual([]);
+  expect(
+    found.gaps.map(({ pattern, reason, span }) => [
+      pattern,
+      reason,
+      span?.startLine,
+    ]),
+  ).toEqual([
+    ["webauthn-offers", "unsupported-syntax", 4],
+    ["verifier-allowlist", "unsupported-syntax", 5],
+    ["webauthn-offers", "unsupported-syntax", 6],
+  ]);
+});
+
+test("does not resolve an indirect factory or type-only import", () => {
+  const source = `import {generateRegistrationOptions} from '@simplewebauthn/server';
+import type {verifyRegistrationResponse} from '@simplewebauthn/server';
+const factory = generateRegistrationOptions;
+factory(${options});
+let alias;
+alias = generateRegistrationOptions;
+alias(${options});
+verifyRegistrationResponse(${options});`;
+  expect(scan(source)).toEqual({
+    observations: [],
+    gaps: [
+      expect.objectContaining({
+        pattern: "webauthn-offers",
+        reason: "unsupported-syntax",
+      }),
+      expect.objectContaining({
+        pattern: "webauthn-offers",
+        reason: "unsupported-syntax",
+      }),
+      expect.objectContaining({
+        pattern: "verifier-allowlist",
+        reason: "unsupported-syntax",
+      }),
+    ],
+  });
+});
+
+test("honors parameter, block, destructured, and hoisted local bindings", () => {
+  const call = `generateRegistrationOptions(${options});`;
+  const browser = `navigator.credentials.create({publicKey: {pubKeyCredParams: [{type: 'public-key', alg: -8}]}});`;
+  const source = `${serverImport}
+function byParameter(generateRegistrationOptions: Function) { ${call} }
+function byHoist() { ${call} function generateRegistrationOptions() {} }
+{ ${call} const {generateRegistrationOptions} = local; }
+function browserByVar() { ${browser} { var navigator = local; } }
+${call}
+${browser}`;
+  const found = scan(source);
+  expect(found.observations.map(({ span }) => span.startLine)).toEqual([6, 7]);
+  expect(
+    found.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+  ).toEqual([
+    ["unsupported-syntax", 2],
+    ["unsupported-syntax", 3],
+    ["unsupported-syntax", 4],
+    ["unsupported-syntax", 5],
+  ]);
+});
+
+test("reports exact size limits with manifest-compatible units and constraints", () => {
+  const found = scan(`function check(credential: Uint8Array, encoded: string) {
+  if (credential.byteLength > 1_024) { throw new Error('too large'); }
+  if (encoded.length !== 0) throw new Error('wrong width');
+  if (16 !== credential.byteLength) throw new Error('wrong width');
+  if (other.length > 2000) throw new Error('unmapped');
+}`);
+  expect(found.gaps).toEqual([]);
+  expect(found.observations).toEqual([
+    expect.objectContaining({
+      field: "credential-bytes",
+      limit: 1024,
+      unit: "bytes",
+      constraint: "maximum",
+    }),
+    expect.objectContaining({
+      field: "credential-text",
+      limit: 0,
+      unit: "characters",
+      constraint: "fixed-width",
+    }),
+    expect.objectContaining({
+      field: "credential-bytes",
+      limit: 16,
+      unit: "bytes",
+      constraint: "fixed-width",
+    }),
+  ]);
+});
+
+test("does not equate an unconstrained UTF-16 length to a general character limit", () => {
+  const result = scan("if (encoded.length > 15) throw 0;", {
+    fields: [{ ...encoded, encoding: "utf8" }],
+  });
+  expect(result.observations).toEqual([]);
+  expect(result.gaps).toMatchObject([
+    { pattern: "length-guard", reason: "unbound-field" },
+  ]);
+});
+
+test.each([
+  ["if (credential.length > 15) throw 0;", "unbound-field"],
+  ["if (credential.byteLength > limit) throw 0;", "dynamic-value"],
+  ["if (credential.byteLength > 9007199254740992) throw 0;", "dynamic-value"],
+  ["if (credential.byteLength > -1) throw 0;", "dynamic-value"],
+  ["if (credential['byteLength'] > 15) throw 0;", "unsupported-syntax"],
+  ["if (credential.byteLength >= 15) throw 0;", "unsupported-syntax"],
+  ["if (credential.byteLength > 15 && enabled) throw 0;", "unsupported-syntax"],
+  ["if (credential.byteLength > 15) { log(); throw 0; }", "unsupported-syntax"],
+])("reports a gap for an unresolved guard: %s", (source, reason) => {
+  expect(scan(source)).toEqual({
+    observations: [],
+    gaps: [expect.objectContaining({ pattern: "length-guard", reason })],
+  });
+});
+
+test("does not attach a size limit to distinct lexical bindings of the mapped name", () => {
+  const source = `function declared(credential: Uint8Array) { if (credential.byteLength > 16) throw 0; }
+function other(credential: ArrayBuffer) { if (credential.byteLength > 32) throw 0; }`;
+  const found = scan(source);
+  expect(found.observations).toEqual([]);
+  expect(
+    found.gaps.map(({ reason, span }) => [reason, span?.startLine]),
+  ).toEqual([
+    ["unbound-field", 1],
+    ["unbound-field", 2],
+  ]);
+  expect(
+    scan(source.split("\n")[0] ?? "", {
+      fields: [credential, { ...credential, field: "other" }],
+    }),
+  ).toMatchObject({
+    observations: [],
+    gaps: [{ reason: "unbound-field" }],
+  });
+});
+
+test("invalid syntax invalidates earlier facts and emits only safe spans", () => {
+  const source = `${serverImport}\ngenerateRegistrationOptions(${options});\nconst broken =`;
+  expect(
+    scan(source, {
+      patterns: ["webauthn-offers", "postgres-column", "length-guard"],
+    }),
+  ).toEqual({
+    observations: [],
+    gaps: [
+      {
+        pattern: "webauthn-offers",
+        reason: "parse-error",
+        span: { startLine: 3, startColumn: 15, endLine: 3, endColumn: 15 },
+      },
+      {
+        pattern: "length-guard",
+        reason: "parse-error",
+        span: { startLine: 3, startColumn: 15, endLine: 3, endColumn: 15 },
+      },
+    ],
+  });
+});
+
+test("accepts signed algorithm endpoints and the largest safe size", () => {
+  const found = scan(`${serverImport}
+generateRegistrationOptions({supportedAlgorithmIDs: [-2147483648, 2147483647, 0x10, 0b11, 0o7]});
+if (credential.byteLength > 9_007_199_254_740_991) throw 0;`);
+  expect(found.gaps).toEqual([]);
+  expect(found.observations).toEqual([
+    expect.objectContaining({ value: [-2147483648, 2147483647, 16, 3, 7] }),
+    expect.objectContaining({ limit: 9007199254740991 }),
+  ]);
+});
+
+test("fails closed on AST depth, parser recursion, node count, and excess evidence", () => {
+  const deep = (depth: number) =>
+    `const x = ${"(".repeat(depth)}0${")".repeat(depth)};`;
+  expect(() => scan(deep(300))).toThrow(SourceScanLimit);
+  expect(() => scan(deep(12_000))).toThrow(SourceScanLimit);
+  expect(() => scan("let x;\n".repeat(30_000))).toThrow(SourceScanLimit);
+  const receipts = `${serverImport}\n${`generateRegistrationOptions(${options});\n`.repeat(1024)}`;
+  expect(scan(receipts).observations).toHaveLength(1024);
+  expect(() =>
+    scan(`${receipts}generateRegistrationOptions(${options});`),
+  ).toThrow(SourceScanLimit);
+});

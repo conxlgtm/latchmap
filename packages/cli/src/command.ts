@@ -74,7 +74,12 @@ const guidance: Record<string, string> = {
     "Select an alias from the environment's sources list.",
   AUDIT_SOURCE_LANGUAGE_MISMATCH:
     "Choose a file with the extension for the declared language.",
-  AUDIT_SOURCE_LIMIT: "Select fewer files or reduce their size.",
+  AUDIT_SOURCE_LIMIT:
+    "Select fewer or smaller source files, with less nesting.",
+  AUDIT_SOURCE_BINDING_FAILED:
+    "Check the selected source's field and component declarations.",
+  AUDIT_SOURCE_FACT_COLLISION:
+    "Use fact aliases that do not conflict with the generated scan evidence.",
   AUDIT_REFERENCE_TIME_REQUIRED:
     "Supply an explicit UTC --reference-time when using waivers.",
   AUDIT_REFERENCE_BEFORE_ENVIRONMENT:

@@ -168,7 +168,36 @@
     {
       "id": "example-code",
       "component": "rp-service",
-      "language": "typescript"
+      "language": "typescript",
+      "fields": [
+        {
+          "kind": "identifier",
+          "name": "signature",
+          "field": "raw-signature",
+          "operation": "authentication",
+          "representation": "signature",
+          "unit": "bytes",
+          "encoding": "binary"
+        }
+      ]
+    },
+    {
+      "id": "example-ddl",
+      "component": "state-store",
+      "language": "postgresql",
+      "fields": [
+        {
+          "kind": "column",
+          "schema": "public",
+          "table": "synthetic_credentials",
+          "column": "signature_wire",
+          "field": "signature-text",
+          "operation": "persistence",
+          "representation": "signature",
+          "unit": "characters",
+          "encoding": "base64url"
+        }
+      ]
     }
   ]
 }

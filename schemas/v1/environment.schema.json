@@ -1734,6 +1734,185 @@
           "language": {
             "type": "string",
             "enum": ["typescript", "javascript", "postgresql"]
+          },
+          "patterns": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "webauthn-offers",
+                "verifier-allowlist",
+                "length-guard",
+                "postgres-column"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "fields": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "representation": {
+                      "type": "string",
+                      "enum": [
+                        "raw-public-key",
+                        "cose-public-key",
+                        "credential-id",
+                        "signature",
+                        "attestation",
+                        "registration-envelope",
+                        "assertion-envelope",
+                        "request-body",
+                        "header",
+                        "queue-payload",
+                        "stored-value"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": ["bytes", "characters", "unknown"]
+                    },
+                    "encoding": {
+                      "type": "string",
+                      "enum": [
+                        "binary",
+                        "base64url",
+                        "json",
+                        "cbor",
+                        "utf8",
+                        "unknown"
+                      ]
+                    },
+                    "field": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "operation": {
+                      "type": "string",
+                      "enum": [
+                        "registration",
+                        "authentication",
+                        "recovery",
+                        "retirement",
+                        "persistence",
+                        "transport"
+                      ]
+                    },
+                    "kind": { "type": "string", "const": "identifier" },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "allOf": [
+                        { "pattern": "^[A-Za-z0-9_-]+$" },
+                        { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "representation",
+                    "unit",
+                    "encoding",
+                    "field",
+                    "operation",
+                    "kind",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "representation": {
+                      "type": "string",
+                      "enum": [
+                        "raw-public-key",
+                        "cose-public-key",
+                        "credential-id",
+                        "signature",
+                        "attestation",
+                        "registration-envelope",
+                        "assertion-envelope",
+                        "request-body",
+                        "header",
+                        "queue-payload",
+                        "stored-value"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": ["bytes", "characters", "unknown"]
+                    },
+                    "encoding": {
+                      "type": "string",
+                      "enum": [
+                        "binary",
+                        "base64url",
+                        "json",
+                        "cbor",
+                        "utf8",
+                        "unknown"
+                      ]
+                    },
+                    "field": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "operation": {
+                      "type": "string",
+                      "enum": [
+                        "registration",
+                        "authentication",
+                        "recovery",
+                        "retirement",
+                        "persistence",
+                        "transport"
+                      ]
+                    },
+                    "kind": { "type": "string", "const": "column" },
+                    "schema": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    }
+                  },
+                  "required": [
+                    "representation",
+                    "unit",
+                    "encoding",
+                    "field",
+                    "operation",
+                    "kind",
+                    "table",
+                    "column"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
           }
         },
         "required": ["id", "component", "language"],
