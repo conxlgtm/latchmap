@@ -11,6 +11,8 @@ export const limits = z.strictObject({
   schemaVersion,
   maxInputBytes: budget(defaultLimits.maxInputBytes),
   maxInventoryBytes: budget(defaultLimits.maxInventoryBytes),
+  maxRecordBytes: budget(defaultLimits.maxRecordBytes),
+  maxStreamBytes: budget(defaultLimits.maxStreamBytes),
   maxDepth: budget(defaultLimits.maxDepth),
   maxOutputBytes: budget(defaultLimits.maxOutputBytes),
 });

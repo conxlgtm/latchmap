@@ -1,0 +1,92 @@
+{
+  "kind": "scenario",
+  "schemaVersion": "1.0",
+  "id": "small-planned",
+  "population": {
+    "file": "population-small.json",
+    "digest": "52c6b770a6e14e4a759679090a881712af7d43618446f6d5f55f9baabef5e08c"
+  },
+  "policy": {
+    "file": "cutoff.json",
+    "digest": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c"
+  },
+  "capabilities": {
+    "kind": "capabilities",
+    "file": "simulation-capabilities.json",
+    "digest": "75c5e80928159138f48cb63a6fa209ee36b86922f7cce4d3c106884b91e072c3"
+  },
+  "seed": "small-control-1",
+  "drawVersion": "1",
+  "modelVersion": "1",
+  "scope": ["demo"],
+  "snapshot": "2027-01-01T00:00:00Z",
+  "start": "2027-01-01T00:00:00Z",
+  "endExclusive": "2027-02-02T00:00:00Z",
+  "preWindow": "matchingSnapshot",
+  "observe": ["2027-02-01T00:00:00Z"],
+  "strategy": { "kind": "opportunistic", "campaign": "small-planned" },
+  "goal": {
+    "metric": "targetCoverage",
+    "denominator": "snapshotAccounts",
+    "basisPoints": 9500
+  },
+  "retry": {
+    "enrollment": { "mode": "disabled" },
+    "recovery": { "mode": "disabled" }
+  },
+  "rollout": [
+    {
+      "action": "expand",
+      "at": "2027-01-01T00:00:00Z",
+      "stratum": "baseline",
+      "basisPoints": 10000
+    }
+  ],
+  "defaultProfile": {
+    "id": "baseline",
+    "profile": {
+      "activity": {
+        "kind": "oneOpportunity",
+        "opportunityAt": "2027-01-15T12:00:00Z",
+        "returnBps": 8500
+      },
+      "enrollment": {
+        "mode": "enabled",
+        "compatibleBps": 7500,
+        "consentBps": 10000,
+        "createBps": 9500,
+        "commitBps": 10000,
+        "proveBps": 10000,
+        "proofDelaySeconds": 60,
+        "visibilityDelaySeconds": 0,
+        "coexistence": "assumedGuaranteed"
+      },
+      "recovery": { "mode": "disabled" },
+      "independentDirectBps": 6000,
+      "dependence": "explicitIndependentDraws"
+    }
+  },
+  "strata": [
+    {
+      "id": "dormant",
+      "priority": 1,
+      "selector": { "cohort": "dormant" },
+      "profile": {
+        "activity": { "kind": "never" },
+        "enrollment": { "mode": "disabled" },
+        "recovery": { "mode": "disabled" },
+        "independentDirectBps": 0,
+        "dependence": "explicitIndependentDraws"
+      }
+    }
+  ],
+  "outages": [],
+  "granularity": { "kind": "observations" },
+  "limits": {
+    "maxAccounts": 32,
+    "maxPendingEventsPerAccount": 16,
+    "maxExecutedEvents": 2500,
+    "maxWallSeconds": 10,
+    "replicates": 1
+  }
+}

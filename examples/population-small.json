@@ -1,0 +1,201 @@
+{
+  "kind": "population",
+  "schemaVersion": "1.0",
+  "sourceClass": "synthetic",
+  "aliasNamespace": "synthetic-small-v1",
+  "rp": "demo",
+  "asOf": "2027-01-01T00:00:00Z",
+  "accountTotal": 6,
+  "strata": [
+    {
+      "id": "dormant",
+      "count": 1,
+      "activity": "dormant",
+      "lastActivity": "2026-11-01T12:00:00Z",
+      "device": "device-a",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-10-01T12:00:00Z",
+          "usable": "yes",
+          "createdAt": "2026-10-01T12:00:00Z",
+          "lastAssertion": "2026-11-01T12:00:00Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "id": "empty",
+      "count": 1,
+      "activity": "active",
+      "lastActivity": "2026-12-20T12:00:00Z",
+      "device": "device-b",
+      "environment": "synthetic-b",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "credentials": [],
+      "methods": []
+    },
+    {
+      "id": "pending",
+      "count": 1,
+      "activity": "active",
+      "lastActivity": "2026-12-31T12:00:00Z",
+      "device": "device-c",
+      "environment": "synthetic-b",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "unknown"
+      },
+      "credentials": [
+        {
+          "id": "target",
+          "alg": -257,
+          "keyType": 3,
+          "curve": { "state": "not-applicable" },
+          "state": "pendingProof",
+          "persisted": true,
+          "persistedAt": "2026-12-31T12:00:00Z",
+          "usable": "unknown",
+          "createdAt": "2026-12-31T12:00:00Z",
+          "lastAssertion": null,
+          "userVerified": null,
+          "phishingResistant": null,
+          "assurance": null
+        }
+      ],
+      "methods": []
+    },
+    {
+      "id": "target-overlap",
+      "count": 2,
+      "activity": "active",
+      "lastActivity": "2026-12-31T23:59:00Z",
+      "device": "device-d",
+      "environment": "synthetic-a",
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      },
+      "credentials": [
+        {
+          "id": "source",
+          "alg": -7,
+          "keyType": 2,
+          "curve": 1,
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-11-01T00:00:00Z",
+          "usable": "yes",
+          "createdAt": "2026-11-01T00:00:00Z",
+          "lastAssertion": "2026-12-31T23:58:00Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard"
+        },
+        {
+          "id": "target",
+          "alg": -257,
+          "keyType": 3,
+          "curve": { "state": "not-applicable" },
+          "state": "active",
+          "persisted": true,
+          "persistedAt": "2026-12-31T23:57:00Z",
+          "usable": "yes",
+          "createdAt": "2026-12-31T23:57:00Z",
+          "lastAssertion": "2026-12-31T23:59:00Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "assurance": "standard"
+        }
+      ],
+      "methods": [
+        {
+          "id": "direct-a",
+          "kind": "direct",
+          "status": "approved",
+          "assurance": "standard",
+          "independent": "yes",
+          "available": "yes",
+          "lastVerified": "2026-12-31T23:58:00Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "expiresAt": null,
+          "dependencyGroup": "dependency-a",
+          "algorithms": [],
+          "factors": ["factor-a"]
+        },
+        {
+          "id": "direct-b",
+          "kind": "direct",
+          "status": "approved",
+          "assurance": "standard",
+          "independent": "yes",
+          "available": "yes",
+          "lastVerified": "2026-12-31T23:58:00Z",
+          "userVerified": true,
+          "phishingResistant": true,
+          "expiresAt": null,
+          "dependencyGroup": "dependency-a",
+          "algorithms": [],
+          "factors": ["factor-a", "factor-b"]
+        }
+      ]
+    },
+    {
+      "id": "uncertain",
+      "count": 1,
+      "activity": "unknown",
+      "lastActivity": null,
+      "device": null,
+      "environment": null,
+      "assurance": "standard",
+      "coverage": {
+        "credentials": "partial",
+        "alternatives": "unknown",
+        "recovery": "partial"
+      },
+      "credentials": [
+        {
+          "id": "unresolved",
+          "alg": null,
+          "keyType": null,
+          "curve": null,
+          "state": "active",
+          "persisted": null,
+          "persistedAt": null,
+          "usable": "unknown",
+          "createdAt": null,
+          "lastAssertion": null,
+          "userVerified": null,
+          "phishingResistant": null,
+          "assurance": null
+        }
+      ],
+      "methods": []
+    }
+  ]
+}

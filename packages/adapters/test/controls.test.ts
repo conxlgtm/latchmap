@@ -18,6 +18,8 @@ const required = { scope: "input-snapshot", missing: "fail" };
 const ceilings = {
   maxInputBytes: 2097152,
   maxInventoryBytes: 16777216,
+  maxRecordBytes: 1048576,
+  maxStreamBytes: 4294967296,
   maxDepth: 32,
   maxOutputBytes: 33554432,
 };

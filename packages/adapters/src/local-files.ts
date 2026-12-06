@@ -224,11 +224,60 @@ export async function publishFile(
   );
 }
 
-export async function writeNewFile(
+export function writeNewFile(
   name: string,
   size: number,
   signal: AbortSignal,
   write: (file: FileHandle) => Promise<void>,
+): Promise<void> {
+  return stageNewFile(name, signal, async (file) => {
+    await write(file);
+    return size;
+  });
+}
+
+export function publishLines(
+  name: string,
+  lines: Iterable<string>,
+  limits: { readonly maxRecordBytes: number; readonly maxStreamBytes: number },
+  signal: AbortSignal,
+): Promise<void> {
+  return stageNewFile(name, signal, async (file) => {
+    const buffer = Buffer.allocUnsafe(
+      Math.min(64 * 1024, limits.maxStreamBytes),
+    );
+    let buffered = 0;
+    let size = 0;
+    async function flush() {
+      if (buffered === 0) return;
+      const { bytesWritten } = await file.write(buffer, 0, buffered);
+      if (bytesWritten !== buffered) throw new LocalFileFault(3, "file-io");
+      buffered = 0;
+    }
+    for (const line of lines) {
+      checkAbort(signal);
+      const bytes = Buffer.byteLength(line);
+      if (bytes > limits.maxRecordBytes)
+        throw new LocalFileFault(3, "output-record-limit");
+      if (bytes > limits.maxStreamBytes - size)
+        throw new LocalFileFault(3, "output-byte-limit");
+      size += bytes;
+      if (buffered + bytes > buffer.length) await flush();
+      if (bytes > buffer.length) {
+        await file.writeFile(line, { signal });
+      } else {
+        buffered += buffer.write(line, buffered, bytes, "utf8");
+      }
+    }
+    await flush();
+    return size;
+  });
+}
+
+async function stageNewFile(
+  name: string,
+  signal: AbortSignal,
+  write: (file: FileHandle) => Promise<number>,
 ): Promise<void> {
   return withParent(name, true, signal, async (parent, path) => {
     // Reject known collisions before spending space. Only the link commits.
@@ -244,7 +293,7 @@ export async function writeNewFile(
       const file = await open(staged, "wx", 0o600);
       try {
         checkAbort(signal);
-        await write(file);
+        const size = await write(file);
         const info = await file.stat();
         const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
         if (

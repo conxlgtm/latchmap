@@ -2,15 +2,19 @@ import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { loadAccountModel } from "@latchmap/adapters/account-model";
 import {
+  canonicalInventoryLines,
   ContractError,
   decodeDocument,
+  decodeScenarioYaml,
   defaultLimits,
   normalizeUtc,
+  payloadDigest,
   policyDigests,
 } from "@latchmap/adapters/contracts";
 import {
   LocalFileFault,
   publishFile,
+  publishLines,
   readLocalFile,
 } from "@latchmap/adapters/local-files";
 import {
@@ -21,6 +25,10 @@ import {
 } from "@latchmap/auditor/assess";
 import { policyInstant } from "@latchmap/core/policy-history";
 import { compilePolicy } from "@latchmap/policy/compile";
+import {
+  populationRecords,
+  populationSnapshot,
+} from "@latchmap/simulator/generate";
 import manifest from "../package.json" with { type: "json" };
 import { parseArguments, usage } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
@@ -43,6 +51,8 @@ const guidance: Record<string, string> = {
   EXPECTED_GATE: "Use a gate document for --gate.",
   EXPECTED_LIMITS: "Use a limits document for --limits.",
   EXPECTED_POLICY: "Use a local policy document for --policy.",
+  EXPECTED_POPULATION:
+    "Use a bounded synthetic population document for --population.",
   ASSESSMENT_SCOPE_MISMATCH:
     "Use the same relying party alias in the snapshot, policy, and --rp when required.",
   ASSESSMENT_SINGLE_RP:
@@ -60,6 +70,10 @@ const guidance: Record<string, string> = {
   "input-byte-limit": "Reduce the file size or use a supported input limit.",
   "output-byte-limit":
     "Use a supported output limit large enough for the full result.",
+  "output-record-limit":
+    "Use a supported record limit large enough for every complete line.",
+  "generation-time-limit":
+    "Reduce the synthetic population to fit the generation deadline.",
   "input-changed": "Use a stable local copy of the input.",
   "unsupported-filesystem":
     "Use a local filesystem that supports safe publication.",
@@ -75,7 +89,12 @@ export function failure(error: unknown, source: Source): CommandResult {
   let exitCode: 2 | 3 | 130 = 3;
   if (error instanceof ContractError) {
     ({ code, path, message: fix } = error);
-    exitCode = code === "MAX_DEPTH" || code === "INPUT_TOO_LARGE" ? 3 : 2;
+    exitCode =
+      code === "MAX_DEPTH" ||
+      code === "INPUT_TOO_LARGE" ||
+      code === "POPULATION_RESOURCE_LIMIT"
+        ? 3
+        : 2;
   } else if (
     (error instanceof CliFault || error instanceof LocalFileFault) &&
     Object.hasOwn(guidance, error.code)
@@ -85,7 +104,8 @@ export function failure(error: unknown, source: Source): CommandResult {
     if (
       code === "EXPECTED_GATE" ||
       code === "EXPECTED_LIMITS" ||
-      code === "EXPECTED_POLICY"
+      code === "EXPECTED_POLICY" ||
+      code === "EXPECTED_POPULATION"
     )
       path = "/kind";
     fix = guidance[code] ?? fix;
@@ -120,13 +140,17 @@ async function readDocument(
   name: string,
   limits: { maxInputBytes: number; maxDepth: number },
   signal: AbortSignal,
+  input: "json" | "validation" = "json",
 ) {
   const bytes = await readLocalFile(name, limits.maxInputBytes, signal);
   checkSignal(signal);
-  return decodeDocument(bytes, {
+  const options = {
     maxBytes: limits.maxInputBytes,
     maxDepth: limits.maxDepth,
-  });
+  };
+  return input === "validation" && /\.ya?ml$/iu.test(name)
+    ? decodeScenarioYaml(bytes, options)
+    : decodeDocument(bytes, options);
 }
 
 async function readLimits(name: string | undefined, signal: AbortSignal) {
@@ -158,13 +182,15 @@ export async function runCommand(
       const sources =
         options.kind === "validate"
           ? [options.input, options.limits, options.gate]
-          : [
-              options.policy,
-              options.limits,
-              options.source.kind === "inventory"
-                ? options.source.path
-                : undefined,
-            ];
+          : options.kind === "generate"
+            ? [options.population, options.limits]
+            : [
+                options.policy,
+                options.limits,
+                options.source.kind === "inventory"
+                  ? options.source.path
+                  : undefined,
+              ];
       for (const name of sources) {
         if (name !== undefined && relative(name, options.out) === "")
           throw new CliFault(2, "output-exists");
@@ -172,6 +198,37 @@ export async function runCommand(
     }
     source = "limits";
     const limits = await readLimits(options.limits, signal);
+    if (options.kind === "generate") {
+      source = "input";
+      const population = await readDocument(options.population, limits, signal);
+      if (population.kind !== "population")
+        throw new CliFault(2, "EXPECTED_POPULATION");
+      source = "output";
+      const deadline = AbortSignal.timeout(60 * 60 * 1000);
+      const header = {
+        kind: "inventory",
+        schemaVersion: "1.0",
+        snapshot: populationSnapshot(population),
+      };
+      const sourceDigest = payloadDigest("population", population);
+      const lines = canonicalInventoryLines(
+        header,
+        populationRecords(population, sourceDigest),
+      );
+      try {
+        await publishLines(
+          options.out,
+          lines,
+          limits,
+          AbortSignal.any([signal, deadline]),
+        );
+      } catch (error) {
+        if (!signal.aborted && deadline.aborted)
+          throw new CliFault(3, "generation-time-limit");
+        throw error;
+      }
+      return { exitCode: 0, stdout: "", stderr: "" };
+    }
     let text: string;
     let failedGate = false;
     if (options.kind === "validate") {
@@ -183,7 +240,12 @@ export async function runCommand(
       if (gate !== undefined && gate.kind !== "gate")
         throw new CliFault(2, "EXPECTED_GATE");
       source = "input";
-      const document = await readDocument(options.input, limits, signal);
+      const document = await readDocument(
+        options.input,
+        limits,
+        signal,
+        "validation",
+      );
       source = "output";
       ({ text, failedGate } = renderValidation(
         document,

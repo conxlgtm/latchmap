@@ -32,6 +32,16 @@ pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manif
 
 A failed gate still produces a valid result and exits 1. Validation does not assess sign-in access. See [local file and output rules](docs/file-contracts.md#command-line-files).
 
+Validate the same scenario as JSON or restricted YAML, or generate a small synthetic line inventory:
+
+```sh
+pnpm --silent latchmap validate --input examples/scenario-small.yaml
+scratch=$(mktemp -d)
+pnpm --silent latchmap generate --population examples/population-small.json --out "$scratch/population.ndjson"
+```
+
+Generation writes a new private file. It does not forecast sign-in outcomes.
+
 ## Who uses it
 
 - **Offline analyst:** Compare the same accounts under both policies. Ask for K's recovery status and L's missing method records; do not count either as locked out.

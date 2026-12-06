@@ -1,0 +1,1022 @@
+{
+  "$id": "urn:latchmap:schema:1.0:scenario",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "scenario" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "population": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.json$"
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        }
+      },
+      "required": ["file", "digest"],
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.json$"
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        }
+      },
+      "required": ["file", "digest"],
+      "additionalProperties": false
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.json$"
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "kind": { "type": "string", "enum": ["registry", "capabilities"] }
+      },
+      "required": ["file", "digest", "kind"],
+      "additionalProperties": false
+    },
+    "capabilityChanges": {
+      "default": [],
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])\\.)[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.json$"
+              },
+              "digest": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]+$"
+              },
+              "kind": { "type": "string", "enum": ["registry", "capabilities"] }
+            },
+            "required": ["file", "digest", "kind"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["at", "capabilities"],
+        "additionalProperties": false
+      }
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "drawVersion": { "type": "string", "const": "1" },
+    "modelVersion": { "type": "string", "const": "1" },
+    "scope": {
+      "minItems": 1,
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+    },
+    "start": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+    },
+    "endExclusive": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+    },
+    "preWindow": {
+      "type": "string",
+      "enum": ["matchingSnapshot", "frozenPopulation"]
+    },
+    "observe": {
+      "minItems": 1,
+      "maxItems": 4096,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+      }
+    },
+    "strategy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "opportunistic" },
+            "campaign": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "required": ["kind", "campaign"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "phased" },
+            "campaign": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "required": ["kind", "campaign"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "deadline-driven" },
+            "campaign": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "cutoff": {
+              "type": "string",
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+            },
+            "lateEnrollment": {
+              "type": "string",
+              "enum": ["disabled", "independent-authority"]
+            }
+          },
+          "required": ["kind", "campaign", "cutoff", "lateEnrollment"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "emergency" },
+            "campaign": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "incidentAt": {
+              "type": "string",
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+            },
+            "replacement": {
+              "type": "string",
+              "enum": ["disabled", "independent-authority"]
+            }
+          },
+          "required": ["kind", "campaign", "incidentAt", "replacement"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "no-change" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "goal": {
+      "type": "object",
+      "properties": {
+        "metric": { "type": "string", "const": "targetCoverage" },
+        "denominator": {
+          "type": "string",
+          "enum": ["snapshotAccounts", "inScopeAccounts"]
+        },
+        "basisPoints": { "type": "integer", "minimum": 0, "maximum": 10000 }
+      },
+      "required": ["metric", "denominator", "basisPoints"],
+      "additionalProperties": false
+    },
+    "retry": {
+      "type": "object",
+      "properties": {
+        "enrollment": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mode": { "type": "string", "const": "disabled" }
+              },
+              "required": ["mode"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mode": { "type": "string", "const": "bounded" },
+                "maxAttempts": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 20
+                },
+                "cooldownSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 63072000
+                }
+              },
+              "required": ["mode", "maxAttempts", "cooldownSeconds"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "recovery": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mode": { "type": "string", "const": "disabled" }
+              },
+              "required": ["mode"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mode": { "type": "string", "const": "bounded" },
+                "maxAttempts": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 20
+                },
+                "cooldownSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 63072000
+                }
+              },
+              "required": ["mode", "maxAttempts", "cooldownSeconds"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["enrollment", "recovery"],
+      "additionalProperties": false
+    },
+    "rollout": {
+      "maxItems": 4096,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": { "type": "string", "const": "expand" },
+              "at": {
+                "type": "string",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+              },
+              "stratum": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "basisPoints": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": ["action", "at", "stratum", "basisPoints"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": { "type": "string", "const": "hold" },
+              "at": {
+                "type": "string",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+              },
+              "stratum": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "pausePrompts": { "type": "boolean" }
+            },
+            "required": ["action", "at", "stratum", "pausePrompts"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": { "type": "string", "const": "resume" },
+              "at": {
+                "type": "string",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+              },
+              "stratum": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "basisPoints": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": ["action", "at", "stratum", "basisPoints"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "defaultProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "activity": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "never" }
+                  },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "oneOpportunity" },
+                    "opportunityAt": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                    },
+                    "returnBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": ["kind", "opportunityAt", "returnBps"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "schedule" },
+                    "opportunities": {
+                      "minItems": 1,
+                      "maxItems": 4096,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                      }
+                    },
+                    "returnBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": ["kind", "opportunities", "returnBps"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "perDay" },
+                    "start": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                    },
+                    "endExclusive": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                    },
+                    "dailyReturnBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "start",
+                    "endExclusive",
+                    "dailyReturnBps"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "enrollment": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": { "type": "string", "const": "disabled" }
+                  },
+                  "required": ["mode"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": { "type": "string", "const": "enabled" },
+                    "compatibleBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "consentBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "createBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "commitBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "proveBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "proofDelaySeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 63072000
+                    },
+                    "visibilityDelaySeconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 63072000
+                    },
+                    "coexistence": {
+                      "type": "string",
+                      "enum": ["assumedGuaranteed", "capabilities"]
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "compatibleBps",
+                    "consentBps",
+                    "createBps",
+                    "commitBps",
+                    "proveBps",
+                    "proofDelaySeconds",
+                    "visibilityDelaySeconds",
+                    "coexistence"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "recovery": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": { "type": "string", "const": "disabled" }
+                  },
+                  "required": ["mode"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": { "type": "string", "const": "enabled" },
+                    "eligibleBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "contactBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "completeBps": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "contactDelaySeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 63072000
+                    },
+                    "completionDelaySeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 63072000
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "eligibleBps",
+                    "contactBps",
+                    "completeBps",
+                    "contactDelaySeconds",
+                    "completionDelaySeconds"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "independentDirectBps": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "dependence": {
+              "type": "string",
+              "const": "explicitIndependentDraws"
+            }
+          },
+          "required": [
+            "activity",
+            "enrollment",
+            "recovery",
+            "independentDirectBps",
+            "dependence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "profile"],
+      "additionalProperties": false
+    },
+    "strata": {
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 256 },
+          "selector": {
+            "type": "object",
+            "properties": {
+              "rp": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "cohort": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "criticality": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "operationalGroup": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "profile": {
+            "type": "object",
+            "properties": {
+              "activity": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "never" }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "oneOpportunity" },
+                      "opportunityAt": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                      },
+                      "returnBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      }
+                    },
+                    "required": ["kind", "opportunityAt", "returnBps"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "schedule" },
+                      "opportunities": {
+                        "minItems": 1,
+                        "maxItems": 4096,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                        }
+                      },
+                      "returnBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      }
+                    },
+                    "required": ["kind", "opportunities", "returnBps"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "perDay" },
+                      "start": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                      },
+                      "endExclusive": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                      },
+                      "dailyReturnBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "start",
+                      "endExclusive",
+                      "dailyReturnBps"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "enrollment": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": { "type": "string", "const": "disabled" }
+                    },
+                    "required": ["mode"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": { "type": "string", "const": "enabled" },
+                      "compatibleBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "consentBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "createBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "commitBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "proveBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "proofDelaySeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 63072000
+                      },
+                      "visibilityDelaySeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63072000
+                      },
+                      "coexistence": {
+                        "type": "string",
+                        "enum": ["assumedGuaranteed", "capabilities"]
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "compatibleBps",
+                      "consentBps",
+                      "createBps",
+                      "commitBps",
+                      "proveBps",
+                      "proofDelaySeconds",
+                      "visibilityDelaySeconds",
+                      "coexistence"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "recovery": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": { "type": "string", "const": "disabled" }
+                    },
+                    "required": ["mode"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": { "type": "string", "const": "enabled" },
+                      "eligibleBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "contactBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "completeBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "contactDelaySeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 63072000
+                      },
+                      "completionDelaySeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 63072000
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "eligibleBps",
+                      "contactBps",
+                      "completeBps",
+                      "contactDelaySeconds",
+                      "completionDelaySeconds"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "independentDirectBps": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "dependence": {
+                "type": "string",
+                "const": "explicitIndependentDraws"
+              }
+            },
+            "required": [
+              "activity",
+              "enrollment",
+              "recovery",
+              "independentDirectBps",
+              "dependence"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "priority", "selector", "profile"],
+        "additionalProperties": false
+      }
+    },
+    "outages": {
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "kind": { "type": "string", "const": "sharedInterval" },
+          "affected": {
+            "type": "string",
+            "enum": ["opportunity", "enrollment", "recovery"]
+          },
+          "strata": {
+            "minItems": 1,
+            "maxItems": 257,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "endExclusive": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "affected",
+          "strata",
+          "start",
+          "endExclusive"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "capacity": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "dailyBacklog" },
+        "unit": { "type": "string", "const": "recoveryCase" },
+        "initialBacklog": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000000
+        },
+        "casesPerDay": { "type": "integer", "minimum": 0, "maximum": 2000000 }
+      },
+      "required": ["kind", "unit", "initialBacklog", "casesPerDay"],
+      "additionalProperties": false
+    },
+    "granularity": {
+      "default": { "kind": "observations" },
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "observations" }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "fixedBins" },
+            "seconds": { "type": "integer", "minimum": 1, "maximum": 63072000 }
+          },
+          "required": ["kind", "seconds"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxAccounts": { "type": "integer", "minimum": 1, "maximum": 2000000 },
+        "maxPendingEventsPerAccount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "maxExecutedEvents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250000000
+        },
+        "maxWallSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "replicates": { "type": "integer", "minimum": 1, "maximum": 128 }
+      },
+      "required": [
+        "maxAccounts",
+        "maxPendingEventsPerAccount",
+        "maxExecutedEvents",
+        "maxWallSeconds",
+        "replicates"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "kind",
+    "schemaVersion",
+    "id",
+    "population",
+    "policy",
+    "capabilities",
+    "seed",
+    "drawVersion",
+    "modelVersion",
+    "scope",
+    "snapshot",
+    "start",
+    "endExclusive",
+    "preWindow",
+    "observe",
+    "strategy",
+    "goal",
+    "retry",
+    "rollout",
+    "defaultProfile",
+    "strata",
+    "outages",
+    "limits"
+  ],
+  "additionalProperties": false
+}

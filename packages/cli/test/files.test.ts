@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
 import {
   publishFile,
+  publishLines,
   readLocalFile,
   readObservedFile,
   writeNewFile,
@@ -211,6 +212,43 @@ describe("private file publication", () => {
     expect((await stat(dest)).mode & 0o777).toBe(0o600);
     expect(await readFile(dest, "utf8")).toBe("synthetic result\n");
     expect(await readdir(root)).toEqual(["result"]);
+  });
+
+  test("stream publication keeps the exact UTF-8 bytes across buffered and oversized chunks", async () => {
+    const dest = join(await workspace(), "population.ndjson");
+    const lines = [
+      `{"record":"${"x".repeat(50_000)}"}\n`,
+      `{"record":"${"é".repeat(34_001)}"}\n`,
+      '{"record":"tail"}\n',
+    ];
+    const expected = lines.join("");
+    await publishLines(
+      dest,
+      lines,
+      { maxRecordBytes: 68_016, maxStreamBytes: Buffer.byteLength(expected) },
+      signal,
+    );
+    expect(await readFile(dest, "utf8")).toBe(expected);
+    expect((await stat(dest)).mode & 0o777).toBe(0o600);
+  });
+
+  test("interrupting a stream after its first write leaves no published or staged file", async () => {
+    const root = await workspace();
+    const interrupted = new AbortController();
+    function* lines() {
+      yield `{"record":"${"x".repeat(70_000)}"}\n`;
+      interrupted.abort();
+      yield '{"record":"tail"}\n';
+    }
+    await expect(
+      publishLines(
+        join(root, "population.ndjson"),
+        lines(),
+        { maxRecordBytes: 100_000, maxStreamBytes: 200_000 },
+        interrupted.signal,
+      ),
+    ).rejects.toMatchObject({ exitCode: 130, code: "interrupted" });
+    expect(await readdir(root)).toEqual([]);
   });
 
   test("rejects shared destinations and nonsticky writable ancestors", async () => {

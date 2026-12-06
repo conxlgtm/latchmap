@@ -1,0 +1,12 @@
+{
+  "name": "@latchmap/simulator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./generate": "./src/generate.ts"
+  },
+  "dependencies": {
+    "@latchmap/core": "workspace:*"
+  }
+}

@@ -32,6 +32,7 @@ const notices = [
   ["canonicalize", "LICENSE"],
   ["zod", "LICENSE"],
   ["jsonc-parser", "LICENSE.md"],
+  ["yaml", "LICENSE"],
 ] as const;
 writeFileSync(
   join(out, "THIRD-PARTY-NOTICES.txt"),

@@ -1,5 +1,6 @@
 import {
   type DecodedDocument,
+  payloadDigest,
   validationFacts,
   type ValidationSummary,
 } from "@latchmap/adapters/contracts";
@@ -50,6 +51,12 @@ function validation(
         basis: "document-structure",
         conditionCount: document.conditions.length,
       });
+    case "scenario":
+    case "population":
+      return withFacts(gate, document.kind, {
+        basis: "document-structure",
+        semanticDigest: payloadDigest(document.kind, document),
+      });
     case "limits":
     case "registry":
     case "capabilities":
@@ -81,6 +88,8 @@ export function renderValidation(
     );
     for (const [table, coverage] of Object.entries(summary.declaredCoverage))
       lines.push(`Declared coverage (${table}): ${coverage}`);
+  } else if ("semanticDigest" in summary) {
+    lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if ("inputArtifacts" in summary) {
     lines.push(
       `Input artifacts: ${summary.inputArtifacts}. Output artifacts: ${summary.outputArtifacts}.`,

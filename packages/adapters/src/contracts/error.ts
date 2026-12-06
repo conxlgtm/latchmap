@@ -1,5 +1,7 @@
 const messages = {
   INVALID_JSON: "Use one strict JSON value without comments or a BOM.",
+  INVALID_YAML:
+    "Use one restricted YAML scenario without aliases, anchors, or tags.",
   DUPLICATE_KEY: "Give each object member a unique name.",
   INVALID_UNICODE: "Use valid UTF-8 and Unicode scalar values.",
   INPUT_TOO_LARGE: "Use a file within the declared byte limit.",
@@ -27,6 +29,11 @@ const messages = {
     "The declared universe cannot be smaller than the observed accounts.",
   INCOMPLETE_ACCOUNT_UNIVERSE:
     "Reconcile the missing accounts or mark account coverage partial.",
+  POPULATION_TOTAL_MISMATCH:
+    "Make the declared account total equal the sum of the stratum counts.",
+  POPULATION_RESOURCE_LIMIT:
+    "Reduce the population or its child records to fit the generation limits.",
+  DUPLICATE_STRATUM: "Give each synthetic stratum a unique alias.",
   INVALID_BACKUP_FLAGS:
     "A credential cannot be backed up if it is not backup eligible.",
   INVALID_PROOF_STATE:

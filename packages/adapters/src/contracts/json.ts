@@ -19,9 +19,9 @@ function checkString(value: string): void {
   if (!value.isWellFormed()) throw new ContractError("INVALID_UNICODE", "");
 }
 
-// The parser has already checked the number grammar. A decimal is integral if
-// its exponent shifts every nonzero fractional digit left of the decimal point.
-function isExactSafeInteger(
+// Callers check the number grammar first. A decimal is integral if its
+// exponent shifts every nonzero fractional digit left of the decimal point.
+export function isExactSafeInteger(
   value: number,
   text: string,
   offset: number,

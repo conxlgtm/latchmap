@@ -8,6 +8,8 @@ import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
 import { policy } from "./policy.ts";
+import { population } from "./population.ts";
+import { scenario, scenarioIntegerPath } from "./scenario.ts";
 import { validation } from "./validation.ts";
 
 const summaryCounts = new Set([
@@ -70,6 +72,9 @@ export function decodeDocument(
     ...options,
     onUnsafeInteger(path) {
       if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
+      const scenarioPath = scenarioIntegerPath(path);
+      if (scenarioPath !== undefined) note("scenario", scenarioPath);
+      note("population", "");
       if (path.length === 1) {
         const field = path[0];
         if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
@@ -146,6 +151,10 @@ export function decodeDocument(
       return validated(capabilities, input);
     case "policy":
       return validated(policy, input);
+    case "scenario":
+      return validated(scenario, input);
+    case "population":
+      return validated(population, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -160,4 +169,6 @@ export type DecodedDocument = z.output<
   | typeof inventoryManifest
   | typeof receipt
   | typeof validation
+  | typeof scenario
+  | typeof population
 >;

@@ -16,7 +16,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 10 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `33be37507ce285434ccd302d1fc7843499cc3966` | [Paired cutoff checks](#phase-10-cutoff-classification) |
 | 11 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `87967b5853659d9bf2fcfaf173a4f0060eaa7042` | [Offline assessment checks](#phase-11-first-assessment-command) |
 | 11A | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `92a1672dc11eb9e05efb17f7e72cf8631f7bd988` | [Pilot scope](#phase-11a-supabase-auth-pilot) |
-| 12 | | | | |
+| 12 | In progress: scenario formats and synthetic generation | Implementing assistant | | |
 | 13 | | | | |
 | 14 | | | | |
 | 15 | | | | |

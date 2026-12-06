@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { condition, type GateCondition, metricConditions } from "./controls.ts";
 import { inventoryManifest } from "./documents.ts";
-import { count, schemaVersion } from "./wire.ts";
+import { count, schemaVersion, sha256Hex } from "./wire.ts";
 
 const structure = z.strictObject({ basis: z.literal("document-structure") });
+const fingerprintSummary = structure.extend({ semanticDigest: sha256Hex });
 const receiptSummary = structure.extend({
   inputArtifacts: count,
   outputArtifacts: count,
@@ -32,6 +33,7 @@ const manifestSummary = z
 
 export type ValidationSummary = z.output<
   | typeof structure
+  | typeof fingerprintSummary
   | typeof receiptSummary
   | typeof gateSummary
   | typeof manifestSummary
@@ -154,6 +156,11 @@ export const validation = z
       ...fields,
       inputKind: z.literal("gate"),
       summary: gateSummary,
+    }),
+    z.strictObject({
+      ...fields,
+      inputKind: z.literal(["scenario", "population"]),
+      summary: fingerprintSummary,
     }),
     z.strictObject({
       ...fields,

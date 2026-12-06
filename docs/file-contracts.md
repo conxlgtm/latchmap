@@ -28,6 +28,10 @@ Bounded payloads use UTF-8 [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) JS
 
 `assess --inventory PATH --policy PATH` reads one owner-only JSON inventory. The policy must use its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. `maxInventoryBytes` can lower the separate 16 MiB inventory ceiling. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
 
+`generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout. The first line carries `kind`, `schemaVersion`, and `snapshot`. Each following line carries a `table` and one `row`. `maxRecordBytes` and `maxStreamBytes` can lower the ceilings of 1 MiB per line and 4 GiB for the file. The current assessment accepts only single-document JSON, not line inventories.
+
+Only scenario files accept YAML (`.yaml` or `.yml`). They use the same schema and semantic fingerprint as equivalent JSON. YAML cannot contain aliases, anchors, explicit tags, or merge keys. Scenario validation checks reference syntax and declared digests; it does not open referenced files, evaluate readiness, or simulate events.
+
 The JSON output is a [validation summary](../fixtures/contracts/documents/valid-validation.json). Pass a saved summary to `validate --input` to check its structure and the consistency of its counts, gate verdicts, and evidence status. This does not re-open the original input or make the saved claims independent evidence.
 
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.

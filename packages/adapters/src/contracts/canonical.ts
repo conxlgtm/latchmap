@@ -105,17 +105,23 @@ export function payloadDigest(domain: PayloadDomain, payload: unknown): string {
     .digest("hex");
 }
 
+export function* canonicalInventoryLines(
+  header: unknown,
+  records: Iterable<unknown>,
+): IterableIterator<string> {
+  yield `${canonicalJson(header)}\n`;
+  for (const record of records) yield `${canonicalJson(record)}\n`;
+}
+
 export function recordStreamDigest(
   domain: "inventory",
   header: unknown,
   records: Iterable<unknown>,
 ): string {
   if (domain !== "inventory") throw new RangeError("Unsupported digest domain");
-  const hash = createHash("sha256")
-    .update(`latchmap:records:v1:${domain}\n`)
-    .update(canonicalJson(header))
-    .update("\n");
-  for (const record of records) hash.update(canonicalJson(record)).update("\n");
+  const hash = createHash("sha256").update(`latchmap:records:v1:${domain}\n`);
+  for (const line of canonicalInventoryLines(header, records))
+    hash.update(line);
   return hash.digest("hex");
 }
 

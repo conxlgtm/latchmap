@@ -14,7 +14,8 @@
     "@latchmap/adapters": "workspace:*",
     "@latchmap/auditor": "workspace:*",
     "@latchmap/core": "workspace:*",
-    "@latchmap/policy": "workspace:*"
+    "@latchmap/policy": "workspace:*",
+    "@latchmap/simulator": "workspace:*"
   },
   "files": [
     "dist/main.js",

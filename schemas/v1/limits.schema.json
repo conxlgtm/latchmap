@@ -17,6 +17,18 @@
       "minimum": 1,
       "maximum": 16777216
     },
+    "maxRecordBytes": {
+      "default": 1048576,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1048576
+    },
+    "maxStreamBytes": {
+      "default": 4294967296,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967296
+    },
     "maxDepth": {
       "default": 32,
       "type": "integer",

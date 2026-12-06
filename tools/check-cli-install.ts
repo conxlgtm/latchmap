@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
+import smallPopulation from "../examples/population-small.json" with { type: "json" };
 
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
@@ -182,6 +183,28 @@ assert.partialDeepStrictEqual(JSON.parse(pilot), {
   loss: { certain: 4 },
 });
 assert.doesNotMatch(pilot, /"(?:[A-G]|F-target)"/u);
+
+for (const example of [
+  "scenario-small.json",
+  "scenario-small.yaml",
+  "population-small.json",
+])
+  copyFileSync(
+    new URL(`../examples/${example}`, import.meta.url),
+    join(consumer, example),
+  );
+const scenarioOutput = (input: string) =>
+  execFileSync(
+    process.execPath,
+    [...restricted, installed, "validate", "--input", input],
+    cwd,
+  );
+const scenario = scenarioOutput("scenario-small.json");
+assert.equal(scenario, scenarioOutput("scenario-small.yaml"));
+assert.partialDeepStrictEqual(JSON.parse(scenario), {
+  inputKind: "scenario",
+  disposition: { execution: "complete", decision: "unevaluated" },
+});
 
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
@@ -369,6 +392,52 @@ assert.equal(interrupted.signal, null);
 assert.equal(interrupted.stdout, "");
 assert.equal(existsSync(join(consumer, "interrupted.json")), false);
 
+const generate = (out: string) =>
+  spawnSync(
+    "strace",
+    [
+      ...traceArgs,
+      installed,
+      "generate",
+      "--population",
+      "population-small.json",
+      "--out",
+      out,
+    ],
+    { ...cwd, stdio: ["ignore", traceOut.fd, traceErr.fd] },
+  );
+assert.equal(generate("population.ndjson").status, 0);
+assert.equal(readFileSync(trace, "utf8").trim(), "");
+assert.equal(generate("repeat.ndjson").status, 0);
+assert.equal(readFileSync(trace, "utf8").trim(), "");
+assert.equal((await traceOut.stat()).size, 0);
+assert.equal((await traceErr.stat()).size, 0);
+const generated = readFileSync(join(consumer, "population.ndjson"), "utf8");
+assert.equal(generated, readFileSync(join(consumer, "repeat.ndjson"), "utf8"));
+assert.ok(generated.endsWith("\n"));
+const [populationHeader, ...records] = generated.trimEnd().split("\n");
+assert.ok(populationHeader);
+assert.partialDeepStrictEqual(JSON.parse(populationHeader), {
+  kind: "inventory",
+  schemaVersion: "1.0",
+  snapshot: {
+    sourceClass: "synthetic",
+    accountUniverse: smallPopulation.accountTotal,
+  },
+});
+assert.equal(
+  records.filter((line) => {
+    const row: unknown = JSON.parse(line);
+    return (
+      row &&
+      typeof row === "object" &&
+      "table" in row &&
+      row.table === "accounts"
+    );
+  }).length,
+  smallPopulation.accountTotal,
+);
+
 console.log(
   JSON.stringify({
     probe: "offline-cli-install",
@@ -381,5 +450,7 @@ console.log(
       "partial manifest ungated: 0; required missing universe with artifact: 1; source-only lab: 2; no network grant",
     assessment:
       "12 accounts: direct 10 to 6, two identical runs; seven-account pilot: direct 6 to 2, bundled and private file agree; no network grant",
+    generation:
+      "equivalent JSON and YAML scenarios; byte-identical synthetic lines with network denied",
   }),
 );
