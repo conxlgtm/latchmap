@@ -1,4 +1,7 @@
-import { policyInstant } from "@latchmap/core/policy-history";
+import {
+  incidentMembership,
+  policyInstant,
+} from "@latchmap/core/policy-history";
 import type {
   CompiledPolicy,
   PolicyIncident,
@@ -246,6 +249,23 @@ export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
   ) {
     at = next.effective;
   }
+  // Reapplying a known global denial cannot change an access path.
+  const effectiveRefusal = new Set(
+    refusal.filter(
+      (alg) =>
+        (!revision || accepts(revision, alg)) &&
+        !current.incidents.some(
+          (incident) =>
+            incidentMembership(incident.selector, {
+              alg,
+              type: null,
+              curve: null,
+              modulusBits: null,
+              exponent: null,
+            }) === true,
+        ),
+    ),
+  );
   return {
     rp,
     current,
@@ -253,12 +273,12 @@ export function prepareAssessment(input: AssessmentInput): AssessmentPlan {
       policy: preview,
       revision: previewRevision,
       asOf,
-      refused,
+      refused: effectiveRefusal,
       now,
       incidents: previewIncidents,
     },
     cutoff: { kind, at, refused: [...refused].sort((a, b) => a - b) },
     sources: sourceSet,
-    change: { refused, incidents: newIncidents },
+    change: { refused: effectiveRefusal, incidents: newIncidents },
   };
 }

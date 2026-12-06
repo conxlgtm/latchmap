@@ -8,11 +8,12 @@ import {
 import type { AccountBundle, Evidence } from "./inventory-input.ts";
 import {
   aRefusedAlgorithmMayWork,
+  credentialPossibilities,
   evaluatePaths,
-  mayAuthenticate,
   type AssessmentContext,
   type PathEvaluation,
   type RefusalChange,
+  type RefusalExposure,
 } from "./path-status.ts";
 import type {
   AccountExplanation,
@@ -50,24 +51,6 @@ function either(left: Status, right: Status): Status {
   return left === "unknown" || right === "unknown" ? "unknown" : "no";
 }
 
-function credentialPossibilities(
-  context: AssessmentContext,
-  cohort: string | null,
-) {
-  const { policy, revision } = context;
-  const { targets } = policy.document;
-  if (!revision) return { target: targets.length > 0, other: true };
-  let target = false;
-  let other = false;
-  for (const alg of revision.authenticate) {
-    if (!mayAuthenticate(alg, context, cohort)) continue;
-    if (targets.includes(alg)) target = true;
-    else other = true;
-    if (target && other) break;
-  }
-  return { target, other };
-}
-
 function scopedEvidence(inventory: AssessmentInput["inventory"], rp: string) {
   const evidence = new Map<string, Evidence>();
   for (const record of inventory.evidence)
@@ -80,17 +63,14 @@ function access(
   evidence: ReadonlyMap<string, Evidence>,
   context: AssessmentContext,
   onPath: (path: PathEvaluation) => void,
-  exposure?: {
-    readonly change: RefusalChange;
-    readonly couldUseRefused: boolean;
-  },
+  exposure?: RefusalExposure,
 ): Omit<
   AccountExplanation["current"],
   "paths" | "omittedPaths" | "incompleteLists"
 > {
   const cohort = bundle.account.cohort ?? null;
   const incomplete = bundle.coverage.credentials !== "complete";
-  let possible = incomplete
+  const possible = incomplete
     ? credentialPossibilities(context, cohort)
     : undefined;
   let target: Status = possible?.target ? "unknown" : "no";
@@ -112,10 +92,8 @@ function access(
         recovery = either(recovery, path.status);
         break;
       case "credential-unknown":
-        if (path.status === "no") break;
-        possible ??= credentialPossibilities(context, cohort);
-        if (possible.target) target = either(target, path.status);
-        if (possible.other) other = either(other, path.status);
+        if (path.candidates?.target) target = either(target, path.status);
+        if (path.candidates?.other) other = either(other, path.status);
         break;
     }
     onPath(path);
@@ -167,14 +145,11 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
       for (const list of coverageKeys)
         if (bundle.coverage[list] !== "complete")
           note("unknown", coverageReasons[list]);
+      const cohort = bundle.account.cohort ?? null;
       const couldUseRefused =
         change !== undefined &&
-        aRefusedAlgorithmMayWork(
-          change,
-          context,
-          bundle.account.cohort ?? null,
-        );
-      const exposure = change && { change, couldUseRefused };
+        aRefusedAlgorithmMayWork(change, context, cohort);
+      const exposure = change && { change, couldUseRefused, cohort };
       let refusalExposure = false;
       const flags = access(
         bundle,

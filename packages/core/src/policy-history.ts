@@ -135,8 +135,12 @@ export function incidentMembership(
   selector: KeySelector,
   key: PolicyKey | null,
 ): true | false | null {
-  if (selector.kind === "algorithm")
-    return key?.alg == null ? null : key.alg === selector.alg;
+  if (selector.kind === "algorithm") {
+    if (!key) return null;
+    if (key.alg !== null) return key.alg === selector.alg;
+    if (contradictoryPolicyKey(key)) return null;
+    return contradictoryPolicyKey({ ...key, alg: selector.alg }) ? false : null;
+  }
   if (!key || contradictoryPolicyKey(key)) return null;
   if (key.alg !== null && coversAlgorithm(selector, key.alg)) return true;
   // Partial and unresolved aliases need key parameters, not just an ID.

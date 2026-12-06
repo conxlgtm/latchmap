@@ -519,16 +519,142 @@ test("a partial credential list cannot hide a known cohort denial", () => {
   }
 });
 
+test("a missing cohort cannot make a known expired source assertion a refusal loss", () => {
+  for (const [maxAgeMs, direct, possible, preExisting] of [
+    [43_199_000, "no", 1, 2],
+    [43_199_001, "unknown", 2, 1],
+  ] as const) {
+    const request = mutation((graph) => {
+      const account = graph.accounts.find((row) => row.account === "I");
+      assert(account);
+      account.assurance = "short-observation";
+      for (const row of graph.accounts)
+        if (row !== account) row.cohort = "staff";
+    });
+    const original = planned.profiles.find(
+      (profile) => profile.id === "standard",
+    );
+    assert(original);
+    const policy = compilePolicy(
+      {
+        ...planned,
+        profiles: [
+          ...planned.profiles,
+          {
+            ...original,
+            id: "short-observation",
+            requirements: {
+              ...original.requirements,
+              authenticate: { ...original.requirements.authenticate, maxAgeMs },
+            },
+          },
+        ],
+        revisions: planned.revisions.map((revision) =>
+          revision.id === "r1"
+            ? {
+                ...revision,
+                restrictions: [
+                  {
+                    alg: -7,
+                    actions: ["authenticate"],
+                    cohorts: ["staff"],
+                    from: null,
+                    until: null,
+                    requireUV: false,
+                  },
+                ],
+              }
+            : revision,
+        ),
+      },
+      policyDigests,
+    );
+    const scoped = { ...request, policy };
+    expect(explanation(scoped, "I")).toMatchObject({
+      current: { direct },
+      retireNow: { direct: "no" },
+    });
+    expect(assess(scoped).loss).toMatchObject({
+      certain: 3,
+      possible,
+      alreadyWithoutDirect: preExisting,
+    });
+  }
+});
+
+test("reapplying an existing source denial does not place an opaque method at risk", () => {
+  const snapshot = mutation((graph) => {
+    const method = graph.methods.find((row) => row.method === "D-direct");
+    assert(method);
+    method.algorithms = null;
+  });
+  const policy = compilePolicy(
+    {
+      ...planned,
+      revisions: planned.revisions.map((revision) => ({
+        ...revision,
+        authenticate: [-257],
+      })),
+    },
+    policyDigests,
+  );
+  const request: AssessmentInput = {
+    ...snapshot,
+    policy,
+    retirement: { kind: "planned", refused: [-7] },
+  };
+  expect(explanation(request, "D")).toMatchObject({
+    current: { direct: "yes" },
+    retireNow: { direct: "yes" },
+  });
+  const result = assess(request);
+  expect(result.current).toEqual(result.retireNow);
+  expect(result.loss).toMatchObject({ certain: 0, possible: 0 });
+});
+
+function leaveOnlyUnprovenTarget(graph: Graph) {
+  graph.credentials = graph.credentials.filter(
+    (row) => row.account !== "F" || row.alg === -257,
+  );
+  graph.methods = graph.methods.filter((row) => row.account !== "F");
+  graph.evidence = graph.evidence.filter(
+    (record) => record.account !== "F" || record.subject === "F-target",
+  );
+}
+
+test("recorded RSA metadata excludes possible loss from ES256 even without an algorithm ID", () => {
+  for (const [keyType, other, possible] of [
+    [3, "no", 1],
+    [null, "unknown", 2],
+  ] as const) {
+    const request = mutation((graph) => {
+      leaveOnlyUnprovenTarget(graph);
+      const row = graph.credentials.find(
+        (item) => item.credential === "F-target",
+      );
+      assert(row);
+      row.alg = null;
+      row.keyType = keyType;
+      for (const record of graph.evidence)
+        if (record.subject === row.credential) record.scope.alg = null;
+    });
+    expect(explanation(request, "F")).toMatchObject({
+      current: { direct: "unknown", other },
+      retireNow: { direct: "unknown", other: "no" },
+    });
+    expect(assess(request).loss.possible).toBe(possible);
+    if (keyType === 3)
+      expect(
+        assess({ ...emergencyInput, inventory: request.inventory }).loss
+          .possible,
+      ).toBe(1);
+  }
+});
+
 test("unknown direct access counts as possible incident loss only with relevant exposure", () => {
   const uncertainTarget = (affected: boolean) =>
     mutation((graph) => {
-      graph.credentials = graph.credentials.filter(
-        (row) => row.account !== "F" || row.alg === -257,
-      );
-      graph.methods = graph.methods.filter((row) => row.account !== "F");
-      graph.evidence = graph.evidence.filter(
-        (record) => record.account !== "F" || record.subject === "F-target",
-      );
+      leaveOnlyUnprovenTarget(graph);
       if (affected) {
         const source = graph.credentials.find(
           (row) => row.credential === "B-source-1",

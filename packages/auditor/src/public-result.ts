@@ -111,6 +111,7 @@ interface ExplainedView extends AccessFlags {
     readonly status: Status;
     readonly reason: string;
     readonly subject: string;
+    readonly candidates?: { readonly target: boolean; readonly other: boolean };
   }[];
   readonly omittedPaths: number;
   readonly incompleteLists: readonly (

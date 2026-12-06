@@ -51,10 +51,23 @@ export interface PathEvaluation {
   readonly status: "yes" | "no" | "unknown";
   readonly reason: string;
   readonly subject: string;
+  readonly candidates?: CredentialCandidates;
   readonly refusalExposure?: true;
 }
 
 type Outcome = Pick<PathEvaluation, "status" | "reason">;
+type CredentialCandidates = {
+  readonly target: boolean;
+  readonly other: boolean;
+};
+type CredentialOutcome = Outcome & {
+  readonly candidates?: CredentialCandidates;
+};
+export interface RefusalExposure {
+  readonly change: RefusalChange;
+  readonly couldUseRefused: boolean;
+  readonly cohort: string | null;
+}
 type ActionScope = Pick<PolicyContext, "action" | "cohort">;
 type Link = PolicyLineage["links"][number];
 type Request = Pick<PolicyContext, "action" | "method" | "key"> & PolicySubject;
@@ -199,21 +212,47 @@ function algorithmKey(alg: number): PolicyKey {
   return { alg, type: null, curve: null, modulusBits: null, exponent: null };
 }
 
-export function mayAuthenticate(
+function mayAuthenticate(
   alg: number,
   state: AssessmentContext,
   cohort: string | null,
+  knownKey?: PolicyKey,
 ): boolean {
   if (
     algorithmIssue(alg, state, { action: "authenticate", cohort })?.status ===
     "no"
   )
     return false;
+  const candidate = knownKey && { ...knownKey, alg };
+  if (candidate && contradictoryPolicyKey(candidate)) return false;
   if (!state.incidents.length) return true;
-  const key = algorithmKey(alg);
+  const key = candidate ?? algorithmKey(alg);
   return !state.incidents.some(
     (incident) => incidentMembership(incident.selector, key) === true,
   );
+}
+
+export function credentialPossibilities(
+  context: AssessmentContext,
+  cohort: string | null,
+  key?: PolicyKey,
+): CredentialCandidates {
+  const { targets } = context.policy.document;
+  const authenticate = context.revision?.authenticate;
+  if (!authenticate)
+    return {
+      target: targets.some((alg) => mayAuthenticate(alg, context, cohort, key)),
+      other: true,
+    };
+  let target = false;
+  let other = false;
+  for (const alg of authenticate) {
+    if (!mayAuthenticate(alg, context, cohort, key)) continue;
+    if (targets.includes(alg)) target = true;
+    else other = true;
+    if (target && other) break;
+  }
+  return { target, other };
 }
 
 function modelPath(
@@ -343,7 +382,7 @@ function credentialOutcome(
   evidence: ReadonlyMap<string, Evidence>,
   state: AssessmentContext,
   find: (subject: string) => Credential | undefined,
-): Outcome {
+): CredentialOutcome {
   if (row.alg !== null) {
     const block = algorithmIssue(row.alg, state, {
       action: "authenticate",
@@ -385,10 +424,14 @@ function credentialOutcome(
     from,
   );
   if (negative) return negative;
-  if (row.alg === null)
-    return { status: "unknown", reason: "MISSING_ALGORITHM" };
+  const candidates =
+    row.alg === null
+      ? credentialPossibilities(state, bundle.account.cohort ?? null, key)
+      : undefined;
+  if (candidates && !candidates.target && !candidates.other)
+    return { status: "no", reason: "NO_COMPATIBLE_ALLOWED_ALGORITHM" };
   const missingKeyFact = keyGap(row, key);
-  return withProof(
+  const outcome = withProof(
     linked,
     "assert",
     row.lastAssertion,
@@ -429,6 +472,7 @@ function credentialOutcome(
       );
       const factGap = firstGap([currentPersistence, reachable]);
       if (factGap?.status === "no") return factGap;
+      if (row.alg === null) return policy;
       if (missingKeyFact) return { status: "unknown", reason: missingKeyFact };
       if (row.persisted !== true)
         return { status: "unknown", reason: "UNKNOWN_PERSISTENCE" };
@@ -442,6 +486,9 @@ function credentialOutcome(
       return factGap ?? policy;
     },
   );
+  return candidates && outcome.status === "unknown"
+    ? { ...outcome, candidates }
+    : outcome;
 }
 
 function opaqueDependencies(row: Method): boolean {
@@ -477,12 +524,17 @@ function dependencyGap(
       unknown ||= member === null;
     }
   }
-  if (
-    unknown ||
-    ((state.incidents.length > 0 || state.refused.size > 0) &&
-      opaqueDependencies(row))
-  )
+  if (unknown)
     return { status: "unknown", reason: "METHOD_DEPENDENCY_UNVERIFIED" };
+  if (!opaqueDependencies(row)) return undefined;
+  if (state.incidents.length)
+    return { status: "unknown", reason: "METHOD_DEPENDENCY_UNVERIFIED" };
+  for (const alg of state.refused)
+    if (
+      !state.revision ||
+      restrictionMatch(state.revision, scope, alg, state.now, uv) !== false
+    )
+      return { status: "unknown", reason: "METHOD_DEPENDENCY_UNVERIFIED" };
   return undefined;
 }
 
@@ -552,7 +604,7 @@ function methodOutcome(
       if (gap?.status === "no") return gap;
       const verifiedDependency =
         dependency?.status === "unknown" &&
-        row.algorithms?.length &&
+        (row.algorithms?.length || state.refused.size) &&
         state.revision?.restrictions.length
           ? dependencyGap(
               row,
@@ -579,33 +631,42 @@ export function aRefusedAlgorithmMayWork(
   change: RefusalChange,
   context: AssessmentContext,
   cohort: string | null,
+  key?: PolicyKey,
 ): boolean {
   for (const alg of change.refused)
-    if (mayAuthenticate(alg, context, cohort)) return true;
+    if (mayAuthenticate(alg, context, cohort, key)) return true;
   return false;
 }
 
 function credentialExposed(
   row: Credential,
-  change: RefusalChange,
-  couldUseRefused: boolean,
+  exposure: RefusalExposure,
+  context: AssessmentContext,
   evidence: ReadonlyMap<string, Evidence>,
   find: (subject: string) => Credential | undefined,
-  now: number,
 ): boolean {
-  if (row.alg === null ? couldUseRefused : change.refused.has(row.alg))
+  const { change, couldUseRefused, cohort } = exposure;
+  if (row.alg !== null && change.refused.has(row.alg)) return true;
+  if (!change.incidents.length && !(row.alg === null && couldUseRefused))
+    return false;
+  const key = keyFor(row);
+  if (
+    row.alg === null &&
+    couldUseRefused &&
+    aRefusedAlgorithmMayWork(change, context, cohort, key)
+  )
     return true;
   if (!change.incidents.length) return false;
-  const key = keyFor(row);
   if (
     change.incidents.some(
       (incident) => incidentMembership(incident.selector, key) !== false,
     )
   )
     return true;
-  const lineage = credentialLineage(row, find, evidence, now);
+  const lineage = credentialLineage(row, find, evidence, context.now);
   return change.incidents.some(
-    (incident) => incidentLineageMembership(incident, lineage, now) !== false,
+    (incident) =>
+      incidentLineageMembership(incident, lineage, context.now) !== false,
   );
 }
 
@@ -632,10 +693,7 @@ export function* evaluatePaths(
   bundle: AccountBundle,
   evidence: ReadonlyMap<string, Evidence>,
   context: AssessmentContext,
-  exposure?: {
-    readonly change: RefusalChange;
-    readonly couldUseRefused: boolean;
-  },
+  exposure?: RefusalExposure,
 ): Iterable<PathEvaluation> {
   let bySubject: ReadonlyMap<string, Credential> | undefined;
   function find(subject: string) {
@@ -657,14 +715,7 @@ export function* evaluatePaths(
     const exposed =
       exposure &&
       outcome.status === "unknown" &&
-      credentialExposed(
-        row,
-        exposure.change,
-        exposure.couldUseRefused,
-        evidence,
-        find,
-        context.now,
-      );
+      credentialExposed(row, exposure, context, evidence, find);
     yield {
       kind,
       subject: row.credential,

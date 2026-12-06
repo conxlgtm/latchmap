@@ -235,19 +235,25 @@ export function decidePolicy(
     if (suspect === null) incidentGap = true;
   }
   if (contradictoryPolicyKey(key)) return deny("CONTRADICTORY_KEY");
-  if (contradictoryLineage) return gap("CONTRADICTORY_LINEAGE_KEY");
-  if (incidentGap) return gap("INCIDENT_EVIDENCE_MISSING");
-  if (
+  // An independent known denial still rules out a modeled access path.
+  const modelingAccess =
+    !executed && (action === "authenticate" || action === "recover");
+  let accessGap: string | undefined;
+  if (contradictoryLineage) accessGap = "CONTRADICTORY_LINEAGE_KEY";
+  else if (incidentGap) accessGap = "INCIDENT_EVIDENCE_MISSING";
+  else if (
     compiled.continuity !== "verified" &&
     (incidentActive || compiled.continuity === "mismatch")
   )
-    return gap("HISTORY_NOT_VERIFIED");
-  if (lifecycle === "unknown") return gap("UNKNOWN_LIFECYCLE");
+    accessGap = "HISTORY_NOT_VERIFIED";
+  else if (lifecycle === "unknown") accessGap = "UNKNOWN_LIFECYCLE";
+  if (accessGap && !modelingAccess) return gap(accessGap);
   if (
-    action === "register"
+    lifecycle !== "unknown" &&
+    (action === "register"
       ? lifecycle !== "new"
       : lifecycle !== "active" &&
-        !(action === "proof" && lifecycle === "pendingProof")
+        !(action === "proof" && lifecycle === "pendingProof"))
   )
     return deny("ROW_UNAVAILABLE");
   if (
@@ -266,7 +272,10 @@ export function decidePolicy(
       return deny("INELIGIBLE_COHORT");
   }
   if (alg === null) {
-    if (!noncredential) return gap("MISSING_ALGORITHM");
+    if (!noncredential) {
+      if (!modelingAccess) return gap("MISSING_ALGORITHM");
+      accessGap ??= "MISSING_ALGORITHM";
+    }
   } else {
     if (action === "register") {
       if (
@@ -291,11 +300,14 @@ export function decidePolicy(
       now,
       options ? options.uvRequired : assurance.uv,
     );
-    if (permitted === null) return gap("MISSING_RESTRICTION_FACT");
-    if (!permitted) return deny("RESTRICTION_NOT_MET");
+    if (permitted === false) return deny("RESTRICTION_NOT_MET");
+    if (permitted === null) {
+      if (!modelingAccess) return gap("MISSING_RESTRICTION_FACT");
+      accessGap ??= "MISSING_RESTRICTION_FACT";
+    }
   }
   const profile = document.profiles.find((item) => item.id === ctx.profile);
-  if (!profile) return gap("UNKNOWN_PROFILE");
+  if (!profile) return gap(accessGap ?? "UNKNOWN_PROFILE");
   const required = profile.requirements[action];
   if (options) {
     if (required.requireUV && options.uvRequired !== true) {
@@ -314,8 +326,9 @@ export function decidePolicy(
       now,
       noncredential || action === "recover",
     );
-    if (issue)
-      return issue.verdict === "deny" ? deny(issue.reason) : gap(issue.reason);
+    if (issue?.verdict === "deny") return deny(issue.reason);
+    if (accessGap) return gap(accessGap);
+    if (issue) return gap(issue.reason);
   }
   if (executed && (ctx.verifier !== "simplewebauthn-14.1.0" || !testedKey(key)))
     return deny("UNTESTED_VERIFIER_PATH");
