@@ -32,6 +32,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let capabilities: string | undefined;
   let rules: string | undefined;
   const selectedSources = new Map<string, SelectedAuditSource>();
+  const variants = new Set<string>();
+  const testEvidence = new Set<string>();
   let account: string | undefined;
   let rp: string | undefined;
   let referenceTime: string | undefined;
@@ -45,7 +47,10 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     const separator = option.indexOf("=");
     const flag = separator === -1 ? option : option.slice(0, separator);
     if (
-      (seen.has(flag) && flag !== "--source") ||
+      (seen.has(flag) &&
+        flag !== "--source" &&
+        flag !== "--variant" &&
+        flag !== "--test-evidence") ||
       (separator !== -1 && flag !== "--rp" && flag !== "--explain-account")
     )
       throw new CliFault(2, "INVALID_ARGUMENTS");
@@ -85,7 +90,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         scenario = value;
         break;
       case "--history-anchor":
-        if (kind !== "simulate" && kind !== "audit")
+        if (kind !== "simulate" && kind !== "audit" && kind !== "assess")
           throw new CliFault(2, "INVALID_ARGUMENTS");
         historyAnchor = value;
         break;
@@ -111,13 +116,15 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       case "--environment":
       case "--capabilities":
       case "--rules":
-        if (kind !== "audit") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "audit" && kind !== "assess")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         if (flag === "--environment") environment = value;
         else if (flag === "--capabilities") capabilities = value;
         else rules = value;
         break;
       case "--source": {
-        if (kind !== "audit") throw new CliFault(2, "INVALID_ARGUMENTS");
+        if (kind !== "audit" && kind !== "assess")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
         const binding = value.indexOf("=");
         const id = value.slice(0, binding);
         if (
@@ -130,6 +137,20 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         )
           throw new CliFault(2, "INVALID_AUDIT_SOURCE", "/source");
         selectedSources.set(id, { id, path: value.slice(binding + 1) });
+        break;
+      }
+      case "--variant":
+      case "--test-evidence": {
+        if (kind !== "assess") throw new CliFault(2, "INVALID_ARGUMENTS");
+        const variant = flag === "--variant";
+        const paths = variant ? variants : testEvidence;
+        if (paths.has(value) || paths.size >= (variant ? 4 : 8))
+          throw new CliFault(
+            2,
+            "INVALID_ASSESSMENT_ATTACHMENTS",
+            variant ? "/variant" : "/test-evidence",
+          );
+        paths.add(value);
         break;
       }
       case "--explain-account":
@@ -257,12 +278,38 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     throw new CliFault(2, "INVALID_ARGUMENTS");
   if (rp !== undefined && account === undefined && inventory === undefined)
     throw new CliFault(2, "INVALID_ARGUMENTS");
+  if (
+    environment === undefined &&
+    (capabilities !== undefined ||
+      rules !== undefined ||
+      selectedSources.size > 0 ||
+      testEvidence.size > 0)
+  )
+    throw new CliFault(2, "ASSESSMENT_ENVIRONMENT_REQUIRED", "/environment");
+  const integrated = environment !== undefined || variants.size > 0;
+  if (
+    (integrated && (source.kind !== "inventory" || account !== undefined)) ||
+    (historyAnchor !== undefined && source.kind === "provider-totals")
+  )
+    throw new CliFault(2, "INVALID_ASSESSMENT_ATTACHMENTS");
   return {
     kind,
     ...common,
     source,
     policy,
     referenceTime,
+    historyAnchor,
+    integration: integrated
+      ? {
+          environment,
+          capabilities,
+          rules,
+          referenceTime,
+          sources: [...selectedSources.values()],
+          variants: [...variants],
+          testEvidence: [...testEvidence],
+        }
+      : undefined,
     explain:
       account !== undefined && rp !== undefined ? { account, rp } : undefined,
   } as const;

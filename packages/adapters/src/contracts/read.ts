@@ -22,6 +22,7 @@ import {
   peekSchemaVersion,
   readJsonText,
 } from "./json.ts";
+import { labResult } from "./lab-result.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import {
@@ -318,6 +319,8 @@ export function decodeDocument(
       return validated(environment, input);
     case "rule-configuration":
       return validated(ruleConfiguration, input);
+    case "lab-result":
+      return validated(labResult, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -342,4 +345,5 @@ export type DecodedDocument =
       | typeof providerTotals
       | typeof environment
       | typeof ruleConfiguration
+      | typeof labResult
     >;

@@ -255,6 +255,7 @@ export const validation = z
         "scenario-grid",
         "environment",
         "rule-configuration",
+        "lab-result",
       ]),
       summary: fingerprintSummary,
     }),

@@ -7,6 +7,7 @@ import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
 import { inventoryLineHeader, inventoryLineRecord } from "./inventory-rows.ts";
+import { labResult } from "./lab-result.ts";
 import { policy, policyHistoryAnchor } from "./policy.ts";
 import { population } from "./population.ts";
 import { providerTotals } from "./provider-totals.ts";
@@ -44,6 +45,7 @@ export const contracts = {
   "scenario-grid": scenarioGrid,
   environment,
   "rule-configuration": ruleConfiguration,
+  "lab-result": labResult,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

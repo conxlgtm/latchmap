@@ -7,39 +7,58 @@ import {
   type InventoryData,
 } from "@latchmap/adapters/contracts";
 import { withIndexedLocalInventory } from "@latchmap/adapters/indexed-inventory";
-import { LocalFileFault } from "@latchmap/adapters/local-files";
 import {
   AuditEvaluationError,
+  type AuditInput,
   createInventoryAuditAccumulator,
   runAudit,
 } from "@latchmap/auditor/audit";
 import type { AuditEnvironment } from "@latchmap/core/audit-input";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
-import type { CompiledPolicy } from "@latchmap/core/policy-types";
+import type {
+  CompiledPolicy,
+  HistoryAnchor,
+} from "@latchmap/core/policy-types";
 import { compilePolicy } from "@latchmap/policy/compile";
 import {
   inspectAuditSources,
   type SelectedAuditSource,
 } from "./audit-source.ts";
-import { readDocument } from "./document-input.ts";
+import { readScopedDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { readInventory, type InventoryLimits } from "./inventory-input.ts";
 import type { AuditFileReport } from "./public-result.ts";
 
-interface AuditFiles {
-  readonly environment: string;
-  readonly inventory: string | undefined;
-  readonly policy: string | undefined;
-  readonly historyAnchor: string | undefined;
+export interface AuditEvidenceFiles {
   readonly capabilities: string | undefined;
   readonly rules: string | undefined;
   readonly referenceTime: string | undefined;
   readonly sources: readonly SelectedAuditSource[];
+}
+
+interface AuditFiles extends AuditEvidenceFiles {
+  readonly environment: string;
+  readonly inventory: string | undefined;
+  readonly policy: string | undefined;
+  readonly historyAnchor: string | undefined;
   readonly out: string | undefined;
 }
 
+interface AuditInventoryResult {
+  readonly facts: NonNullable<AuditInput["inventory"]>;
+  readonly readiness: NonNullable<AuditInput["readiness"]>;
+  readonly digest: string;
+}
+
+type AuditInventoryHeader = Pick<
+  InventoryData["snapshot"],
+  "asOf" | "accountUniverse" | "coverage"
+> & {
+  readonly scope: readonly string[];
+};
+
 function inventoryFacts(
-  snapshot: InventoryData["snapshot"],
+  snapshot: AuditInventoryHeader,
   included: number,
   scope: { readonly rp: string; readonly asOf: string },
 ) {
@@ -64,6 +83,24 @@ function inventoryFacts(
   };
 }
 
+export function beginInventoryAudit(
+  snapshot: AuditInventoryHeader,
+  included: number,
+  environment: AuditEnvironment,
+  policy: CompiledPolicy | undefined,
+  useProposedCutoff = false,
+) {
+  const facts = inventoryFacts(snapshot, included, environment);
+  const accumulator = createInventoryAuditAccumulator({
+    environment,
+    inventory: facts,
+    sessionCoverage: snapshot.coverage.sessions,
+    useProposedCutoff,
+    ...(policy === undefined ? {} : { policy }),
+  });
+  return { facts, accumulator };
+}
+
 async function readAuditInventory(
   files: AuditFiles,
   environment: AuditEnvironment,
@@ -72,24 +109,16 @@ async function readAuditInventory(
   signal: AbortSignal,
 ) {
   if (files.inventory === undefined) return undefined;
-  function begin(snapshot: InventoryData["snapshot"], included: number) {
-    const facts = inventoryFacts(snapshot, included, environment);
-    const accumulator = createInventoryAuditAccumulator({
-      environment,
-      inventory: facts,
-      sessionCoverage: snapshot.coverage.sessions,
-      ...(policy === undefined ? {} : { policy }),
-    });
-    return { facts, accumulator };
-  }
   const indexed = await withIndexedLocalInventory(
     files.inventory,
     limits,
     signal,
     async (data) => {
-      const { facts, accumulator } = begin(
+      const { facts, accumulator } = beginInventoryAudit(
         data.facts.snapshot,
         data.facts.observedAccounts,
+        environment,
+        policy,
       );
       const evidence = data.evidenceFor(environment.rp);
       for await (const bundle of data.accounts())
@@ -104,7 +133,12 @@ async function readAuditInventory(
   );
   if (indexed !== undefined) return indexed.value;
   const data = await readInventory(files.inventory, limits, signal);
-  const { facts, accumulator } = begin(data.snapshot, data.accounts.length);
+  const { facts, accumulator } = beginInventoryAudit(
+    data.snapshot,
+    data.accounts.length,
+    environment,
+    policy,
+  );
   const digest = normalizeInventory(data).digest();
   const graph = takeAccountBundles(data);
   const evidence = new Map<string, (typeof graph.evidence)[number]>();
@@ -114,27 +148,54 @@ async function readAuditInventory(
   return { facts, readiness: accumulator.finish(), digest };
 }
 
-export async function runAuditFile(
-  files: AuditFiles,
+export async function readAuditEnvironment(
+  name: string,
   limits: InventoryLimits,
   signal: AbortSignal,
-): Promise<AuditFileReport> {
-  async function read(name: string, role: string) {
-    try {
-      return await readDocument(name, limits, signal);
-    } catch (error) {
-      if (error instanceof ContractError)
-        throw new ContractError(error.code, `/${role}${error.path}`);
-      if (error instanceof LocalFileFault)
-        throw new CliFault(error.exitCode, error.code, `/${role}`);
-      throw error;
-    }
-  }
-  const environment = await read(files.environment, "environment");
+) {
+  const environment = await readScopedDocument(
+    name,
+    "/environment",
+    limits,
+    signal,
+  );
   if (environment.kind !== "environment")
     throw new CliFault(2, "EXPECTED_ENVIRONMENT", "/environment/kind");
+  return environment;
+}
+
+export async function readPolicyHistoryAnchor(
+  name: string | undefined,
+  limits: InventoryLimits,
+  signal: AbortSignal,
+) {
+  if (name === undefined) return undefined;
+  const historyAnchor = await readScopedDocument(
+    name,
+    "/history-anchor",
+    limits,
+    signal,
+  );
+  if (historyAnchor.kind !== "policy-history-anchor")
+    throw new CliFault(2, "EXPECTED_HISTORY_ANCHOR", "/history-anchor/kind");
+  return historyAnchor;
+}
+
+export async function prepareAuditEvaluator(
+  files: AuditEvidenceFiles,
+  binding: {
+    readonly environment: AuditEnvironment;
+    readonly policy: CompiledPolicy | undefined;
+    readonly historyAnchor: HistoryAnchor | undefined;
+  },
+  limits: InventoryLimits,
+  signal: AbortSignal,
+) {
+  const { environment, policy, historyAnchor } = binding;
   const configuration =
-    files.rules === undefined ? undefined : await read(files.rules, "rules");
+    files.rules === undefined
+      ? undefined
+      : await readScopedDocument(files.rules, "/rules", limits, signal);
   if (
     configuration !== undefined &&
     configuration.kind !== "rule-configuration"
@@ -159,31 +220,15 @@ export async function runAuditFile(
       "/reference-time",
     );
 
-  const policyDocument =
-    files.policy === undefined ? undefined : await read(files.policy, "policy");
-  if (policyDocument !== undefined && policyDocument.kind !== "policy")
-    throw new CliFault(2, "EXPECTED_POLICY", "/policy/kind");
-  if (policyDocument !== undefined && policyDocument.rp !== environment.rp)
-    throw new CliFault(2, "AUDIT_POLICY_SCOPE_MISMATCH", "/policy/rp");
-  if (files.historyAnchor !== undefined && policyDocument === undefined)
-    throw new CliFault(2, "AUDIT_ANCHOR_REQUIRES_POLICY", "/policy");
-  const historyAnchor =
-    files.historyAnchor === undefined
-      ? undefined
-      : await read(files.historyAnchor, "history-anchor");
-  if (
-    historyAnchor !== undefined &&
-    historyAnchor.kind !== "policy-history-anchor"
-  )
-    throw new CliFault(2, "EXPECTED_HISTORY_ANCHOR", "/history-anchor/kind");
-  const policy =
-    policyDocument === undefined
-      ? undefined
-      : compilePolicy(policyDocument, policyDigests, historyAnchor);
   const capabilityDocument =
     files.capabilities === undefined
       ? undefined
-      : await read(files.capabilities, "capabilities");
+      : await readScopedDocument(
+          files.capabilities,
+          "/capabilities",
+          limits,
+          signal,
+        );
   if (
     capabilityDocument !== undefined &&
     capabilityDocument.kind !== "capabilities" &&
@@ -200,52 +245,87 @@ export async function runAuditFile(
     limits.maxInputBytes,
     signal,
   );
-  const inventory = await readAuditInventory(
-    files,
-    environment,
-    policy,
+  return (inventory: AuditInventoryResult | undefined): AuditFileReport => {
+    const report = evaluateAudit({
+      environment:
+        sources.facts.length === 0
+          ? environment
+          : { ...environment, facts: [...environment.facts, ...sources.facts] },
+      sourceReviews: sources.reviews,
+      gateAt,
+      ...(configuration === undefined ? {} : { configuration }),
+      ...(inventory === undefined
+        ? {}
+        : { inventory: inventory.facts, readiness: inventory.readiness }),
+      ...(policy === undefined ? {} : { policy }),
+      ...(capabilities === undefined ? {} : { capabilities }),
+    });
+    return {
+      ...report,
+      disposition:
+        sources.receipts.length === 0
+          ? report.disposition
+          : { ...report.disposition, evidence: "partial" },
+      inputDigests: {
+        environment: payloadDigest("environment", environment),
+        inventory: inventory?.digest ?? null,
+        policy: policy?.policyDigest ?? null,
+        historyAnchor:
+          historyAnchor === undefined
+            ? null
+            : payloadDigest("policy", historyAnchor),
+        capabilities:
+          capabilityDocument === undefined
+            ? null
+            : payloadDigest(capabilityDocument.kind, capabilityDocument),
+        rules:
+          configuration === undefined
+            ? null
+            : payloadDigest("rules", configuration),
+      },
+      sources: sources.receipts,
+    };
+  };
+}
+
+export async function runAuditFile(
+  files: AuditFiles,
+  limits: InventoryLimits,
+  signal: AbortSignal,
+): Promise<AuditFileReport> {
+  const environment = await readAuditEnvironment(
+    files.environment,
     limits,
     signal,
   );
-  const report = evaluateAudit({
-    environment:
-      sources.facts.length === 0
-        ? environment
-        : { ...environment, facts: [...environment.facts, ...sources.facts] },
-    sourceReviews: sources.reviews,
-    gateAt,
-    ...(configuration === undefined ? {} : { configuration }),
-    ...(inventory === undefined
-      ? {}
-      : { inventory: inventory.facts, readiness: inventory.readiness }),
-    ...(policy === undefined ? {} : { policy }),
-    ...(capabilities === undefined ? {} : { capabilities }),
-  });
-  return {
-    ...report,
-    disposition:
-      sources.receipts.length === 0
-        ? report.disposition
-        : { ...report.disposition, evidence: "partial" },
-    inputDigests: {
-      environment: payloadDigest("environment", environment),
-      inventory: inventory?.digest ?? null,
-      policy: policy?.policyDigest ?? null,
-      historyAnchor:
-        historyAnchor === undefined
-          ? null
-          : payloadDigest("policy", historyAnchor),
-      capabilities:
-        capabilityDocument === undefined
-          ? null
-          : payloadDigest(capabilityDocument.kind, capabilityDocument),
-      rules:
-        configuration === undefined
-          ? null
-          : payloadDigest("rules", configuration),
-    },
-    sources: sources.receipts,
-  };
+  const policyDocument =
+    files.policy === undefined
+      ? undefined
+      : await readScopedDocument(files.policy, "/policy", limits, signal);
+  if (policyDocument !== undefined && policyDocument.kind !== "policy")
+    throw new CliFault(2, "EXPECTED_POLICY", "/policy/kind");
+  if (policyDocument !== undefined && policyDocument.rp !== environment.rp)
+    throw new CliFault(2, "AUDIT_POLICY_SCOPE_MISMATCH", "/policy/rp");
+  if (files.historyAnchor !== undefined && policyDocument === undefined)
+    throw new CliFault(2, "AUDIT_ANCHOR_REQUIRES_POLICY", "/policy");
+  const historyAnchor = await readPolicyHistoryAnchor(
+    files.historyAnchor,
+    limits,
+    signal,
+  );
+  const policy =
+    policyDocument === undefined
+      ? undefined
+      : compilePolicy(policyDocument, policyDigests, historyAnchor);
+  const evaluate = await prepareAuditEvaluator(
+    files,
+    { environment, policy, historyAnchor },
+    limits,
+    signal,
+  );
+  return evaluate(
+    await readAuditInventory(files, environment, policy, limits, signal),
+  );
 }
 
 function evaluateAudit(input: Parameters<typeof runAudit>[0]) {

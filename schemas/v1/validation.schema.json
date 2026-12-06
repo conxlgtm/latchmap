@@ -797,7 +797,8 @@
             "population",
             "scenario-grid",
             "environment",
-            "rule-configuration"
+            "rule-configuration",
+            "lab-result"
           ]
         },
         "summary": {

@@ -1,0 +1,22 @@
+{
+  "kind": "lab-result",
+  "schemaVersion": "1.0",
+  "id": "example-lab-sample",
+  "basis": "synthetic-fixture",
+  "scope": {
+    "rp": "demo",
+    "environment": "synthetic-a",
+    "asOf": "2027-01-31T23:59:59.000Z",
+    "inventoryDigest": "93097187570bee00638050bedddc0a6894861adc6760d5e19b55443e0d320538",
+    "policyDigest": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c",
+    "environmentDigest": "5a7841c66ac5aa4ed0c881d56f292a503576818cc4ea3f2cd9eb01729f7344b2"
+  },
+  "tests": [
+    {
+      "target": "server-assertion-es256",
+      "status": "passed",
+      "at": "2027-01-31T12:00:00.000Z",
+      "expiresAt": "2027-02-07T00:00:00.000Z"
+    }
+  ]
+}

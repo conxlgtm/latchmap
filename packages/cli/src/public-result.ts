@@ -5,6 +5,7 @@ import type {
 import type {
   AccountExplanation,
   AssessmentResult,
+  AuditOutcome,
   AuditResult,
   AuditSourcePatternResult,
 } from "@latchmap/auditor/public-result";
@@ -38,6 +39,118 @@ export interface AssessmentReport extends AssessmentResult {
   readonly nextActions: readonly AssessmentNextAction[];
   readonly scopeBounds?: AssessmentScopeBounds;
   readonly providerRequests?: readonly ProviderEvidenceRequest[];
+  readonly integration?: AssessmentIntegration;
+}
+
+export interface AssessmentForecastScope {
+  readonly rp: string;
+  readonly asOf: string;
+  readonly inventoryDigest: string;
+  readonly policyDigest: string;
+  readonly capabilitiesDigest: string | null;
+}
+
+export type AssessmentForecastMismatch =
+  | "scenario-form"
+  | "scope"
+  | "snapshot-time"
+  | "inventory-digest"
+  | "policy-digest"
+  | "capabilities-digest"
+  | "variant-budget";
+
+export type AssessmentForecast = {
+  readonly scenario: string;
+  readonly scenarioDigest: string;
+} & (
+  | { readonly status: "linked"; readonly report: SimulationFileReport }
+  | {
+      readonly status: "unmatched";
+      readonly reasons: readonly AssessmentForecastMismatch[];
+    }
+);
+
+export type AssessmentAuditLink =
+  | { readonly status: "not-requested" }
+  | {
+      readonly status: "linked";
+      readonly report: AuditFileReport;
+      readonly bindingDigest: string;
+    }
+  | {
+      readonly status: "unmatched";
+      readonly environment: string;
+      readonly rp: string;
+      readonly asOf: string;
+      readonly manifestDigest: string;
+      readonly reasons: readonly ("scope" | "snapshot-time")[];
+    };
+
+export type AssessmentTestGap =
+  | "environment-unavailable"
+  | "scope"
+  | "snapshot-time"
+  | "inventory-digest"
+  | "policy-digest"
+  | "environment-digest"
+  | "target-undeclared"
+  | "test-after-evidence-cut"
+  | "test-expired"
+  | "test-too-old";
+
+export type AssessmentTestSample = {
+  readonly artifact: string;
+  readonly digest: string;
+  readonly target: string;
+  readonly outcome: "passed" | "failed" | "unrun";
+  readonly at: string | null;
+  readonly expiresAt: string | null;
+} & (
+  | { readonly status: "linked" }
+  | {
+      readonly status: "unmatched";
+      readonly reasons: readonly AssessmentTestGap[];
+    }
+);
+
+export interface AssessmentTestSlot {
+  readonly state: "untested" | "synthetic-fixture";
+  readonly observed: "untested";
+  readonly targets: readonly {
+    readonly id: string;
+    readonly state:
+      "untested" | "sample-pass" | "sample-fail" | "sample-conflict";
+  }[];
+  readonly samples: readonly AssessmentTestSample[];
+}
+
+export type AssessmentBlocker =
+  | {
+      readonly kind: "audit-finding";
+      readonly rule: AuditOutcome["rule"];
+      readonly condition: string;
+      readonly component: string | null;
+      readonly severity: AuditOutcome["severity"];
+      readonly next: string;
+    }
+  | {
+      readonly kind: "direct-access-loss";
+      readonly confirmed: number;
+      readonly possibleAdditional: number;
+      readonly includedAccounts: number;
+      readonly next: string;
+    }
+  | { readonly kind: "missing-evidence"; readonly next: string };
+
+export interface AssessmentIntegration {
+  readonly inventoryDigest: string;
+  readonly policyDigest: string;
+  readonly evidenceCut: string;
+  readonly referenceTime: string;
+  readonly audit: AssessmentAuditLink;
+  readonly forecasts: readonly AssessmentForecast[];
+  readonly tests: AssessmentTestSlot;
+  readonly highestPriorityBlocker: AssessmentBlocker | null;
 }
 
 export interface PrivateAssessmentExplanation extends AccountExplanation {

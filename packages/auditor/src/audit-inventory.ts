@@ -66,6 +66,7 @@ interface InventoryInput {
   readonly inventory: AuditInventoryFacts;
   readonly policy?: CompiledPolicy;
   readonly sessionCoverage: Coverage;
+  readonly useProposedCutoff?: boolean;
 }
 
 export interface AuditReadinessInventory {
@@ -308,6 +309,7 @@ export function createInventoryAuditAccumulator({
   inventory,
   policy,
   sessionCoverage,
+  useProposedCutoff = false,
 }: InventoryInput) {
   const at = policyInstant(environment.asOf);
   const admitted =
@@ -323,13 +325,17 @@ export function createInventoryAuditAccumulator({
     (context.incidents.length > 0 || context.policy.continuity !== "verified");
   const sources = new Set(context?.policy.document.sources);
   const targets = new Set(context?.policy.document.targets);
-  const requested = revision?.authenticate.filter((alg) => sources.has(alg));
+  const requested = useProposedCutoff
+    ? undefined
+    : revision?.authenticate.filter((alg) => sources.has(alg));
   const candidate =
-    context && requested?.length
+    context && (useProposedCutoff || requested?.length)
       ? prepareAssessment(
           context.policy,
           { asOf: context.asOf, scope: [inventory.rp] },
-          { kind: "planned", refused: requested },
+          requested === undefined
+            ? undefined
+            : { kind: "planned", refused: requested },
         )
       : undefined;
   const refusal = candidate?.change.refused.size ? candidate : undefined;
@@ -800,7 +806,7 @@ const loss: InventoryCheck = {
   unit: "accounts",
   finding: "confirmed-finding",
   findingReason:
-    "Refusing the current source algorithms leaves some included accounts without a qualifying direct path in the model.",
+    "The assessed refusal leaves some included accounts without a qualifying direct path in the model.",
   passReason:
     "The same-snapshot comparison shows no loss of direct access attributable to refusal.",
   missing: "account-path-evidence-incomplete",

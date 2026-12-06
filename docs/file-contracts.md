@@ -313,3 +313,42 @@ Use `.population.included` as the denominator for these counts. Retain declared,
 An incomplete direct-method list can leave direct access unknown. For an algorithm-only refusal, missing methods alone do not show dependence on a refused credential. Known method dependencies and incident effects can establish exposure separately.
 
 Preserve snapshot and verification age, policy history, and material evidence gaps when summarizing. A fresh output file can describe an old snapshot. Even complete evidence for this model does not establish live readiness or authorize a policy change.
+
+### Combine linked evidence
+
+Use `assess --inventory` with `--environment` to run an audit over the same normalized records, policy and proposed refusal. Supply the same RP and `asOf` time. A valid but mismatched manifest stays separate, and its audit inputs are not inspected. The [environment audit](#environment-audit) describes the optional capabilities, source files, rule settings and history anchor.
+
+Use `--variant` for up to four frozen-inventory scenarios. The declared inventory digest, policy digest, RP, snapshot and start time must match. If the audit supplies capabilities, the initial capabilities digest must also match. Each linked scenario uses one replicate, at most 62,500,000 events, and at most 900 seconds. The scenario's actual local inputs must match their declared digests. A forecast stays modeled and cannot establish access in the current snapshot.
+
+With an environment, use up to eight `--test-evidence` files. The [lab-result contract](../schemas/v1/lab-result.schema.json) accepts only synthetic fixtures in this version. Each sample binds to the RP, snapshot and its inventory/policy digests, audit binding digest and named compatibility target. The binding digest covers the manifest, selected file digests, capabilities, rules and supplied history anchor. A result after the snapshot, expired at the reference time or older than the target's maximum age is unmatched. Without a current, matching sample, a target's sample state stays untested. Conflicting samples stay visible. The observed lab state remains untested even if a sample passes.
+
+The `.integration` object lists attached and unmatched artifacts, the evidence cut, the reference time and the highest-priority blocker. An unmatched artifact supplies no supporting evidence. A known safety blocker takes precedence over direct access loss and missing evidence. The same account counts still use the same snapshot. The report does not approve retirement.
+
+Copy the [synthetic lab sample](../examples/assessment-lab-sample.json) and its inputs to a private directory. Use the `EXAMPLES` path from the [audit quickstart](#environment-audit).
+
+```sh
+run=$(mktemp -d)
+(
+  umask 077
+  for file in provider-inventory.json cutoff.json audit-environment.json \
+      retirement-control-capabilities.json provider-inventory-scenario.yaml assessment-lab-sample.json
+  do
+    cp "$EXAMPLES/$file" "$run/$file"
+  done
+)
+latchmap assess --inventory "$run/provider-inventory.json" --policy "$run/cutoff.json" \
+  --environment "$run/audit-environment.json" --capabilities "$run/retirement-control-capabilities.json" \
+  --variant "$run/provider-inventory-scenario.yaml" --test-evidence "$run/assessment-lab-sample.json" \
+  --out "$run/assessment.json"
+```
+
+The example includes one account. The refusal removes its confirmed direct access. An attached forecast does not change that finding.
+
+Change only the stated capacity of the synthetic signature field. Make a new manifest and run the same command with `--environment "$run/expanded-capacity.json"` and `--out "$run/retest.json"`.
+
+```sh
+(umask 077; jq '(.facts[] | select(.id == "signature-text-limit") | .limit) = 4096' \
+  "$run/audit-environment.json" > "$run/expanded-capacity.json")
+```
+
+The named capacity check passes for the inert specimen. The previous test sample becomes unmatched because the environment digest changed. The access counts and lack of cutoff approval do not change.

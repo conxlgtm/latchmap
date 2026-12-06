@@ -98,6 +98,7 @@ function validation(
     case "scenario-grid":
     case "population":
     case "environment":
+    case "lab-result":
     case "rule-configuration":
       return withFacts(gate, document.kind, {
         basis: "document-structure",

@@ -12,6 +12,7 @@ export { ContractError, InventoryLimitError } from "./error.ts";
 export { type InventoryData, inventoryTables } from "./inventory-rows.ts";
 export { policyDigests } from "./policy.ts";
 export { parseStrictJson } from "./json.ts";
+export type { LabResultDocument } from "./lab-result.ts";
 export { validatePopulationDefinition } from "./population.ts";
 export {
   type ProviderTotalsDocument,

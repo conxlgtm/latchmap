@@ -27,6 +27,7 @@
     "dist/schemas/v1/*.schema.json",
     "dist/schemas/v1/inventory-csv.layout.json",
     "dist/skills/latchmap/SKILL.md",
+    "dist/examples/assessment-lab-sample.json",
     "dist/examples/audit-environment.json",
     "dist/examples/audit-rules.json",
     "dist/examples/audit-source.sql",

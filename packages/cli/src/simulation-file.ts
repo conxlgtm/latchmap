@@ -33,6 +33,9 @@ import {
   reviewFrozenEvidence,
 } from "./provider-workflow.ts";
 import type {
+  AssessmentForecast,
+  AssessmentForecastMismatch,
+  AssessmentForecastScope,
   ProviderEvidenceRequest,
   ProviderTotalsSimulation,
   SimulationFileReport,
@@ -118,13 +121,13 @@ function checkedModel<T>(run: () => T): T {
   }
 }
 
-export async function runSimulationFile(
-  source: Source,
+async function loadSimulationFile(
+  path: string,
   out: string | undefined,
   limits: InventoryLimits,
   signal: AbortSignal,
-): Promise<SimulationFileReport | ProviderTotalsSimulation> {
-  const root = dirname(source.path);
+) {
+  const root = dirname(path);
   const documents = new Map<string, DecodedDocument>();
   let remaining = maxDocumentBytes;
   function reserve(name: string) {
@@ -263,7 +266,32 @@ export async function runSimulationFile(
     };
   }
 
-  const input = await read(source.path, "", "scenario");
+  const input = await read(path, "", "scenario");
+  if (input.kind !== "scenario" && input.kind !== "scenario-grid")
+    throw new CliFault(2, "EXPECTED_SCENARIO", "/kind");
+
+  async function readAnchor(name: string | undefined) {
+    if (name === undefined) return undefined;
+    const document = await read(name, "/history-anchor");
+    if (document.kind !== "policy-history-anchor")
+      throw new CliFault(2, "EXPECTED_HISTORY_ANCHOR", "/history-anchor/kind");
+    return document;
+  }
+
+  return { input, root, reserve, read, readAnchor, bindModel, bindSynthetic };
+}
+
+type SimulationFile = Awaited<ReturnType<typeof loadSimulationFile>>;
+
+export async function runSimulationFile(
+  source: Source,
+  out: string | undefined,
+  limits: InventoryLimits,
+  signal: AbortSignal,
+): Promise<SimulationFileReport | ProviderTotalsSimulation> {
+  const file = await loadSimulationFile(source.path, out, limits, signal);
+  const { input, root, reserve, read, readAnchor, bindModel, bindSynthetic } =
+    file;
   if (input.kind === "scenario-grid") {
     if (source.historyAnchor !== undefined || source.inventory !== undefined)
       throw new CliFault(
@@ -307,24 +335,11 @@ export async function runSimulationFile(
       disposition: disposition(partial ? "partial" : "not-applicable"),
     };
   }
-  if (input.kind !== "scenario")
-    throw new CliFault(2, "EXPECTED_SCENARIO", "/kind");
 
-  const overrides: SimulationInputArtifact[] = [];
-  let anchor: HistoryAnchor | undefined;
-  if (source.historyAnchor !== undefined) {
-    const document = await read(source.historyAnchor, "/history-anchor");
-    if (document.kind !== "policy-history-anchor")
-      throw new CliFault(2, "EXPECTED_HISTORY_ANCHOR", "/history-anchor/kind");
-    anchor = document;
-  }
+  const anchor = await readAnchor(source.historyAnchor);
   const kind = input.population.kind;
-  let model: BoundModel;
-  let report: SimulationResult;
-  let population: SimulationInputReceipt["population"];
-  let evidence: SimulationFileReport["disposition"]["evidence"];
-  let providerRequests: readonly ProviderEvidenceRequest[] = [];
   if (kind === undefined) {
+    const overrides: SimulationInputArtifact[] = [];
     let synthetic = await bindSynthetic(input, "", anchor);
     if (source.inventory !== undefined) {
       reserve(source.inventory);
@@ -361,102 +376,135 @@ export async function runSimulationFile(
         sha256: digest.digest("hex"),
       });
     }
-    model = synthetic;
-    report = checkedModel(() => simulate(synthetic, signal));
-    population =
-      synthetic.materializedPopulation === undefined
-        ? "lazy-synthetic"
-        : "expanded-synthetic";
-    evidence = "not-applicable";
-  } else {
-    if (source.inventory !== undefined)
-      throw new CliFault(
-        2,
-        "SIMULATION_PROVIDER_OVERRIDE_UNSUPPORTED",
-        "/inventory",
-      );
-    const document = await read(
-      join(root, input.population.file),
-      "/population",
-      kind,
-    );
-    const digest = input.population.digest;
-    if (kind === "provider-totals" && document.kind === "provider-totals") {
-      const facts = providerTotalsFacts(document);
-      if (facts.inputDigest !== digest)
-        throw new CliFault(
-          2,
-          "SIMULATION_ARTIFACT_MISMATCH",
-          "/population/digest",
-        );
-      const bound = await bindModel(input, "", digest, document, anchor);
-      checkedModel(() =>
-        checkTotalsScenario(
-          { ...bound, rp: document.rp, asOf: document.asOf },
-          signal,
-        ),
-      );
-      return {
-        ...facts,
-        command: "simulate",
-        scenario: input.id,
-        scenarioDigest: bound.scenarioDigest,
-        strategy: input.strategy.kind,
-        policy: {
-          digest: bound.policy.policyDigest,
-          branch: bound.policy.branch,
-          continuity: bound.policy.continuity,
-        },
-        start: input.start,
-        endExclusive: input.endExclusive,
-        requestedObservations: input.observe,
-        replicates: null,
-      };
-    }
-    if (kind !== "inventory" || document.kind !== "inventory")
-      throw new CliFault(
-        2,
-        "SIMULATION_POPULATION_KIND_MISMATCH",
-        "/population/kind",
-      );
-    const { snapshot } = document;
-    const [rp, ...otherScopes] = snapshot.scope;
-    if (rp === undefined || otherScopes.length !== 0)
-      throw new CliFault(
-        2,
-        "SIMULATION_SCOPE_MISMATCH",
-        "/population/snapshot/scope",
-      );
-    const bound = await bindModel(
-      input,
-      "",
-      digest,
-      { rp, asOf: snapshot.asOf },
-      anchor,
-    );
-    model = bound;
-    report = checkedModel(() =>
-      simulateInventory({ ...bound, inventory: document }, signal),
-    );
-    population = "frozen-inventory";
-    const review = reviewFrozenEvidence(document, report);
-    providerRequests = review.providerRequests;
-    evidence = review.partial ? "partial" : "complete";
+    const report = checkedModel(() => simulate(synthetic, signal));
+    return describeSimulation(synthetic, report, "not-applicable", {
+      population:
+        synthetic.materializedPopulation === undefined
+          ? "lazy-synthetic"
+          : "expanded-synthetic",
+      historyAnchor:
+        anchor === undefined ? "not-supplied" : "verified-operator-input",
+      overrides,
+    });
   }
-  const inputReceipt: SimulationInputReceipt = {
-    population,
-    historyAnchor:
-      anchor === undefined ? "not-supplied" : "verified-operator-input",
-    overrides,
+  if (source.inventory !== undefined)
+    throw new CliFault(
+      2,
+      "SIMULATION_PROVIDER_OVERRIDE_UNSUPPORTED",
+      "/inventory",
+    );
+  if (kind === "inventory")
+    return runFrozenInventory(file, input, anchor, signal);
+
+  const document = await read(
+    join(root, input.population.file),
+    "/population",
+    kind,
+  );
+  if (document.kind !== "provider-totals")
+    throw new CliFault(
+      2,
+      "SIMULATION_POPULATION_KIND_MISMATCH",
+      "/population/kind",
+    );
+  const digest = input.population.digest;
+  const facts = providerTotalsFacts(document);
+  if (facts.inputDigest !== digest)
+    throw new CliFault(2, "SIMULATION_ARTIFACT_MISMATCH", "/population/digest");
+  const bound = await bindModel(input, "", digest, document, anchor);
+  checkedModel(() =>
+    checkTotalsScenario(
+      { ...bound, rp: document.rp, asOf: document.asOf },
+      signal,
+    ),
+  );
+  return {
+    ...facts,
+    command: "simulate",
+    scenario: input.id,
+    scenarioDigest: bound.scenarioDigest,
+    strategy: input.strategy.kind,
+    policy: {
+      digest: bound.policy.policyDigest,
+      branch: bound.policy.branch,
+      continuity: bound.policy.continuity,
+    },
+    start: input.start,
+    endExclusive: input.endExclusive,
+    requestedObservations: input.observe,
+    replicates: null,
   };
+}
+
+async function runFrozenInventory(
+  { root, read, bindModel }: SimulationFile,
+  input: ScenarioDocument,
+  anchor: HistoryAnchor | undefined,
+  signal: AbortSignal,
+) {
+  const document = await read(
+    join(root, input.population.file),
+    "/population",
+    "inventory",
+  );
+  if (document.kind !== "inventory")
+    throw new CliFault(
+      2,
+      "SIMULATION_POPULATION_KIND_MISMATCH",
+      "/population/kind",
+    );
+  const { snapshot } = document;
+  const rp = snapshot.scope[0];
+  if (rp === undefined || snapshot.scope.length !== 1)
+    throw new CliFault(
+      2,
+      "SIMULATION_SCOPE_MISMATCH",
+      "/population/snapshot/scope",
+    );
+  const bound = await bindModel(
+    input,
+    "",
+    input.population.digest,
+    { rp, asOf: snapshot.asOf },
+    anchor,
+  );
+  const report = checkedModel(() =>
+    simulateInventory({ ...bound, inventory: document }, signal),
+  );
+  const review = reviewFrozenEvidence(document, report);
+  return describeSimulation(
+    bound,
+    report,
+    review.partial ? "partial" : "complete",
+    {
+      population: "frozen-inventory",
+      historyAnchor:
+        anchor === undefined ? "not-supplied" : "verified-operator-input",
+      overrides: [],
+    },
+    review.providerRequests,
+  );
+}
+
+function describeSimulation(
+  model: BoundModel,
+  report: SimulationResult,
+  evidence: SimulationFileReport["disposition"]["evidence"],
+  inputReceipt: SimulationInputReceipt,
+  providerRequests?: readonly ProviderEvidenceRequest[],
+): Extract<SimulationFileReport, { kind: "simulation" }> {
+  const input = model.scenario;
   return {
     ...report,
     command: "simulate",
     disposition: disposition(incompleteHistory(model) ? "partial" : evidence),
-    ...(providerRequests.length > 0 ? { providerRequests } : {}),
+    ...(providerRequests?.length ? { providerRequests } : {}),
     inputReceipt,
     assumptions: {
-      calibration: kind === undefined ? "illustrative" : "frozen-snapshot",
+      calibration:
+        inputReceipt.population === "frozen-inventory"
+          ? "frozen-snapshot"
+          : "illustrative",
       strategy: input.strategy,
       defaultProfile: input.defaultProfile,
       strata: input.strata,
@@ -476,6 +524,98 @@ export async function runSimulationFile(
       },
       ...(input.capacity === undefined ? {} : { capacity: input.capacity }),
     },
+  };
+}
+
+function frozenProfile(
+  profile: ScenarioDocument["defaultProfile"]["profile"],
+): boolean {
+  return (
+    profile.activity.kind === "never" &&
+    profile.enrollment.mode === "disabled" &&
+    profile.recovery.mode === "disabled" &&
+    profile.independentDirectBps === 0
+  );
+}
+
+function forecastMismatches(
+  input: ScenarioDocument,
+  scope: AssessmentForecastScope,
+): AssessmentForecastMismatch[] {
+  if (input.population.kind !== "inventory") return ["scenario-form"];
+
+  const reasons: AssessmentForecastMismatch[] = [];
+  // Reject modeled behavior before the resolver opens any references.
+  if (
+    !frozenProfile(input.defaultProfile.profile) ||
+    input.strata.some(({ profile }) => !frozenProfile(profile)) ||
+    input.outages.length !== 0 ||
+    input.capacity !== undefined ||
+    input.strategy.kind === "phased" ||
+    input.strategy.kind === "opportunistic"
+  )
+    reasons.push("scenario-form");
+  if (input.scope.length !== 1 || input.scope[0] !== scope.rp)
+    reasons.push("scope");
+  if (input.snapshot !== scope.asOf || input.start !== scope.asOf)
+    reasons.push("snapshot-time");
+  if (input.population.digest !== scope.inventoryDigest)
+    reasons.push("inventory-digest");
+  if (input.policy.digest !== scope.policyDigest) reasons.push("policy-digest");
+  if (
+    scope.capabilitiesDigest !== null &&
+    input.capabilities.digest !== scope.capabilitiesDigest
+  )
+    reasons.push("capabilities-digest");
+  if (
+    input.limits.replicates !== 1 ||
+    input.limits.maxExecutedEvents > 62_500_000 ||
+    input.limits.maxWallSeconds > 900
+  )
+    reasons.push("variant-budget");
+  return reasons;
+}
+
+export async function runAssessmentForecast(
+  source: {
+    readonly path: string;
+    readonly historyAnchor: HistoryAnchor | undefined;
+    readonly out: string | undefined;
+  },
+  scope: AssessmentForecastScope,
+  limits: InventoryLimits,
+  signal: AbortSignal,
+): Promise<AssessmentForecast> {
+  const file = await loadSimulationFile(
+    source.path,
+    source.out,
+    limits,
+    signal,
+  );
+  const { input } = file;
+  const reasons =
+    input.kind === "scenario-grid"
+      ? (["scenario-form"] as const)
+      : forecastMismatches(input, scope);
+  if (input.kind === "scenario" && reasons.length === 0) {
+    const report = await runFrozenInventory(
+      file,
+      input,
+      source.historyAnchor,
+      signal,
+    );
+    return {
+      status: "linked",
+      scenario: report.scenario,
+      scenarioDigest: report.scenarioDigest,
+      report,
+    };
+  }
+  return {
+    status: "unmatched",
+    scenario: input.id,
+    scenarioDigest: payloadDigest(input.kind, input),
+    reasons,
   };
 }
 

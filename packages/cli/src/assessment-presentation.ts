@@ -7,6 +7,7 @@ import type {
 
 import { assessmentProviderGaps } from "./provider-workflow.ts";
 import type {
+  AssessmentIntegration,
   AssessmentNextAction,
   AssessmentReport,
 } from "./public-result.ts";
@@ -70,12 +71,9 @@ function hasEvidenceGaps(view: AssessmentView) {
   );
 }
 
-function assessmentReport(
-  result: AssessmentResult,
-  snapshotAgeMs: number | null,
-): AssessmentReport {
+export function assessmentModelIsPartial(result: AssessmentResult): boolean {
   const { population, current, retireNow, credentials } = result;
-  const incomplete =
+  return (
     population.coverage !== "complete" ||
     population.declared === null ||
     (population.omitted ?? 0) > 0 ||
@@ -84,7 +82,38 @@ function assessmentReport(
       ({ partial, unknown }) => partial > 0 || unknown > 0,
     ) ||
     hasEvidenceGaps(current) ||
-    hasEvidenceGaps(retireNow);
+    hasEvidenceGaps(retireNow)
+  );
+}
+
+export function attachmentEvidenceIsPartial({
+  audit,
+  forecasts,
+  tests,
+}: Omit<AssessmentIntegration, "highestPriorityBlocker">): boolean {
+  return (
+    audit.status === "unmatched" ||
+    (audit.status === "linked" &&
+      audit.report.disposition.evidence === "partial") ||
+    forecasts.some(
+      (variant) =>
+        variant.status === "unmatched" ||
+        variant.report.disposition.evidence === "partial",
+    ) ||
+    tests.targets.length > 0 ||
+    tests.samples.some((sample) => sample.status === "unmatched")
+  );
+}
+
+function assessmentReport(
+  result: AssessmentResult,
+  snapshotAgeMs: number | null,
+  integration?: AssessmentIntegration,
+): AssessmentReport {
+  const modelPartial = assessmentModelIsPartial(result);
+  const incomplete =
+    modelPartial ||
+    (integration !== undefined && attachmentEvidenceIsPartial(integration));
   return {
     ...result,
     snapshotAgeMs,
@@ -95,7 +124,8 @@ function assessmentReport(
       gate: "not-requested",
     },
     nextActions: nextActions(result),
-    ...(incomplete ? assessmentProviderGaps(result) : {}),
+    ...(modelPartial ? assessmentProviderGaps(result) : {}),
+    ...(integration === undefined ? {} : { integration }),
   };
 }
 
@@ -144,6 +174,65 @@ function appendRefusals(lines: string[], refused: readonly number[]) {
   lines.push(line);
 }
 
+function appendIntegration(
+  lines: string[],
+  { audit, forecasts, tests, highestPriorityBlocker }: AssessmentIntegration,
+) {
+  if (audit.status === "linked") {
+    const { evaluated, applicableOrUnresolved } = audit.report.coverage.global;
+    lines.push(
+      `Audit ${audit.report.environment}: ${evaluated}/${applicableOrUnresolved} checks evaluated.`,
+    );
+  } else if (audit.status === "unmatched") {
+    lines.push(
+      `Unmatched audit ${audit.environment}: ${audit.reasons.join(", ")}.`,
+    );
+  } else lines.push("Audit: not requested.");
+  for (const variant of forecasts) {
+    lines.push(
+      variant.status === "linked"
+        ? `Forecast ${variant.scenario}: linked, modeled only.`
+        : `Unmatched forecast ${variant.scenario}: ${variant.reasons.join(", ")}.`,
+    );
+  }
+  lines.push("Observed lab tests: untested.");
+  if (tests.targets.length > 0) {
+    const { targets } = tests;
+    const counts = {
+      untested: 0,
+      "sample-pass": 0,
+      "sample-fail": 0,
+      "sample-conflict": 0,
+    };
+    for (const target of targets) counts[target.state]++;
+    lines.push(
+      `Synthetic samples: ${counts["sample-pass"]} pass, ${counts["sample-fail"]} fail, ${counts["sample-conflict"]} conflict, ${counts.untested} untested (${targets.length} targets).`,
+    );
+  }
+  const unmatched = tests.samples.filter(
+    (sample) => sample.status === "unmatched",
+  );
+  if (unmatched.length > 0) {
+    const reasons = new Set(unmatched.flatMap((sample) => sample.reasons));
+    lines.push(
+      `Unmatched test samples: ${unmatched.length} (${[...reasons].sort().join(", ")}).`,
+    );
+  }
+  if (highestPriorityBlocker) {
+    const blocker = highestPriorityBlocker;
+    const label =
+      blocker.kind === "audit-finding"
+        ? `${blocker.rule} / ${blocker.condition}`
+        : blocker.kind === "direct-access-loss"
+          ? "confirmed direct-access loss"
+          : "missing evidence";
+    lines.push(
+      `Highest-priority blocker: ${label}.`,
+      `Next verification: ${blocker.next}`,
+    );
+  }
+}
+
 function terminal(report: AssessmentReport, color: boolean) {
   const {
     population,
@@ -181,6 +270,7 @@ function terminal(report: AssessmentReport, color: boolean) {
   );
   if (population.omitted)
     lines.push(`Roster accounts not observed: ${population.omitted}`);
+  if (report.integration) appendIntegration(lines, report.integration);
 
   const lists = population.paths.credentials;
   lines.push(
@@ -261,8 +351,9 @@ export function renderAssessment(
   format: "terminal" | "json",
   color: boolean,
   snapshotAgeMs: number | null,
+  integration?: AssessmentIntegration,
 ): string {
-  const report = assessmentReport(result, snapshotAgeMs);
+  const report = assessmentReport(result, snapshotAgeMs, integration);
   return format === "json"
     ? `${JSON.stringify(report)}\n`
     : terminal(report, color);

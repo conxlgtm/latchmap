@@ -49,11 +49,19 @@ Supply a local policy for the same relying party. In a checkout, use examples/cu
 For algorithm totals without account rows, use --provider-totals. Account-level
 metrics will be unavailable. Both workflow examples are in organization-export.md.
 
+With --inventory, add --environment PATH for a scoped audit. That accepts
+--capabilities PATH, --rules PATH and repeatable --source ALIAS=PATH.
+Add --variant PATH (up to 4) for a frozen scenario on the same inventory and policy.
+Add --test-evidence PATH (up to 8, with --environment) for synthetic lab samples.
+Use --history-anchor PATH with the selected policy to check history continuity.
+Unmatched evidence is listed separately. Neither samples nor forecasts are observations.
+
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
          --rp RP, --reference-time UTC
 With --explain-account ALIAS, supply --rp and --out for private JSON only.
 For an alias that starts with a hyphen, use --rp=ALIAS or --explain-account=ALIAS.
-Use --reference-time to measure snapshot age, not to change the evaluation time.
+Use --reference-time to measure snapshot age and check evidence freshness.
+It does not change the account snapshot or the policy evaluation time.
 Use --format json for automation. --out saves privately and does not overwrite.
 
 Check schemaVersion, disposition, scope, asOf, policy and population first.

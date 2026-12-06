@@ -31,6 +31,7 @@ import {
 } from "@latchmap/auditor/assess";
 import { takeAccountBundles } from "@latchmap/core/inventory-model";
 import { policyInstant } from "@latchmap/core/policy-history";
+import type { HistoryAnchor } from "@latchmap/core/policy-types";
 import { compilePolicy } from "@latchmap/policy/compile";
 import {
   populationRecords,
@@ -39,8 +40,16 @@ import {
 import manifest from "../package.json" with { type: "json" };
 import { parseArguments } from "./arguments.ts";
 import { exampleAssessment } from "./assessment-example.ts";
+import {
+  requireAssessmentScope,
+  runIntegratedAssessment,
+} from "./assessment-file.ts";
 import { renderAssessment } from "./assessment-presentation.ts";
-import { renderAudit, runAuditFile } from "./audit-file.ts";
+import {
+  readPolicyHistoryAnchor,
+  renderAudit,
+  runAuditFile,
+} from "./audit-file.ts";
 import { decodeLocalDocument, readDocument } from "./document-input.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
@@ -98,6 +107,12 @@ const guidance: Record<string, string> = {
     "Supply an owner-only --inventory, explicit --provider-totals, or --example. See latchmap assess --help.",
   ASSESSMENT_POLICY_REQUIRED:
     "Supply --policy with the local policy for the inventory's relying party. See latchmap assess --help.",
+  ASSESSMENT_ENVIRONMENT_REQUIRED:
+    "Add --environment with a local manifest for audit or test evidence.",
+  INVALID_ASSESSMENT_ATTACHMENTS:
+    "Use an inventory assessment without --explain-account and distinct local attachments.",
+  EXPECTED_LAB_RESULT:
+    "Use a versioned synthetic lab-result document for --test-evidence.",
   SIMULATION_SOURCE_REQUIRED:
     "Supply --scenario with a local scenario, or select a bundled --example. See latchmap simulate --help.",
   SIMULATION_JSON_REQUIRED:
@@ -294,10 +309,11 @@ async function readAssessmentPolicy(
   name: string,
   limits: Parameters<typeof readDocument>[1],
   signal: AbortSignal,
+  historyAnchor?: HistoryAnchor,
 ) {
   const document = await readDocument(name, limits, signal);
   if (document.kind !== "policy") throw new CliFault(2, "EXPECTED_POLICY");
-  return compilePolicy(document, policyDigests);
+  return compilePolicy(document, policyDigests, historyAnchor);
 }
 
 function snapshotAge(asOf: string, referenceTime: string | undefined) {
@@ -305,19 +321,6 @@ function snapshotAge(asOf: string, referenceTime: string | undefined) {
   const age = policyInstant(normalizeUtc(referenceTime)) - policyInstant(asOf);
   if (age < 0) throw new CliFault(2, "REFERENCE_BEFORE_SNAPSHOT");
   return age;
-}
-
-function requireAssessmentScope(
-  scopes: readonly string[],
-  policyRp: string,
-  selectedRp: string | undefined,
-) {
-  if (scopes.length !== 1) throw new CliFault(2, "ASSESSMENT_SINGLE_RP");
-  if (
-    scopes[0] !== policyRp ||
-    (selectedRp !== undefined && selectedRp !== policyRp)
-  )
-    throw new AssessmentError("ASSESSMENT_SCOPE_MISMATCH");
 }
 
 export async function runCommand(
@@ -354,7 +357,25 @@ export async function runCommand(
           sources.push(options.population);
           break;
         case "assess":
-          sources.push(options.policy);
+          sources.push(options.policy, options.historyAnchor);
+          if (options.integration) {
+            const {
+              environment,
+              capabilities,
+              rules,
+              sources: selected,
+              variants,
+              testEvidence,
+            } = options.integration;
+            sources.push(
+              environment,
+              capabilities,
+              rules,
+              ...selected.map(({ path }) => path),
+              ...variants,
+              ...testEvidence,
+            );
+          }
           if (options.source.kind !== "example")
             sources.push(options.source.path);
           break;
@@ -363,6 +384,7 @@ export async function runCommand(
             options.environment,
             options.inventory,
             options.policy,
+            options.historyAnchor,
             options.capabilities,
             options.rules,
             ...options.sources.map(({ path }) => path),
@@ -517,9 +539,54 @@ export async function runCommand(
         options.format,
         options.color,
       );
+    } else if (options.integration && options.source.kind === "inventory") {
+      source = "policy";
+      const historyAnchor = await readPolicyHistoryAnchor(
+        options.historyAnchor,
+        limits,
+        signal,
+      );
+      const policy = await readAssessmentPolicy(
+        options.policy,
+        limits,
+        signal,
+        historyAnchor,
+      );
+      source = "input";
+      const { result, snapshotAgeMs, integration } =
+        await runIntegratedAssessment(
+          {
+            path: options.source.path,
+            rp: options.source.rp,
+            out: options.out,
+            evidence: options.integration,
+          },
+          policy,
+          historyAnchor,
+          limits,
+          signal,
+        );
+      text = renderAssessment(
+        result,
+        options.format,
+        options.color,
+        snapshotAgeMs,
+        integration,
+      );
+      source = "output";
     } else {
       source = "policy";
-      const policy = await readAssessmentPolicy(options.policy, limits, signal);
+      const historyAnchor = await readPolicyHistoryAnchor(
+        options.historyAnchor,
+        limits,
+        signal,
+      );
+      const policy = await readAssessmentPolicy(
+        options.policy,
+        limits,
+        signal,
+        historyAnchor,
+      );
       source = "input";
       const trace = options.explain;
       function evaluate(input: Parameters<typeof assess>[0]) {

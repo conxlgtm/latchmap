@@ -271,6 +271,7 @@ for (const doc of [
 assert.ok(existsSync(join(dist, "skills/latchmap/SKILL.md")));
 
 for (const file of [
+  "assessment-lab-sample.json",
   "provider-inventory.json",
   "provider-inventory-scenario.yaml",
   "provider-totals.json",
@@ -369,6 +370,37 @@ assert.partialDeepStrictEqual(audit, {
   },
   coverage: { byRule: { VER: { evaluated: 0 }, SIZE: { evaluated: 1 } } },
 });
+
+assert.partialDeepStrictEqual(
+  installedResult(
+    0,
+    "assess",
+    "--inventory",
+    "provider-inventory.json",
+    "--policy",
+    "cutoff.json",
+    "--environment",
+    join(dist, "examples/audit-environment.json"),
+    "--capabilities",
+    "retirement-control-capabilities.json",
+    "--variant",
+    "provider-inventory-scenario.yaml",
+    "--test-evidence",
+    "assessment-lab-sample.json",
+  ),
+  {
+    loss: { certain: 1 },
+    integration: {
+      audit: { status: "linked" },
+      forecasts: [{ status: "linked" }],
+      tests: {
+        state: "synthetic-fixture",
+        targets: [{ state: "sample-pass" }],
+      },
+      highestPriorityBlocker: { kind: "direct-access-loss" },
+    },
+  },
+);
 
 for (const [bundled, selected] of [
   ["audit-source.ts.txt", "selected-audit.ts"],
@@ -831,5 +863,7 @@ console.log(
       "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
     audit:
       "read-only TypeScript and SQL inspection plus inert capacity check; no network grant",
+    integratedAssessment:
+      "scoped inventory, audit, frozen forecast and synthetic lab example; no network grant",
   }),
 );
