@@ -5,8 +5,8 @@ An empty row means no claim. Record a phase only after its gate passes. Keep the
 | Phase | Status | Owner and reviewer | Tested commit | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
-| 2 | Fixes verified; independent re-review pending | Implementing assistant; initial review: GPT-6.2 Astra | `e914b36818ea66903d0c04d3081b2383412615a3` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
-| 3 | | | | |
+| 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
+| 3 | In progress: offline install, SQLite, PostgreSQL and two WebAuthn algorithms | Implementing assistant | | |
 | 4 | | | | |
 | 5 | | | | |
 | 6 | | | | |
@@ -105,3 +105,5 @@ An independent GPT-6.2 Astra review of `033dc5b` found seven gaps. The correctio
 - The [runtime cases](../tools/test/runtime-deps.test.ts) cover aliases, optional dependencies, workspace links, a cycle, and dev-only dependencies. A separate offline install of two local tarballs rejected `adapters → synthetic-inspection-helper → playwright-core`. The same helper passed as a dev dependency.
 - The [required-test cases](../tools/test/required-fixture.test.ts) cover missing, skipped, duplicate, failed, and retried results. Removing or skipping the real reserved-ID assertion in a disposable checkout made `pnpm test` exit 1 while the other fixture test passed.
 - The original core import, wrong fixture answer, stale lockfile, and unsupported Node probes still failed for their intended reasons.
+
+The exit reviewer held Phase 2 for three further cases: removing only the fixture assertion, loading a core result type at runtime, and importing private code through an installed workspace copy. All three now have regressions. `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm check` passed in a fresh checkout at `cd1b5ac4036350540184d156a46c648695348753`: 16 tests passed, none skipped. Removing the real assertion alone also failed a separate `pnpm test` run. The reviewer checked the corrections on that revision and cleared Phase 3.
