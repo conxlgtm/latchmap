@@ -116,6 +116,42 @@ assert.partialDeepStrictEqual(JSON.parse(sample), {
   },
 });
 
+const marginals = execFileSync(
+  process.execPath,
+  [
+    ...restricted,
+    installed,
+    "validate",
+    "--input",
+    join(dirname(installed), "examples/cohort-marginals.json"),
+    "--format",
+    "json",
+  ],
+  cwd,
+);
+assert.partialDeepStrictEqual(JSON.parse(marginals), {
+  kind: "validation",
+  inputKind: "cohort-marginals",
+  disposition: {
+    evidence: "not-applicable",
+    decision: "unevaluated",
+    gate: "not-requested",
+  },
+  summary: {
+    basis: "marginal-bounds",
+    input: { population: 100 },
+    pairs: [
+      {
+        left: "can-return",
+        right: "compatible-device",
+        min: 20,
+        max: 60,
+        relation: "unmeasured",
+      },
+    ],
+  },
+});
+
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/examples/cutoff.json"),
   join(consumer, "cutoff.json"),

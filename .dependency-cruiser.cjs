@@ -74,6 +74,8 @@ function workspaceRule(owner, peers, external = false) {
 }
 
 const simulatorDraw = "^packages/simulator/src/draw\\.ts$";
+const simulatorPopulationInput =
+  "^packages/simulator/src/population-source\\.ts$";
 const scenarioTypes = publicEntry(["packages/adapters"], "contracts/index");
 
 module.exports = {
@@ -123,7 +125,10 @@ module.exports = {
     workspaceRule("adapters", ["core"], true),
     {
       ...workspaceRule("simulator", ["core", "policy"]),
-      from: { path: "^packages/simulator/src/", pathNot: simulatorDraw },
+      from: {
+        path: "^packages/simulator/src/",
+        pathNot: [simulatorDraw, simulatorPopulationInput],
+      },
       to: {
         pathNot: [
           packageCode("simulator", "core", "policy"),
@@ -145,11 +150,27 @@ module.exports = {
       },
     },
     {
+      name: "simulator-population-input-imports",
+      severity: "error",
+      from: { path: simulatorPopulationInput },
+      to: {
+        pathNot: [
+          packageCode("simulator", "core"),
+          scenarioTypes,
+          publicEntry(["packages/adapters"], "account-model"),
+          "^(?:node:)?util$",
+        ],
+      },
+    },
+    {
       name: "simulator-runtime-contracts-only-at-planning-boundary",
       severity: "error",
       from: {
         path: "^packages/simulator/src/",
-        pathNot: "^packages/simulator/src/simulation-plan\\.ts$",
+        pathNot: [
+          "^packages/simulator/src/simulation-plan\\.ts$",
+          simulatorPopulationInput,
+        ],
       },
       to: { path: scenarioTypes, dependencyTypesNot: ["pre-compilation-only"] },
     },

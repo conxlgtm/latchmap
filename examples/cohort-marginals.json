@@ -1,0 +1,19 @@
+{
+  "kind": "cohort-marginals",
+  "schemaVersion": "1.0",
+  "sourceClass": "synthetic",
+  "rp": "demo",
+  "asOf": "2027-01-01T00:00:00.000Z",
+  "population": 100,
+  "marginals": [
+    { "id": "can-return", "accounts": 60 },
+    { "id": "compatible-device", "accounts": 60 }
+  ],
+  "pairs": [
+    {
+      "left": "can-return",
+      "right": "compatible-device",
+      "relation": "unmeasured"
+    }
+  ]
+}

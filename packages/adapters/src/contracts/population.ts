@@ -8,8 +8,17 @@ import {
 import { accountActivities } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { compareAliases } from "./canonical.ts";
+import { validated } from "./checked.ts";
 import type { ContractCode } from "./error.ts";
-import { algId, alias, count, coverage, schemaVersion, utc } from "./wire.ts";
+import {
+  algId,
+  alias,
+  count,
+  coverage,
+  schemaVersion,
+  sha256Hex,
+  utc,
+} from "./wire.ts";
 
 const templateAlias = alias.max(maxPopulationTemplateAliasLength);
 const truth = z.enum(["yes", "no", "unknown"]);
@@ -250,6 +259,18 @@ export const population = z
       "Fixed UTC snapshot time. The generator does not use the current time.",
     ),
     accountTotal: count,
+    identity: z.literal("decimal-ordinal").optional(),
+    allocation: z
+      .strictObject({
+        kind: z.literal("assumed-pair-overlap"),
+        marginalsDigest: sha256Hex,
+        reportedSource: z.enum(["synthetic", "authorized-aggregate"]),
+        left: z.strictObject({ id: alias, accounts: count }),
+        right: z.strictObject({ id: alias, accounts: count }),
+        relation: z.enum(["unmeasured", "declared-disjoint"]),
+        overlap: count,
+      })
+      .optional(),
     strata: z
       .array(stratum)
       .describe(
@@ -420,3 +441,9 @@ export const population = z
     definition.strata.sort(byId);
     return definition;
   });
+
+export function validatePopulationDefinition(
+  value: unknown,
+): PopulationDefinition {
+  return validated(population, value);
+}

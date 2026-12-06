@@ -24,6 +24,7 @@
     "dist/docs/*.md",
     "dist/schemas/v1/*.schema.json",
     "dist/skills/latchmap/SKILL.md",
+    "dist/examples/cohort-marginals.json",
     "dist/examples/cutoff.json",
     "dist/examples/emergency-policy.json",
     "dist/examples/population-small.json"

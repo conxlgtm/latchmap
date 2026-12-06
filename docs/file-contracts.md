@@ -85,6 +85,16 @@ Source authority must match the catalogue's exact key parameters. An RSA algorit
 
 Storage creates a pending path. A later qualifying assertion can activate it. A separate `retirementConsentBps` can enable modeled retirement evaluation. With no value, the simulator requests no retirement. An independent credential must still authorize retirement. A synthetic credential can declare `independentAuthority` only with a dated proof.
 
+### Cohort input and overlap
+
+The [population contract](../schemas/v1/population.schema.json) declares disjoint joint strata. Each nonempty stratum has a unique ID, an integer count, and one complete template of known and unknown account facts. The counts must sum to `accountTotal`. The simulator expands one account bundle at a time. The default alias uses the stratum ID and zero-based ordinal. A single stratum can instead set `identity: "decimal-ordinal"` for unpadded aliases `0` through `accountTotal - 1`. Use the same identity scheme to replay the same draws.
+
+The [cohort marginals contract](../schemas/v1/cohort-marginals.schema.json) reports counts from one RP, observation time and universe, without joint account rows. Try `latchmap validate --input examples/cohort-marginals.json --format json` in a checkout. An install ships the same example in `dist/examples`. The report exposes the counts and requested pair bounds in `summary`. Two counts of 60 in a population of 100 can overlap by 20 through 60 accounts. A pair omitted from `pairs` is not measured or inferred. A `declared-disjoint` relation is a claim that is checked for contradictions with the counts, not observed overlap.
+
+Do not pass marginal totals as an account population. An explicit what-if can use an `allocation` of kind `assumed-pair-overlap` in a synthetic population. It names the marginal document by semantic digest, the reported pair and counts, and one overlap within the bounds. Match the `both`, `left-only`, `right-only` and `neither` strata to that split; omit empty cells. An explicit disjoint claim permits only zero overlap. No automatic multiplication or inferred independence supplies the split. The simulator records the allocation and its four counts under `analysis.populationAllocation`. The digest binds a reference; it does not prove the reported counts. Replicate results describe modeled variation, not uncertainty about which real accounts belong to each cell.
+
+The workspace simulator can check a small expanded synthetic inventory against a joint population with the same scoped aliases and table order. It checks the header and every normalized row before admitting the inventory to the same engine. This check does not import a customer inventory or fill in unknown evidence. The installed strategy command still runs only its bundled examples.
+
 ### Operational failures
 
 An outage blocks its named event in the selected profiles from `start` through the instant before `endExclusive`. Overlapping intervals do not count a stage twice. `enrollment` covers offer, consent, create, commit, proof and retirement. `recovery` covers contact and completion. An opportunity outage does not undo a person's return; it prevents the modeled service action at that return. It does not move the policy boundary.

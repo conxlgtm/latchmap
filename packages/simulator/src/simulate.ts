@@ -1,6 +1,7 @@
 import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { PolicyAssurance } from "@latchmap/core/policy-types";
+import { assumedCohortCounts } from "@latchmap/core/population";
 import type {
   Candidate,
   Effect,
@@ -14,6 +15,7 @@ import { independentAuthority } from "./campaign-authority.ts";
 import { decisionDraw, succeedsAt, winsDecision as win } from "./draw.ts";
 import { compareEventOrder, type EventOrder } from "./event-order.ts";
 import { generatePopulation, type PopulationBundle } from "./generate.ts";
+import { replayMaterializedPopulation } from "./population-source.ts";
 import type {
   SimulationProgressCounts,
   SimulationResult,
@@ -56,6 +58,10 @@ import {
 } from "./virtual-clock.ts";
 
 export type { CapabilityInput, SimulationInput } from "./simulation-plan.ts";
+export {
+  materializePopulation,
+  type MaterializedPopulation,
+} from "./population-source.ts";
 
 type EventBody<T> = T extends ReplacementEvent
   ? Omit<T, "rp" | "account" | "id" | "at" | "version">
@@ -1118,6 +1124,13 @@ export function simulate(
       throw new RangeError("SIMULATION_TIME_LIMIT");
   }
   const plan = prepareSimulation(input, checkExecution);
+  const expanded =
+    input.materializedPopulation === undefined
+      ? undefined
+      : replayMaterializedPopulation(
+          input.materializedPopulation,
+          input.populationDigest,
+        );
   function charge() {
     if (events >= scenario.limits.maxExecutedEvents)
       throw new RangeError("SIMULATION_EVENT_LIMIT");
@@ -1157,7 +1170,8 @@ export function simulate(
       workload,
     };
     let trace: SimulationResult["replicates"][number]["trace"];
-    for (const data of generatePopulation(population, input.populationDigest)) {
+    for (const data of expanded ??
+      generatePopulation(population, input.populationDigest)) {
       const traceEvents: SimulationTraceEvent[] | undefined =
         data.account.account === input.traceAccount ? [] : undefined;
       runAccount(plan, data, replicate, tally, charge, traceEvents);
@@ -1232,6 +1246,17 @@ export function simulate(
       activeWindowMs,
       refusal: input.policy.document.sources,
       sampling: "reported-observations",
+      ...(population.allocation === undefined
+        ? {}
+        : {
+            populationAllocation: {
+              ...population.allocation,
+              counts: assumedCohortCounts(
+                population.accountTotal,
+                population.allocation,
+              ),
+            },
+          }),
     },
     replicates,
   };

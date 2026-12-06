@@ -21,7 +21,8 @@
         "rule-configuration",
         "inventory-manifest",
         "receipt",
-        "registry"
+        "registry",
+        "cohort-marginals"
       ]
     },
     "schemaVersion": { "type": "string", "const": "1.0" }

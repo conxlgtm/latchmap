@@ -1,17 +1,24 @@
 import {
+  assumedCohortPopulation,
   decodeDocument,
   payloadDigest,
   policyDigests,
   type ScenarioDocument,
+  validatePopulationDefinition,
 } from "@latchmap/adapters/contracts";
 import { compilePolicy } from "@latchmap/policy/compile";
 import { expect, test } from "vitest";
+import cohortExample from "../../../examples/cohort-marginals.json" with { type: "json" };
 import cutoff from "../../../examples/cutoff.json" with { type: "json" };
 import small from "../../../examples/population-small.json" with { type: "json" };
 import scenarioSample from "../../../examples/scenario-small.json" with { type: "json" };
 import capabilitySample from "../../../examples/simulation-capabilities.json" with { type: "json" };
 import type { SimulationResult, SimulationView } from "../src/public-result.ts";
-import { simulate, type SimulationInput } from "../src/simulate.ts";
+import {
+  materializePopulation,
+  simulate,
+  type SimulationInput,
+} from "../src/simulate.ts";
 
 const start = "2027-01-01T00:00:00.000Z";
 const first = "2027-01-15T12:00:00.000Z";
@@ -131,6 +138,240 @@ function view(
   if (!row) throw new Error(`Missing observation ${at} ${phase}`);
   return row;
 }
+
+test("the authored expanded inventory and lazy cohort have identical counts in both replicates", () => {
+  const input = fixture({
+    population: {
+      ...small,
+      identity: "decimal-ordinal",
+      accountTotal: 2,
+      strata: [{ ...template, count: 2, credentials: [source], methods: [] }],
+    },
+    scenario: { limits: { ...scenarioSample.limits, replicates: 2 } },
+    trace: false,
+  });
+  const accounts = ["0", "1"].map((account) => ({
+    rp: "demo",
+    account,
+    assurance: "standard",
+    cohort: "target-overlap",
+    activity: "active",
+    lastActivity: "2026-12-31T23:59:00.000Z",
+    deviceProfile: "device-d",
+    environment: "synthetic-a",
+    coverage: {
+      credentials: "complete",
+      alternatives: "complete",
+      recovery: "complete",
+    },
+  }));
+  const created = "2026-11-01T00:00:00.000Z";
+  const verified = "2026-12-31T23:58:00.000Z";
+  const credentials = ["0", "1"].map((account) => ({
+    rp: "demo",
+    account,
+    credential: `${account}-c0000`,
+    alg: -7,
+    keyType: 2,
+    curve: 1,
+    state: "active",
+    persisted: true,
+    usable: "yes",
+    createdAt: created,
+    lastAssertion: verified,
+    assurance: "standard",
+    environment: "synthetic-a",
+    evidence: [0, 1, 2, 3, 4].map((i) => `e-${account}-c0000-${i}`),
+  }));
+  const evidence = ["0", "1"].flatMap((account) =>
+    [
+      ["persist-credential", created, null],
+      ["reachable-credential", start, null],
+      ["assert", verified, input.populationDigest],
+      ["user-verification", verified, input.populationDigest],
+      ["phishing-resistance", verified, input.populationDigest],
+    ].map(([claim, at, artifactDigest], i) => ({
+      id: `e-${account}-c0000-${i}`,
+      account,
+      subject: `${account}-c0000`,
+      claim,
+      at,
+      artifactDigest,
+      class: "imported-account-fact",
+      subtype: null,
+      source: "synthetic",
+      scope: { rp: "demo", alg: -7, environment: "synthetic-a" },
+      expiresAt: null,
+      outcome: "positive",
+      confidence: "high",
+      rationale: "Authored synthetic model input.",
+    })),
+  );
+  const bytes = Buffer.from(
+    JSON.stringify({
+      kind: "inventory",
+      schemaVersion: "1.0",
+      snapshot: {
+        asOf: start,
+        scope: ["demo"],
+        sourceClass: "synthetic",
+        accountUniverse: 2,
+        coverage: {
+          accounts: "complete",
+          credentials: "complete",
+          methods: "complete",
+          evidence: "complete",
+          sessions: "unknown",
+        },
+        mappingRevision: "synthetic-1",
+        aliasNamespace: "synthetic-small-v1",
+      },
+      accounts,
+      credentials,
+      methods: [],
+      evidence,
+      sessions: [],
+    }),
+  );
+  const materializedPopulation = materializePopulation(
+    input.population,
+    input.populationDigest,
+    bytes,
+  );
+  const cohort = simulate(input);
+  expect(simulate({ ...input, materializedPopulation })).toEqual(cohort);
+  for (const { views } of cohort.replicates) {
+    expect(view(views, start).buckets).toEqual({
+      T: 0,
+      O: 2,
+      R: 0,
+      N: 0,
+      U: 0,
+    });
+    expect(view(views, first).pendingProof).toBe(2);
+    expect(view(views, proven).buckets).toEqual({
+      T: 2,
+      O: 0,
+      R: 0,
+      N: 0,
+      U: 0,
+    });
+    expect(view(views, cutoffAt, "after-boundary").buckets).toEqual({
+      T: 2,
+      O: 0,
+      R: 0,
+      N: 0,
+      U: 0,
+    });
+  }
+});
+
+test.each([
+  [20, { both: 20, "left-only": 40, "right-only": 40, neither: 0 }],
+  [60, { both: 60, "left-only": 0, "right-only": 0, neither: 40 }],
+] as const)(
+  "overlap assumption %i changes outcomes without changing reported margins",
+  (overlap, counts) => {
+    const input = decodeDocument(Buffer.from(JSON.stringify(cohortExample)));
+    if (input.kind !== "cohort-marginals")
+      throw new Error("Missing marginal fixture");
+    const [profile] = validatePopulationDefinition({
+      ...small,
+      accountTotal: 1,
+      strata: [{ ...template, count: 1, credentials: [source], methods: [] }],
+    }).strata;
+    if (!profile) throw new Error("Missing cohort profile");
+    const population = assumedCohortPopulation(input, {
+      aliasNamespace: "assumed-overlap",
+      left: "can-return",
+      right: "compatible-device",
+      overlap,
+      profiles: {
+        both: profile,
+        "left-only": profile,
+        "right-only": profile,
+        neither: profile,
+      },
+    });
+    const simulation = simulate(
+      fixture({
+        population,
+        profile: {
+          ...baselineProfile,
+          activity: { kind: "never" },
+          enrollment: { mode: "disabled" },
+        },
+        scenario: {
+          limits: {
+            ...scenarioSample.limits,
+            maxAccounts: 100,
+            maxExecutedEvents: 100_000,
+          },
+          rollout: [
+            {
+              action: "expand",
+              at: start,
+              stratum: "both",
+              basisPoints: 10_000,
+            },
+          ],
+          strata: [
+            {
+              id: "both",
+              priority: 1,
+              selector: { cohort: "both" },
+              profile: baselineProfile,
+            },
+          ],
+        },
+        trace: false,
+      }),
+    );
+    expect(simulation.analysis.populationAllocation).toMatchObject({
+      kind: "assumed-pair-overlap",
+      marginalsDigest: payloadDigest("cohort-marginals", input),
+      left: { accounts: 60 },
+      right: { accounts: 60 },
+      relation: "unmeasured",
+      overlap,
+      counts,
+    });
+    const views = simulation.replicates[0]?.views;
+    if (!views) throw new Error("No modeled views");
+    expect(view(views, cutoffAt, "after-boundary").buckets).toEqual({
+      T: overlap,
+      O: 0,
+      R: 0,
+      N: 100 - overlap,
+      U: 0,
+    });
+    const invalid = {
+      ...population,
+      allocation: { ...population.allocation, overlap: 19 },
+    };
+    expect(() => decodeDocument(Buffer.from(JSON.stringify(invalid)))).toThrow(
+      expect.objectContaining({
+        code: "INVALID_COHORT_ALLOCATION",
+        path: "/allocation/overlap",
+      }),
+    );
+    const left = population.strata.find(({ id }) => id === "both");
+    const sibling = population.strata.find(({ id }) => id !== "both");
+    if (!left || !sibling) throw new Error("Missing nonempty cells");
+    expect(() =>
+      validatePopulationDefinition({
+        ...population,
+        strata: population.strata.map((row) =>
+          row === left
+            ? { ...row, count: row.count + 1 }
+            : row === sibling
+              ? { ...row, count: row.count - 1 }
+              : row,
+        ),
+      }),
+    ).toThrow(expect.objectContaining({ code: "INVALID_COHORT_ALLOCATION" }));
+  },
+);
 
 test("stores a pending key first, then proves it, and keeps modeled evidence out of the input", () => {
   const input = fixture();

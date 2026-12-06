@@ -34,6 +34,12 @@ const messages = {
   POPULATION_RESOURCE_LIMIT:
     "Reduce the population or its child records to fit the generation limits.",
   DUPLICATE_STRATUM: "Give each synthetic stratum a unique alias.",
+  INVALID_POPULATION_IDENTITY:
+    "Use decimal ordinal identities only with one stratum.",
+  INVALID_COHORT_ALLOCATION:
+    "Use one explicit overlap within the bounds and match its disjoint cell counts.",
+  CONTRADICTORY_COHORT_CLAIMS:
+    "Reconcile disjoint groups whose reported totals exceed the population.",
   INVALID_BACKUP_FLAGS:
     "A credential cannot be backed up if it is not backup eligible.",
   INVALID_PROOF_STATE:

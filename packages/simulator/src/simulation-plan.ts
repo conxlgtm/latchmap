@@ -18,6 +18,7 @@ import {
 import { isCompiledPolicy } from "@latchmap/policy/compile";
 import { prepareCampaign } from "./campaign-authority.ts";
 import type { PopulationBundle } from "./generate.ts";
+import type { MaterializedPopulation } from "./population-source.ts";
 import { prepareRollout } from "./rollout.ts";
 import { prepareOutages } from "./simulation-faults.ts";
 import {
@@ -37,6 +38,7 @@ export interface SimulationInput {
   readonly scenarioDigest: string;
   readonly population: PopulationDefinition;
   readonly populationDigest: string;
+  readonly materializedPopulation?: MaterializedPopulation;
   readonly policy: CompiledPolicy;
   readonly capabilities: readonly CapabilityInput[];
   readonly traceAccount?: string;

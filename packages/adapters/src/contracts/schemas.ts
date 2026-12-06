@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { capabilities, registry } from "./capabilities.ts";
+import { cohortMarginals } from "./cohort-marginals.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
@@ -29,6 +30,7 @@ export const contracts = {
   registry,
   policy,
   population,
+  "cohort-marginals": cohortMarginals,
   scenario,
 } as const;
 

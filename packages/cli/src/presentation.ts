@@ -1,6 +1,7 @@
 import {
   type DecodedDocument,
   payloadDigest,
+  summarizeMarginals,
   validationFacts,
   type ValidationSummary,
 } from "@latchmap/adapters/contracts";
@@ -57,6 +58,8 @@ function validation(
         basis: "document-structure",
         semanticDigest: payloadDigest(document.kind, document),
       });
+    case "cohort-marginals":
+      return withFacts(gate, document.kind, summarizeMarginals(document));
     case "limits":
     case "registry":
     case "capabilities":
@@ -88,6 +91,12 @@ export function renderValidation(
     );
     for (const [table, coverage] of Object.entries(summary.declaredCoverage))
       lines.push(`Declared coverage (${table}): ${coverage}`);
+  } else if (summary.basis === "marginal-bounds") {
+    lines.push(`Reported population: ${summary.input.population}.`);
+    for (const { id, accounts } of summary.input.marginals)
+      lines.push(`${id}: ${accounts}`);
+    for (const { left, right, min, max, relation } of summary.pairs)
+      lines.push(`${left} / ${right}: overlap ${min} to ${max} (${relation}).`);
   } else if ("semanticDigest" in summary) {
     lines.push(`Semantic SHA-256: ${summary.semanticDigest}`);
   } else if ("inputArtifacts" in summary) {

@@ -556,21 +556,43 @@ function* groups(
       continue;
     yield {
       group,
-      rows: groupRecords(definition.rp, group, plans, projection),
+      rows: groupRecords(definition, group, plans, projection),
     };
   }
 }
 
 function* groupRecords(
-  rp: string,
+  definition: PopulationDefinition,
   group: PopulationStratum,
   plans: PathPlans,
   projection: Projection,
 ) {
+  const { rp } = definition;
+  if (definition.identity === "decimal-ordinal") {
+    for (const account of decimalAliases(group.count))
+      yield accountRecords({ rp, account }, group, plans, projection);
+    return;
+  }
   const prefix = `a${String(group.id.length).padStart(2, "0")}-${group.id}-`;
   for (let i = 0; i < group.count; i++) {
     const account = `${prefix}${String(i).padStart(7, "0")}`;
     yield accountRecords({ rp, account }, group, plans, projection);
+  }
+}
+
+// Visit decimal prefixes in byte order without staging or sorting account IDs.
+function* decimalAliases(count: number) {
+  if (count > 0) yield "0";
+  let ordinal = 1;
+  while (ordinal < count) {
+    yield String(ordinal);
+    if (ordinal * 10 < count) ordinal *= 10;
+    else {
+      while (ordinal > 0 && (ordinal % 10 === 9 || ordinal + 1 >= count))
+        ordinal = Math.floor(ordinal / 10);
+      if (ordinal === 0) return;
+      ordinal++;
+    }
   }
 }
 

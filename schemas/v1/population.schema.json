@@ -28,6 +28,78 @@
       "minimum": 0,
       "maximum": 9007199254740991
     },
+    "identity": { "type": "string", "const": "decimal-ordinal" },
+    "allocation": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "assumed-pair-overlap" },
+        "marginalsDigest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "reportedSource": {
+          "type": "string",
+          "enum": ["synthetic", "authorized-aggregate"]
+        },
+        "left": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "accounts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": ["id", "accounts"],
+          "additionalProperties": false
+        },
+        "right": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "accounts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": ["id", "accounts"],
+          "additionalProperties": false
+        },
+        "relation": {
+          "type": "string",
+          "enum": ["unmeasured", "declared-disjoint"]
+        },
+        "overlap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "marginalsDigest",
+        "reportedSource",
+        "left",
+        "right",
+        "relation",
+        "overlap"
+      ],
+      "additionalProperties": false
+    },
     "strata": {
       "type": "array",
       "items": {

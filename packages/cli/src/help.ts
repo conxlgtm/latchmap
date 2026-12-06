@@ -61,6 +61,9 @@ Example (local npm install):
 
 Use a supported local JSON document or a restricted YAML scenario.
 Manifest validation checks declarations, not the named table contents.
+For reported cohort counts, validate examples/cohort-marginals.json in a checkout
+or ${packageData}/examples/cohort-marginals.json in an install.
+Bounds do not establish a forecast or a policy decision.
 A failed gate exits 1 and still produces a valid result. A rejected document
 returns a diagnostic on stderr and no result. --out never overwrites a result.
 ${contract}

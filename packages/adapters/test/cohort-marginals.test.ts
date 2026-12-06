@@ -1,0 +1,226 @@
+import { expect, test } from "vitest";
+import {
+  type CohortMarginalsDocument,
+  decodeDocument,
+  summarizeMarginals,
+  validationFacts,
+} from "../src/contracts/index.ts";
+
+const specimen: CohortMarginalsDocument = {
+  kind: "cohort-marginals",
+  schemaVersion: "1.0",
+  sourceClass: "synthetic",
+  rp: "fixture-rp",
+  asOf: "2026-01-01T00:00:00Z",
+  population: 100,
+  marginals: [
+    { id: "b", accounts: 60 },
+    { id: "a", accounts: 60 },
+  ],
+  pairs: [{ left: "b", right: "a", relation: "unmeasured" }],
+};
+
+function document(input: unknown) {
+  return decodeDocument(Buffer.from(JSON.stringify(input)));
+}
+
+function summaryFor(input = specimen) {
+  const doc = document(input);
+  if (doc.kind !== "cohort-marginals")
+    throw new Error("Expected cohort marginals");
+  return summarizeMarginals(doc);
+}
+
+function savedReport() {
+  const summary = summaryFor();
+  return {
+    kind: "validation",
+    schemaVersion: "1.0",
+    inputKind: "cohort-marginals",
+    summary,
+    ...validationFacts(summary, []),
+  };
+}
+
+test("normalizes aliases and fingerprints the reported aggregate", () => {
+  const summary = summaryFor();
+  expect(summary.input).toMatchObject({
+    asOf: "2026-01-01T00:00:00.000Z",
+    marginals: [
+      { id: "a", accounts: 60 },
+      { id: "b", accounts: 60 },
+    ],
+    pairs: [{ left: "a", right: "b", relation: "unmeasured" }],
+  });
+  expect(summary.pairs).toEqual([
+    { left: "a", right: "b", relation: "unmeasured", min: 20, max: 60 },
+  ]);
+  expect(summaryFor(summary.input).semanticDigest).toBe(summary.semanticDigest);
+  expect(
+    summaryFor({ ...summary.input, rp: "other-rp" }).semanticDigest,
+  ).not.toBe(summary.semanticDigest);
+});
+
+test("preserves compatible disjoint claims without treating them as measured", () => {
+  const summary = summaryFor({
+    ...specimen,
+    marginals: [
+      { id: "a", accounts: 40 },
+      { id: "b", accounts: 60 },
+    ],
+    pairs: [{ left: "a", right: "b", relation: "declared-disjoint" }],
+  });
+  expect(summary.pairs).toEqual([
+    { left: "a", right: "b", relation: "declared-disjoint", min: 0, max: 40 },
+  ]);
+});
+
+test("does not add an undeclared pair or assume missing relations", () => {
+  const summary = summaryFor({
+    ...specimen,
+    marginals: [...specimen.marginals, { id: "c", accounts: 100 }],
+  });
+  expect(summary.pairs).toEqual([
+    { left: "a", right: "b", relation: "unmeasured", min: 20, max: 60 },
+  ]);
+});
+
+test.each([0, 2_000_000])("accepts a population of %i", (population) => {
+  const summary = summaryFor({
+    ...specimen,
+    population,
+    marginals: [
+      { id: "a", accounts: population },
+      { id: "b", accounts: population },
+    ],
+  });
+  expect(summary.pairs[0]).toMatchObject({ min: population, max: population });
+});
+
+test.each([
+  [{ population: 2_000_001 }, "/population"],
+  [{ population: 59 }, "/marginals/0/accounts"],
+  [
+    {
+      marginals: [
+        { id: "a", accounts: 0 },
+        { id: "a", accounts: 0 },
+      ],
+    },
+    "/marginals/1/id",
+  ],
+  [
+    { pairs: [{ left: "b", right: "a", relation: "declared-disjoint" }] },
+    "/pairs/0/relation",
+  ],
+  [
+    { pairs: [{ left: "b", right: "b", relation: "unmeasured" }] },
+    "/pairs/0/right",
+  ],
+  [
+    { pairs: [{ left: "b", right: "c", relation: "unmeasured" }] },
+    "/pairs/0/right",
+  ],
+  [
+    {
+      pairs: [
+        ...specimen.pairs,
+        { left: "a", right: "b", relation: "unmeasured" },
+      ],
+    },
+    "/pairs/1",
+  ],
+] as const)("rejects invalid marginal input (case %#)", (change, path) => {
+  expect(() => document({ ...specimen, ...change })).toThrowError(
+    expect.objectContaining({ code: "INVALID_DOCUMENT", path }),
+  );
+});
+
+test("rejects an overfull mutually disjoint group, not a chain of disjoint pairs", () => {
+  const marginals = ["a", "b", "c"].map((id) => ({ id, accounts: 40 }));
+  const pairs = [
+    { left: "a", right: "b", relation: "declared-disjoint" },
+    { left: "b", right: "c", relation: "declared-disjoint" },
+  ] as const;
+  expect(document({ ...specimen, marginals, pairs }).kind).toBe(
+    "cohort-marginals",
+  );
+  expect(() =>
+    document({
+      ...specimen,
+      marginals,
+      pairs: [
+        ...pairs,
+        { left: "a", right: "c", relation: "declared-disjoint" },
+      ],
+    }),
+  ).toThrow(
+    expect.objectContaining({
+      code: "CONTRADICTORY_COHORT_CLAIMS",
+      path: "/pairs",
+    }),
+  );
+});
+
+test.each([
+  ['"population":100', '"population":100.0000000000000001', "/population"],
+  ['"accounts":60', '"accounts":60.0000000000000001', "/marginals/0/accounts"],
+])("rejects inexact integers in input (case %#)", (integer, fraction, path) => {
+  const input = JSON.stringify(specimen).replace(integer, fraction);
+  expect(() => decodeDocument(Buffer.from(input))).toThrowError(
+    expect.objectContaining({ code: "INVALID_NUMBER", path }),
+  );
+});
+
+test.each([
+  [
+    '"population":100',
+    '"population":100.0000000000000001',
+    "/summary/input/population",
+  ],
+  [
+    '"accounts":60',
+    '"accounts":60.0000000000000001',
+    "/summary/input/marginals/0/accounts",
+  ],
+  ['"min":20', '"min":20.0000000000000001', "/summary/pairs/0/min"],
+  ['"max":60', '"max":60.0000000000000001', "/summary/pairs/0/max"],
+])(
+  "rejects inexact integers in saved reports (case %#)",
+  (integer, fraction, path) => {
+    const input = JSON.stringify(savedReport()).replace(integer, fraction);
+    expect(() => decodeDocument(Buffer.from(input))).toThrowError(
+      expect.objectContaining({ code: "INVALID_NUMBER", path }),
+    );
+  },
+);
+
+test("saved reports check bounds, digest, and normalized input", () => {
+  const report = savedReport();
+  expect(document(report)).toMatchObject({
+    disposition: { evidence: "not-applicable", decision: "unevaluated" },
+    summary: { basis: "marginal-bounds" },
+  });
+  const summary = report.summary;
+  for (const [change, path] of [
+    [{ pairs: [{ ...summary.pairs[0], min: 0 }] }, "/summary/pairs/0/min"],
+    [{ semanticDigest: "0".repeat(64) }, "/summary/semanticDigest"],
+    [
+      {
+        input: {
+          ...summary.input,
+          marginals: [...summary.input.marginals].reverse(),
+        },
+      },
+      "/summary/input/marginals/1",
+    ],
+    [
+      { input: { ...summary.input, asOf: specimen.asOf } },
+      "/summary/input/asOf",
+    ],
+  ] as const) {
+    expect(() =>
+      document({ ...report, summary: { ...summary, ...change } }),
+    ).toThrowError(expect.objectContaining({ code: "INVALID_DOCUMENT", path }));
+  }
+});

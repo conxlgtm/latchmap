@@ -12,7 +12,8 @@
           "enum": [
             "Document structure only. Evidence and readiness were not assessed.",
             "Manifest declarations only. No table files were opened. Readiness was not assessed.",
-            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
           ]
         },
         "disposition": {
@@ -193,7 +194,8 @@
           "enum": [
             "Document structure only. Evidence and readiness were not assessed.",
             "Manifest declarations only. No table files were opened. Readiness was not assessed.",
-            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
           ]
         },
         "disposition": {
@@ -325,7 +327,8 @@
           "enum": [
             "Document structure only. Evidence and readiness were not assessed.",
             "Manifest declarations only. No table files were opened. Readiness was not assessed.",
-            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
           ]
         },
         "disposition": {
@@ -448,7 +451,8 @@
           "enum": [
             "Document structure only. Evidence and readiness were not assessed.",
             "Manifest declarations only. No table files were opened. Readiness was not assessed.",
-            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
           ]
         },
         "disposition": {
@@ -576,7 +580,254 @@
           "enum": [
             "Document structure only. Evidence and readiness were not assessed.",
             "Manifest declarations only. No table files were opened. Readiness was not assessed.",
-            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed."
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
+          ]
+        },
+        "disposition": {
+          "type": "object",
+          "properties": {
+            "execution": { "type": "string", "const": "complete" },
+            "decision": { "type": "string", "const": "unevaluated" },
+            "evidence": {
+              "type": "string",
+              "enum": ["complete", "partial", "not-applicable"]
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["not-requested", "fail", "pass"]
+            }
+          },
+          "required": ["execution", "decision", "evidence", "gate"],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "minItems": 0,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string",
+                "enum": ["complete-coverage", "known-account-universe"]
+              },
+              "operator": { "type": "string", "const": "eq" },
+              "expected": { "type": "boolean", "const": true },
+              "scope": { "type": "string", "const": "input-snapshot" },
+              "missing": { "type": "string", "const": "fail" },
+              "actual": {
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string", "enum": ["unknown", "not-applicable"] }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not-applicable",
+                  "unknown-account-universe",
+                  "known-account-universe",
+                  "unknown-coverage",
+                  "partial-coverage",
+                  "complete-coverage"
+                ]
+              },
+              "verdict": { "type": "string", "enum": ["pass", "fail"] }
+            },
+            "required": [
+              "metric",
+              "operator",
+              "expected",
+              "scope",
+              "missing",
+              "actual",
+              "reason",
+              "verdict"
+            ],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "metric": { "const": "complete-coverage" } },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "metric": { "const": "known-account-universe" }
+                },
+                "required": ["metric"]
+              },
+              "type": "array",
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "inputKind": { "type": "string", "const": "cohort-marginals" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "basis": { "type": "string", "const": "marginal-bounds" },
+            "semanticDigest": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]+$"
+            },
+            "input": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "cohort-marginals" },
+                "schemaVersion": { "type": "string", "const": "1.0" },
+                "sourceClass": {
+                  "type": "string",
+                  "enum": ["synthetic", "authorized-aggregate"]
+                },
+                "rp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "asOf": { "type": "string", "pattern": "\\.\\d{3}Z$" },
+                "population": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000000
+                },
+                "marginals": {
+                  "minItems": 2,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      "accounts": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000000
+                      }
+                    },
+                    "required": ["id", "accounts"],
+                    "additionalProperties": false
+                  }
+                },
+                "pairs": {
+                  "maxItems": 256,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "left": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      "right": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      "relation": {
+                        "type": "string",
+                        "enum": ["unmeasured", "declared-disjoint"]
+                      }
+                    },
+                    "required": ["left", "right", "relation"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "schemaVersion",
+                "sourceClass",
+                "rp",
+                "asOf",
+                "population",
+                "marginals",
+                "pairs"
+              ],
+              "additionalProperties": false
+            },
+            "pairs": {
+              "maxItems": 256,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "left": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "right": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "relation": {
+                    "type": "string",
+                    "enum": ["unmeasured", "declared-disjoint"]
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  },
+                  "max": { "type": "integer", "minimum": 0, "maximum": 2000000 }
+                },
+                "required": ["left", "right", "relation", "min", "max"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["basis", "semanticDigest", "input", "pairs"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "notice",
+        "disposition",
+        "conditions",
+        "inputKind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "validation" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "notice": {
+          "type": "string",
+          "enum": [
+            "Document structure only. Evidence and readiness were not assessed.",
+            "Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Incomplete evidence. Manifest declarations only. No table files were opened. Readiness was not assessed.",
+            "Reported aggregate bounds only. No access forecast or readiness assessment."
           ]
         },
         "disposition": {

@@ -1,8 +1,14 @@
 export { defaultLimits } from "./budgets.ts";
 export { canonicalInventoryLines, payloadDigest } from "./canonical.ts";
+export {
+  type CohortMarginalsDocument,
+  summarizeMarginals,
+} from "./cohort-marginals.ts";
+export { assumedCohortPopulation } from "./cohort-variant.ts";
 export { ContractError } from "./error.ts";
 export { policyDigests } from "./policy.ts";
 export { parseStrictJson } from "./json.ts";
+export { validatePopulationDefinition } from "./population.ts";
 export { decodeDocument, type DecodedDocument } from "./read.ts";
 export { decodeScenarioYaml, type ScenarioDocument } from "./scenario.ts";
 export { validationFacts, type ValidationSummary } from "./validation.ts";

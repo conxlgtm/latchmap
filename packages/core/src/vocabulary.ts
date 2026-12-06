@@ -20,6 +20,7 @@ export const documentKinds = [
   "inventory-manifest",
   "receipt",
   "registry",
+  "cohort-marginals",
 ] as const;
 
 export const evidenceClasses = [

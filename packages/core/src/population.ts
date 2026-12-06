@@ -79,6 +79,65 @@ export interface PopulationStratum {
   readonly sessions?: readonly PopulationSession[] | undefined;
 }
 
+export const cohortCells = [
+  "both",
+  "left-only",
+  "right-only",
+  "neither",
+] as const;
+export type CohortCell = (typeof cohortCells)[number];
+
+export interface AssumedCohortAllocation {
+  readonly kind: "assumed-pair-overlap";
+  readonly marginalsDigest: string;
+  readonly reportedSource: "synthetic" | "authorized-aggregate";
+  readonly left: { readonly id: string; readonly accounts: number };
+  readonly right: { readonly id: string; readonly accounts: number };
+  readonly relation: "unmeasured" | "declared-disjoint";
+  readonly overlap: number;
+}
+
+export function cohortOverlapBounds(
+  total: number,
+  left: number,
+  right: number,
+) {
+  if (
+    !Number.isSafeInteger(total) ||
+    !Number.isSafeInteger(left) ||
+    !Number.isSafeInteger(right) ||
+    total < 0 ||
+    total > maxPopulationAccounts ||
+    left < 0 ||
+    right < 0 ||
+    left > total ||
+    right > total
+  )
+    throw new RangeError("INVALID_COHORT_COUNTS");
+  return { min: Math.max(0, left + right - total), max: Math.min(left, right) };
+}
+
+export function assumedCohortCounts(
+  total: number,
+  { left, right, relation, overlap }: AssumedCohortAllocation,
+): Readonly<Record<CohortCell, number>> {
+  const bounds = cohortOverlapBounds(total, left.accounts, right.accounts);
+  if (
+    left.id >= right.id ||
+    !Number.isSafeInteger(overlap) ||
+    overlap < bounds.min ||
+    overlap > bounds.max ||
+    (relation === "declared-disjoint" && overlap !== 0)
+  )
+    throw new RangeError("INVALID_COHORT_ALLOCATION");
+  return {
+    both: overlap,
+    "left-only": left.accounts - overlap,
+    "right-only": right.accounts - overlap,
+    neither: total - left.accounts - right.accounts + overlap,
+  };
+}
+
 export interface PopulationDefinition {
   readonly kind: "population";
   readonly schemaVersion: "1.0";
@@ -87,11 +146,17 @@ export interface PopulationDefinition {
   readonly aliasNamespace: string;
   readonly asOf: string;
   readonly accountTotal: number;
+  readonly identity?: "decimal-ordinal" | undefined;
+  readonly allocation?: AssumedCohortAllocation | undefined;
   readonly strata: readonly PopulationStratum[];
 }
 
 export class PopulationSizeError extends RangeError {
-  readonly code: "POPULATION_RESOURCE_LIMIT" | "POPULATION_TOTAL_MISMATCH";
+  readonly code:
+    | "POPULATION_RESOURCE_LIMIT"
+    | "POPULATION_TOTAL_MISMATCH"
+    | "INVALID_POPULATION_IDENTITY"
+    | "INVALID_COHORT_ALLOCATION";
   readonly path: readonly (string | number)[];
 
   constructor(
@@ -111,6 +176,27 @@ export function populationSize(definition: PopulationDefinition) {
   }
 
   if (definition.accountTotal > maxPopulationAccounts) limit("accountTotal");
+  if (
+    definition.identity === "decimal-ordinal" &&
+    definition.strata.length !== 1
+  )
+    throw new PopulationSizeError("INVALID_POPULATION_IDENTITY", ["identity"]);
+  let assumed: ReturnType<typeof assumedCohortCounts> | undefined;
+  if (definition.allocation) {
+    try {
+      assumed = assumedCohortCounts(
+        definition.accountTotal,
+        definition.allocation,
+      );
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      throw new PopulationSizeError("INVALID_COHORT_ALLOCATION", [
+        "allocation",
+        "overlap",
+      ]);
+    }
+  }
+  const seenCells = assumed ? new Set<CohortCell>() : undefined;
   let accounts = 0;
   let credentials = 0;
   let methods = 0;
@@ -125,6 +211,22 @@ export function populationSize(definition: PopulationDefinition) {
         i,
         "count",
       ]);
+    }
+    if (assumed && seenCells) {
+      const cell = cohortCells.find((entry) => entry === stratum.id);
+      if (cell === undefined || seenCells.has(cell))
+        throw new PopulationSizeError("INVALID_COHORT_ALLOCATION", [
+          "strata",
+          i,
+          "id",
+        ]);
+      if (assumed[cell] !== count)
+        throw new PopulationSizeError("INVALID_COHORT_ALLOCATION", [
+          "strata",
+          i,
+          "count",
+        ]);
+      seenCells.add(cell);
     }
     if (count > maxPopulationAccounts - accounts) limit("strata", i, "count");
     let witnesses = 0;

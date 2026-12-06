@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { marginalSummary } from "./cohort-marginals.ts";
 import { condition, type GateCondition, metricConditions } from "./controls.ts";
 import { inventoryManifest } from "./documents.ts";
 import { count, schemaVersion, sha256Hex } from "./wire.ts";
@@ -37,10 +38,13 @@ export type ValidationSummary = z.output<
   | typeof receiptSummary
   | typeof gateSummary
   | typeof manifestSummary
+  | typeof marginalSummary
 >;
 
 const structuralNotice =
   "Document structure only. Evidence and readiness were not assessed.";
+const marginalNotice =
+  "Reported aggregate bounds only. No access forecast or readiness assessment.";
 const manifestNotice =
   "Manifest declarations only. No table files were opened. Readiness was not assessed.";
 const partialNotice = `Incomplete evidence. ${manifestNotice}` as const;
@@ -80,11 +84,13 @@ export function validationFacts(
         ? "complete"
         : "partial";
   const notice =
-    evidence === "not-applicable"
-      ? structuralNotice
-      : evidence === "partial"
-        ? partialNotice
-        : manifestNotice;
+    summary.basis === "marginal-bounds"
+      ? marginalNotice
+      : evidence === "not-applicable"
+        ? structuralNotice
+        : evidence === "partial"
+          ? partialNotice
+          : manifestNotice;
   const conditions = requestedConditions.map(
     (criterion): z.output<typeof verdict> => {
       let actual: z.output<typeof verdict>["actual"];
@@ -130,7 +136,12 @@ export function validationFacts(
 const fields = {
   kind: z.literal("validation"),
   schemaVersion,
-  notice: z.enum([structuralNotice, manifestNotice, partialNotice]),
+  notice: z.enum([
+    structuralNotice,
+    manifestNotice,
+    partialNotice,
+    marginalNotice,
+  ]),
   disposition: z.strictObject({
     execution: z.literal("complete"),
     decision: z.literal("unevaluated"),
@@ -161,6 +172,11 @@ export const validation = z
       ...fields,
       inputKind: z.literal(["scenario", "population"]),
       summary: fingerprintSummary,
+    }),
+    z.strictObject({
+      ...fields,
+      inputKind: z.literal("cohort-marginals"),
+      summary: marginalSummary,
     }),
     z.strictObject({
       ...fields,

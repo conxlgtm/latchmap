@@ -33,6 +33,7 @@ const docs = [
   "capabilities.md",
 ];
 const examples = [
+  "cohort-marginals.json",
   "cutoff.json",
   "emergency-policy.json",
   "population-small.json",

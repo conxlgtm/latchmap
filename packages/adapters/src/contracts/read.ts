@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { defaultLimits } from "./budgets.ts";
 import { capabilities, registry } from "./capabilities.ts";
 import { documentKind, validated } from "./checked.ts";
+import { cohortMarginals } from "./cohort-marginals.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError } from "./error.ts";
@@ -75,6 +76,45 @@ export function decodeDocument(
       const scenarioPath = scenarioIntegerPath(path);
       if (scenarioPath !== undefined) note("scenario", scenarioPath);
       note("population", "");
+      if (path.length === 1 && path[0] === "population") {
+        note("cohort-marginals", "/population");
+      }
+      const [root, scope, table, index, valueField] = path;
+      if (
+        path.length === 3 &&
+        root === "marginals" &&
+        typeof scope === "number" &&
+        table === "accounts"
+      ) {
+        note("cohort-marginals", `/marginals/${scope}/accounts`);
+      }
+      if (root === "summary") {
+        if (scope === "input") {
+          if (path.length === 3 && table === "population") {
+            note("validation:cohort-marginals", "/summary/input/population");
+          } else if (
+            path.length === 5 &&
+            table === "marginals" &&
+            typeof index === "number" &&
+            valueField === "accounts"
+          ) {
+            note(
+              "validation:cohort-marginals",
+              `/summary/input/marginals/${index}/accounts`,
+            );
+          }
+        } else if (
+          path.length === 4 &&
+          scope === "pairs" &&
+          typeof table === "number" &&
+          (index === "min" || index === "max")
+        ) {
+          note(
+            "validation:cohort-marginals",
+            `/summary/pairs/${table}/${index}`,
+          );
+        }
+      }
       if (path.length === 1) {
         const field = path[0];
         if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
@@ -131,7 +171,15 @@ export function decodeDocument(
     },
   });
   const kind = documentKind(input);
-  const badCount = unsafe?.get(kind);
+  const marker =
+    kind === "validation" &&
+    input !== null &&
+    typeof input === "object" &&
+    "inputKind" in input &&
+    input.inputKind === "cohort-marginals"
+      ? "validation:cohort-marginals"
+      : kind;
+  const badCount = unsafe?.get(marker);
   if (badCount !== undefined)
     throw new ContractError("INVALID_NUMBER", badCount);
   switch (kind) {
@@ -155,6 +203,8 @@ export function decodeDocument(
       return validated(scenario, input);
     case "population":
       return validated(population, input);
+    case "cohort-marginals":
+      return validated(cohortMarginals, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -171,4 +221,5 @@ export type DecodedDocument = z.output<
   | typeof validation
   | typeof scenario
   | typeof population
+  | typeof cohortMarginals
 >;

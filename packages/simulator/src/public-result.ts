@@ -1,4 +1,8 @@
 import type { Bucket, Status } from "@latchmap/auditor/public-result";
+import type {
+  AssumedCohortAllocation,
+  CohortCell,
+} from "@latchmap/core/population";
 import type { EventOrder } from "./event-order.ts";
 import type { ObservationLabel, ObservationPoint } from "./virtual-clock.ts";
 
@@ -302,6 +306,9 @@ export interface SimulationResult {
     readonly activeWindowMs: number;
     readonly refusal: readonly number[];
     readonly sampling: "reported-observations";
+    readonly populationAllocation?: AssumedCohortAllocation & {
+      readonly counts: Readonly<Record<CohortCell, number>>;
+    };
   };
   readonly replicates: readonly {
     readonly replicate: number;
