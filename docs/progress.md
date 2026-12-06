@@ -31,7 +31,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 23 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6150bda961a783aefb66d704e436f3511166df42` | [Indexed import integrity](#phase-23-private-scratch-and-integrity) |
 | 24 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `be9243e891885f1388696724d7e335355d1b8b01` | [Partial provider workflow](#phase-24-partial-provider-workflow) |
 | 25 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `8d9e8277a246b64adfac11509e83d69eb1a6967b` | [Compiled audit](#phase-25-compiled-audit) |
-| 26 | | | | |
+| 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | | | | |
 | 28 | | | | |
 | 29 | | | | |
@@ -476,3 +476,30 @@ Exact revision `be9243e891885f1388696724d7e335355d1b8b01` passed `pnpm check` (9
 The private outputs had mode `0600`. Input digests stayed unchanged and the network traces were empty. The no-color PTY output showed the coverage denominator and expiry state. Focused checks covered 82 cases, including equivalent JSON and NDJSON, ambiguous evidence, exception handling, and refusal to create scratch inside a CSV bundle.
 
 Exact revision `8d9e8277a246b64adfac11509e83d69eb1a6967b` passed `pnpm check` (1,001 tests, 70 files) and `pnpm test:compat:offline`. Package SHA-256: `e26144d42eb761760ce09e625f7cd88b3ef88ebead4e4e926f48798088185f3a`. The independent Sol Max reviewer approved the tested revision by static review.
+
+## Phase 26 readiness rules
+
+The [audit](file-contracts.md#environment-audit) reads one scoped inventory without retaining account-level results. It separates direct sign-in dependence, proof and lineage, current and projected recovery, and recorded session authority. Configuration comparisons use the applicable policy revision and active incidents. Verifier results require the exact requested scope and build. No result authorizes a policy change.
+
+| Rule | Evaluated / applicable or unresolved | Not applicable |
+| --- | ---: | ---: |
+| DATA-ARTIFACTS | 1 / 1 | 0 |
+| DATA-CONFIG | 0 / 4 | 0 |
+| DATA-ROSTER | 1 / 1 | 0 |
+| ALG | 0 / 8 | 0 |
+| ALG-INVENTORY | 1 / 1 | 0 |
+| REG | 1 / 5 | 0 |
+| VER | 1 / 3 | 0 |
+| LIFE | 1 / 5 | 0 |
+| LIFE-PROOF | 0 / 0 | 2 |
+| ACCESS | 2 / 3 | 0 |
+| REC | 2 / 2 | 1 |
+| POL | 1 / 3 | 1 |
+| SESSION | 1 / 1 | 1 |
+| CAP | 0 / 3 | 0 |
+
+This synthetic run evaluated 12 of 40 checks and excluded none. The included account loses its confirmed direct path in the same-snapshot refusal model. Changing one proof control changed only `LIFE/registration-separate-proof` from a confirmed finding to a pass. Both reports remain partial. The private before and after SHA-256 digests are `60488378f689f5f1b17cd4b2ad99efbfeab75fce5aaf97eb923fae901bc2ef32` and `e4e9562ea85b2d68b334d36a2f20846f213a2b31a1af910b0ac05f69c390d070`. Output mode was `0600`. Input hashes stayed unchanged, no network call appeared in the traces, and the no-color PTY displayed the account denominator.
+
+The first Sol Max reviewer held `37cc37ac0a03fac5440cf491996bbfabcdba71c5` for three issues. The fixes keep the forbidden observed value visible when documentation disagrees, reject a verifier target bound to the wrong manifest build, and leave projected recovery inapplicable when no current source can be refused. Separate CLI probes confirmed rejection with no artifact, a valid but unqualified older-build observation, and current-only recovery under an anchored policy that already refuses the source.
+
+Exact revision `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` passed `pnpm check` (1,039 tests, 73 files) and `pnpm test:compat:offline`. The focused runs covered 181 cases in 11 files. Package SHA-256: `6cd0d81046dc3ecda1e10c01692ef8fe39a60027c25688f284398f21d15e513e`. A fresh independent Sol Max reviewer approved the fixes by static review.
