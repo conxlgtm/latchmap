@@ -34,7 +34,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 26 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e2d3ce17a8c8dedad32c02e7f650a4efa619e80c` | [Readiness rules](#phase-26-readiness-rules) |
 | 27 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `cf46898e744394dbb86f6778b12087df2964501a` | [Size and transport](#phase-27-size-and-transport) |
 | 28 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `95af9f3d514eff215fae55250ac21c79c7de4c99` | [Selected source inspection](#phase-28-selected-source-inspection) |
-| 29 | | | | |
+| 29 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` | [Integrated evidence](#phase-29-integrated-evidence) |
 | 30 | | | | |
 | 31 | | | | |
 | 32 | | | | |
@@ -593,3 +593,5 @@ The first private report SHA-256 is `b621ca961f56b130b69ccd29d1268432171184ffaed
 The initial gate found an unbound method. Exact repaired revision `9447f9547bef3096ab8513152fe5e368e70b613c` passed `pnpm check` (1,274 tests, 79 files) and `pnpm test:compat:offline`. The offline tarball SHA-256 is `ddefee1d6a6d39e2c036559e8a7c8a34cc3ca4c610a3ff1e20b087cfbeb757cf`.
 
 The first independent Sol Max review held that revision: a foreign manifest skipped validation of explicitly supplied rule and capability files. The repair validates both before joining. Unmatched source selections remain unopened.
+
+Exact revision `5baa82c1a771ee80f0cda0d445c7e33fe56a0e33` passed `pnpm check` (1,276 tests, 79 files) and `pnpm test:compat:offline`. The offline tarball SHA-256 is `16462df09e1d17fbc6c5135e96dca85eae4ecced6ad14e0e02947201b063ba80`. The five private reports and PTY agreed again. Two additional socket-denied runs with invalid attachments each returned 2, showed the affected field, and left no success artifact. A fresh independent Sol Max reviewer approved this revision.
