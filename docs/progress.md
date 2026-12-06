@@ -25,7 +25,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 17 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `42632d29974f1db3f5a80d8bfb351b30f396106d` | [Time series](#phase-17-time-series-and-goal-attainment) |
 | 18 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `24406f88b7df3dca53f9cb99d9763394a8704e13` | [Joint cohorts and bounds](#phase-18-cohort-totals-and-allocations) |
 | 19 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `f99e377937b670cb21ede575995cb0687c08af7a` | [Sensitivity and paired runs](#phase-19-sensitivity-and-paired-runs) |
-| 20 | | | | |
+| 20 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `76ce4437fd2263e77883613249485921d75fb0c6` | [Oracle, scale smoke and consumer trial](#phase-20-independent-simulator-oracle) |
 | 21 | | | | |
 | 22 | | | | |
 | 23 | | | | |
@@ -376,3 +376,27 @@ The private per-seed report SHA-256 is `69d0b9d18f1a46cf11035b28bce2df5a90463be6
 Independent review held `d0e825fcee695e7fbc4d0780fb9262a53e89d08a`: a long return-slot comparison could report a late mismatch after the grid deadline. The correction checks time during matching and again before returning a mismatch. The regression exercises a 1,024-slot pair with both a stationary and an advancing clock.
 
 Exact revision `f99e377937b670cb21ede575995cb0687c08af7a` passed `pnpm check` (813 tests in 55 files) and `pnpm test:compat:offline`. Package SHA-256: `1c0ece1677c6a9cf65b18d3372d72c732165b5bf0297c77c1319144c00eb2357`. The network-denied example reproduced the same report. Fresh GPT-6.2 Sol Max re-review approved the correction.
+
+## Phase 20 independent simulator oracle
+
+The [control runner](../examples/retirement-controls.ts) separates exact arithmetic, fixed groups and seeded samples. Both strategies use the same population and baseline alternative assignments. The emergency strategy freezes replacement. R and U are zero in the verified cases below.
+
+| Basis and population | Planned T / O / N | Emergency T / O / N |
+| --- | --- | --- |
+| Mathematical expectation, 1,000,000 | 605,625 / 236,625 / 157,750 | 0 / 600,000 / 400,000 |
+| Exact constructed groups, 10 | 5 / 3 / 2 | 0 / 5 / 5 |
+| Sampled simulator, 64 | 39 / 11 / 14 | 0 / 29 / 35 |
+| Sampled simulator, 1,024 | 616 / 246 / 162 | 0 / 582 / 442 |
+| Independent seeded calculation, 1,000,000 | 605,147 / 236,672 / 158,181 | 0 / 599,215 / 400,785 |
+
+Independent Python SHA-256 draws reproduced both simulator prefixes. The million-account reference fits the predeclared simultaneous bound. The simulator did not run a million accounts. The control artifact SHA-256 is `de7bc8a1339a8a6f4b7640cc564bd86b7ce52a485456935cc7f60c8be6516d4b`.
+
+The 1,024-account deadline and emergency smoke runs took 1.61 s and 0.68 s and peaked at 127,612 KiB and 109,212 KiB, respectively. `policyInstant` accounted for 960 of 1,508 deadline profile samples. Replay in a different timezone with sockets denied was byte-identical and made no network calls. A 20-event ceiling produced exit 3 and no result file. The no-color terminal summary was checked in a PTY.
+
+The finite oracle checks 1,824 histories and separate boundary cases. It covers zero to two source rows, separate proof, incomplete evidence and one shared retry. Initial discrepancies exposed opaque method dependencies and a final tick with no time for later proof. In isolated model copies, a delayed cutoff produced `O=1` instead of `N=1`, and registration treated as proof removed a pending row early. Failure logs have SHA-256 `59f12b9fc46a0095673f3f8972eb0786a56ce25b66a36b953e140ec9a9cbc102` and `fe6d8bed79b539571fd013d587332a456311afdf74704e107ee894d570cdeeda`.
+
+Astra Max held `0751615e8a5b305cfaf2886d93400ffbde5bce8b` on three gaps: missing boundary views could pass, a failed proof after a successful write retry was not covered, and the ordinary cutoff masked incident refusal. The oracle now requires exact view tuples, exhausts the shared retry budget, and keeps ordinary policy and campaign permission unchanged at the incident. All three model-only negative controls failed as intended. Their log SHA-256 values are `a32c069404a05e29296c489a610be3fdbde117dffb09dec9eb38584d7243e344`, `d64f5b4a9d8d49e6c19f06531af716ed2f6e6ceb8070f603552a6a27659c293b` and `07f21f026bcf8748c29688a065fd626bf09767c8351e6e38dc030dee2f03093b`. The temporary model changes were discarded.
+
+A fresh unaided Sol Max session had a source-free executable from the first reviewed package, public docs and seven synthetic files. It discovered `simulate --scenario`, ran both strategies plus an unanchored control, and replayed all three. It reported 50 versus 29 direct paths out of 64 at the common horizon. It distinguished 39 pending rows from proof, and 29 unresolved paths without the history anchor. It did not extrapolate to real users. It made 26 shell calls, three unsuccessful, without the recipe or manual help. It did not assert the schema version. No raw records appeared, and input hashes stayed unchanged. Sanitized receipt SHA-256: `a79d250a355351f1a9db96db8be3ad7b019ed79e06683fc78d62e03e8501ae48`.
+
+Exact revision `76ce4437fd2263e77883613249485921d75fb0c6` passed `pnpm check` (825 tests in 58 files) and `pnpm test:compat:offline`. Package SHA-256: `6ae68d9308e12bd0e9d3d0aa6d989763d3d4db61ffcc5c2b19265220d67c85c2`. Its executable is byte-identical to the one used in the consumer trial. The new documented compact query checked the schema and returned the expected horizon counts. Fresh Astra Max re-review approved all three corrections.
