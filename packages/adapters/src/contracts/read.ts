@@ -1,3 +1,4 @@
+import { policyActions } from "@latchmap/core/policy-types";
 import type { z } from "zod";
 import { defaultLimits } from "./budgets.ts";
 import { capabilities, registry } from "./capabilities.ts";
@@ -6,6 +7,7 @@ import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { ContractError } from "./error.ts";
 import { parseStrictJson } from "./json.ts";
+import { policy } from "./policy.ts";
 import { validation } from "./validation.ts";
 
 const summaryCounts = new Set([
@@ -16,6 +18,44 @@ const summaryCounts = new Set([
   "outputArtifacts",
   "conditionCount",
 ]);
+
+// Only fixed field names and array indices may appear in diagnostics.
+function isPolicyInteger(path: readonly (string | number)[]) {
+  const [table, index, field, member, last] = path;
+  if (typeof index !== "number") return false;
+  switch (table) {
+    case "sources":
+    case "targets":
+      return path.length === 2;
+    case "revisions":
+      if (typeof member !== "number") return false;
+      if (field === "restrictions") return path.length === 5 && last === "alg";
+      return (
+        path.length === 4 &&
+        (field === "register" ||
+          field === "authenticate" ||
+          field === "deprecatedForRegistration" ||
+          field === "distrust")
+      );
+    case "incidents":
+      return (
+        field === "selector" &&
+        ((path.length === 4 && member === "alg") ||
+          (path.length === 5 &&
+            (member === "algorithms" || member === "unresolvedAlgorithms") &&
+            typeof last === "number"))
+      );
+    case "profiles":
+      return (
+        path.length === 5 &&
+        field === "requirements" &&
+        policyActions.some((action) => action === member) &&
+        last === "maxAgeMs"
+      );
+    default:
+      return false;
+  }
+}
 
 export function decodeDocument(
   bytes: Uint8Array,
@@ -29,6 +69,7 @@ export function decodeDocument(
   const input = parseStrictJson(bytes, {
     ...options,
     onUnsafeInteger(path) {
+      if (isPolicyInteger(path)) note("policy", `/${path.join("/")}`);
       if (path.length === 1) {
         const field = path[0];
         if (typeof field === "string" && Object.hasOwn(defaultLimits, field)) {
@@ -103,6 +144,8 @@ export function decodeDocument(
       return validated(registry, input);
     case "capabilities":
       return validated(capabilities, input);
+    case "policy":
+      return validated(policy, input);
     default:
       throw new ContractError("UNAVAILABLE_KIND", "/kind");
   }
@@ -111,6 +154,7 @@ export function decodeDocument(
 export type DecodedDocument = z.output<
   | typeof registry
   | typeof capabilities
+  | typeof policy
   | typeof limits
   | typeof gate
   | typeof inventoryManifest

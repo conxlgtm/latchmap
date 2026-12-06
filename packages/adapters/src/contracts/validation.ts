@@ -162,6 +162,7 @@ export const validation = z
         "validation",
         "registry",
         "capabilities",
+        "policy",
       ]),
       summary: structure,
     }),

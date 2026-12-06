@@ -1,0 +1,89 @@
+{
+  "kind": "policy",
+  "schemaVersion": "1.0",
+  "rp": "demo",
+  "sources": [-7],
+  "targets": [-257],
+  "profiles": [
+    {
+      "id": "standard",
+      "requirements": {
+        "register": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "authenticate": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 7776000000
+        },
+        "proof": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "enroll-authority": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "sensitive-session": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "retire": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 300000
+        },
+        "recover": {
+          "requireUV": true,
+          "requirePhishingResistance": true,
+          "maxAgeMs": 2592000000
+        }
+      },
+      "requireIndependentRecovery": true
+    }
+  ],
+  "revisions": [
+    {
+      "id": "r1",
+      "effective": "2027-01-01T00:00:00.000Z",
+      "mode": "ordinary",
+      "register": [-257],
+      "authenticate": [-257, -7],
+      "deprecatedForRegistration": [-7],
+      "distrust": [],
+      "restrictions": [],
+      "eligibleCohorts": null,
+      "retirement": "after-proof"
+    },
+    {
+      "id": "emergency",
+      "effective": "2027-01-31T23:59:59.000Z",
+      "mode": "freeze",
+      "register": [],
+      "authenticate": [-257],
+      "deprecatedForRegistration": [-7],
+      "distrust": [-7],
+      "restrictions": [],
+      "eligibleCohorts": null,
+      "retirement": "disabled"
+    }
+  ],
+  "incidents": [
+    {
+      "id": "incident-es256",
+      "effective": "2027-01-31T23:59:59.000Z",
+      "suspectedSince": "2027-01-15T00:00:00.000Z",
+      "selector": {
+        "kind": "algorithm",
+        "alg": -7
+      },
+      "priorDigest": null,
+      "rationale": "Synthetic loss of trust in ES256 for this relying party."
+    }
+  ]
+}

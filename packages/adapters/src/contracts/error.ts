@@ -40,6 +40,10 @@ const messages = {
   INVALID_AUTHORITY:
     "Identify a valid authority for the same account and date.",
   AUTHORITY_CYCLE: "Record the enrollment source without circular authority.",
+  HISTORY_DIVERGED:
+    "Restore the expected incident history before using this policy.",
+  POLICY_CONFLICT:
+    "Reconcile the conflicting policy rules at the indicated revision.",
   UNSUPPORTED_VERSION:
     "Use a supported reader or convert a copy. Keep the original.",
   UNKNOWN_KIND: "Use a recognized document kind.",

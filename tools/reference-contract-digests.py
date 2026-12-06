@@ -10,8 +10,9 @@ from pathlib import Path
 import rfc8785
 
 
-VECTORS = Path(__file__).resolve().parents[1] / "fixtures/contracts/digest-vectors.json"
-REGISTRY = Path(__file__).resolve().parents[1] / "data/registry/initial.json"
+ROOT = Path(__file__).resolve().parents[1]
+VECTORS = ROOT / "fixtures/contracts/digest-vectors.json"
+REGISTRY = ROOT / "data/registry/initial.json"
 
 
 def fingerprint(frame, domain, lines):
@@ -67,6 +68,18 @@ def main():
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     check("curated registry", registry_digest(registry), registry["contentDigest"])
     print(f"Registry digest matches: {registry['contentDigest']}")
+    anchors = json.loads((ROOT / "fixtures/policy/head-oracles.json").read_text(encoding="utf-8"))
+    for name, anchor in anchors.items():
+        policy = json.loads((ROOT / f"examples/{name}.json").read_text(encoding="utf-8"))
+        check(f"{name} scope", policy["rp"], anchor["rp"])
+        head = None
+        for entry in policy["incidents"]:
+            check(f"{name} prior", entry["priorDigest"], head)
+            event = {"purpose": "incident", "rp": policy["rp"], "entry": entry}
+            head = fingerprint("payload", "policy", [rfc8785.dumps(event)])
+        check(f"{name} head", head, anchor["head"])
+        check(f"{name} policy", fingerprint("payload", "policy", [rfc8785.dumps(policy)]), anchor["policyDigest"])
+    print("Planned and emergency policy digests and incident heads match the synthetic anchors.")
 
 
 if __name__ == "__main__":

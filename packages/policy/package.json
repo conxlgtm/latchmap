@@ -1,0 +1,13 @@
+{
+  "name": "@latchmap/policy",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./actions": "./src/actions.ts",
+    "./compile": "./src/compile.ts"
+  },
+  "dependencies": {
+    "@latchmap/core": "workspace:*"
+  }
+}

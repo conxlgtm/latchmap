@@ -541,7 +541,7 @@
         },
         "inputKind": {
           "type": "string",
-          "enum": ["limits", "validation", "registry", "capabilities"]
+          "enum": ["limits", "validation", "registry", "capabilities", "policy"]
         },
         "summary": {
           "type": "object",

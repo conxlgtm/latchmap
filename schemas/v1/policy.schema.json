@@ -1,0 +1,484 @@
+{
+  "$id": "urn:latchmap:schema:1.0:policy",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "policy" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "rp": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": -2147483648,
+        "maximum": 2147483647
+      },
+      "uniqueItems": true
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": -2147483648,
+        "maximum": 2147483647
+      },
+      "uniqueItems": true
+    },
+    "profiles": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "requirements": {
+            "type": "object",
+            "properties": {
+              "register": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "authenticate": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "proof": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "enroll-authority": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "sensitive-session": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "retire": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              },
+              "recover": {
+                "type": "object",
+                "properties": {
+                  "requireUV": { "type": "boolean" },
+                  "requirePhishingResistance": { "type": "boolean" },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "requireUV",
+                  "requirePhishingResistance",
+                  "maxAgeMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "register",
+              "authenticate",
+              "proof",
+              "enroll-authority",
+              "sensitive-session",
+              "retire",
+              "recover"
+            ],
+            "additionalProperties": false
+          },
+          "requireIndependentRecovery": { "type": "boolean" }
+        },
+        "required": ["id", "requirements", "requireIndependentRecovery"],
+        "additionalProperties": false
+      }
+    },
+    "revisions": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "effective": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["ordinary", "freeze", "retirement-only"]
+          },
+          "register": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "uniqueItems": true
+          },
+          "authenticate": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "uniqueItems": true
+          },
+          "deprecatedForRegistration": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "uniqueItems": true
+          },
+          "distrust": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "uniqueItems": true
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alg": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "actions": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "register",
+                      "authenticate",
+                      "proof",
+                      "enroll-authority",
+                      "sensitive-session",
+                      "retire",
+                      "recover"
+                    ]
+                  },
+                  "uniqueItems": true
+                },
+                "cohorts": {
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      "uniqueItems": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "until": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "requireUV": { "type": "boolean" }
+              },
+              "required": [
+                "alg",
+                "actions",
+                "cohorts",
+                "from",
+                "until",
+                "requireUV"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "eligibleCohorts": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "uniqueItems": true
+              },
+              { "type": "null" }
+            ]
+          },
+          "retirement": {
+            "type": "string",
+            "enum": ["after-proof", "disabled"]
+          }
+        },
+        "required": [
+          "id",
+          "effective",
+          "mode",
+          "register",
+          "authenticate",
+          "deprecatedForRegistration",
+          "distrust",
+          "restrictions",
+          "eligibleCohorts",
+          "retirement"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "incidents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "effective": {
+            "type": "string",
+            "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "suspectedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,3})?Z$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "selector": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "algorithm" },
+                  "alg": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": ["kind", "alg"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "key-family" },
+                  "keyType": {
+                    "type": "string",
+                    "enum": ["EC2", "RSA", "OKP"]
+                  },
+                  "curve": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "algorithms": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "uniqueItems": true
+                  },
+                  "unresolvedAlgorithms": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "kind",
+                  "keyType",
+                  "curve",
+                  "algorithms",
+                  "unresolvedAlgorithms"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "priorDigest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]+$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "allOf": [{ "pattern": "\\S" }, { "pattern": "^[\\s\\S]{1,256}$" }]
+          }
+        },
+        "required": [
+          "id",
+          "effective",
+          "suspectedSince",
+          "selector",
+          "priorDigest",
+          "rationale"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "schemaVersion",
+    "rp",
+    "sources",
+    "targets",
+    "profiles",
+    "revisions",
+    "incidents"
+  ],
+  "additionalProperties": false
+}

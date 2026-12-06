@@ -57,6 +57,8 @@ The [scoped account model](docs/account-model.md) shows how a missing account, a
 
 The [capability registry](docs/capabilities.md) records the narrow cases actually tested. Checking a local registry file does not test a device.
 
+The [policy examples](docs/policy.md) distinguish a scheduled cutoff from an incident. They include the action decisions immediately before and after both boundaries.
+
 ## Scope and authority
 
 Assessment reads local files. It must not call providers, open a listener, change an account, or send telemetry. The separate reference lab is for disposable synthetic identities only. No hosted dashboard, remote discovery, credential extraction, custom cryptography, recovery service, or production enforcement. An algorithm in an example is not a claim that it is broken. A report is not permission to change a policy.

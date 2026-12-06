@@ -77,6 +77,12 @@ importers:
 
   packages/core: {}
 
+  packages/policy:
+    dependencies:
+      '@latchmap/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/test-harness:
     devDependencies:
       '@simplewebauthn/browser':

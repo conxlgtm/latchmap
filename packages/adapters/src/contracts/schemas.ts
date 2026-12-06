@@ -3,6 +3,7 @@ import { capabilities, registry } from "./capabilities.ts";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
 import { inventory } from "./inventory.ts";
+import { policy } from "./policy.ts";
 import { validation } from "./validation.ts";
 import {
   documentHeader,
@@ -24,6 +25,7 @@ export const contracts = {
   inventory,
   capabilities,
   registry,
+  policy,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

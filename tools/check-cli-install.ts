@@ -117,28 +117,34 @@ copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
   join(consumer, "registry.json"),
 );
-const checkedRegistry = execFileSync(
-  process.execPath,
-  [
-    ...restricted,
-    installed,
-    "validate",
-    "--input",
-    "registry.json",
-    "--format",
-    "json",
-  ],
-  cwd,
+copyFileSync(
+  new URL("../examples/emergency-policy.json", import.meta.url),
+  join(consumer, "policy.json"),
 );
-assert.partialDeepStrictEqual(JSON.parse(checkedRegistry), {
-  inputKind: "registry",
-  disposition: {
-    execution: "complete",
-    evidence: "not-applicable",
-    decision: "unevaluated",
-    gate: "not-requested",
-  },
-});
+for (const kind of ["registry", "policy"]) {
+  const checked = execFileSync(
+    process.execPath,
+    [
+      ...restricted,
+      installed,
+      "validate",
+      "--input",
+      `${kind}.json`,
+      "--format",
+      "json",
+    ],
+    cwd,
+  );
+  assert.partialDeepStrictEqual(JSON.parse(checked), {
+    inputKind: kind,
+    disposition: {
+      execution: "complete",
+      evidence: "not-applicable",
+      decision: "unevaluated",
+      gate: "not-requested",
+    },
+  });
+}
 writeFileSync(
   join(consumer, "gate.json"),
   JSON.stringify({

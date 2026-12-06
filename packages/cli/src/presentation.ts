@@ -53,6 +53,7 @@ function validation(
     case "limits":
     case "registry":
     case "capabilities":
+    case "policy":
     case "validation":
       return withFacts(gate, document.kind, { basis: "document-structure" });
   }
