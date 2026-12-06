@@ -8,6 +8,7 @@
     "./inventory-model": "./src/inventory-model.ts",
     "./policy-history": "./src/policy-history.ts",
     "./policy-types": "./src/policy-types.ts",
+    "./replacement-types": "./src/replacement-types.ts",
     "./vocabulary": "./src/vocabulary.ts"
   }
 }

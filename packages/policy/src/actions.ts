@@ -91,6 +91,9 @@ function restrictionMatch(
   alg: number,
   now: number,
 ): Match {
+  const uv = ctx.registrationOptions
+    ? ctx.registrationOptions.uvRequired
+    : ctx.assurance.uv;
   let restricted = false;
   let unknown = false;
   for (const rule of revision.restrictions) {
@@ -102,12 +105,12 @@ function restrictionMatch(
       (rule.cohorts !== null &&
         ctx.cohort !== null &&
         !rule.cohorts.includes(ctx.cohort)) ||
-      (rule.requireUV && ctx.assurance.uv === false)
+      (rule.requireUV && uv === false)
     )
       continue;
     if (
       (rule.cohorts !== null && ctx.cohort === null) ||
-      (rule.requireUV && ctx.assurance.uv !== true)
+      (rule.requireUV && uv !== true)
     )
       unknown = true;
     else return true;
@@ -191,6 +194,9 @@ export function decidePolicy(
   }
 
   const { action, key, lifecycle, assurance, authority } = ctx;
+  const options = ctx.registrationOptions;
+  if (options && action !== "register")
+    return deny("INVALID_REGISTRATION_OPTIONS");
   const alg = key?.alg ?? null;
   const externalRecovery = ctx.recoveryMethod === "noncredential";
   if (externalRecovery && (action !== "recover" || key !== null || executed))
@@ -275,9 +281,21 @@ export function decidePolicy(
   const profile = document.profiles.find((item) => item.id === ctx.profile);
   if (!profile) return gap("UNKNOWN_PROFILE");
   const required = profile.requirements[action];
-  const issue = assuranceIssue(assurance, required, now, action === "recover");
-  if (issue)
-    return issue.verdict === "deny" ? deny(issue.reason) : gap(issue.reason);
+  if (options) {
+    if (required.requireUV && options.uvRequired !== true)
+      return options.uvRequired === null
+        ? gap("MISSING_REGISTRATION_OPTION")
+        : deny("REGISTRATION_OPTIONS_REQUIRE_UV");
+  } else {
+    const issue = assuranceIssue(
+      assurance,
+      required,
+      now,
+      action === "recover",
+    );
+    if (issue)
+      return issue.verdict === "deny" ? deny(issue.reason) : gap(issue.reason);
+  }
   if (executed && (ctx.verifier !== "simplewebauthn-14.1.0" || !testedKey(key)))
     return deny("UNTESTED_VERIFIER_PATH");
   if (action === "register" || action === "retire") {
@@ -306,7 +324,8 @@ export function decidePolicy(
     }
   }
   let reason = "MODELED_POLICY_ONLY";
-  if (executed) reason = "EXECUTION_PERMITTED";
+  if (executed)
+    reason = options ? "REGISTRATION_OPTIONS_PERMITTED" : "EXECUTION_PERMITTED";
   else if (compiled.branch === "alternate-history")
     reason = "MODELED_ALTERNATE_HISTORY";
   else if (compiled.continuity === "unverified")

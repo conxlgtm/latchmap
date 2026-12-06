@@ -174,7 +174,10 @@ export function isRegistrationOperation(
   return operation === "create" || operation === "verify-registration";
 }
 
-function sameScope(a: CapabilityScope, b: CapabilityScope): boolean {
+export function sameCapabilityScope(
+  a: CapabilityScope,
+  b: CapabilityScope,
+): boolean {
   return scopeFields.every((field) => {
     const left = a[field];
     const right = b[field];
@@ -220,7 +223,7 @@ function samePeer(a: CapabilityPeer | null, b: CapabilityPeer | null): boolean {
     a.alg === b.alg &&
     a.lane === b.lane &&
     sameCapabilityKey(a.key, b.key) &&
-    sameScope(a.scope, b.scope)
+    sameCapabilityScope(a.scope, b.scope)
   );
 }
 
@@ -237,7 +240,7 @@ export function sameCapabilityClaim(
     a.class === b.class &&
     a.subtype === b.subtype &&
     sameCapabilityKey(a.key, b.key) &&
-    sameScope(a.scope, b.scope) &&
+    sameCapabilityScope(a.scope, b.scope) &&
     samePeer(a.peer, b.peer)
   );
 }
@@ -371,7 +374,7 @@ function mismatch(
   if (requestGap !== null) return requestGap;
   if (!sameCapabilityKey(entry.key, request.key)) return "KEY_MISMATCH";
   if (!samePeer(entry.peer, request.peer)) return "PEER_MISMATCH";
-  if (!sameScope(entry.scope, request.scope)) return "SCOPE_MISMATCH";
+  if (!sameCapabilityScope(entry.scope, request.scope)) return "SCOPE_MISMATCH";
   return null;
 }
 
