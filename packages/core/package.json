@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./inventory-model": "./src/inventory-model.ts",
     "./vocabulary": "./src/vocabulary.ts"
   }
 }

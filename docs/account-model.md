@@ -1,0 +1,16 @@
+# Account and credential facts
+
+LatchMap counts accounts by `(rp, account)`, not by person or credential. Aliases are case-sensitive. `01` and `1` are different accounts. A credential has exactly one owner within an RP. A second RP can use the same credential alias.
+
+The [synthetic snapshot](../fixtures/domain/scoped-accounts.json) has four observed accounts against a declared universe of five. The unobserved account is a coverage gap, not an empty account. These are the expected facts at 2027-02-01 00:00 UTC with a seven-day proof window:
+
+| RP / account | Recorded facts | What remains unknown |
+| --- | --- | --- |
+| `demo / 00` | No credentials or methods; complete lists. | No current sign-in policy has been applied. |
+| `demo / 01` | `s1` has an old assertion and an unknown curve. The saved `t1` has registration evidence but no assertion. Two sessions cite `s1`. | `STALE_ASSERTION`, `UNKNOWN_CURVE`, `PENDING_PROOF`, `MISSING_ASSERTION`, `UNKNOWN_REACHABILITY`. Sessions do not prove access. |
+| `demo / 1` | No credentials. An approved recovery method has a dated verification. | Approval is not completed recovery or a sign-in. |
+| `other / 01` | One `s1`, distinct from `demo / 01`'s `s1`. | Algorithm, key parameters, reachability, and proof are unknown. |
+
+Account coverage is explicit or inherits the snapshot declarations. Inheritance uses the credentials table for credentials and the methods table for both alternatives and recovery. A partial empty list cannot establish absence. `lastAssertion` records proof, not creation. A claim becomes stale at the end of its configured freshness window. The model retains stale and conflicting evidence; it does not make a policy decision.
+
+The [inventory schema](../schemas/v1/inventory.schema.json) describes the rows. The source model also checks ownership, evidence references, chronology, backup flags and enrollment lineage. Validation errors name a field and row index, never an account alias. The source fixture reader accepts bounded synthetic snapshots; it is not the streaming end-user import command. No raw key, token, or user handle belongs in these rows.

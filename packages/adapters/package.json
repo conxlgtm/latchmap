@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./contracts": "./src/contracts/index.ts"
+    "./contracts": "./src/contracts/index.ts",
+    "./account-model": "./src/account-model.ts"
   },
   "dependencies": {
     "@latchmap/core": "workspace:*",

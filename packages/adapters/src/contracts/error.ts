@@ -15,6 +15,27 @@ const messages = {
   MISSING_COMPLETE_TABLE: "Name a file for each complete table.",
   DUPLICATE_ARTIFACT_ALIAS: "Give each artifact a distinct alias.",
   UNBOUND_ARTIFACT_ALIAS: "Refer to an artifact declared in the same receipt.",
+  UNDECLARED_RP: "Use a relying party declared in the snapshot scope.",
+  UNKNOWN_ACCOUNT: "Declare the owning account in the same relying party.",
+  DUPLICATE_ACCOUNT: "Give each scoped account one row.",
+  DUPLICATE_CREDENTIAL:
+    "Give each credential one owner and one row per relying party.",
+  DUPLICATE_METHOD: "Give each method one row per scoped account.",
+  DUPLICATE_EVIDENCE: "Give each evidence record a distinct local identifier.",
+  DUPLICATE_REFERENCE: "List each evidence reference or dependency only once.",
+  ACCOUNT_UNIVERSE_TOO_SMALL:
+    "The declared universe cannot be smaller than the observed accounts.",
+  INVALID_BACKUP_FLAGS:
+    "A credential cannot be backed up if it is not backup eligible.",
+  INVALID_PROOF_STATE:
+    "Keep a pending registration separate from a credential with recorded proof.",
+  UNKNOWN_EVIDENCE: "Refer to evidence recorded in this snapshot.",
+  EVIDENCE_SCOPE_MISMATCH: "Use evidence for the recorded subject and scope.",
+  MISSING_PATH_EVIDENCE:
+    "Supply dated evidence for the specific claim, or record it as unknown.",
+  INVALID_AUTHORITY:
+    "Identify a valid authority for the same account and date.",
+  AUTHORITY_CYCLE: "Record the enrollment source without circular authority.",
   UNSUPPORTED_VERSION:
     "Use a supported reader or convert a copy. Keep the original.",
   UNKNOWN_KIND: "Use a recognized document kind.",

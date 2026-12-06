@@ -1,0 +1,124 @@
+import { z } from "zod";
+import { inventoryManifest } from "./documents.ts";
+import {
+  algId,
+  alias,
+  count,
+  coverage,
+  inventoryEvidence,
+  schemaVersion,
+  utc,
+} from "./wire.ts";
+
+const owner = { rp: alias, account: alias };
+const yesNoUnknown = z.enum(["yes", "no", "unknown"]);
+const keyParameter = z.union([
+  algId,
+  z.null(),
+  z.strictObject({ state: z.literal("not-applicable") }),
+]);
+
+function distinct<T extends typeof alias | typeof algId>(item: T) {
+  return z
+    .array(item)
+    .refine((ids) => new Set(ids).size === ids.length, "DUPLICATE_REFERENCE")
+    .meta({ uniqueItems: true });
+}
+const references = distinct(alias).overwrite((ids) => ids.sort());
+const algorithms = distinct(algId).overwrite((ids) =>
+  ids.sort((a, b) => a - b),
+);
+
+const account = z.strictObject({
+  ...owner,
+  assurance: alias,
+  coverage: z.union([
+    z.literal("inherit"),
+    z.strictObject({
+      credentials: coverage,
+      alternatives: coverage,
+      recovery: coverage,
+    }),
+  ]),
+  cohort: alias.nullish(),
+  lastActivity: utc.nullish(),
+  criticality: alias.nullish(),
+});
+
+const authority = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("credential"),
+    ...owner,
+    credential: alias,
+    at: utc,
+  }),
+  z.strictObject({ kind: z.literal("independent"), evidence: alias, at: utc }),
+  z.strictObject({ kind: z.literal("unknown") }),
+]);
+
+const credential = z.strictObject({
+  ...owner,
+  credential: alias,
+  alg: algId.nullable(),
+  state: z.enum([
+    "active",
+    "pendingProof",
+    "retired",
+    "revoked",
+    "quarantined",
+  ]),
+  persisted: z.boolean().nullable(),
+  usable: yesNoUnknown,
+  lastAssertion: utc.nullable(),
+  evidence: references,
+  keyType: keyParameter.optional(),
+  curve: keyParameter.optional(),
+  createdAt: utc.nullish(),
+  assurance: alias.nullish(),
+  environment: alias.nullish(),
+  backupEligible: z.boolean().nullish(),
+  backupState: z.boolean().nullish(),
+  discoverable: z.boolean().nullish(),
+  authority: authority.nullish(),
+});
+
+const method = z.strictObject({
+  ...owner,
+  method: alias,
+  kind: z.enum(["direct", "recovery"]),
+  status: z.enum(["approved", "unavailable", "revoked", "unknown"]),
+  assurance: alias.nullable(),
+  independent: yesNoUnknown,
+  evidence: references,
+  lastVerified: utc.nullish(),
+  expiresAt: utc.nullish(),
+  available: yesNoUnknown.nullish(),
+  dependencyGroup: alias.nullish(),
+  algorithms: algorithms.nullish(),
+  factors: references.nullish(),
+});
+
+const session = z.strictObject({
+  ...owner,
+  authority: alias.nullable(),
+  count,
+  since: utc.nullable(),
+  until: utc.nullable(),
+  incidentExposure: z.enum(["known-exposed", "known-clear", "unknown"]),
+  evidence: references,
+});
+
+export const inventoryRows = z.strictObject({
+  kind: z.literal("inventory"),
+  schemaVersion,
+  snapshot: inventoryManifest.shape.snapshot,
+  accounts: z.array(account),
+  credentials: z.array(credential),
+  methods: z.array(method),
+  evidence: z
+    .array(inventoryEvidence)
+    .describe("Evidence IDs are unique within the snapshot."),
+  sessions: z.array(session).default([]),
+});
+
+export type InventoryData = z.output<typeof inventoryRows>;

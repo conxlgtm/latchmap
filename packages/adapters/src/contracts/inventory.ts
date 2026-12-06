@@ -1,0 +1,297 @@
+import type { ContractCode } from "./error.ts";
+import { inventoryRows, type InventoryData } from "./inventory-rows.ts";
+
+export type { InventoryData } from "./inventory-rows.ts";
+
+type Credential = InventoryData["credentials"][number];
+type Evidence = InventoryData["evidence"][number];
+type Owner = Pick<Credential, "rp" | "account">;
+type Table = "credentials" | "methods" | "sessions";
+
+// The wire alias alphabet excludes the separator in these compound keys.
+function scoped(scope: string, alias: string) {
+  return `${scope}:${alias}`;
+}
+
+function localRecord(record: Evidence) {
+  return (
+    record.class === "imported-account-fact" || record.class === "observed"
+  );
+}
+
+function earliestOrigin(row: Credential) {
+  if (row.createdAt != null) return row.createdAt;
+  if (row.authority != null && row.authority.kind !== "unknown")
+    return row.authority.at;
+  return null;
+}
+
+function supports(
+  record: Evidence,
+  rp: string,
+  subject: string,
+  claim: string,
+) {
+  return (
+    localRecord(record) &&
+    !(
+      (claim === "assert" || claim === "verify-method") &&
+      (record.subtype === "server-only" || record.subtype === "storage-only")
+    ) &&
+    record.scope.rp === rp &&
+    record.subject === subject &&
+    record.claim === claim &&
+    record.outcome === "positive"
+  );
+}
+
+function matchesCredential(record: Evidence, credential: Credential) {
+  const { alg, environment } = record.scope;
+  return (
+    (credential.alg === null || alg === credential.alg) &&
+    (record.claim !== "assert" || alg === null || typeof alg === "number") &&
+    (credential.environment == null || environment === credential.environment)
+  );
+}
+
+export const inventory = inventoryRows.superRefine((data, ctx) => {
+  function issue(message: ContractCode, ...path: (string | number)[]) {
+    ctx.addIssue({ code: "custom", message, path });
+  }
+  const { snapshot } = data;
+  const scopes = new Set(snapshot.scope);
+  const accounts = new Set<string>();
+  const credentials = new Map<string, Credential>();
+  const methods = new Set<string>();
+  const methodOwnerCounts = new Map<string, number>();
+  const evidence = new Map<string, Evidence>();
+
+  for (const [i, row] of data.accounts.entries()) {
+    if (!scopes.has(row.rp)) issue("UNDECLARED_RP", "accounts", i, "rp");
+    const key = scoped(row.rp, row.account);
+    if (accounts.has(key)) issue("DUPLICATE_ACCOUNT", "accounts", i, "account");
+    accounts.add(key);
+    if (row.lastActivity != null && row.lastActivity > snapshot.asOf)
+      issue("INVALID_CHRONOLOGY", "accounts", i, "lastActivity");
+  }
+  if (
+    snapshot.accountUniverse !== null &&
+    snapshot.accountUniverse < accounts.size
+  )
+    issue("ACCOUNT_UNIVERSE_TOO_SMALL", "snapshot", "accountUniverse");
+
+  function checkOwner(table: Table, i: number, row: Owner) {
+    if (!scopes.has(row.rp)) issue("UNDECLARED_RP", table, i, "rp");
+    else if (!accounts.has(scoped(row.rp, row.account)))
+      issue("UNKNOWN_ACCOUNT", table, i, "account");
+  }
+  for (const [i, row] of data.credentials.entries()) {
+    checkOwner("credentials", i, row);
+    const key = scoped(row.rp, row.credential);
+    if (credentials.has(key))
+      issue("DUPLICATE_CREDENTIAL", "credentials", i, "credential");
+    else credentials.set(key, row);
+  }
+  for (const [i, row] of data.methods.entries()) {
+    checkOwner("methods", i, row);
+    const subject = scoped(row.rp, row.method);
+    const key = scoped(subject, row.account);
+    if (methods.has(key)) issue("DUPLICATE_METHOD", "methods", i, "method");
+    else {
+      methods.add(key);
+      methodOwnerCounts.set(subject, (methodOwnerCounts.get(subject) ?? 0) + 1);
+    }
+  }
+  for (const [i, record] of data.evidence.entries()) {
+    const rp = record.scope.rp;
+    if (typeof rp === "string" && !scopes.has(rp))
+      issue("UNDECLARED_RP", "evidence", i, "scope", "rp");
+    if (record.account !== undefined) {
+      if (typeof rp !== "string")
+        issue("EVIDENCE_SCOPE_MISMATCH", "evidence", i, "scope", "rp");
+      else if (!accounts.has(scoped(rp, record.account)))
+        issue("UNKNOWN_ACCOUNT", "evidence", i, "account");
+    }
+    if (record.at > snapshot.asOf)
+      issue("INVALID_CHRONOLOGY", "evidence", i, "at");
+    if (evidence.has(record.id))
+      issue("DUPLICATE_EVIDENCE", "evidence", i, "id");
+    else evidence.set(record.id, record);
+  }
+
+  function checkReferences(
+    table: Table,
+    i: number,
+    row: Owner & { evidence: string[] },
+    subject: string,
+    visit?: (record: Evidence) => void,
+  ) {
+    for (const id of row.evidence) {
+      const record = evidence.get(id);
+      if (record === undefined) issue("UNKNOWN_EVIDENCE", table, i, "evidence");
+      else if (
+        (typeof record.scope.rp === "string" && record.scope.rp !== row.rp) ||
+        (record.account !== undefined && record.account !== row.account) ||
+        (localRecord(record) &&
+          typeof record.scope.rp === "string" &&
+          record.subject !== subject)
+      )
+        issue("EVIDENCE_SCOPE_MISMATCH", table, i, "evidence");
+      else visit?.(record);
+    }
+  }
+  const parents = new Map<Credential, { origin: Credential; index: number }>();
+  for (const [i, row] of data.credentials.entries()) {
+    const { createdAt, lastAssertion, authority } = row;
+    if (createdAt != null && createdAt > snapshot.asOf)
+      issue("INVALID_CHRONOLOGY", "credentials", i, "createdAt");
+    if (
+      lastAssertion !== null &&
+      (lastAssertion > snapshot.asOf ||
+        (createdAt != null && lastAssertion <= createdAt))
+    )
+      issue("INVALID_CHRONOLOGY", "credentials", i, "lastAssertion");
+    if (
+      lastAssertion !== null &&
+      (row.state === "pendingProof" ||
+        (row.state === "active" &&
+          row.usable === "yes" &&
+          row.persisted === false))
+    )
+      issue("INVALID_PROOF_STATE", "credentials", i, "lastAssertion");
+    if (row.backupEligible === false && row.backupState === true)
+      issue("INVALID_BACKUP_FLAGS", "credentials", i, "backupState");
+    let asserted = false;
+    checkReferences("credentials", i, row, row.credential, (record) => {
+      if (
+        record.at === lastAssertion &&
+        supports(record, row.rp, row.credential, "assert") &&
+        matchesCredential(record, row)
+      )
+        asserted = true;
+    });
+    if (lastAssertion !== null && !asserted)
+      issue("MISSING_PATH_EVIDENCE", "credentials", i, "evidence");
+
+    if (authority == null || authority.kind === "unknown") continue;
+    if (
+      authority.at > snapshot.asOf ||
+      (createdAt != null && authority.at > createdAt) ||
+      (lastAssertion !== null && authority.at > lastAssertion)
+    )
+      issue("INVALID_CHRONOLOGY", "credentials", i, "authority", "at");
+    if (authority.kind === "independent") {
+      const record = evidence.get(authority.evidence);
+      if (record === undefined)
+        issue("UNKNOWN_EVIDENCE", "credentials", i, "authority", "evidence");
+      else if (
+        record.scope.rp !== row.rp ||
+        record.subject !== row.credential ||
+        (record.account !== undefined && record.account !== row.account)
+      )
+        issue(
+          "EVIDENCE_SCOPE_MISMATCH",
+          "credentials",
+          i,
+          "authority",
+          "evidence",
+        );
+      else if (
+        record.at !== authority.at ||
+        !supports(record, row.rp, row.credential, "independent-authority") ||
+        !matchesCredential(record, row)
+      )
+        issue(
+          "MISSING_PATH_EVIDENCE",
+          "credentials",
+          i,
+          "authority",
+          "evidence",
+        );
+    } else {
+      const origin = credentials.get(
+        scoped(authority.rp, authority.credential),
+      );
+      if (
+        authority.rp !== row.rp ||
+        authority.account !== row.account ||
+        origin?.account !== row.account
+      ) {
+        issue("INVALID_AUTHORITY", "credentials", i, "authority", "credential");
+      } else {
+        const earliest = earliestOrigin(origin);
+        if (earliest !== null && earliest > authority.at)
+          issue("INVALID_CHRONOLOGY", "credentials", i, "authority", "at");
+        parents.set(row, { origin, index: i });
+      }
+    }
+  }
+  // Each enrollment has at most one parent. Walk each edge once, without recursion.
+  const visited = new Map<Credential, Credential>();
+  for (const start of parents.keys()) {
+    let current = start;
+    while (!visited.has(current)) {
+      visited.set(current, start);
+      const edge = parents.get(current);
+      if (edge === undefined) break;
+      if (visited.get(edge.origin) === start) {
+        issue(
+          "AUTHORITY_CYCLE",
+          "credentials",
+          edge.index,
+          "authority",
+          "credential",
+        );
+        break;
+      }
+      current = edge.origin;
+    }
+  }
+
+  for (const [i, row] of data.methods.entries()) {
+    const { lastVerified, expiresAt } = row;
+    if (lastVerified != null && lastVerified > snapshot.asOf)
+      issue("INVALID_CHRONOLOGY", "methods", i, "lastVerified");
+    if (lastVerified != null && expiresAt != null && expiresAt <= lastVerified)
+      issue("INVALID_CHRONOLOGY", "methods", i, "expiresAt");
+    const ambiguous =
+      (methodOwnerCounts.get(scoped(row.rp, row.method)) ?? 0) > 1;
+    let approved = false;
+    let verified = false;
+    checkReferences("methods", i, row, row.method, (record) => {
+      if (ambiguous && record.account === undefined) return;
+      if (supports(record, row.rp, row.method, "approve-method"))
+        approved = true;
+      if (
+        record.at === lastVerified &&
+        supports(record, row.rp, row.method, "verify-method")
+      )
+        verified = true;
+    });
+    if (
+      (row.status === "approved" && !approved) ||
+      (lastVerified != null && !verified)
+    )
+      issue("MISSING_PATH_EVIDENCE", "methods", i, "evidence");
+  }
+  for (const [i, row] of data.sessions.entries()) {
+    checkOwner("sessions", i, row);
+    if (row.since !== null && row.since > snapshot.asOf)
+      issue("INVALID_CHRONOLOGY", "sessions", i, "since");
+    if (row.since !== null && row.until !== null && row.until <= row.since)
+      issue("INVALID_CHRONOLOGY", "sessions", i, "until");
+    if (row.authority !== null) {
+      const origin = credentials.get(scoped(row.rp, row.authority));
+      if (origin?.account !== row.account)
+        issue("INVALID_AUTHORITY", "sessions", i, "authority");
+      else {
+        const earliest = earliestOrigin(origin);
+        if (earliest !== null && row.since !== null && row.since < earliest)
+          issue("INVALID_CHRONOLOGY", "sessions", i, "since");
+        if (earliest !== null && row.until !== null && row.until <= earliest)
+          issue("INVALID_CHRONOLOGY", "sessions", i, "until");
+      }
+    }
+    checkReferences("sessions", i, row, row.account);
+  }
+});

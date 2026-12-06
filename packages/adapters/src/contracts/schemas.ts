@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { gate, limits } from "./controls.ts";
 import { inventoryManifest, receipt } from "./documents.ts";
+import { inventory } from "./inventory.ts";
 import { validation } from "./validation.ts";
 import {
   documentHeader,
@@ -19,6 +20,7 @@ export const contracts = {
   gate,
   limits,
   validation,
+  inventory,
 } as const;
 
 export function exportSchema(name: keyof typeof contracts) {

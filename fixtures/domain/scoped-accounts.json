@@ -1,0 +1,223 @@
+{
+  "kind": "inventory",
+  "schemaVersion": "1.0",
+  "snapshot": {
+    "asOf": "2027-02-01T00:00:00Z",
+    "scope": ["other", "demo"],
+    "sourceClass": "synthetic",
+    "accountUniverse": 5,
+    "coverage": {
+      "accounts": "partial",
+      "credentials": "complete",
+      "methods": "partial",
+      "evidence": "complete",
+      "sessions": "partial"
+    },
+    "mappingRevision": "domain-v1",
+    "aliasNamespace": "model-demo"
+  },
+  "accounts": [
+    {
+      "rp": "other",
+      "account": "01",
+      "assurance": "lab-verified",
+      "coverage": "inherit"
+    },
+    {
+      "rp": "demo",
+      "account": "1",
+      "assurance": "lab-verified",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      }
+    },
+    {
+      "rp": "demo",
+      "account": "00",
+      "assurance": "lab-verified",
+      "coverage": {
+        "credentials": "complete",
+        "alternatives": "complete",
+        "recovery": "complete"
+      }
+    },
+    {
+      "rp": "demo",
+      "account": "01",
+      "assurance": "lab-verified",
+      "coverage": "inherit",
+      "lastActivity": "2027-01-25T12:00:00Z"
+    }
+  ],
+  "credentials": [
+    {
+      "rp": "demo",
+      "account": "01",
+      "credential": "t1",
+      "alg": -257,
+      "keyType": 3,
+      "curve": { "state": "not-applicable" },
+      "state": "pendingProof",
+      "persisted": true,
+      "usable": "unknown",
+      "createdAt": "2027-01-25T12:00:00Z",
+      "lastAssertion": null,
+      "evidence": ["demo-register"],
+      "authority": {
+        "kind": "credential",
+        "rp": "demo",
+        "account": "01",
+        "credential": "s1",
+        "at": "2027-01-25T12:00:00Z"
+      }
+    },
+    {
+      "rp": "other",
+      "account": "01",
+      "credential": "s1",
+      "alg": null,
+      "state": "active",
+      "persisted": null,
+      "usable": "unknown",
+      "lastAssertion": null,
+      "evidence": []
+    },
+    {
+      "rp": "demo",
+      "account": "01",
+      "credential": "s1",
+      "alg": -7,
+      "keyType": 2,
+      "curve": null,
+      "state": "active",
+      "persisted": true,
+      "usable": "yes",
+      "createdAt": "2027-01-01T12:00:00Z",
+      "lastAssertion": "2027-01-03T12:00:00Z",
+      "assurance": "lab-verified",
+      "environment": "fixture-context",
+      "backupEligible": true,
+      "backupState": false,
+      "evidence": ["demo-assert"]
+    }
+  ],
+  "methods": [
+    {
+      "rp": "demo",
+      "account": "1",
+      "method": "support",
+      "kind": "recovery",
+      "status": "approved",
+      "assurance": "staff-verified",
+      "independent": "yes",
+      "available": "yes",
+      "lastVerified": "2027-01-30T12:00:00Z",
+      "expiresAt": "2027-02-10T12:00:00Z",
+      "evidence": ["demo-approve", "demo-verify"]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "demo-register",
+      "claim": "register",
+      "subject": "t1",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -257 },
+      "at": "2027-01-25T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "Recorded registration, not proof.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-assert",
+      "claim": "assert",
+      "subject": "s1",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -7 },
+      "at": "2027-01-03T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "Scoped synthetic assertion.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-approve",
+      "claim": "approve-method",
+      "subject": "support",
+      "account": "1",
+      "source": "fixture",
+      "scope": {
+        "rp": "demo",
+        "environment": null,
+        "alg": { "state": "not-applicable" }
+      },
+      "at": "2027-01-20T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "Eligibility only, not completed recovery.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-verify",
+      "claim": "verify-method",
+      "subject": "support",
+      "account": "1",
+      "source": "fixture",
+      "scope": {
+        "rp": "demo",
+        "environment": null,
+        "alg": { "state": "not-applicable" }
+      },
+      "at": "2027-01-30T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "high",
+      "rationale": "Recorded method verification.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    },
+    {
+      "id": "demo-session",
+      "claim": "session-summary",
+      "subject": "01",
+      "account": "01",
+      "source": "fixture",
+      "scope": { "rp": "demo", "environment": "fixture-context", "alg": -7 },
+      "at": "2027-01-03T12:00:00Z",
+      "expiresAt": null,
+      "outcome": "positive",
+      "confidence": "low",
+      "rationale": "Two sessions; incident exposure unknown.",
+      "artifactDigest": null,
+      "class": "imported-account-fact",
+      "subtype": null
+    }
+  ],
+  "sessions": [
+    {
+      "rp": "demo",
+      "account": "01",
+      "authority": "s1",
+      "count": 2,
+      "since": "2027-01-03T12:00:00Z",
+      "until": "2027-02-02T12:00:00Z",
+      "incidentExposure": "unknown",
+      "evidence": ["demo-session"]
+    }
+  ]
+}

@@ -73,25 +73,36 @@ const claimFields = {
   artifactDigest: sha256Hex.nullable(),
 };
 const nonObserved = evidenceClasses.filter((kind) => kind !== "observed");
+const observedClaim = z.strictObject({
+  ...claimFields,
+  class: z.literal("observed"),
+  subtype: z.enum(observationTypes),
+});
+const otherClaim = z.strictObject({
+  ...claimFields,
+  class: z.enum(nonObserved),
+  subtype: z.null(),
+});
+function checkClaimDates(
+  claim: { at: string; expiresAt: string | null },
+  context: z.RefinementCtx,
+) {
+  if (claim.expiresAt !== null && claim.expiresAt <= claim.at) {
+    context.addIssue({
+      code: "custom",
+      path: ["expiresAt"],
+      message: "INVALID_CHRONOLOGY",
+    });
+  }
+}
+
 export const evidence = z
+  .discriminatedUnion("class", [observedClaim, otherClaim])
+  .superRefine(checkClaimDates);
+const accountField = { account: alias.optional() };
+export const inventoryEvidence = z
   .discriminatedUnion("class", [
-    z.strictObject({
-      ...claimFields,
-      class: z.literal("observed"),
-      subtype: z.enum(observationTypes),
-    }),
-    z.strictObject({
-      ...claimFields,
-      class: z.enum(nonObserved),
-      subtype: z.null(),
-    }),
+    observedClaim.extend(accountField),
+    otherClaim.extend(accountField),
   ])
-  .superRefine((claim, context) => {
-    if (claim.expiresAt !== null && claim.expiresAt <= claim.at) {
-      context.addIssue({
-        code: "custom",
-        path: ["expiresAt"],
-        message: "INVALID_CHRONOLOGY",
-      });
-    }
-  });
+  .superRefine(checkClaimDates);
