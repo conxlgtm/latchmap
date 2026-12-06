@@ -157,8 +157,11 @@ export function openInventoryIndex(
     const accounts = db.prepare(
       "SELECT kind, payload, bytes, path FROM records WHERE kind = 0 ORDER BY rp, key",
     );
+    // The primary key can satisfy this sort with an RP-wide scan. Use the
+    // owner index so each account visits only its own rows.
     const owned = db.prepare(`
-      SELECT kind, payload, bytes, path FROM records WHERE rp = ? AND owner = ? AND owner <> ''
+      SELECT kind, payload, bytes, path FROM records INDEXED BY owner_order
+      WHERE rp = ? AND owner = ? AND owner <> ''
       ORDER BY kind, key
     `);
     const account = db.prepare(
