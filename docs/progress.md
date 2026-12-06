@@ -28,7 +28,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 20 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `76ce4437fd2263e77883613249485921d75fb0c6` | [Oracle, scale smoke and consumer trial](#phase-20-independent-simulator-oracle) |
 | 21 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `4a5211ac54e8c4da9898fc4e91929565be349e9e` | [Inventory import conformance](#phase-21-json-and-line-inventories) |
 | 22 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6b5898a88d456fececd6b532395936428ab1f592` | [CSV import parity](#phase-22-relational-csv-import) |
-| 23 | | | | |
+| 23 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6150bda961a783aefb66d704e436f3511166df42` | [Indexed import integrity](#phase-23-private-scratch-and-integrity) |
 | 24 | | | | |
 | 25 | | | | |
 | 26 | | | | |
@@ -431,3 +431,15 @@ Canonical file SHA-256: `7598f8359f3d72510f441c1273ec17ca3aa75ada2ed7b183e3e9944
 Conformance cases cover raw byte and row limits, missing or linked files, wrong and duplicate headers, malformed quotes and tails, orphan methods, duplicate accounts, invalid dates and unsafe integers. Invalid inputs did not publish a result. The import still uses the bounded in-memory reader. Disk-backed joins belong to Phase 23.
 
 Exact revision `6b5898a88d456fececd6b532395936428ab1f592` passed `pnpm check` (926 tests, 63 files) and `pnpm test:compat:offline`. Package SHA-256: `4e62db3bc7c62734f7cd4d0335ba52e12088f0ec3e278f1d1802cc1e25b7a468`. The first two Sol Max sessions reached their deadlines without a verdict. The fresh Sol Max reviewer approved this revision without a material finding.
+
+## Phase 23 private scratch and integrity
+
+CSV and line imports use disposable SQLite with owner-only permissions, fixed statements, binary ordering and bounded commits. The CLI validates references and policy evidence before it streams an account to the unchanged classifier. Normalization closes its input and removes scratch before publishing. The [file contract](file-contracts.md#streaming-import-scratch) documents limits, incomplete diagnostic scans, and safe cleanup after an OS kill.
+
+The initial 100,001-account profile on `1d1aa98f` missed its deadline. The query planner chose an RP-wide scan per account. A 2,048-owner probe took 115.58 ms with that plan and 6.30 ms with the scoped owner index, with identical counts. The corrected 100,001-account run took 1.827 s. It peaked at 114,176 KiB RSS and 46,071,808 sampled scratch bytes, with 15,400,499 input bytes. The source hash was unchanged and scratch was empty after completion. This is not the Phase 44 scale run.
+
+Independent Python serialization matched the canonical output SHA-256 `0987959d394f3fabbc893c15edeb47af77a8df5f0da89600a0435e2cadb783a7` and semantic SHA-256 `af024ff77d7a7e884c805a4b0710bedb8ae6c93fded7d4ead491ebf07f4ea507`. The fast cases reject distant duplicate IDs and cross-account authority. They accept 4,096 child records and reject 4,097. A SQLite page limit forced `SQLITE_FULL` without filling the host disk.
+
+Real SIGINT and SIGKILL during a later write batch left no result. SIGINT removed scratch. SIGKILL left an owner-only directory and database. A new run completed without using the stale index. Previous results and the input hashes stayed unchanged; clean reruns produced the same canonical bytes.
+
+Exact revision `6150bda961a783aefb66d704e436f3511166df42` passed `pnpm check` (938 tests, 65 files) and `pnpm test:compat:offline`. Package SHA-256: `328662d3e3d63f73325cecfaa8871830ad693ea9420f0cb383bcf701f688958c`. The independent Sol Max review approved the joins, resource limits, and validation before publication on this revision.
