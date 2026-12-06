@@ -116,6 +116,7 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
   const counts = buckets();
   const direct = states();
   const recovery = states();
+  const uncertainty = { directOnly: 0, recoveryOnly: 0, both: 0 };
   const reasons = new Map<
     string,
     {
@@ -164,6 +165,11 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
       counts[flags.bucket]++;
       direct[flags.direct]++;
       recovery[flags.recovery]++;
+      if (flags.bucket === "U") {
+        if (flags.direct === "no") uncertainty.recoveryOnly++;
+        else if (flags.recovery === "unknown") uncertainty.both++;
+        else uncertainty.directOnly++;
+      }
       if (flags.target === "unknown") targetUnknown++;
       if (change && flags.direct === "unknown" && !refusalExposure) {
         const incomplete =
@@ -189,6 +195,7 @@ function viewCounter(context: AssessmentContext, change?: RefusalChange) {
         buckets: counts,
         direct,
         recovery,
+        uncertainty,
         targetCoverage: rate(
           "included-accounts",
           counts.T,
@@ -392,6 +399,15 @@ export function assess(input: AssessmentInput): AssessmentResult {
   let included = 0;
   let certain = 0;
   let possible = 0;
+  let oldestVerification: string | null = null;
+  let newestVerification: string | null = null;
+  function noteVerification(at: string | null | undefined) {
+    if (at == null) return;
+    if (oldestVerification === null || at < oldestVerification)
+      oldestVerification = at;
+    if (newestVerification === null || at > newestVerification)
+      newestVerification = at;
+  }
   for (const bundle of inventory.accounts) {
     if (bundle.account.rp !== plan.rp) continue;
     included++;
@@ -399,6 +415,7 @@ export function assess(input: AssessmentInput): AssessmentResult {
     let sourceBearing = false;
     credentials.rows += bundle.credentials.length;
     for (const row of bundle.credentials) {
+      noteVerification(row.lastAssertion);
       if (row.state === "pendingProof") credentials.pendingProofRows++;
       if (row.alg === null) credentials.unknownAlgorithmRows++;
       else if (plan.sources.has(row.alg)) {
@@ -406,6 +423,7 @@ export function assess(input: AssessmentInput): AssessmentResult {
         sourceBearing = true;
       }
     }
+    for (const method of bundle.methods) noteVerification(method.lastVerified);
     if (sourceBearing) credentials.sourceBearingAccounts++;
     const before = current.count(bundle, evidence, included);
     const after = retireNow.count(bundle, evidence, included);
@@ -431,6 +449,16 @@ export function assess(input: AssessmentInput): AssessmentResult {
     basis: "point-in-time-model",
     asOf: plan.current.asOf,
     inventorySource: inventory.snapshot.sourceClass,
+    verificationAge: {
+      newestMs:
+        newestVerification === null
+          ? null
+          : plan.current.now - policyInstant(newestVerification),
+      oldestMs:
+        oldestVerification === null
+          ? null
+          : plan.current.now - policyInstant(oldestVerification),
+    },
     cutoff: plan.cutoff,
     policy: {
       current: policyBasis(plan.current),

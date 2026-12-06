@@ -113,6 +113,38 @@ assert.partialDeepStrictEqual(JSON.parse(sample), {
     gate: "not-requested",
   },
 });
+
+copyFileSync(
+  new URL("../examples/cutoff.json", import.meta.url),
+  join(consumer, "cutoff.json"),
+);
+const assessArgs = [
+  ...restricted,
+  installed,
+  "assess",
+  "--example",
+  "twelve",
+  "--policy",
+  "cutoff.json",
+  "--format",
+  "json",
+];
+const impact = execFileSync(process.execPath, assessArgs, cwd);
+assert.equal(impact, execFileSync(process.execPath, assessArgs, cwd));
+assert.equal(impact.trimEnd().includes("\n"), false);
+assert.equal(impact, `${impact.trimEnd()}\n`);
+assert.partialDeepStrictEqual(JSON.parse(impact), {
+  kind: "result",
+  schemaVersion: "1.0",
+  command: "assess",
+  population: { included: 12, declared: 12 },
+  current: { buckets: { T: 3, O: 7, R: 0, N: 1, U: 1 }, direct: { yes: 10 } },
+  retireNow: { buckets: { T: 3, O: 3, R: 2, N: 2, U: 2 }, direct: { yes: 6 } },
+  loss: { certain: 4, retireNowWithoutDirect: { min: 5, max: 6 } },
+  migration: { campaignSuccess: { numerator: 2, denominator: 8 } },
+});
+assert.doesNotMatch(impact, /"(?:demo|[A-L]|H-target)"/u);
+
 copyFileSync(
   join(consumer, "node_modules", manifest.name, "dist/registry.json"),
   join(consumer, "registry.json"),
@@ -309,5 +341,7 @@ console.log(
     install: "offline, empty cache, production dependencies, scripts disabled",
     validation:
       "partial manifest ungated: 0; required missing universe with artifact: 1; source-only lab: 2; no network grant",
+    assessment:
+      "12 synthetic accounts; 10 to 6 confirmed direct; two byte-identical runs without a network grant",
   }),
 );

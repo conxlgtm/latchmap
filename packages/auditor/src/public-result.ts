@@ -22,6 +22,11 @@ export interface AssessmentView {
   readonly buckets: Counts<Bucket>;
   readonly direct: Counts<Status>;
   readonly recovery: Counts<Status>;
+  readonly uncertainty: {
+    readonly directOnly: number;
+    readonly recoveryOnly: number;
+    readonly both: number;
+  };
   readonly targetCoverage: ExactRate;
   /** Counts of included accounts, not paths. An account may have several reasons. */
   readonly reasons: readonly {
@@ -45,6 +50,11 @@ export interface AssessmentResult {
   readonly basis: "point-in-time-model";
   readonly asOf: string;
   readonly inventorySource: "synthetic" | "authorized-export";
+  /** Ages of recorded assertions and method verifications at the snapshot, in milliseconds. */
+  readonly verificationAge: {
+    readonly newestMs: number | null;
+    readonly oldestMs: number | null;
+  };
   readonly cutoff: {
     readonly kind: "planned" | "emergency";
     readonly at: string | null;

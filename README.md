@@ -1,10 +1,10 @@
 # LatchMap
 
-**If we stop accepting a passkey signature algorithm at cutoff, which accounts can still sign in?** LatchMap is an offline, read-only CLI in development. It will compare policies against the same accounts and explain what changed, what was already true, and what the records cannot establish.
+**If we stop accepting a passkey signature algorithm at cutoff, which accounts can still sign in?** LatchMap is an offline, read-only CLI. It compares policies against the same accounts and reports what changes, what was already true, and what the records cannot establish.
 
 ## First working milestone
 
-The Phase 11 target is `latchmap assess --example twelve --policy examples/cutoff.json`. **The assessment command is not implemented yet.** The first fixture has 12 synthetic accounts, including a dormant account, an empty account, and an account with missing records. Every account needs an explanation; totals alone are not enough.
+Run `latchmap assess --example twelve --policy examples/cutoff.json` to compare access before and after refusal at the same snapshot. The example includes 12 synthetic accounts, including dormant and empty accounts and accounts with missing records. See [the twelve-account walkthrough](docs/first-assessment.md) for the expected results and a private account trace.
 
 After Phase 11, the [Phase 11A Supabase Auth pilot](docs/progress.md#phase-11a-supabase-auth-pilot) will test the same assessment on a sanitized export. The exporter will run separately. The CLI will still read local files only.
 
@@ -30,7 +30,7 @@ pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manif
   --gate fixtures/contracts/documents/coverage-gate.json --format json
 ```
 
-A failed gate still produces a valid result and exits 1. Neither command assesses sign-in access. See [local file and output rules](docs/file-contracts.md#command-line-files).
+A failed gate still produces a valid result and exits 1. Validation does not assess sign-in access. See [local file and output rules](docs/file-contracts.md#command-line-files).
 
 ## Who uses it
 
@@ -51,7 +51,7 @@ pnpm check
 
 The build compiles the synthetic fixture and private CLI. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. Run one test file with `pnpm exec vitest run <file>`. The fast checks need no browser, server database, or identity provider.
 
-Run `pnpm test:compat:offline` to check SQLite, schema export, and validation from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
+Run `pnpm test:compat:offline` to check SQLite, schema export, validation, and the bundled assessment from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
 See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
 

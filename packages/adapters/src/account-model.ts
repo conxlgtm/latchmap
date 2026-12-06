@@ -33,9 +33,15 @@ function integerPointer(path: readonly (string | number)[]): string {
 }
 
 // The source fixture uses the small-document reader. The streaming importer is separate.
-export function decodeAccountInventory(bytes: Uint8Array) {
+type InventoryReadLimits = { maxBytes?: number; maxDepth?: number };
+
+export function decodeAccountInventory(
+  bytes: Uint8Array,
+  limits?: InventoryReadLimits,
+) {
   let badCount: string | undefined;
   const value = parseStrictJson(bytes, {
+    ...limits,
     onUnsafeInteger(path) {
       badCount ??= integerPointer(path);
     },
@@ -47,6 +53,9 @@ export function decodeAccountInventory(bytes: Uint8Array) {
   return validated(inventory, value);
 }
 
-export function loadAccountModel(bytes: Uint8Array) {
-  return takeAccountBundles(decodeAccountInventory(bytes));
+export function loadAccountModel(
+  bytes: Uint8Array,
+  limits?: InventoryReadLimits,
+) {
+  return takeAccountBundles(decodeAccountInventory(bytes, limits));
 }

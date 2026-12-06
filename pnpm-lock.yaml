@@ -83,6 +83,12 @@ importers:
       '@latchmap/adapters':
         specifier: workspace:*
         version: link:../adapters
+      '@latchmap/auditor':
+        specifier: workspace:*
+        version: link:../auditor
+      '@latchmap/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/core: {}
 

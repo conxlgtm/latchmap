@@ -1,0 +1,336 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import cutoff from "../../../examples/cutoff.json" with { type: "json" };
+import inventory from "../../../examples/twelve-inventory.json" with { type: "json" };
+import { runCommand } from "../src/command.ts";
+
+function workspace() {
+  return mkdtempDisposableSync(join(tmpdir(), "latchmap-assessment-"));
+}
+
+function document(path: string, name: string, body: unknown) {
+  const file = join(path, name);
+  writeFileSync(file, JSON.stringify(body));
+  return file;
+}
+
+function run(argv: readonly string[], tty = false) {
+  return runCommand(argv, new AbortController().signal, tty);
+}
+
+function assess(policy: string, ...options: string[]) {
+  return run(["assess", "--example", "twelve", "--policy", policy, ...options]);
+}
+
+function expectFailure(
+  result: { exitCode: number; stdout: string; stderr: string },
+  code: string,
+  exitCode = 2,
+) {
+  expect(result).toMatchObject({ exitCode, stdout: "" });
+  expect(JSON.parse(result.stderr)).toMatchObject({
+    code,
+    disposition: { execution: "failed" },
+  });
+}
+
+const snapshot = "2027-01-31T23:59:59.000Z";
+const scheduled = "2027-02-01T00:00:00.000Z";
+
+function expectAggregatePrivacy(text: string) {
+  for (const { account } of inventory.accounts) {
+    expect(text).not.toContain(`"${account}"`);
+  }
+  for (const { credential } of inventory.credentials) {
+    expect(text).not.toContain(credential);
+  }
+  for (const { method } of inventory.methods) {
+    expect(text).not.toContain(method);
+  }
+}
+
+test("the bundled assessment gives a deterministic, aggregate account comparison", async () => {
+  using dir = workspace();
+  const policy = document(dir.path, "cutoff.json", cutoff);
+  const first = await assess(policy, "--format", "json");
+  expect(first).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(await assess(policy, "--format", "json")).toEqual(first);
+  const result: unknown = JSON.parse(first.stdout);
+  expect(first.stdout).toBe(`${JSON.stringify(result)}\n`);
+  expect(result).toMatchObject({
+    kind: "result",
+    schemaVersion: "1.0",
+    command: "assess",
+    basis: "point-in-time-model",
+    inventorySource: "synthetic",
+    asOf: snapshot,
+    cutoff: { kind: "planned", at: scheduled, refused: [-7] },
+    verificationAge: { newestMs: 43_199_000, oldestMs: 43_199_000 },
+    disposition: {
+      execution: "complete",
+      evidence: "partial",
+      decision: "unevaluated",
+      gate: "not-requested",
+    },
+    population: { included: 12, declared: 12, omitted: 0 },
+    current: {
+      buckets: { T: 3, O: 7, R: 0, N: 1, U: 1 },
+      direct: { yes: 10, no: 1, unknown: 1 },
+      targetCoverage: { numerator: 3, denominator: 12 },
+    },
+    retireNow: {
+      buckets: { T: 3, O: 3, R: 2, N: 2, U: 2 },
+      direct: { yes: 6, no: 5, unknown: 1 },
+      targetCoverage: { numerator: 3, denominator: 12 },
+      uncertainty: { directOnly: 0, recoveryOnly: 1, both: 1 },
+    },
+    loss: {
+      certain: 4,
+      possible: 1,
+      alreadyWithoutDirect: 1,
+      retireNowWithoutDirect: { min: 5, max: 6 },
+    },
+    migration: {
+      newlyQualified: 2,
+      retained: 1,
+      campaignSuccess: { numerator: 2, denominator: 8 },
+    },
+    credentials: { sourceRows: 10, sourceBearingAccounts: 9 },
+  });
+  assert(result && typeof result === "object" && "nextActions" in result);
+  expect(result.nextActions).toHaveLength(4);
+  expect(result.nextActions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ group: "recovery-only", accounts: 2 }),
+      expect.objectContaining({ group: "missing-recovery", accounts: 1 }),
+      expect.objectContaining({
+        group: "missing-direct-and-recovery",
+        accounts: 1,
+      }),
+      expect.objectContaining({ group: "no-eligible-method", accounts: 2 }),
+    ]),
+  );
+  expectAggregatePrivacy(first.stdout);
+
+  const saved = join(dir.path, "aggregate.json");
+  expect(await assess(policy, "--format", "json", "--out", saved)).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+  });
+  expect(readFileSync(saved, "utf8")).toBe(first.stdout);
+});
+
+test("terminal assessment shows the same direct counts and rates", async () => {
+  using dir = workspace();
+  const policy = document(dir.path, "cutoff.json", cutoff);
+  const result = await assess(policy, "--format", "terminal", "--no-color");
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toMatch(/^Confirmed direct\s+10\s+6$/m);
+  expect(result.stdout).toMatch(/Verified target coverage: 3\s*\/\s*12\b/);
+  expect(result.stdout).toMatch(/Observed campaign success: 2\s*\/\s*8\b/);
+  expect(result.stdout).not.toContain("\u001b");
+  expectAggregatePrivacy(result.stdout);
+});
+
+test.each([
+  ["--example", "twelve"],
+  ["--policy", "cutoff.json"],
+  ["--example", "other", "--policy", "cutoff.json"],
+  ["--example", "twelve", "--policy", "cutoff.json", "--gate", "gate.json"],
+  ["--example", "twelve", "--policy", "cutoff.json", "--inventory", "inv.json"],
+])(
+  "rejects missing or unsupported assessment arguments: %s",
+  async (...args) => {
+    expectFailure(await run(["assess", ...args]), "INVALID_ARGUMENTS");
+  },
+);
+
+test("the policy loader rejects a wrong document, wrong RP, and symlink", async () => {
+  using dir = workspace();
+  const saved = join(dir.path, "result.json");
+  const wrongKind = document(dir.path, "limits.json", {
+    kind: "limits",
+    schemaVersion: "1.0",
+  });
+  const wrongRp = document(dir.path, "wrong-rp.json", {
+    ...cutoff,
+    rp: "other",
+  });
+  const valid = document(dir.path, "cutoff.json", cutoff);
+  const link = join(dir.path, "linked.json");
+  symlinkSync(valid, link);
+  expectFailure(await assess(wrongKind, "--out", saved), "EXPECTED_POLICY");
+  expectFailure(
+    await assess(wrongRp, "--out", saved),
+    "ASSESSMENT_SCOPE_MISMATCH",
+  );
+  expectFailure(await assess(link, "--out", saved), "invalid-path");
+  expect(existsSync(saved)).toBe(false);
+});
+
+test("assessment resource limits leave no success artifact", async () => {
+  using dir = workspace();
+  const policy = document(dir.path, "cutoff.json", cutoff);
+  const saved = join(dir.path, "report.json");
+  for (const [cap, code] of [
+    [{ maxInputBytes: 4096 }, "INPUT_TOO_LARGE"],
+    [{ maxOutputBytes: 128 }, "output-byte-limit"],
+  ] as const) {
+    const limits = document(dir.path, `${code}.json`, {
+      kind: "limits",
+      schemaVersion: "1.0",
+      ...cap,
+    });
+    expectFailure(
+      await assess(policy, "--limits", limits, "--out", saved),
+      code,
+      3,
+    );
+    expect(existsSync(saved)).toBe(false);
+  }
+});
+
+test("assessment cannot publish through a regular file used as a directory", async () => {
+  using dir = workspace();
+  const policy = document(dir.path, "cutoff.json", cutoff);
+  const saved = join(policy, "result.json");
+  const original = readFileSync(policy, "utf8");
+  const result = await assess(policy, "--out", saved);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stdout).toBe("");
+  expect(JSON.parse(result.stderr)).toMatchObject({
+    disposition: { execution: "failed" },
+    source: "output",
+  });
+  expect(existsSync(saved)).toBe(false);
+  expect(readFileSync(policy, "utf8")).toBe(original);
+});
+
+test("private explanations require RP and a JSON file destination", async () => {
+  using dir = workspace();
+  const policy = document(dir.path, "cutoff.json", cutoff);
+  const saved = join(dir.path, "trace.json");
+  const trace = ["--explain-account", "K"];
+  expectFailure(
+    await assess(policy, ...trace, "--out", saved),
+    "INVALID_ARGUMENTS",
+  );
+  expectFailure(
+    await assess(policy, ...trace, "--rp", "demo"),
+    "INVALID_ARGUMENTS",
+  );
+  expectFailure(
+    await assess(
+      policy,
+      ...trace,
+      "--rp",
+      "demo",
+      "--out",
+      saved,
+      "--format",
+      "terminal",
+    ),
+    "INVALID_ARGUMENTS",
+  );
+  expect(existsSync(saved)).toBe(false);
+
+  const result = await run(
+    [
+      "assess",
+      "--example",
+      "twelve",
+      "--policy",
+      policy,
+      ...trace,
+      "--rp",
+      "demo",
+      "--out",
+      saved,
+    ],
+    true,
+  );
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({
+    kind: "result",
+    schemaVersion: "1.0",
+    command: "assess",
+    basis: "private-account-explanation",
+    rp: "demo",
+    account: "K",
+    asOf: snapshot,
+    current: { bucket: "O", direct: "yes" },
+    retireNow: { bucket: "U", direct: "no", recovery: "unknown" },
+  });
+});
+
+test.each([
+  ["demo", "unknown-synthetic-alias"],
+  ["other", "K"],
+])(
+  "does not publish a private explanation outside the selected account: %s",
+  async (rp, alias) => {
+    using dir = workspace();
+    const policy = document(dir.path, "cutoff.json", cutoff);
+    const saved = join(dir.path, "trace.json");
+    const result = await assess(
+      policy,
+      "--explain-account",
+      alias,
+      "--rp",
+      rp,
+      "--out",
+      saved,
+      "--format",
+      "json",
+    );
+    expectFailure(result, "UNKNOWN_ACCOUNT");
+    expect(existsSync(saved)).toBe(false);
+    expect(result.stderr).not.toContain(`"${alias}"`);
+  },
+);
+
+test("moving the future cutoff changes policy metadata but not snapshot decisions", async () => {
+  using dir = workspace();
+  const movedAt = "2027-02-08T00:00:00.000Z";
+  const original = document(dir.path, "cutoff.json", cutoff);
+  const moved = document(dir.path, "moved.json", {
+    ...cutoff,
+    revisions: cutoff.revisions.map((revision) =>
+      revision.id === "r2" ? { ...revision, effective: movedAt } : revision,
+    ),
+  });
+  const first = await assess(original, "--format", "json");
+  const second = await assess(moved, "--format", "json");
+  expect(first).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(second).toMatchObject({ exitCode: 0, stderr: "" });
+  const before: unknown = JSON.parse(first.stdout);
+  const after: unknown = JSON.parse(second.stdout);
+  assert(
+    before &&
+      typeof before === "object" &&
+      "cutoff" in before &&
+      "policy" in before,
+  );
+  assert(
+    after &&
+      typeof after === "object" &&
+      "cutoff" in after &&
+      "policy" in after,
+  );
+  const { cutoff: oldCutoff, policy: oldPolicy, ...originalReport } = before;
+  const { cutoff: newCutoff, policy: newPolicy, ...movedReport } = after;
+  expect(oldCutoff).toEqual({ kind: "planned", at: scheduled, refused: [-7] });
+  expect(newCutoff).toEqual({ kind: "planned", at: movedAt, refused: [-7] });
+  expect(newPolicy).not.toEqual(oldPolicy);
+  expect(movedReport).toEqual(originalReport);
+});

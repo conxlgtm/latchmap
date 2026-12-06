@@ -11,7 +11,9 @@
     "latchmap": "./dist/main.js"
   },
   "devDependencies": {
-    "@latchmap/adapters": "workspace:*"
+    "@latchmap/adapters": "workspace:*",
+    "@latchmap/auditor": "workspace:*",
+    "@latchmap/policy": "workspace:*"
   },
   "files": [
     "dist/main.js",
