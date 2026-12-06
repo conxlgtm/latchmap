@@ -2,11 +2,11 @@
   "cutoff": {
     "rp": "demo",
     "head": null,
-    "policyDigest": "a69a4a4198165b76445eadc4821b4ae79142c74645546e094a1dd8e9436f040d"
+    "policyDigest": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c"
   },
   "emergency-policy": {
     "rp": "demo",
     "head": "7e4cf74632bfeb8e0981a8421ac040c07477dc94cd714950b442db0159025f7b",
-    "policyDigest": "f5dc72720c5e1d316e4cf6b9c2fa8ac4763b45f9a31112bf1dc8556a6e78de5a"
+    "policyDigest": "e0b7289f88c9517b9f45d5630968a5d239d746add229a8ab8514f07a55e49fd0"
   }
 }

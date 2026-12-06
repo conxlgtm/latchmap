@@ -28,7 +28,6 @@ const profile = z.strictObject({
     retire: requirement,
     recover: requirement,
   }),
-  requireIndependentRecovery: z.boolean(),
 });
 const restriction = z.strictObject({
   alg: algId,

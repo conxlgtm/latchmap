@@ -18,7 +18,6 @@ export interface AssuranceRequirement {
 export interface PolicyProfile {
   readonly id: string;
   readonly requirements: Readonly<Record<PolicyAction, AssuranceRequirement>>;
-  readonly requireIndependentRecovery: boolean;
 }
 export interface Restriction {
   readonly alg: number;
@@ -77,14 +76,32 @@ export interface HistoryAnchor {
   readonly head: string | null;
   readonly policyDigest: string;
 }
+
+export interface HistoryFork {
+  readonly baseline: CompiledPolicy;
+  readonly at: string;
+}
 export interface CompiledPolicy {
   readonly document: PolicyDocument;
   readonly policyDigest: string;
   readonly head: string | null;
   readonly continuity: "verified" | "unverified" | "mismatch";
   readonly branch: PolicyBranch;
+  readonly fork: {
+    readonly at: string;
+    readonly baselinePolicyDigest: string;
+    readonly baselineHead: string | null;
+    readonly prefixDigest: string;
+  } | null;
 }
-export interface PolicyBinding {
+
+export interface PolicySubject {
+  readonly rp: string;
+  readonly account: string;
+  readonly subject: string;
+}
+
+export interface PolicyBinding extends PolicySubject {
   readonly revision: string;
   readonly policyDigest: string;
   readonly historyHead: string | null;
@@ -96,24 +113,26 @@ export interface PolicyKey {
   readonly modulusBits: number | null;
   readonly exponent: number | null;
 }
-/** Each link records when that key authorized its descendant or session. */
-export interface PolicyLineage {
+
+export interface PolicyAssurance extends PolicySubject {
+  readonly at: string | null;
+  readonly uv: boolean | null;
+  readonly phishingResistant: boolean | null;
+  readonly approved: boolean | null;
+  readonly independent: boolean | null;
+}
+
+/** Each link records when that same account used the ancestor key as authority. */
+export interface PolicyLineage extends PolicySubject {
   readonly complete: boolean;
-  readonly links: readonly {
+  readonly links: readonly (PolicySubject & {
     readonly key: PolicyKey | null;
     readonly at: string | null;
-  }[];
+  })[];
 }
-export interface PolicyContext {
-  readonly rp: string;
-  readonly at: string;
-  readonly action: PolicyAction;
-  readonly mode: "model" | "execute";
-  readonly profile: string;
-  readonly cohort: string | null;
+
+export interface PolicyPath extends PolicySubject {
   readonly key: PolicyKey | null;
-  /** Missing key material is not evidence for a noncredential recovery route. */
-  readonly recoveryMethod?: "noncredential";
   readonly lifecycle:
     | "new"
     | "active"
@@ -122,20 +141,32 @@ export interface PolicyContext {
     | "revoked"
     | "lost"
     | "unknown";
-  readonly assurance: {
-    readonly at: string | null;
-    readonly uv: boolean | null;
-    readonly phishingResistant: boolean | null;
-    readonly approved: boolean | null;
-    readonly independent: boolean | null;
-  };
+  readonly assurance: PolicyAssurance;
   readonly authority: PolicyLineage;
+}
+
+export interface PolicyContext extends PolicyPath {
+  readonly at: string;
+  readonly action: PolicyAction;
+  readonly mode: "model" | "execute";
+  readonly profile: string;
+  readonly cohort: string | null;
+  /** Missing key material is not evidence for a noncredential recovery route. */
+  readonly recoveryMethod?: "noncredential";
   readonly verifier: "simplewebauthn-14.1.0" | null;
-  readonly binding: PolicyBinding | null;
+  readonly use:
+    | { readonly kind: "fresh" }
+    | { readonly kind: "resumed"; readonly binding: PolicyBinding | null };
+  readonly authorizer: PolicyPath | null;
   readonly retirement: {
     readonly consented: boolean;
-    readonly provedReplacement: boolean;
-    readonly continuity: boolean;
+    readonly continuity: "confirmed" | "failed" | "unknown";
+    readonly replacement:
+      | (PolicyPath & {
+          readonly persistedAt: string | null;
+          readonly usable: "yes" | "no" | "unknown";
+        })
+      | null;
   } | null;
 }
 export interface PolicyDecision {

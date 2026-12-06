@@ -32,7 +32,6 @@ const profile = {
     retire: requirement,
     recover: requirement,
   },
-  requireIndependentRecovery: true,
 };
 const from = "2027-01-01T00:00:00Z";
 const sourceRule = {
@@ -194,6 +193,10 @@ test("standalone and runtime readers reject missing fields, unknown actions and 
     { ...sample, profiles: [{ ...profile, requirements: missing }] },
     {
       ...sample,
+      profiles: [{ ...profile, requireIndependentRecovery: false }],
+    },
+    {
+      ...sample,
       profiles: [{ ...profile, requirements: { ...missing, reset: recover } }],
     },
     { ...sample, revisions: [{ ...revision, retirement: "automatic" }] },
@@ -243,6 +246,17 @@ test("semantic failures refer to the submitted indices before canonical sorting"
       code: "POLICY_CONFLICT",
       path: "/revisions/0/restrictions/2",
     }),
+  );
+});
+
+test("a destination no revision can authenticate is not a replacement offer", () => {
+  const unreachable = {
+    ...sample,
+    revisions: [{ ...revision, authenticate: [-7, -257] }],
+  };
+  expect(portable(unreachable)).toBe(true);
+  expect(() => decodeDocument(bytes(unreachable))).toThrowError(
+    expect.objectContaining({ code: "POLICY_CONFLICT" }),
   );
 });
 

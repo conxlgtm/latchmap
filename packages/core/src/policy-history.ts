@@ -4,6 +4,8 @@ import {
   type KeySelector,
   type PolicyDigests,
   type PolicyDocument,
+  type PolicyKey,
+  type PolicyRevision,
   type Restriction,
 } from "./policy-types.ts";
 
@@ -98,11 +100,168 @@ function selectorIssue(s: KeySelector, path: Path) {
   return null;
 }
 
+function coversAlgorithm(selector: KeySelector, alg: number): boolean {
+  if (selector.kind === "algorithm") return selector.alg === alg;
+  const rule = knownKeyRules[alg];
+  return (
+    rule?.type === selector.keyType &&
+    (selector.curve === null || rule.curve === selector.curve) &&
+    selector.algorithms.includes(alg)
+  );
+}
+
+export function contradictoryPolicyKey(key: PolicyKey | null): boolean {
+  if (!key) return false;
+  const rule = key.alg === null ? undefined : knownKeyRules[key.alg];
+  const type = key.type ?? rule?.type;
+  return (
+    (key.type !== null && rule !== undefined && key.type !== rule.type) ||
+    (key.curve !== null &&
+      (type === "RSA" ||
+        (rule?.curve !== undefined && key.curve !== rule.curve))) ||
+    ((type === "EC2" || type === "OKP") &&
+      (key.modulusBits !== null || key.exponent !== null)) ||
+    (key.modulusBits !== null &&
+      rule?.minBits !== undefined &&
+      key.modulusBits < rule.minBits)
+  );
+}
+
+export function incidentMembership(
+  selector: KeySelector,
+  key: PolicyKey | null,
+): true | false | null {
+  if (selector.kind === "algorithm")
+    return key?.alg == null ? null : key.alg === selector.alg;
+  if (!key || contradictoryPolicyKey(key)) return null;
+  if (key.alg !== null && coversAlgorithm(selector, key.alg)) return true;
+  // Partial and unresolved aliases need key parameters, not just an ID.
+  if (key.type === null) return null;
+  if (key.type !== selector.keyType) return false;
+  if (selector.curve === null) return true;
+  return key.curve === null ? null : key.curve === selector.curve;
+}
+
 function start(r: Restriction) {
   return r.from === null ? -Infinity : policyInstant(r.from);
 }
 function end(r: Restriction) {
   return r.until === null ? Infinity : policyInstant(r.until);
+}
+
+type TargetAction = "register" | "proof" | "authenticate";
+type TimedRevision = readonly [
+  index: number,
+  revision: PolicyRevision,
+  from: number,
+];
+const targetActions: readonly TargetAction[] = [
+  "register",
+  "proof",
+  "authenticate",
+];
+const afterLastInstant = Date.UTC(10000, 0, 1);
+
+function lastOpportunity(
+  revision: PolicyRevision,
+  alg: number,
+  action: TargetAction,
+  cohort: string | null,
+  from: number,
+  until: number,
+): number {
+  if (from >= until) return -Infinity;
+  let restricted = false;
+  let latest = -Infinity;
+  for (const rule of revision.restrictions) {
+    if (rule.alg !== alg || !rule.actions.includes(action)) continue;
+    restricted = true;
+    if (
+      rule.cohorts !== null &&
+      (cohort === null || !rule.cohorts.includes(cohort))
+    )
+      continue;
+    const hi = Math.min(until, end(rule));
+    if (Math.max(from, start(rule)) < hi) latest = Math.max(latest, hi - 1);
+  }
+  return restricted ? latest : until - 1;
+}
+
+function targetIssue(
+  doc: PolicyDocument,
+  newestFirst: readonly TimedRevision[],
+  cutoffByAlgorithm: ReadonlyMap<number, number>,
+): PolicyIssue | null {
+  const offered = new Set<number>();
+  let firstMissing = -1;
+  for (const [targetIndex, alg] of doc.targets.entries()) {
+    // Null represents every cohort not named by a relevant predicate.
+    const candidates = new Set<string | null>([null]);
+    for (const revision of doc.revisions) {
+      if (revision.register.includes(alg) && revision.eligibleCohorts)
+        for (const cohort of revision.eligibleCohorts) candidates.add(cohort);
+      for (const rule of revision.restrictions)
+        if (
+          rule.alg === alg &&
+          rule.cohorts &&
+          targetActions.some((action) => rule.actions.includes(action))
+        )
+          for (const cohort of rule.cohorts) candidates.add(cohort);
+    }
+    let reachable = false;
+    const cutoff = cutoffByAlgorithm.get(alg) ?? afterLastInstant;
+    for (const cohort of candidates) {
+      let authentication = -Infinity;
+      let proof = -Infinity;
+      let until = cutoff;
+      // Later opportunities can confirm a registration under an earlier revision.
+      for (const [i, revision, from] of newestFirst) {
+        if (revision.authenticate.includes(alg)) {
+          authentication = Math.max(
+            authentication,
+            lastOpportunity(revision, alg, "authenticate", cohort, from, until),
+          );
+          proof = Math.max(
+            proof,
+            lastOpportunity(
+              revision,
+              alg,
+              "proof",
+              cohort,
+              from,
+              Math.min(until, authentication + 1),
+            ),
+          );
+        }
+        if (
+          revision.register.includes(alg) &&
+          (revision.eligibleCohorts === null ||
+            (cohort !== null && revision.eligibleCohorts.includes(cohort))) &&
+          lastOpportunity(
+            revision,
+            alg,
+            "register",
+            cohort,
+            from,
+            Math.min(until, proof),
+          ) !== -Infinity
+        ) {
+          reachable = true;
+          offered.add(i);
+        }
+        until = Math.min(until, from);
+      }
+    }
+    if (!reachable && firstMissing === -1) firstMissing = targetIndex;
+  }
+  const closed = doc.revisions.findIndex(
+    (revision, i) => revision.mode === "ordinary" && !offered.has(i),
+  );
+  if (closed >= 0)
+    return issue("POLICY_CONFLICT", "revisions", closed, "register");
+  return firstMissing < 0
+    ? null
+    : issue("POLICY_CONFLICT", "targets", firstMissing);
 }
 
 /** Check interactions in a structurally typed policy. Digest functions come from the caller. */
@@ -140,8 +299,7 @@ export function checkPolicyDocument(
     }
   }
 
-  const affectedAt = new Map<number, number>();
-  const confirmedAt = new Map<number, number>();
+  const cutoffByAlgorithm = new Map<number, number>();
   let previous = -Infinity;
   for (const [i, incident] of doc.incidents.entries()) {
     const path = ["incidents", i];
@@ -174,17 +332,12 @@ export function checkPolicyDocument(
     const error = selectorIssue(s, [...path, "selector"]);
     if (error) return error;
     for (const alg of s.kind === "algorithm" ? [s.alg] : s.algorithms) {
-      if (!confirmedAt.has(alg)) confirmedAt.set(alg, at);
-      if (!affectedAt.has(alg)) affectedAt.set(alg, at);
-    }
-    if (s.kind === "key-family") {
-      for (const alg of s.unresolvedAlgorithms) {
-        if (!affectedAt.has(alg)) affectedAt.set(alg, at);
-      }
+      if (coversAlgorithm(s, alg) && !cutoffByAlgorithm.has(alg))
+        cutoffByAlgorithm.set(alg, at);
     }
   }
 
-  const reachable = new Set<number>();
+  const timeline: TimedRevision[] = [];
   let ordinary = false;
   previous = -Infinity;
   for (const [i, r] of doc.revisions.entries()) {
@@ -194,6 +347,7 @@ export function checkPolicyDocument(
     if (at <= previous)
       return issue("INVALID_CHRONOLOGY", ...path, "effective");
     previous = at;
+    timeline.push([i, r, at]);
     for (const field of [
       "register",
       "authenticate",
@@ -208,8 +362,9 @@ export function checkPolicyDocument(
     if ((r.mode === "ordinary") !== r.register.length > 0) {
       return issue("POLICY_CONFLICT", ...path, "register");
     }
+    ordinary ||= r.mode === "ordinary";
     if (
-      r.distrust.some((a) => (confirmedAt.get(a) ?? Infinity) > at) ||
+      r.distrust.some((a) => (cutoffByAlgorithm.get(a) ?? Infinity) > at) ||
       doc.revisions[i - 1]?.distrust.some((a) => !r.distrust.includes(a))
     ) {
       return issue("POLICY_CONFLICT", ...path, "distrust");
@@ -217,7 +372,7 @@ export function checkPolicyDocument(
     for (const field of ["register", "authenticate"] as const) {
       for (const [j, alg] of r[field].entries()) {
         if (
-          (affectedAt.get(alg) ?? Infinity) <= at ||
+          (cutoffByAlgorithm.get(alg) ?? Infinity) <= at ||
           (field === "register" &&
             (!doc.targets.includes(alg) ||
               r.deprecatedForRegistration.includes(alg)))
@@ -263,34 +418,8 @@ export function checkPolicyDocument(
         }
       }
     }
-    if (r.mode === "ordinary") {
-      ordinary = true;
-      const next = doc.revisions[i + 1];
-      const until = next ? policyInstant(next.effective) : Infinity;
-      let targetOffered = false;
-      for (const alg of r.register) {
-        const rules = r.restrictions.filter(
-          (rule) => rule.alg === alg && rule.actions.includes("register"),
-        );
-        const cutoff = Math.min(until, affectedAt.get(alg) ?? Infinity);
-        if (
-          !rules.length ||
-          rules.some(
-            (rule) =>
-              intersects(rule.cohorts, r.eligibleCohorts) &&
-              Math.max(at, start(rule)) < Math.min(cutoff, end(rule)),
-          )
-        ) {
-          reachable.add(alg);
-          targetOffered = true;
-        }
-      }
-      if (!targetOffered) return issue("POLICY_CONFLICT", ...path, "register");
-    }
   }
-  if (ordinary) {
-    const i = doc.targets.findIndex((alg) => !reachable.has(alg));
-    if (i >= 0) return issue("POLICY_CONFLICT", "targets", i);
-  }
-  return null;
+  return ordinary
+    ? targetIssue(doc, timeline.reverse(), cutoffByAlgorithm)
+    : null;
 }

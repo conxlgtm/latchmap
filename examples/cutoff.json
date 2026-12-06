@@ -43,8 +43,7 @@
           "requirePhishingResistance": true,
           "maxAgeMs": 2592000000
         }
-      },
-      "requireIndependentRecovery": true
+      }
     }
   ],
   "revisions": [

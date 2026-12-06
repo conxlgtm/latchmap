@@ -5,6 +5,7 @@ import type {
   PolicyAction,
   PolicyContext,
   PolicyKey,
+  PolicyPath,
 } from "@latchmap/core/policy-types";
 import { expect, test } from "vitest";
 import anchors from "../../../fixtures/policy/head-oracles.json" with { type: "json" };
@@ -40,39 +41,67 @@ const target: PolicyKey = {
 };
 const incident = "2027-01-31T23:59:59.000Z";
 const cutoff = "2027-02-01T00:00:00.000Z";
-function ctx(action: PolicyAction, at: string): PolicyContext {
-  const key =
-    action === "recover"
-      ? null
-      : action === "register" || action === "proof"
-        ? target
-        : source;
+function path(
+  subject: string,
+  key: PolicyKey | null,
+  at: string,
+  lifecycle: PolicyPath["lifecycle"] = "active",
+): PolicyPath {
+  const owner = { rp: "demo", account: "fixture", subject };
   return {
-    rp: "demo",
-    at,
-    action,
-    mode: action === "recover" ? "model" : "execute",
-    profile: "standard",
-    cohort: "synthetic",
+    ...owner,
     key,
-    ...(action === "recover" ? { recoveryMethod: "noncredential" } : {}),
-    lifecycle:
-      action === "register"
-        ? "new"
-        : action === "proof"
-          ? "pendingProof"
-          : "active",
+    lifecycle,
     assurance: {
-      at: new Date(Date.parse(at) - 1000).toISOString(),
+      ...owner,
+      at: offset(at, -1000),
       uv: true,
       phishingResistant: true,
       approved: true,
       independent: true,
     },
-    authority: { complete: true, links: [] },
+    authority: { ...owner, complete: true, links: [] },
+  };
+}
+
+function ctx(action: PolicyAction, at: string): PolicyContext {
+  const presented =
+    action === "register"
+      ? path("candidate", target, at, "new")
+      : action === "proof"
+        ? path("replacement", target, at, "pendingProof")
+        : action === "recover"
+          ? path("recovery", null, at)
+          : path("source", source, at);
+  const replacement = path("replacement", target, at);
+  return {
+    ...presented,
+    at,
+    action,
+    mode: action === "recover" ? "model" : "execute",
+    profile: "standard",
+    cohort: "synthetic",
     verifier: "simplewebauthn-14.1.0",
-    binding: null,
-    retirement: { consented: true, provedReplacement: true, continuity: true },
+    use: { kind: "fresh" },
+    ...(action === "recover" ? { recoveryMethod: "noncredential" } : {}),
+    authorizer:
+      action === "register"
+        ? path("independent", target, at)
+        : action === "retire"
+          ? replacement
+          : null,
+    retirement:
+      action === "retire"
+        ? {
+            consented: true,
+            continuity: "confirmed",
+            replacement: {
+              ...replacement,
+              persistedAt: offset(at, -2000),
+              usable: "yes",
+            },
+          }
+        : null,
   };
 }
 function offset(at: string, ms: number) {
@@ -94,77 +123,129 @@ test.each(decisions)(
   "%s changes at the effective instant, never early",
   (action, before, ordinary, urgent) => {
     const start = "2027-01-01T00:00:00.000Z";
-    for (const [plan, boundary, after] of [
-      [planned, cutoff, ordinary],
-      [emergency, incident, urgent],
+    for (const [plan, anchor, boundary, revision, after] of [
+      [planned, anchors.cutoff, cutoff, "r2", ordinary],
+      [emergency, anchors["emergency-policy"], incident, "emergency", urgent],
     ] as const) {
-      expect(
-        decidePolicy(plan, ctx(action, offset(start, -1))).verdict,
-      ).not.toBe("allow");
-      for (const ms of [0, 1])
-        expect(decidePolicy(plan, ctx(action, offset(start, ms))).verdict).toBe(
-          before,
-        );
-      expect(
-        decidePolicy(plan, ctx(action, offset(boundary, -1))).verdict,
-      ).toBe(before);
-      for (const ms of [0, 1])
-        expect(
-          decidePolicy(plan, ctx(action, offset(boundary, ms))).verdict,
-        ).toBe(after);
+      function decide(at: string) {
+        const req = ctx(action, at);
+        const next = at >= boundary;
+        const use =
+          action === "sensitive-session"
+            ? ({
+                kind: "resumed",
+                binding: {
+                  rp: "demo",
+                  account: "fixture",
+                  subject: "source",
+                  revision: next ? revision : "r1",
+                  policyDigest: anchor.policyDigest,
+                  historyHead: next ? anchor.head : null,
+                },
+              } as const)
+            : req.use;
+        return decidePolicy(plan, { ...req, use }, anchor).verdict;
+      }
+      expect(decide(offset(start, -1))).not.toBe("allow");
+      for (const ms of [0, 1]) expect(decide(offset(start, ms))).toBe(before);
+      expect(decide(offset(boundary, -1))).toBe(before);
+      for (const ms of [0, 1]) expect(decide(offset(boundary, ms))).toBe(after);
     }
   },
 );
 
-test("old bindings and an earlier file cannot restore a distrusted source", () => {
+test("neither a restored file nor the original verified object restores distrusted authority", () => {
+  const current = anchors["emergency-policy"];
   expect(planned.policyDigest).toBe(anchors.cutoff.policyDigest);
-  expect(emergency.head).toBe(anchors["emergency-policy"].head);
+  expect(emergency.head).toBe(current.head);
   const decision = decidePolicy(
     planned,
     ctx("authenticate", offset(incident, -1)),
+    anchors.cutoff,
   );
   expect(decision.verdict).toBe("allow");
   assert(decision.binding);
   const resumed = {
     ...ctx("sensitive-session", incident),
-    binding: decision.binding,
-  };
-  expect(decidePolicy(emergency, resumed).verdict).not.toBe("allow");
-  const restored = structuredClone(planned);
+    use: { kind: "resumed", binding: decision.binding },
+  } as const;
+  expect(decidePolicy(emergency, resumed, current).verdict).toBe("deny");
+  expect(decidePolicy(planned, resumed, current).verdict).toBe("deny");
   expect(
-    decidePolicy(restored, ctx("authenticate", incident)).verdict,
-  ).not.toBe("allow");
-  for (const anchor of [undefined, anchors["emergency-policy"]]) {
-    const stale = load("cutoff", anchor);
-    expect(decidePolicy(stale, ctx("authenticate", incident)).verdict).not.toBe(
-      "allow",
-    );
+    decidePolicy(
+      planned,
+      { ...resumed, use: { kind: "resumed", binding: null } },
+      anchors.cutoff,
+    ).verdict,
+  ).toBe("deny");
+  expect(decidePolicy(planned, ctx("authenticate", incident)).verdict).toBe(
+    "deny",
+  );
+  for (const stale of [
+    structuredClone(planned),
+    load("cutoff", undefined),
+    load("cutoff", current),
+  ]) {
+    expect(
+      decidePolicy(stale, ctx("authenticate", incident), current).verdict,
+    ).toBe("deny");
   }
 });
 
 test("the incident can quarantine a target without changing its own algorithm", () => {
-  const request = { ...ctx("authenticate", incident), key: target };
-  expect(decidePolicy(emergency, request).verdict).toBe("allow");
+  const current = anchors["emergency-policy"];
+  const request = {
+    ...ctx("authenticate", incident),
+    ...path("replacement", target, incident),
+  };
+  expect(decidePolicy(emergency, request, current).verdict).toBe("allow");
+  const origin = path("source", source, incident);
   const suspect = {
     ...request,
     authority: {
-      complete: true,
-      links: [{ key: source, at: "2027-01-15T00:00:00.000Z" }],
+      ...request.authority,
+      links: [
+        {
+          rp: origin.rp,
+          account: origin.account,
+          subject: origin.subject,
+          key: origin.key,
+          at: "2027-01-15T00:00:00.000Z",
+        },
+      ],
     },
   };
-  expect(decidePolicy(planned, suspect).verdict).toBe("allow");
-  expect(decidePolicy(emergency, suspect).verdict).toBe("deny");
+  expect(decidePolicy(planned, suspect, anchors.cutoff).verdict).toBe("allow");
+  expect(decidePolicy(emergency, suspect, current).verdict).toBe("deny");
   expect(
-    decidePolicy(emergency, {
-      ...request,
-      authority: { complete: false, links: [] },
-    }).verdict,
-  ).not.toBe("allow");
+    decidePolicy(
+      emergency,
+      { ...request, authority: { ...request.authority, complete: false } },
+      current,
+    ).verdict,
+  ).toBe("deny");
   const recovery = ctx("recover", incident);
   expect(
-    decidePolicy(emergency, {
-      ...recovery,
-      assurance: { ...recovery.assurance, independent: null },
-    }).verdict,
-  ).not.toBe("allow");
+    decidePolicy(
+      emergency,
+      { ...recovery, assurance: { ...recovery.assurance, independent: null } },
+      current,
+    ).verdict,
+  ).toBe("indeterminate");
+});
+
+test("a target preference does not carry its legacy authorizer past planned refusal", () => {
+  for (const [at, verdict] of [
+    [offset(cutoff, -1), "allow"],
+    [cutoff, "deny"],
+    [offset(cutoff, 1), "deny"],
+  ] as const) {
+    expect(
+      decidePolicy(
+        planned,
+        { ...ctx("register", at), authorizer: path("source", source, at) },
+        anchors.cutoff,
+      ).verdict,
+    ).toBe(verdict);
+  }
 });

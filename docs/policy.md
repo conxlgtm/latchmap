@@ -6,7 +6,7 @@ The planned revision stops ES256 authentication at `2027-02-01T00:00:00Z`. The s
 
 | Action and evidence | Before refusal | Planned policy at cutoff | Emergency policy at incident |
 | --- | --- | --- | --- |
-| Register the tested RS256 target with fresh authority | Allow | Allow | Deny: freeze |
+| Register a new RS256 target with a current independent RS256 authorizer | Allow | Allow | Deny: freeze |
 | Sign in with an active ES256 credential | Allow | Deny | Deny |
 | Prove a saved, independently authorized RS256 target | Allow proof | Allow proof | Allow proof |
 | Use ES256 to authorize replacement or a sensitive session | Allow | Deny | Deny |
@@ -15,6 +15,8 @@ The planned revision stops ES256 authentication at `2027-02-01T00:00:00Z`. The s
 
 These are policy decisions with the stated evidence. A proof decision does not record a successful assertion. Recovery eligibility does not complete recovery. `allow` in a policy model does not authorize a real RP. The [executable oracle](../packages/policy/test/policy-examples.test.ts) checks the millisecond before each boundary, the boundary itself, and the millisecond after it.
 
-`validate --input examples/cutoff.json` checks policy structure and internal history. For execution, a caller must supply a trusted RP, current policy digest and incident head from outside the policy file. A restored database or copied self-declared hash cannot supply this trust. The [test-only anchors](../fixtures/policy/head-oracles.json) illustrate the comparison. They have no authority outside these fixtures.
+`validate --input examples/cutoff.json` checks structure and internal history. At each executable decision, the caller must supply the trusted RP, current policy digest, and incident head from outside the file. A previously verified policy object does not supply current authority. A resumed decision requires a binding for the same RP, account, and subject. The [test-only anchors](../fixtures/policy/head-oracles.json) illustrate the comparison.
 
 Policy restrictions use known fields, never executable expressions. Later revisions cannot remove active incident distrust. A different key can also lose authority if it depends only on a suspect enrollment or session. Missing lineage or a missing incident start does not establish independence. The model can describe an unknown COSE ID, but the local execution path is limited to the verifier and key parameters that the [compatibility tests](capabilities.md) actually exercised.
+
+An enrollment preference does not authorize the person who presents the request. Check the authorizer against current policy. Retirement also requires a currently usable replacement with recorded proof after storage. Every recovery route needs independently verified approval, even outside an incident. An alternate history requires the verified policy and history prefix at a declared fork. Only the model can use it.

@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import {
+  contradictoryPolicyKey,
+  incidentMembership,
+} from "@latchmap/core/policy-history";
 import type {
   HistoryAnchor,
   PolicyContext,
   PolicyDigests,
   PolicyDocument,
   PolicyIncident,
+  PolicyKey,
   PolicyRevision,
   Restriction,
 } from "@latchmap/core/policy-types";
@@ -13,6 +18,7 @@ import { expect, it } from "vitest";
 import {
   compilePolicy,
   isCompiledPolicy,
+  matchesPolicyAnchor,
   PolicyCompileError,
 } from "../src/compile.ts";
 import { decidePolicy } from "../src/actions.ts";
@@ -52,7 +58,6 @@ const base: PolicyDocument = {
   profiles: [
     {
       id: "primary",
-      requireIndependentRecovery: true,
       requirements: {
         register: requirements,
         authenticate: requirements,
@@ -124,9 +129,12 @@ const unaffected = {
   modulusBits: 2048,
   exponent: 65537,
 };
-function request(at: number): PolicyContext {
+const subject = { rp: "rp", account: "account", subject: "credential" };
+
+function request(at: number, credential = subject.subject): PolicyContext {
+  const scope = { ...subject, subject: credential };
   return {
-    rp: "rp",
+    ...scope,
     at: t(at),
     action: "authenticate",
     mode: "execute",
@@ -134,8 +142,9 @@ function request(at: number): PolicyContext {
     cohort: null,
     key: unaffected,
     lifecycle: "active",
-    authority: { complete: true, links: [] },
+    authority: { ...scope, complete: true, links: [] },
     assurance: {
+      ...scope,
       at: t(at),
       uv: true,
       phishingResistant: true,
@@ -143,7 +152,8 @@ function request(at: number): PolicyContext {
       independent: true,
     },
     verifier: "simplewebauthn-14.1.0",
-    binding: null,
+    use: { kind: "fresh" },
+    authorizer: null,
     retirement: null,
   };
 }
@@ -180,14 +190,104 @@ it("requires both independently pinned digests and the RP", () => {
   ]) {
     const policy = compilePolicy(rolledBack, digests, pin);
     expect(policy.continuity).toBe("mismatch");
-    expect(decidePolicy(policy, request(40)).verdict).not.toBe("allow");
+    expect(decidePolicy(policy, request(40), pin).verdict).not.toBe("allow");
+  }
+  const baselineAnchor = trusted(base);
+  const retained = compilePolicy(base, digests, baselineAnchor);
+  expect(decidePolicy(retained, request(40), baselineAnchor).verdict).toBe(
+    "allow",
+  );
+  expect(decidePolicy(retained, request(40), pin).verdict).toBe("deny");
+  expect(decidePolicy(retained, request(40)).verdict).toBe("deny");
+  expect(
+    decidePolicy(compilePolicy(doc, digests), request(40), pin).verdict,
+  ).toBe("deny");
+});
+
+it("allows a modeled fork only from an independently pinned shared prefix", () => {
+  const shared = append(base, 20, null, 123);
+  const current = append(shared, 40, 30);
+  const pin = trusted(current);
+  const baseline = compilePolicy(current, digests, pin);
+  const fork = { baseline, at: t(40) };
+  const alternate = compilePolicy(shared, digests, pin, fork);
+  expect(alternate.fork).toEqual({
+    at: t(40),
+    baselinePolicyDigest: pin.policyDigest,
+    baselineHead: pin.head,
+    prefixDigest: digests.policy(shared),
+  });
+  expect(matchesPolicyAnchor(alternate, pin)).toBe(true);
+  expect(matchesPolicyAnchor(alternate, trusted(shared))).toBe(false);
+  for (const at of [40, 41]) {
+    const ctx = { ...request(at), key: affected, mode: "model" } as const;
+    expect(decidePolicy(baseline, ctx, pin).verdict).toBe("deny");
+    expect(decidePolicy(alternate, ctx, pin)).toMatchObject({
+      verdict: "allow",
+      reason: "MODELED_ALTERNATE_HISTORY",
+    });
+    expect(decidePolicy(alternate, ctx, trusted(shared)).verdict).not.toBe(
+      "allow",
+    );
+    expect(
+      decidePolicy(alternate, { ...ctx, mode: "execute" }, pin).verdict,
+    ).toBe("deny");
   }
   expect(
-    decidePolicy(
-      compilePolicy(base, digests, trusted(base), "alternate-history"),
-      request(40),
-    ).verdict,
+    decidePolicy(alternate, { ...request(39), mode: "model" }, pin).verdict,
   ).not.toBe("allow");
+
+  for (const [claim, anchor] of [
+    [fork, undefined],
+    [fork, trusted(shared)],
+    [{ ...fork, baseline: { ...baseline } }, pin],
+    [{ ...fork, baseline: compilePolicy(current, digests) }, pin],
+    [{ ...fork, baseline: alternate }, pin],
+    [{ ...fork, at: t(0) }, pin],
+    [{ ...fork, at: t(41) }, pin],
+    [{ ...fork, at: "invalid" }, pin],
+  ] as const) {
+    expect(() => compilePolicy(shared, digests, anchor, claim)).toThrowError(
+      expect.objectContaining({ code: "HISTORY_DIVERGED" }),
+    );
+  }
+
+  const extraTarget = withRevision(
+    { register: [-257, 456], authenticate: [-7, -257, 456] },
+    { ...shared, targets: [-257, 456] },
+  );
+  for (const changed of [
+    { ...shared, rp: "other" },
+    { ...shared, sources: [-7, 123] },
+    extraTarget,
+    {
+      ...shared,
+      profiles: shared.profiles.map((profile) => ({
+        ...profile,
+        id: "secondary",
+      })),
+    },
+    {
+      ...shared,
+      revisions: [{ ...revision, eligibleCohorts: ["staff"] }],
+    },
+    {
+      ...shared,
+      incidents: shared.incidents.map((entry) => ({
+        ...entry,
+        rationale: "A different earlier report",
+      })),
+    },
+    base,
+  ]) {
+    expect(() => compilePolicy(changed, digests, pin, fork)).toThrowError(
+      expect.objectContaining({ code: "HISTORY_DIVERGED", path: ["fork"] }),
+    );
+  }
+  const changedLater = withRevision({ authenticate: [-257] }, shared);
+  expect(
+    compilePolicy(changedLater, digests, pin, fork).fork?.prefixDigest,
+  ).toBe(digests.policy(shared));
 });
 
 it("checks every prior link in deterministic histories, not only the presented tip", () => {
@@ -239,18 +339,22 @@ it("evaluates amendments at their effective instant and never narrows the suspec
   ] as const) {
     const [initial, amended] = windows;
     const doc = append(append(base, 20, initial), 40, amended);
-    const policy = compilePolicy(doc, digests, trusted(doc));
+    const pin = trusted(doc);
+    const policy = compilePolicy(doc, digests, pin);
     for (const at of [19, 20, 21, 39, 40, 41]) {
       expect(
-        decidePolicy(policy, { ...request(at), key: affected }).verdict ===
+        decidePolicy(policy, { ...request(at), key: affected }, pin).verdict ===
           "allow",
       ).toBe(at < 20);
       for (const issued of [4, 5, 9, 10, 15]) {
         const ctx = {
           ...request(at),
           authority: {
+            ...subject,
             complete: true,
-            links: [{ key: affected, at: t(issued) }],
+            links: [
+              { ...subject, subject: "legacy", key: affected, at: t(issued) },
+            ],
           },
         };
         const clear =
@@ -258,7 +362,7 @@ it("evaluates amendments at their effective instant and never narrows the suspec
           (initial !== null &&
             issued < initial &&
             (at < 40 || (amended !== null && issued < amended)));
-        expect(decidePolicy(policy, ctx).verdict === "allow").toBe(clear);
+        expect(decidePolicy(policy, ctx, pin).verdict === "allow").toBe(clear);
       }
     }
   }
@@ -286,11 +390,13 @@ it("separates scheduled refusal from irreversible incident distrust", () => {
   ]);
   const scheduled = withRevision({ authenticate: [-257] });
   const restored = withRevision({ id: "r3", effective: t(60) }, scheduled);
+  const pin = trusted(restored);
   expect(
-    decidePolicy(compilePolicy(restored, digests, trusted(restored)), {
-      ...request(60),
-      key: affected,
-    }).verdict,
+    decidePolicy(
+      compilePolicy(restored, digests, pin),
+      { ...request(60), key: affected },
+      pin,
+    ).verdict,
   ).toBe("allow");
 });
 
@@ -366,39 +472,27 @@ it("rejects unsafe limits, duplicate instants and conflicting selectors with saf
     "INVALID_CHRONOLOGY",
     ["incidents", 0, "suspectedSince"],
   );
-  const selector = {
-    kind: "key-family",
-    keyType: "EC2",
-    curve: "P-256",
-    algorithms: [-9],
-    unresolvedAlgorithms: [-7],
-  } as const;
-  const family = {
+  const badFamily = {
     ...first,
-    sources: [123],
-    targets: [-257, -9, -7],
-    revisions: [
-      { ...revision, register: [-257, -9, -7], deprecatedForRegistration: [] },
+    incidents: [
+      {
+        ...entry,
+        selector: {
+          kind: "key-family",
+          keyType: "EC2",
+          curve: "P-256",
+          algorithms: [-9],
+          unresolvedAlgorithms: [],
+        } as const,
+      },
     ],
-    incidents: [{ ...entry, selector }],
   };
-  for (const alg of [-9, -7]) {
-    refuses(
-      withRevision({ register: [alg], deprecatedForRegistration: [] }, family),
-      "POLICY_CONFLICT",
-      ["revisions", 1, "register", 0],
-    );
-  }
-  refuses(
-    {
-      ...first,
-      incidents: [
-        { ...entry, selector: { ...selector, unresolvedAlgorithms: [] } },
-      ],
-    },
-    "POLICY_CONFLICT",
-    ["incidents", 0, "selector", "unresolvedAlgorithms"],
-  );
+  refuses(badFamily, "POLICY_CONFLICT", [
+    "incidents",
+    0,
+    "selector",
+    "unresolvedAlgorithms",
+  ]);
   try {
     compilePolicy({ ...first, rp: "secret/value" }, digests);
     throw new Error("unexpected acceptance");
@@ -407,6 +501,102 @@ it("rejects unsafe limits, duplicate instants and conflicting selectors with saf
     expect(JSON.stringify(error)).not.toContain("secret");
     expect(String(error)).not.toContain("secret");
   }
+});
+
+it("preserves the parameter scope of family incidents across later revisions", () => {
+  const earlier = append(base, 20, 10);
+  const [incident] = earlier.incidents;
+  assert(incident);
+  const family = {
+    ...earlier,
+    sources: [123],
+    targets: [-257, -9, -7],
+    revisions: [
+      {
+        ...revision,
+        register: [-257, -9, -7],
+        authenticate: [-257, -9, -7],
+        deprecatedForRegistration: [],
+      },
+    ],
+  };
+  const next = {
+    register: [-257, -7],
+    authenticate: [-257, -7],
+    deprecatedForRegistration: [],
+  };
+  for (const unresolved of [false, true]) {
+    const selector = {
+      kind: "key-family",
+      keyType: "EC2",
+      curve: "P-256",
+      algorithms: unresolved ? [-9] : [-9, -7],
+      unresolvedAlgorithms: unresolved ? [-7] : [],
+    } as const;
+    const doc = { ...family, incidents: [{ ...incident, selector }] };
+    const valid = withRevision(next, doc);
+    const pin = trusted(valid);
+    const policy = compilePolicy(valid, digests, pin);
+    const ctx = { ...request(50), mode: "model" } as const;
+    for (const [key, member, verdict] of [
+      [affected, true, "deny"],
+      [{ ...affected, curve: "P-384" }, false, "allow"],
+      [{ ...affected, curve: null }, null, "indeterminate"],
+    ] as const) {
+      expect(incidentMembership(selector, key)).toBe(member);
+      expect(decidePolicy(policy, { ...ctx, key }, pin).verdict).toBe(verdict);
+    }
+    const contradictory = { ...affected, alg: -9, curve: "P-384" };
+    expect(contradictoryPolicyKey(contradictory)).toBe(true);
+    expect(incidentMembership(selector, contradictory)).toBeNull();
+    expect(
+      decidePolicy(
+        policy,
+        {
+          ...ctx,
+          authority: {
+            ...ctx.authority,
+            links: [
+              {
+                ...subject,
+                subject: "legacy",
+                key: contradictory,
+                at: t(10),
+              },
+            ],
+          },
+        },
+        pin,
+      ).verdict,
+    ).not.toBe("allow");
+    refuses(withRevision({ ...next, register: [-9] }, doc), "POLICY_CONFLICT", [
+      "revisions",
+      1,
+      "register",
+      0,
+    ]);
+    refuses(withRevision({ ...next, distrust: [-7] }, doc), "POLICY_CONFLICT", [
+      "revisions",
+      1,
+      "distrust",
+    ]);
+  }
+  const unresolved = {
+    kind: "key-family",
+    keyType: "EC2",
+    curve: "P-256",
+    algorithms: [-9],
+    unresolvedAlgorithms: [-7, 456],
+  } as const;
+  const alias: PolicyKey = {
+    alg: 456,
+    type: null,
+    curve: null,
+    modulusBits: null,
+    exponent: null,
+  };
+  expect(incidentMembership(unresolved, alias)).toBeNull();
+  expect(incidentMembership(unresolved, { ...affected, alg: 456 })).toBe(true);
 });
 
 it("requires distinct reachable destinations unless enrollment is explicitly closed", () => {
@@ -430,14 +620,20 @@ it("requires distinct reachable destinations unless enrollment is explicitly clo
         targets,
         revisions: [{ ...revision, mode, register: [] }],
       };
-      const policy = compilePolicy(doc, digests, trusted(doc));
+      const pin = trusted(doc);
+      const policy = compilePolicy(doc, digests, pin);
       expect(policy.continuity).toBe("verified");
       expect(
-        decidePolicy(policy, {
-          ...request(10),
-          action: "register",
-          lifecycle: "new",
-        }).verdict,
+        decidePolicy(
+          policy,
+          {
+            ...request(10),
+            action: "register",
+            lifecycle: "new",
+            authorizer: { ...request(10, "legacy"), key: affected },
+          },
+          pin,
+        ).verdict,
       ).not.toBe("allow");
     }
     refuses(withRevision({ mode }), "POLICY_CONFLICT", [
@@ -446,4 +642,142 @@ it("requires distinct reachable destinations unless enrollment is explicitly clo
       "register",
     ]);
   }
+});
+
+it("requires a later proof opportunity in the same cohort before distrust", () => {
+  for (const cutoff of [2, 3, 4]) {
+    for (const registerAt of [0, 1, 2]) {
+      for (const proveAt of [0, 1, 2, 3]) {
+        for (const cohort of ["staff", "other"]) {
+          const rule = (
+            action: "register" | "proof",
+            at: number,
+          ): Restriction => ({
+            alg: -257,
+            actions: [action],
+            cohorts: [action === "register" ? "staff" : cohort],
+            from: t(at),
+            until: t(at + 1),
+            requireUV: true,
+          });
+          const doc = append(
+            {
+              ...base,
+              revisions: [
+                {
+                  ...revision,
+                  restrictions: [
+                    rule("register", registerAt),
+                    rule("proof", proveAt),
+                  ],
+                },
+              ],
+            },
+            cutoff,
+            null,
+            -257,
+          );
+          if (
+            cohort !== "staff" ||
+            registerAt >= proveAt ||
+            proveAt >= cutoff
+          ) {
+            refuses(doc, "POLICY_CONFLICT", ["revisions", 0, "register"]);
+            continue;
+          }
+          const pin = trusted(doc);
+          const policy = compilePolicy(doc, digests, pin);
+          expect(
+            decidePolicy(
+              policy,
+              {
+                ...request(proveAt),
+                action: "proof",
+                lifecycle: "pendingProof",
+                cohort,
+              },
+              pin,
+            ).verdict,
+          ).toBe("allow");
+        }
+      }
+    }
+  }
+});
+
+it("accepts deferred proof but rejects permanently unprovable preferences", () => {
+  const first = {
+    ...base,
+    revisions: [
+      { ...revision, authenticate: [-7], eligibleCohorts: ["staff"] },
+    ],
+  };
+  refuses(first, "POLICY_CONFLICT", ["revisions", 0, "register"]);
+  const proofWindow: Restriction = {
+    alg: -257,
+    actions: ["proof"],
+    cohorts: ["staff"],
+    from: t(50),
+    until: t(51),
+    requireUV: false,
+  };
+  const authenticationWindow: Restriction = {
+    ...proofWindow,
+    actions: ["authenticate"],
+    from: t(51),
+    until: null,
+  };
+  const later = withRevision(
+    {
+      mode: "freeze",
+      register: [],
+      authenticate: [-7, -257],
+      restrictions: [proofWindow, authenticationWindow],
+    },
+    first,
+  );
+  const pin = trusted(later);
+  const policy = compilePolicy(later, digests, pin);
+  expect(
+    decidePolicy(
+      policy,
+      {
+        ...request(50),
+        action: "proof",
+        lifecycle: "pendingProof",
+        cohort: "staff",
+      },
+      pin,
+    ).verdict,
+  ).toBe("allow");
+  expect(
+    decidePolicy(policy, { ...request(51), cohort: "staff" }, pin).verdict,
+  ).toBe("allow");
+  for (const restrictions of [
+    [proofWindow, { ...authenticationWindow, cohorts: ["other"] }],
+    [
+      { ...proofWindow, from: t(51), until: t(52) },
+      { ...authenticationWindow, from: t(50), until: t(51) },
+    ],
+  ]) {
+    refuses(
+      withRevision(
+        {
+          mode: "freeze",
+          register: [],
+          authenticate: [-7, -257],
+          restrictions,
+        },
+        first,
+      ),
+      "POLICY_CONFLICT",
+      ["revisions", 0, "register"],
+    );
+  }
+  const offered = {
+    ...base,
+    targets: [-257, 123],
+    revisions: [{ ...revision, register: [-257, 123] }],
+  };
+  refuses(offered, "POLICY_CONFLICT", ["targets", 1]);
 });

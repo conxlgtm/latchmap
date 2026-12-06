@@ -1,11 +1,12 @@
 import {
   checkPolicyDocument,
+  policyInstant,
   type PolicyIssue,
 } from "@latchmap/core/policy-history";
 import type {
   CompiledPolicy,
   HistoryAnchor,
-  PolicyBranch,
+  HistoryFork,
   PolicyDigests,
   PolicyDocument,
 } from "@latchmap/core/policy-types";
@@ -37,11 +38,90 @@ export function isCompiledPolicy(value: unknown): value is CompiledPolicy {
   );
 }
 
+function anchorMatches(
+  anchor: HistoryAnchor,
+  rp: string,
+  head: string | null,
+  policyDigest: string,
+): boolean {
+  return (
+    anchor.rp === rp &&
+    anchor.head === head &&
+    anchor.policyDigest === policyDigest
+  );
+}
+
+export function matchesPolicyAnchor(
+  compiled: CompiledPolicy,
+  anchor?: HistoryAnchor | null,
+): boolean {
+  if (
+    !anchor ||
+    !isCompiledPolicy(compiled) ||
+    compiled.continuity !== "verified"
+  )
+    return false;
+  const { document, fork } = compiled;
+  return fork
+    ? anchorMatches(
+        anchor,
+        document.rp,
+        fork.baselineHead,
+        fork.baselinePolicyDigest,
+      )
+    : anchorMatches(anchor, document.rp, compiled.head, compiled.policyDigest);
+}
+
+function prefixBefore(document: PolicyDocument, at: number): PolicyDocument {
+  return {
+    ...document,
+    revisions: document.revisions.filter(
+      (revision) => policyInstant(revision.effective) < at,
+    ),
+    incidents: document.incidents.filter(
+      (incident) => policyInstant(incident.effective) < at,
+    ),
+  };
+}
+
+function verifyFork(
+  document: PolicyDocument,
+  digests: PolicyDigests,
+  { baseline, at }: HistoryFork,
+  anchor: HistoryAnchor | undefined,
+): NonNullable<CompiledPolicy["fork"]> {
+  if (
+    !matchesPolicyAnchor(baseline, anchor) ||
+    baseline.branch !== "prospective"
+  ) {
+    throw new PolicyCompileError({ code: "HISTORY_DIVERGED", path: ["fork"] });
+  }
+  const instant = policyInstant(at);
+  const baselinePrefix = prefixBefore(baseline.document, instant);
+  const alternatePrefix = prefixBefore(document, instant);
+  if (!baselinePrefix.revisions.length || !alternatePrefix.revisions.length) {
+    throw new PolicyCompileError({
+      code: "HISTORY_DIVERGED",
+      path: ["fork", "at"],
+    });
+  }
+  const prefixDigest = digests.policy(baselinePrefix);
+  if (prefixDigest !== digests.policy(alternatePrefix)) {
+    throw new PolicyCompileError({ code: "HISTORY_DIVERGED", path: ["fork"] });
+  }
+  return Object.freeze({
+    at: new Date(instant).toISOString(),
+    baselinePolicyDigest: baseline.policyDigest,
+    baselineHead: baseline.head,
+    prefixDigest,
+  });
+}
+
 export function compilePolicy(
   input: PolicyDocument,
   digests: PolicyDigests,
   anchor?: HistoryAnchor,
-  branch: PolicyBranch = "prospective",
+  fork?: HistoryFork,
 ): CompiledPolicy {
   const document = structuredClone(input);
   freezeTree(document);
@@ -50,19 +130,23 @@ export function compilePolicy(
   const last = document.incidents.at(-1);
   const head = last ? digests.incident(document.rp, last) : null;
   const policyDigest = digests.policy(document);
-  const continuity = !anchor
-    ? "unverified"
-    : anchor.rp === document.rp &&
-        anchor.head === head &&
-        anchor.policyDigest === policyDigest
-      ? "verified"
-      : "mismatch";
-  const compiled = Object.freeze({
+  const verifiedFork = fork
+    ? verifyFork(document, digests, fork, anchor)
+    : null;
+  const continuity = verifiedFork
+    ? "verified"
+    : !anchor
+      ? "unverified"
+      : anchorMatches(anchor, document.rp, head, policyDigest)
+        ? "verified"
+        : "mismatch";
+  const compiled: CompiledPolicy = Object.freeze({
     document,
     head,
     policyDigest,
     continuity,
-    branch,
+    branch: verifiedFork ? "alternate-history" : "prospective",
+    fork: verifiedFork,
   });
   compiledPolicies.add(compiled);
   return compiled;

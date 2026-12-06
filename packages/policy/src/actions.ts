@@ -1,25 +1,63 @@
-import { policyInstant } from "@latchmap/core/policy-history";
+import {
+  contradictoryPolicyKey,
+  incidentMembership,
+  policyInstant,
+} from "@latchmap/core/policy-history";
 import {
   policyActions,
+  type AssuranceRequirement,
   type CompiledPolicy,
-  type KeySelector,
+  type HistoryAnchor,
+  type PolicyAssurance,
+  type PolicyBinding,
   type PolicyContext,
   type PolicyDecision,
   type PolicyKey,
   type PolicyRevision,
+  type PolicySubject,
 } from "@latchmap/core/policy-types";
-import { isCompiledPolicy } from "./compile.ts";
+import { isCompiledPolicy, matchesPolicyAnchor } from "./compile.ts";
+import { prerequisiteIssue } from "./evidence-guards.ts";
 
 type Match = true | false | null;
 
-function matches(selector: KeySelector, key: PolicyKey | null): Match {
-  if (selector.kind === "algorithm")
-    return key?.alg == null ? null : key.alg === selector.alg;
-  // A registry alias cannot establish, or rule out, membership in a family.
-  if (key?.type == null) return null;
-  if (key.type !== selector.keyType) return false;
-  if (selector.curve === null) return true;
-  return key.curve === null ? null : selector.curve === key.curve;
+function sameSubject(left: PolicySubject, right: PolicySubject): boolean {
+  return (
+    left.rp === right.rp &&
+    left.account === right.account &&
+    left.subject === right.subject
+  );
+}
+
+function assuranceIssue(
+  assurance: PolicyAssurance,
+  required: AssuranceRequirement,
+  now: number,
+  recovery = false,
+): { verdict: "deny" | "indeterminate"; reason: string } | null {
+  if (
+    (required.requireUV && assurance.uv === false) ||
+    (required.requirePhishingResistance &&
+      assurance.phishingResistant === false) ||
+    (recovery &&
+      (assurance.approved === false || assurance.independent === false))
+  )
+    return { verdict: "deny", reason: "ASSURANCE_NOT_MET" };
+  if (
+    (required.requireUV && assurance.uv !== true) ||
+    (required.requirePhishingResistance &&
+      assurance.phishingResistant !== true) ||
+    (recovery &&
+      (assurance.approved !== true || assurance.independent !== true)) ||
+    assurance.at === null
+  )
+    return { verdict: "indeterminate", reason: "MISSING_ASSURANCE" };
+  const age = now - policyInstant(assurance.at);
+  if (!Number.isFinite(age))
+    return { verdict: "indeterminate", reason: "INVALID_PROOF_TIME" };
+  if (age < 0 || age >= required.maxAgeMs)
+    return { verdict: "deny", reason: "PROOF_OUTSIDE_WINDOW" };
+  return null;
 }
 
 function testedKey(key: PolicyKey | null): boolean {
@@ -75,10 +113,11 @@ function restrictionMatch(
   return !restricted || (unknown ? null : false);
 }
 
-/** Evaluate already attested facts at the requested instant. This does not verify a credential. */
+/** Evaluate attested facts. For execution, supply the current anchor from a trusted source. */
 export function decidePolicy(
   compiled: CompiledPolicy,
   ctx: PolicyContext,
+  currentAnchor?: HistoryAnchor | null,
 ): PolicyDecision {
   if (!isCompiledPolicy(compiled))
     return { verdict: "deny", reason: "UNCOMPILED_POLICY", binding: null };
@@ -102,7 +141,10 @@ export function decidePolicy(
   const nextIncident = document.incidents.find(
     (entry) => policyInstant(entry.effective) > now,
   );
-  const binding = {
+  const binding: PolicyBinding = {
+    rp: ctx.rp,
+    account: ctx.account,
+    subject: ctx.subject,
     revision: revision.id,
     policyDigest: compiled.policyDigest,
     historyHead: nextIncident ? nextIncident.priorDigest : compiled.head,
@@ -117,15 +159,34 @@ export function decidePolicy(
     reason,
     binding,
   });
-  if (executed && compiled.branch !== "prospective")
-    return deny("ALTERNATE_HISTORY");
-  if (
-    ctx.binding !== null &&
-    (binding.revision !== ctx.binding.revision ||
-      binding.policyDigest !== ctx.binding.policyDigest ||
-      binding.historyHead !== ctx.binding.historyHead)
-  )
-    return deny("STALE_BINDING");
+  if (compiled.branch === "alternate-history") {
+    if (executed) return deny("ALTERNATE_HISTORY");
+    if (
+      !compiled.fork ||
+      now < policyInstant(compiled.fork.at) ||
+      (currentAnchor != null && !matchesPolicyAnchor(compiled, currentAnchor))
+    )
+      return gap("HISTORY_NOT_VERIFIED");
+  } else if (
+    (executed || currentAnchor != null) &&
+    !matchesPolicyAnchor(compiled, currentAnchor)
+  ) {
+    return gap("HISTORY_NOT_VERIFIED");
+  }
+  if (!ctx.account || !ctx.subject) return gap("MISSING_SUBJECT_SCOPE");
+  if (ctx.use?.kind === "resumed") {
+    const prior = ctx.use.binding;
+    if (!prior) return gap("MISSING_BINDING");
+    if (
+      !sameSubject(binding, prior) ||
+      binding.revision !== prior.revision ||
+      binding.policyDigest !== prior.policyDigest ||
+      binding.historyHead !== prior.historyHead
+    )
+      return deny("STALE_BINDING");
+  } else if (ctx.use?.kind !== "fresh" || ctx.action === "sensitive-session") {
+    return gap("MISSING_BINDING");
+  }
 
   const { action, key, lifecycle, assurance, authority } = ctx;
   const alg = key?.alg ?? null;
@@ -134,12 +195,20 @@ export function decidePolicy(
     return deny("INVALID_RECOVERY_METHOD");
   if (alg !== null && revision.distrust.includes(alg))
     return deny("DISTRUSTED_KEY");
+  if (!sameSubject(ctx, assurance)) return deny("ASSURANCE_SCOPE_MISMATCH");
+  if (!sameSubject(ctx, authority)) return deny("LINEAGE_SCOPE_MISMATCH");
+  let contradictoryLineage = false;
+  for (const link of authority.links) {
+    if (link.rp !== ctx.rp || link.account !== ctx.account || !link.subject)
+      return deny("LINEAGE_SCOPE_MISMATCH");
+    contradictoryLineage ||= contradictoryPolicyKey(link.key);
+  }
   const incidentActive = binding.historyHead !== null;
   let incidentGap = false;
   for (const incident of document.incidents) {
     if (incident === nextIncident) break;
     if (!externalRecovery) {
-      const direct = matches(incident.selector, key);
+      const direct = incidentMembership(incident.selector, key);
       if (direct === true) return deny("DISTRUSTED_KEY");
       if (direct === null) incidentGap = true;
     }
@@ -149,7 +218,7 @@ export function decidePolicy(
         ? null
         : policyInstant(incident.suspectedSince);
     for (const link of authority.links) {
-      const member = matches(incident.selector, link.key);
+      const member = incidentMembership(incident.selector, link.key);
       if (member === false) continue;
       const at = link.at === null ? NaN : policyInstant(link.at);
       if (start !== null && at < start) continue;
@@ -158,15 +227,14 @@ export function decidePolicy(
       incidentGap = true;
     }
   }
+  if (contradictoryPolicyKey(key)) return deny("CONTRADICTORY_KEY");
+  if (contradictoryLineage) return gap("CONTRADICTORY_LINEAGE_KEY");
   if (incidentGap) return gap("INCIDENT_EVIDENCE_MISSING");
-  if (compiled.continuity !== "verified") {
-    if (
-      executed ||
-      incidentActive ||
-      (compiled.continuity === "mismatch" && compiled.branch === "prospective")
-    )
-      return gap("HISTORY_NOT_VERIFIED");
-  }
+  if (
+    compiled.continuity !== "verified" &&
+    (incidentActive || compiled.continuity === "mismatch")
+  )
+    return gap("HISTORY_NOT_VERIFIED");
   if (lifecycle === "unknown") return gap("UNKNOWN_LIFECYCLE");
   if (
     action === "register"
@@ -216,41 +284,31 @@ export function decidePolicy(
   const profile = document.profiles.find((item) => item.id === ctx.profile);
   if (!profile) return gap("UNKNOWN_PROFILE");
   const required = profile.requirements[action];
-  const needsApproval = action === "recover";
-  const needsIndependence =
-    needsApproval &&
-    (profile.requireIndependentRecovery || incidentActive || externalRecovery);
-  if (
-    (required.requireUV && assurance.uv === false) ||
-    (required.requirePhishingResistance &&
-      assurance.phishingResistant === false) ||
-    (needsApproval && assurance.approved === false) ||
-    (needsIndependence && assurance.independent === false)
-  )
-    return deny("ASSURANCE_NOT_MET");
-  if (
-    (required.requireUV && assurance.uv !== true) ||
-    (required.requirePhishingResistance &&
-      assurance.phishingResistant !== true) ||
-    (needsApproval && assurance.approved !== true) ||
-    (needsIndependence && assurance.independent !== true) ||
-    assurance.at === null
-  )
-    return gap("MISSING_ASSURANCE");
-  const age = now - policyInstant(assurance.at);
-  if (!Number.isFinite(age)) return gap("INVALID_PROOF_TIME");
-  if (age < 0 || age >= required.maxAgeMs) return deny("PROOF_OUTSIDE_WINDOW");
-  if (action === "retire") {
-    if (!ctx.retirement) return gap("MISSING_RETIREMENT_FACTS");
-    if (
-      !ctx.retirement.consented ||
-      !ctx.retirement.provedReplacement ||
-      !ctx.retirement.continuity
-    )
-      return deny("RETIREMENT_NOT_READY");
-  }
+  const issue = assuranceIssue(assurance, required, now, action === "recover");
+  if (issue)
+    return issue.verdict === "deny" ? deny(issue.reason) : gap(issue.reason);
   if (executed && (ctx.verifier !== "simplewebauthn-14.1.0" || !testedKey(key)))
     return deny("UNTESTED_VERIFIER_PATH");
+  if (action === "register" || action === "retire") {
+    const prerequisite = prerequisiteIssue(ctx, (nested) =>
+      decidePolicy(compiled, nested, currentAnchor),
+    );
+    if (prerequisite)
+      return prerequisite.verdict === "deny"
+        ? deny(prerequisite.reason)
+        : gap(prerequisite.reason);
+    if (ctx.authorizer) {
+      const authorizerIssue = assuranceIssue(
+        ctx.authorizer.assurance,
+        required,
+        now,
+      );
+      if (authorizerIssue) {
+        const reason = `AUTHORIZER_${authorizerIssue.reason}`;
+        return authorizerIssue.verdict === "deny" ? deny(reason) : gap(reason);
+      }
+    }
+  }
   let reason = "MODELED_POLICY_ONLY";
   if (executed) reason = "EXECUTION_PERMITTED";
   else if (compiled.branch === "alternate-history")
@@ -265,6 +323,7 @@ export function registrationPreferences(
   compiled: CompiledPolicy,
   ctx: Omit<PolicyContext, "action" | "key">,
   candidates: readonly PolicyKey[],
+  currentAnchor?: HistoryAnchor | null,
 ): readonly number[] {
   if (!isCompiledPolicy(compiled) || compiled.document.rp !== ctx.rp) return [];
   const revision = revisionAt(compiled, policyInstant(ctx.at));
@@ -273,8 +332,11 @@ export function registrationPreferences(
     candidates.some(
       (key) =>
         key.alg === alg &&
-        decidePolicy(compiled, { ...ctx, action: "register", key }).verdict ===
-          "allow",
+        decidePolicy(
+          compiled,
+          { ...ctx, action: "register", key },
+          currentAnchor,
+        ).verdict === "allow",
     ),
   );
 }

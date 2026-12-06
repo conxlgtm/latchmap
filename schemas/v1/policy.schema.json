@@ -181,10 +181,9 @@
               "recover"
             ],
             "additionalProperties": false
-          },
-          "requireIndependentRecovery": { "type": "boolean" }
+          }
         },
-        "required": ["id", "requirements", "requireIndependentRecovery"],
+        "required": ["id", "requirements"],
         "additionalProperties": false
       }
     },
