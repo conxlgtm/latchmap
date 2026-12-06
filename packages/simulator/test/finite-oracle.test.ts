@@ -22,6 +22,7 @@ const truth = ["yes", "no", "unknown"] as const;
 type Truth = (typeof truth)[number];
 type Recovery = Truth | "address-only";
 type Policy = "ordinary" | "incident";
+type Campaign = "deadline" | "opportunistic" | "none" | "emergency";
 type Outcome = "pass" | "fail" | "outage";
 type Playback = {
   arrival: number;
@@ -41,7 +42,7 @@ function reference(
   policy: Policy,
   sourceRows: number,
   play: Playback,
-  campaign: "deadline" | "none" | "emergency",
+  campaign: Campaign,
 ) {
   const actions: Action[] = [];
   const effects: Record<Effect, number[]> = {
@@ -63,16 +64,21 @@ function reference(
       ? "QUALIFYING_CREDENTIAL_RETURN"
       : "NO_QUALIFYING_SOURCE_RETURN",
   );
-  if (!sourceAvailable || campaign !== "deadline") return { actions, effects };
+  if (!sourceAvailable || campaign === "none" || campaign === "emergency")
+    return { actions, effects };
 
   function refuseAtBoundary(at: number) {
-    if (at < 0) return false;
+    if (at < 0 || campaign !== "deadline") return false;
     note(at, "CAMPAIGN_ENROLLMENT_DISABLED");
     return true;
   }
   function prove(at: number, mayRetry: boolean, outcome: Outcome) {
     if (refuseAtBoundary(at)) return;
     if (outcome === "pass") {
+      if (policy === "incident" && at >= 0) {
+        note(at, "PROOF_AUTHORIZER_DISTRUSTED_KEY");
+        return;
+      }
       effects.proved.push(at);
       note(at, "PROOF_STORED");
       return;
@@ -85,7 +91,13 @@ function reference(
       prove(at + second, false, outcome === "outage" ? "pass" : outcome);
   }
   function enroll(at: number, first: boolean) {
-    if (at >= 0) return; // The retry cannot issue a second offer after the deadline.
+    if (at >= 0) {
+      if (campaign === "opportunistic") {
+        note(at, "AUTHORIZER_DISTRUSTED_KEY");
+        note(at, "NO_ALLOWED_CANDIDATE");
+      }
+      return;
+    }
     // A replacement with susceptible enrollment lineage loses its proof
     // path at distrust. A strictly later proof cannot fit in the last tick.
     if (policy === "incident" && at + 1 >= 0) {
@@ -109,6 +121,14 @@ function reference(
     note(at, "DEVICE_CREATION_RECORDED");
     const commit = at + commitDelay;
     if (refuseAtBoundary(commit)) return;
+    if (policy === "incident" && commit >= 0) {
+      note(commit, "STALE_BINDING");
+      return;
+    }
+    if (policy === "incident" && commit + 1 === 0) {
+      note(commit, "NO_LATER_PROOF_PATH");
+      return;
+    }
     if (play.commit === "fail" || (first && play.commit === "outage")) {
       if (play.commit === "outage") note(commit, "SHARED_STAGE_OUTAGE");
       note(commit, "REGISTRATION_STORAGE_FAILED");
@@ -180,10 +200,14 @@ const capabilities = {
 function policyDocument(kind: Policy) {
   return {
     ...cutoffPolicy,
-    revisions: cutoffPolicy.revisions.map((revision) => ({
-      ...revision,
-      effective: revision.id === "r2" ? date(0) : "2026-12-31T00:00:00.000Z",
-    })),
+    revisions:
+      kind === "ordinary"
+        ? cutoffPolicy.revisions.map((revision) =>
+            revision.id === "r2"
+              ? { ...revision, effective: date(0) }
+              : revision,
+          )
+        : cutoffPolicy.revisions.slice(0, 1),
     incidents: kind === "ordinary" ? [] : [{ ...incident, effective: date(0) }],
   };
 }
@@ -231,6 +255,7 @@ function facts(sourceRows: number, alternative: Truth, recovery: Recovery) {
         credentials: Array.from({ length: sourceRows }, (_, index) => ({
           ...source,
           id: `source-${index}`,
+          authority: { kind: "independent", at: source.createdAt },
         })),
         methods: [
           witness("direct", alternative),
@@ -253,7 +278,7 @@ function check(
   recovery: Recovery,
   base: Pick<SimulationInput, "population" | "populationDigest">,
   play: Playback,
-  campaign: "deadline" | "none" | "emergency" = "deadline",
+  campaign: Campaign = kind === "incident" ? "opportunistic" : "deadline",
 ) {
   const expected = reference(kind, sourceRows, play, campaign);
   const policy = policies[kind];
@@ -261,7 +286,9 @@ function check(
   const outages = [];
   for (const stage of ["commit", "proof"] as const) {
     if (play[stage] !== "outage") continue;
-    const at = arrival + commitDelay + (stage === "proof" ? second : 0);
+    const write = arrival + commitDelay;
+    const retryDelay = play.commit === "outage" ? commitDelay + second : 0;
+    const at = stage === "commit" ? write : write + retryDelay + second;
     outages.push({
       id: `${stage}-stop`,
       kind: "sharedInterval",
@@ -274,6 +301,24 @@ function check(
   // One playback gives every exercised prefix, including both views at the boundary.
   const points = new Set([arrival, -1, 0, 1]);
   for (const { offset } of expected.actions) points.add(offset);
+  const day = 86_400_000;
+  const expectedViews = [
+    ...new Set([-2 * day, -day, 10 * second - 1, ...points]),
+  ]
+    .sort((a, b) => a - b)
+    .flatMap((time) => {
+      const at = date(time);
+      const normal = { at, evaluatesAt: at, phase: "observation", time };
+      if (time === -2 * day)
+        return [{ ...normal, phase: "after-boundary" }, normal];
+      return time === 0
+        ? [
+            { at, evaluatesAt: date(-1), phase: "before-boundary", time: -1 },
+            { at, evaluatesAt: at, phase: "after-boundary", time },
+            normal,
+          ]
+        : [normal];
+    });
   const scenario = decode({
     ...scenarioFixture,
     population: { file: "population.json", digest: base.populationDigest },
@@ -293,12 +338,14 @@ function check(
               incidentAt: date(0),
               replacement: "disabled",
             }
-          : {
-              kind: "deadline-driven",
-              campaign: "finite",
-              cutoff: date(0),
-              lateEnrollment: "disabled",
-            },
+          : campaign === "opportunistic"
+            ? { kind: "opportunistic", campaign: "finite" }
+            : {
+                kind: "deadline-driven",
+                campaign: "finite",
+                cutoff: date(0),
+                lateEnrollment: "disabled",
+              },
     endExclusive: date(10 * second),
     observe: [...points].sort((a, b) => a - b).map(date),
     rollout: campaign === "none" ? [] : scenarioFixture.rollout,
@@ -351,6 +398,16 @@ function check(
     campaign,
   });
   ok(run?.trace, label);
+  expect(
+    run.views.map(({ at, evaluatesAt, phase }) => ({ at, evaluatesAt, phase })),
+    label,
+  ).toEqual(
+    expectedViews.map(({ at, evaluatesAt, phase }) => ({
+      at,
+      evaluatesAt,
+      phase,
+    })),
+  );
   const actionReasons = new Set([
     "QUALIFYING_CREDENTIAL_RETURN",
     "NO_QUALIFYING_SOURCE_RETURN",
@@ -366,6 +423,9 @@ function check(
     "PROOF_STORED",
     "NO_LATER_PROOF_PATH",
     "NO_ALLOWED_CANDIDATE",
+    "STALE_BINDING",
+    "AUTHORIZER_DISTRUSTED_KEY",
+    "PROOF_AUTHORIZER_DISTRUSTED_KEY",
   ]);
   deepStrictEqual(
     run.trace.events
@@ -375,9 +435,10 @@ function check(
     `${label}; trace ${run.trace.events.map(({ reason }) => reason).join(", ")}`,
   );
   const effects = Object.entries(expected.effects);
-  for (const view of run.views) {
-    const time = Date.parse(view.evaluatesAt) - boundary;
-    const cutoffView = view.phase === "after-boundary";
+  for (const [index, { time, phase }] of expectedViews.entries()) {
+    const view = run.views[index];
+    ok(view, label);
+    const cutoffView = phase === "after-boundary";
     const reached = (offset: number) =>
       cutoffView ? offset < time : offset <= time;
     const proved = expected.effects.proved.some(reached);
@@ -430,6 +491,8 @@ function* playbacks(): Generator<Playback> {
       if (arrival + commitDelay + second >= 0) continue;
       yield { arrival, commitDelay, proof: "fail" };
       yield { arrival, commitDelay, proof: "outage" };
+      if (arrival + 2 * commitDelay + 2 * second < 0)
+        yield { arrival, commitDelay, commit: "outage", proof: "outage" };
     }
   }
   yield { arrival: 0 };
@@ -472,6 +535,13 @@ test("synthetic distrust refuses use at equality and cannot be cleared by a late
   const base = facts(1, "no", "address-only");
   for (const arrival of [-1, 0, 1])
     check("incident", 1, "no", "address-only", base, { arrival }, "emergency");
+  for (const arrival of [-1001, -1000, -999, 0, 1])
+    check("incident", 1, "no", "address-only", base, {
+      arrival,
+      commitDelay: second,
+    });
+  for (const arrival of [-1001, -1000, -999])
+    check("incident", 1, "no", "address-only", base, { arrival });
   const doc = policyDocument("incident");
   expect(() =>
     decode({

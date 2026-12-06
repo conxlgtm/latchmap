@@ -81,6 +81,29 @@ Ordinary rollback can restore policy permission for an active, still-trusted row
 
 The synthetic CLI examples describe the actual boundary, the observation phases, and the assumptions that drive the model. Use the same `populationDigest` when comparing runs. Compare `replicates[].views` at the same clock time and phase; the two policy boundaries can occur on different dates. T is target access, O is other direct access, R is recovery only, N is no qualifying path, and U is unresolved. These counts do not describe real customers.
 
+For one scenario, save the full report privately. This query checks the schema and prints the horizon counts with provenance and evidence status. Read the full report for earlier observations and model assumptions.
+
+```sh
+(
+  set -eu
+  umask 077
+  run=$(mktemp -d)
+  trap 'rm -f -- "$run/result.json"; rmdir -- "$run"' EXIT
+  latchmap simulate --scenario "$SCENARIO" --format json --out "$run/result.json"
+  jq -es '
+    if length == 1 and (.[0] | .kind == "simulation" and .schemaVersion == "1.0"
+      and .basis == "modeled" and .disposition.execution == "complete") then
+      .[0] | {strategy, scope, accounts, populationDigest, seed, drawVersion,
+        modelVersion, policy, disposition, start, endExclusive,
+        horizons: [.replicates[] | {replicate, view: (.views[-1] |
+          {evaluatesAt, phase, buckets, uncertainty: .metrics.currentUncertainty})}]}
+    else error("unexpected simulation report") end
+  ' "$run/result.json"
+)
+```
+
+Set `SCENARIO` to an approved path. For an anchored scenario, also pass `--history-anchor` as shown in `simulate --help`. For a grid, use the grid fields below instead.
+
 An optional synthetic credential `authority` declares an independent enrollment or a same-account enrollment link with its use time. Omission leaves lineage unknown. An optional group `sessions` list declares the snapshot session inventory; omission is unknown and `[]` is known empty. Session counts distinguish blocked, unaffected, review and expired sessions from accounts with no session inventory. `unaffected` is limited to the modeled incident, not permission to use the session. A session never supplies enrollment authority.
 
 An enrollment profile with `coexistence: capabilities` requires `maxCapabilityAgeSeconds`. `assumedGuaranteed` applies only in a model. It does not establish device support. The catalogue supplies the exact modeled device and key scope. A capability change can stop a pending attempt without erasing a completed storage step.
