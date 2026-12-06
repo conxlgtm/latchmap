@@ -285,7 +285,11 @@
                 "enum": [
                   "separate-proof",
                   "retirement-proof-required",
-                  "independent-recovery-required"
+                  "independent-recovery-required",
+                  "lifecycle-tracked",
+                  "retry-ownership-bound",
+                  "pending-operations-rechecked",
+                  "ec2-curve-recorded"
                 ]
               },
               "value": { "type": ["boolean", "null"] }
@@ -604,6 +608,932 @@
             "additionalProperties": false
           }
         ]
+      }
+    },
+    "compatibility": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "component": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "request": {
+            "type": "object",
+            "properties": {
+              "alg": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "create",
+                  "verify-registration",
+                  "assert",
+                  "verify-assertion",
+                  "coexist",
+                  "sync"
+                ]
+              },
+              "lane": {
+                "type": "string",
+                "enum": [
+                  "physical",
+                  "virtual-browser",
+                  "software-protocol",
+                  "server-only",
+                  "storage-only"
+                ]
+              },
+              "scope": {
+                "type": "object",
+                "properties": {
+                  "environment": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "browser": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "browserBuild": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "os": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "osBuild": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "authenticator": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "firmware": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "transport": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "uv": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "discoverability": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "backupRequirement": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "assertionMode": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["allowlisted", "discoverable"]
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "verifier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "verifierBuild": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "pattern": "^[A-Za-z0-9_.-]+$"
+                      },
+                      { "type": "null" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "const": "not-applicable"
+                          }
+                        },
+                        "required": ["state"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "environment",
+                  "browser",
+                  "browserBuild",
+                  "os",
+                  "osBuild",
+                  "provider",
+                  "authenticator",
+                  "firmware",
+                  "transport",
+                  "uv",
+                  "discoverability",
+                  "backupRequirement",
+                  "assertionMode",
+                  "verifier",
+                  "verifierBuild"
+                ],
+                "additionalProperties": false
+              },
+              "key": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": { "type": "string", "enum": ["EC2", "OKP"] },
+                          "curve": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 96,
+                            "pattern": "^[A-Za-z0-9_.-]+$"
+                          }
+                        },
+                        "required": ["type", "curve"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": { "type": "string", "const": "RSA" },
+                          "modulusBits": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4294967295
+                          },
+                          "exponent": {
+                            "type": "integer",
+                            "minimum": 3,
+                            "maximum": 4294967295,
+                            "not": { "multipleOf": 2 }
+                          }
+                        },
+                        "required": ["type", "modulusBits", "exponent"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": { "type": "string", "const": "other" },
+                          "family": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 96,
+                            "pattern": "^[A-Za-z0-9_.-]+$"
+                          },
+                          "parameterSet": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 96,
+                            "pattern": "^[A-Za-z0-9_.-]+$"
+                          }
+                        },
+                        "required": ["type", "family", "parameterSet"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "peer": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "alg": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "lane": {
+                        "type": "string",
+                        "enum": [
+                          "physical",
+                          "virtual-browser",
+                          "software-protocol",
+                          "server-only",
+                          "storage-only"
+                        ]
+                      },
+                      "scope": {
+                        "type": "object",
+                        "properties": {
+                          "environment": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "browser": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "browserBuild": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "os": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "osBuild": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "authenticator": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "firmware": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "transport": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "uv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "discoverability": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "backupRequirement": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "assertionMode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["allowlisted", "discoverable"]
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "verifier": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "verifierBuild": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 96,
+                                "pattern": "^[A-Za-z0-9_.-]+$"
+                              },
+                              { "type": "null" },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "const": "not-applicable"
+                                  }
+                                },
+                                "required": ["state"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "environment",
+                          "browser",
+                          "browserBuild",
+                          "os",
+                          "osBuild",
+                          "provider",
+                          "authenticator",
+                          "firmware",
+                          "transport",
+                          "uv",
+                          "discoverability",
+                          "backupRequirement",
+                          "assertionMode",
+                          "verifier",
+                          "verifierBuild"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "key": {
+                        "anyOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": ["EC2", "OKP"]
+                                  },
+                                  "curve": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[A-Za-z0-9_.-]+$"
+                                  }
+                                },
+                                "required": ["type", "curve"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": { "type": "string", "const": "RSA" },
+                                  "modulusBits": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4294967295
+                                  },
+                                  "exponent": {
+                                    "type": "integer",
+                                    "minimum": 3,
+                                    "maximum": 4294967295,
+                                    "not": { "multipleOf": 2 }
+                                  }
+                                },
+                                "required": ["type", "modulusBits", "exponent"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "other"
+                                  },
+                                  "family": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[A-Za-z0-9_.-]+$"
+                                  },
+                                  "parameterSet": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 96,
+                                    "pattern": "^[A-Za-z0-9_.-]+$"
+                                  }
+                                },
+                                "required": ["type", "family", "parameterSet"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["alg", "lane", "scope", "key"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "maxAgeMs": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "required": {
+                "type": "string",
+                "enum": ["observed", "documented"]
+              }
+            },
+            "required": [
+              "alg",
+              "operation",
+              "lane",
+              "scope",
+              "key",
+              "peer",
+              "maxAgeMs",
+              "required"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "component", "request"],
+        "additionalProperties": false
       }
     },
     "sources": {

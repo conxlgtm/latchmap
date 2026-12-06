@@ -6,89 +6,25 @@ import type {
 } from "@latchmap/core/audit-input";
 import { policyInstant } from "@latchmap/core/policy-history";
 import { revisionAt } from "@latchmap/policy/actions";
-import type { AuditInput } from "./audit.ts";
+import {
+  compareAlias,
+  evaluated,
+  notApplicable,
+  unresolved,
+  type AuditCheck,
+  type AuditContext,
+  type CompiledRule,
+  type Target,
+} from "./audit-check.ts";
+import { capabilityAuditRules } from "./audit-capability.ts";
+import { inventoryAuditRules } from "./audit-inventory.ts";
+import { policyAuditRules } from "./audit-policy.ts";
 import type {
-  AuditDisposition,
   AuditEvidence,
   AuditFactKind,
   AuditInventoryFacts,
   AuditMissingReason,
-  AuditOutcome,
 } from "./public-result.ts";
-
-export const compareAlias = (a: string, b: string) =>
-  a < b ? -1 : a > b ? 1 : 0;
-
-export interface AuditContext {
-  readonly input: AuditInput;
-  readonly at: number;
-  readonly configExclusions: ReadonlySet<string>;
-}
-
-export type AuditCheck = Pick<
-  AuditOutcome,
-  | "component"
-  | "condition"
-  | "confidence"
-  | "requiredFacts"
-  | "missingReasons"
-  | "evidence"
-> &
-  AuditDisposition;
-
-type CompiledRule = Pick<
-  AuditOutcome,
-  | "revision"
-  | "severity"
-  | "ownerRole"
-  | "remediation"
-  | "retest"
-  | "limitation"
-> & {
-  evaluate(context: AuditContext): {
-    checks: AuditCheck[];
-    inventory?: AuditInventoryFacts;
-  };
-};
-
-type Target = Pick<AuditCheck, "component" | "condition" | "requiredFacts">;
-
-function unresolved(
-  target: Target,
-  reason: string,
-  missingReasons: readonly AuditMissingReason[],
-  evidence: readonly AuditEvidence[] = [],
-  applicability: "applicable" | "unknown" = "applicable",
-): AuditCheck {
-  return {
-    ...target,
-    disposition: "unresolved",
-    applicability,
-    status: "not-evaluated",
-    confidence: { level: "low", reason },
-    missingReasons,
-    evidence,
-  };
-}
-
-function evaluated(
-  target: Target,
-  status: "pass" | "confirmed-finding" | "potential-finding",
-  level: AuditCheck["confidence"]["level"],
-  reason: string,
-  evidence: readonly AuditEvidence[] = [],
-  missingReasons: readonly AuditMissingReason[] = [],
-): AuditCheck {
-  return {
-    ...target,
-    disposition: "evaluated",
-    applicability: "applicable",
-    status,
-    confidence: { level, reason },
-    missingReasons,
-    evidence,
-  };
-}
 
 function artifacts({
   input: { environment, policy, capabilities },
@@ -389,18 +325,10 @@ function noOperations(target: Target, component: AuditComponent): AuditCheck {
       "unknown",
     );
   }
-  return {
-    ...target,
-    disposition: "not-applicable",
-    applicability: "not-applicable",
-    status: "not-applicable",
-    confidence: {
-      level: "high",
-      reason: "The complete component declaration identifies no operations.",
-    },
-    missingReasons: [],
-    evidence: [],
-  };
+  return notApplicable(
+    target,
+    "The complete component declaration identifies no operations.",
+  );
 }
 
 function roster({
@@ -503,4 +431,7 @@ export const auditCatalog: Readonly<Record<AuditRuleId, CompiledRule>> = {
       "The result applies only to the reported roster snapshot. It does not measure account readiness.",
     evaluate: roster,
   },
+  ...policyAuditRules,
+  ...inventoryAuditRules,
+  ...capabilityAuditRules,
 };

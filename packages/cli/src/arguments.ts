@@ -81,10 +81,13 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         else throw new CliFault(2, "INVALID_ARGUMENTS");
         break;
       case "--scenario":
-      case "--history-anchor":
         if (kind !== "simulate") throw new CliFault(2, "INVALID_ARGUMENTS");
-        if (flag === "--scenario") scenario = value;
-        else historyAnchor = value;
+        scenario = value;
+        break;
+      case "--history-anchor":
+        if (kind !== "simulate" && kind !== "audit")
+          throw new CliFault(2, "INVALID_ARGUMENTS");
+        historyAnchor = value;
         break;
       case "--inventory":
         if (kind !== "assess" && kind !== "simulate" && kind !== "audit")
@@ -223,6 +226,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       environment,
       inventory,
       policy,
+      historyAnchor,
       capabilities,
       rules,
       referenceTime,

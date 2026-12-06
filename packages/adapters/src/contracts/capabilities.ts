@@ -17,7 +17,7 @@ import {
 import { confidenceLevels, evidenceClasses } from "@latchmap/core/vocabulary";
 import { z } from "zod";
 import { compareAliases, payloadDigest } from "./canonical.ts";
-import { alias, algId, schemaVersion, sha256Hex, utc } from "./wire.ts";
+import { alias, algId, count, schemaVersion, sha256Hex, utc } from "./wire.ts";
 
 const token = z
   .string()
@@ -69,6 +69,22 @@ const peer = z.strictObject({
   scope: scope.extend({ assertionMode }),
   key: key.nullable(),
 }) satisfies z.ZodType<CapabilityPeer>;
+
+export const auditCapabilityRequest = z
+  .strictObject({
+    alg: algId,
+    operation: z.enum(operations),
+    lane: z.enum(lanes),
+    scope,
+    key: key.nullable(),
+    peer: peer.nullable(),
+    maxAgeMs: count.min(1),
+    required: z.enum(["observed", "documented"]),
+  })
+  .superRefine((request, ctx) => {
+    if (isPairOperation(request.operation) !== (request.peer !== null))
+      ctx.addIssue({ code: "custom", path: ["peer"] });
+  });
 
 const rationale = z
   .string()

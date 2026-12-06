@@ -137,6 +137,107 @@ test("audit binds inventory, policy, capability and explicitly selected source w
   ).toEqual(response);
 });
 
+test("correcting only the tested verifier build resolves the compatibility gap", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-audit-"));
+  const capabilityPath = join(temp.path, "verification.json");
+  const synthetic = environment.compatibility[0];
+  if (!synthetic) throw new Error("Expected synthetic verifier target");
+  const { alg, operation, lane, key, scope, peer } = synthetic.request;
+  for (const [verifierBuild, status] of [
+    ["example-2", "not-evaluated"],
+    ["example-1", "pass"],
+  ] as const) {
+    writeFileSync(
+      capabilityPath,
+      JSON.stringify({
+        kind: "capabilities",
+        schemaVersion: "1.0",
+        revision: "synthetic-verification",
+        entries: [
+          {
+            id: "verification",
+            alg,
+            operation,
+            lane,
+            key,
+            peer,
+            scope: { ...scope, verifierBuild },
+            class: "observed",
+            subtype: "server-only",
+            source: "synthetic-test",
+            at: "2027-01-30T00:00:00.000Z",
+            expiresAt: null,
+            confidence: "high",
+            rationale: "Synthetic observation for the CLI test.",
+            outcome: "positive",
+            reason: "completed",
+            steps: ["fresh-assertion", "verified-signature"],
+            supersedes: null,
+          },
+        ],
+      }),
+      { mode: 0o600 },
+    );
+    const result = report(
+      await audit(
+        "--environment",
+        environmentPath,
+        "--capabilities",
+        capabilityPath,
+      ),
+    );
+    expect(
+      result.outcomes.find(
+        ({ rule, condition }) =>
+          rule === "VER" && condition === "target-server-assertion-es256",
+      ),
+    ).toMatchObject({ status });
+    expect(result.disposition).toEqual({
+      execution: "complete",
+      evidence: "partial",
+      decision: "unevaluated",
+      gate: "not-requested",
+    });
+  }
+});
+
+test("audit distinguishes matching, missing and mismatched history anchors", async () => {
+  const emergency = "examples/retirement-control-emergency-policy.json";
+  const anchor = "examples/retirement-control-emergency-anchor.json";
+  for (const [policy, options, expected] of [
+    [emergency, ["--history-anchor", anchor], "pass"],
+    [emergency, [], "not-evaluated"],
+    ["examples/cutoff.json", ["--history-anchor", anchor], "confirmed-finding"],
+  ] as const) {
+    const result = report(
+      await audit(
+        "--environment",
+        environmentPath,
+        "--policy",
+        policy,
+        ...options,
+      ),
+    );
+    expect(
+      result.outcomes.find(
+        ({ rule, condition }) =>
+          rule === "POL" && condition === "history-anchor",
+      )?.status,
+    ).toBe(expected);
+  }
+  const missing = await audit(
+    "--environment",
+    environmentPath,
+    "--history-anchor",
+    anchor,
+  );
+  expect(missing).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(missing.stderr)).toMatchObject({
+    code: "AUDIT_ANCHOR_REQUIRES_POLICY",
+    path: "/policy",
+  });
+});
+
 test("a waiver at the exact expiry stays on the raw finding and is marked expired", async () => {
   const args = ["--environment", environmentPath, "--rules", rulePath];
   const missing = await audit(...args);

@@ -1,9 +1,21 @@
+import type { CapabilityRequest, Operation } from "./capabilities.ts";
 import type { Coverage } from "./vocabulary.ts";
 
 export const auditRuleIds = [
   "DATA-ARTIFACTS",
   "DATA-CONFIG",
   "DATA-ROSTER",
+  "ALG",
+  "ALG-INVENTORY",
+  "REG",
+  "VER",
+  "LIFE",
+  "LIFE-PROOF",
+  "ACCESS",
+  "REC",
+  "POL",
+  "SESSION",
+  "CAP",
 ] as const;
 export type AuditRuleId = (typeof auditRuleIds)[number];
 
@@ -33,6 +45,10 @@ export const booleanConfigurationKeys = [
   "separate-proof",
   "retirement-proof-required",
   "independent-recovery-required",
+  "lifecycle-tracked",
+  "retry-ownership-bound",
+  "pending-operations-rechecked",
+  "ec2-curve-recorded",
 ] as const;
 export const auditRepresentations = [
   "raw-public-key",
@@ -128,6 +144,21 @@ export type AuditFact =
         readonly bound: "measured" | "lower-bound";
       });
 
+export interface AuditCompatibilityTarget {
+  readonly id: string;
+  readonly component: string;
+  readonly request: Omit<CapabilityRequest, "asOf">;
+}
+
+export const capabilityAuditOperations = {
+  create: "registration",
+  "verify-registration": "registration",
+  assert: "authentication",
+  "verify-assertion": "authentication",
+  coexist: "retirement",
+  sync: "authentication",
+} as const satisfies Record<Operation, AuditOperation>;
+
 export interface AuditEnvironment {
   readonly kind: "environment";
   readonly schemaVersion: "1.0";
@@ -136,13 +167,12 @@ export interface AuditEnvironment {
   readonly asOf: string;
   readonly components: readonly AuditComponent[];
   readonly facts: readonly AuditFact[];
+  readonly compatibility?: readonly AuditCompatibilityTarget[] | undefined;
   readonly sources: readonly AuditSourceSelection[];
 }
 
 interface ScopedRule {
-  readonly rule: "DATA-CONFIG";
   readonly rp: string;
-  readonly component: string;
   readonly revision: "1";
 }
 
@@ -154,8 +184,15 @@ export interface AuditRuleConfiguration {
     | { readonly id: "DATA-CONFIG"; readonly requireObserved: boolean }
     | { readonly id: "DATA-ROSTER"; readonly maxOmittedAccounts: number }
   )[];
-  readonly exclusions: readonly (ScopedRule & { readonly reason: string })[];
+  readonly exclusions: readonly (ScopedRule & {
+    readonly rule: "DATA-CONFIG";
+    readonly component: string;
+    readonly reason: string;
+  })[];
   readonly waivers: readonly (ScopedRule & {
+    readonly rule: AuditRuleId;
+    readonly component: string | null;
+    readonly environment: string;
     readonly id: string;
     readonly condition: string;
     readonly owner: string;

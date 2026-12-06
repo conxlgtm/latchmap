@@ -8,11 +8,12 @@ import type { CapabilityEntry } from "@latchmap/core/capabilities";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { CompiledPolicy } from "@latchmap/core/policy-types";
 import {
-  auditCatalog,
   compareAlias,
   type AuditContext,
   type AuditCheck,
-} from "./audit-rules.ts";
+} from "./audit-check.ts";
+import type { AuditReadinessInventory } from "./audit-inventory.ts";
+import { auditCatalog } from "./audit-rules.ts";
 import type {
   AuditCoverage,
   AuditInventoryFacts,
@@ -22,11 +23,13 @@ import type {
 } from "./public-result.ts";
 
 export type { AuditInventoryFacts, AuditResult } from "./public-result.ts";
+export { createInventoryAuditAccumulator } from "./audit-inventory.ts";
 
 export interface AuditInput {
   readonly environment: AuditEnvironment;
   readonly configuration?: AuditRuleConfiguration;
   readonly inventory?: AuditInventoryFacts;
+  readonly readiness?: AuditReadinessInventory;
   readonly policy?: CompiledPolicy;
   readonly capabilities?: readonly CapabilityEntry[];
   readonly gateAt: string;
@@ -73,8 +76,12 @@ function count(coverage: CoverageCounts, check: AuditCheck): void {
   }
 }
 
-function scopeKey(component: string, condition: string): string {
-  return `${component}:${condition}`;
+function scopeKey(
+  rule: AuditRuleId,
+  component: string | null,
+  condition: string,
+): string {
+  return `${rule}:${component ?? ""}:${condition}`;
 }
 
 export function runAudit(input: AuditInput): AuditResult {
@@ -100,10 +107,10 @@ export function runAudit(input: AuditInput): AuditResult {
   }
   for (const entry of configuration?.waivers ?? []) {
     if (
-      entry.rule !== "DATA-CONFIG" ||
+      entry.environment !== environment.id ||
       entry.revision !== "1" ||
       entry.rp !== rp ||
-      !components.has(entry.component)
+      (entry.component !== null && !components.has(entry.component))
     )
       continue;
     const {
@@ -121,6 +128,7 @@ export function runAudit(input: AuditInput): AuditResult {
       rule,
       revision,
       component,
+      environment: environment.id,
       rp,
       condition,
       id,
@@ -129,12 +137,13 @@ export function runAudit(input: AuditInput): AuditResult {
       expiresAt,
       state,
     } as const;
-    waivers.set(scopeKey(component, condition), waiver);
+    waivers.set(scopeKey(rule, component, condition), waiver);
     if (state === "expired") expiredWaivers.push(waiver);
   }
   expiredWaivers.sort(
     (a, b) =>
-      compareAlias(a.component, b.component) ||
+      compareAlias(a.rule, b.rule) ||
+      compareAlias(a.component ?? "", b.component ?? "") ||
       compareAlias(a.condition, b.condition),
   );
 
@@ -145,6 +154,17 @@ export function runAudit(input: AuditInput): AuditResult {
     "DATA-ARTIFACTS": emptyCoverage(),
     "DATA-CONFIG": emptyCoverage(),
     "DATA-ROSTER": emptyCoverage(),
+    ALG: emptyCoverage(),
+    "ALG-INVENTORY": emptyCoverage(),
+    REG: emptyCoverage(),
+    VER: emptyCoverage(),
+    LIFE: emptyCoverage(),
+    "LIFE-PROOF": emptyCoverage(),
+    ACCESS: emptyCoverage(),
+    REC: emptyCoverage(),
+    POL: emptyCoverage(),
+    SESSION: emptyCoverage(),
+    CAP: emptyCoverage(),
   } satisfies Record<AuditRuleId, AuditCoverage>;
   let population: AuditInventoryFacts | undefined;
   let evidenceGap = false;
@@ -166,10 +186,10 @@ export function runAudit(input: AuditInput): AuditResult {
         const finding =
           check.status === "potential-finding" ||
           check.status === "confirmed-finding";
-        const waiver =
-          finding && rule === "DATA-CONFIG" && check.component !== null
-            ? (waivers.get(scopeKey(check.component, check.condition)) ?? null)
-            : null;
+        const waiver = finding
+          ? (waivers.get(scopeKey(rule, check.component, check.condition)) ??
+            null)
+          : null;
         outcomes.push({
           rule,
           revision: compiled.revision,

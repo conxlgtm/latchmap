@@ -184,7 +184,7 @@ Use the same population, RP, snapshot, horizon, goal and draw version. Within ea
 
 ## Environment audit
 
-Use [an environment manifest](../schemas/v1/environment.schema.json) to name one RP, observation time, components and facts. Give each component an alias, version, declared coverage and operations. The manifest can record configuration, schema limits and measured sizes or lower bounds. Keep each size in its recorded representation, encoding and unit. An unknown value is not zero. These rules do not compare size limits or test what a deployed system accepts.
+Use [an environment manifest](../schemas/v1/environment.schema.json) to name one RP, observation time, components and facts. Give each component an alias, version, declared coverage and operations. The manifest can record configuration, schema limits and measured sizes or lower bounds. Keep each size in its recorded representation, encoding and unit. An unknown value is not zero. These rules do not yet compare size limits or test what a deployed system accepts.
 
 Run the [synthetic environment](../examples/audit-environment.json) with an optional [rule configuration](../examples/audit-rules.json). Set `EXAMPLES` to `examples` in a checkout, or `node_modules/@latchmap/cli/dist/examples` in a local install. `latchmap` must be on `PATH`.
 
@@ -194,17 +194,26 @@ latchmap audit --environment "$EXAMPLES/audit-environment.json" \
   --policy "$EXAMPLES/cutoff.json" --reference-time 2027-02-01T00:00:00Z --format json
 ```
 
-Add `--inventory PATH` for approved private JSON, line records, or a CSV bundle at the same RP and snapshot. Without it, roster coverage stays unevaluated. Use `--capabilities PATH` for approved capability observations. Supply only sanitized aliases and facts. `validate` checks the [rule configuration schema](../schemas/v1/rule-configuration.schema.json) and the environment structure, not the result of the audit.
+Add `--inventory PATH` for approved private JSON, line records, or a CSV bundle at the same RP and snapshot. Add `--capabilities PATH` for scoped capability observations. To compare a trusted history anchor supplied by the operator, add `--history-anchor PATH` with its `--policy PATH`. A match checks artifact continuity, not authority to change policy. Supply only sanitized aliases and facts. `validate` checks the [rule configuration schema](../schemas/v1/rule-configuration.schema.json) and the environment structure, not the result of the audit.
+
+The optional `compatibility` list binds a target to a component and operation. Its request names the key parameters, lane, environment, builds and maximum evidence age. For coexistence or sync, name the peer path too. Verification needs observations; documentation or an assumption is not verification. A result from a different build does not clear the requested target. An omitted target for a declared operation leaves a gap.
 
 | Rule | Checks | Does not show |
 | --- | --- | --- |
 | `DATA-ARTIFACTS` | Whether the scope has applicable policy and capability inputs. | Whether an authenticator or server accepts a path. |
 | `DATA-CONFIG` | Whether configuration records for the same component, operation and key agree. | Whether a matching declaration proves a deployed setting. |
 | `DATA-ROSTER` | Whether the recorded omission count exceeds the configured maximum. | Access or recovery for any omitted account. |
+| `ALG` / `ALG-INVENTORY` | Algorithm mappings, one-element offers, and unresolved key metadata in recorded inventory. | Whether a stored key still provides access. |
+| `REG` | Offer versus verifier disagreements, enrollment policy and unintended fallback. | The algorithm an actual ceremony would return. |
+| `VER` / `CAP` | Exact, dated verification and client compatibility evidence. | Support on an untested lane or build. |
+| `LIFE` / `LIFE-PROOF` | Separate proof and lifecycle controls, and replacements awaiting evidence. | Whether a retired row proves an unsafe retirement. |
+| `ACCESS` | Direct sign-in dependence in the included inventory, at the same snapshot. | Future behavior or impact on omitted accounts. |
+| `REC` | Qualifying independent paths and missing or weak recovery. | Successful recovery or authorization to weaken assurance. |
+| `POL` / `SESSION` | Policy timeline and continuity, ordinary retirement controls, and suspect or unresolved session authority. | Actions actually taken by a live system. |
 
-Coverage counts evaluated checks over applicable and unresolved checks. Exclusions and inapplicable checks stay visible outside that denominator. Missing facts and contradictory records are not passes. Each outcome includes the rule revision, condition, scope, evidence and retest. An evaluator error fails the run instead of producing a partial audit.
+Coverage counts evaluated checks over applicable and unresolved checks. Exclusions and inapplicable checks stay visible outside that denominator. Findings can retain missing evidence. Where present, `.impact` reports an affected count, its denominator, unit, and unresolved count. Do not substitute recorded sessions or credential rows for accounts. Each outcome includes the rule revision, condition, scope, evidence and retest. An evaluator error fails the run instead of producing a partial audit.
 
-Configure exclusions only for the listed optional checks. Scope each waiver to an RP, component, rule revision and condition. Supply a reason, owner and issue reference. Pass an explicit UTC `--reference-time` for a run with waivers. At the expiration instant, the waiver is expired. Waivers do not change findings or supply evidence.
+Configure exclusions only for the optional `DATA-CONFIG` comparison. Scope a waiver to the environment, RP, component (null for an RP-wide finding), rule revision and condition. Supply a reason, owner and issue reference. Pass an explicit UTC `--reference-time` for a run with waivers. At the expiration instant, the waiver is expired. Waivers do not change findings or supply evidence.
 
 The manifest names source aliases and languages, not file paths. To select a source, pass `--source ALIAS=PATH` with a separate operator-approved owner-only file. This records the file's hash and size, not its contents. The report marks source files uninspected. The CLI does not execute code or SQL, load plugins, follow imports or contact a provider.
 

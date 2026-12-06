@@ -246,6 +246,7 @@ export interface AuditFileReport extends AuditResult {
     environment: string;
     inventory: string | null;
     policy: string | null;
+    historyAnchor: string | null;
     capabilities: string | null;
     rules: string | null;
   }>;

@@ -7,9 +7,11 @@ import {
   auditSourceLanguages,
   auditUnits,
   booleanConfigurationKeys,
+  capabilityAuditOperations,
 } from "@latchmap/core/audit-input";
 import { z } from "zod";
-import { compareAliases } from "./canonical.ts";
+import { canonicalJson, compareAliases } from "./canonical.ts";
+import { auditCapabilityRequest } from "./capabilities.ts";
 import {
   algId,
   alias,
@@ -40,6 +42,11 @@ const source = z.strictObject({
   id: alias,
   component: alias,
   language: z.enum(auditSourceLanguages),
+});
+const compatibilityTarget = z.strictObject({
+  id: alias,
+  component: alias,
+  request: auditCapabilityRequest,
 });
 const factScope = {
   id: alias,
@@ -113,6 +120,7 @@ export const environment = z
     asOf: utc,
     components: z.array(component).max(256),
     facts: z.array(fact).max(4096),
+    compatibility: z.array(compatibilityTarget).max(64).optional(),
     sources: z.array(source).max(64),
   })
   .superRefine((doc, ctx) => {
@@ -135,6 +143,38 @@ export const environment = z
       if (!components.has(item.component))
         ctx.addIssue({ code: "custom", path: ["sources", index, "component"] });
       sources.set(item.id, item.component);
+    }
+    const targetIds = new Set<string>();
+    const claims = new Set<string>();
+    for (const [index, { component, id, request }] of (
+      doc.compatibility ?? []
+    ).entries()) {
+      const location = ["compatibility", index];
+      if (targetIds.has(id))
+        ctx.addIssue({ code: "custom", path: [...location, "id"] });
+      targetIds.add(id);
+      if (
+        !components
+          .get(component)
+          ?.has(capabilityAuditOperations[request.operation])
+      )
+        ctx.addIssue({ code: "custom", path: [...location, "component"] });
+      if (request.scope.environment !== doc.id)
+        ctx.addIssue({
+          code: "custom",
+          path: [...location, "request", "scope", "environment"],
+        });
+      const claim = canonicalJson([
+        component,
+        request.alg,
+        request.operation,
+        request.lane,
+        request.scope,
+        request.key,
+        request.peer,
+      ]);
+      if (claims.has(claim)) ctx.addIssue({ code: "custom", path: location });
+      claims.add(claim);
     }
     const ids = new Set<string>();
     for (const [index, item] of doc.facts.entries()) {
@@ -168,6 +208,7 @@ export const environment = z
     doc.components.sort(byId);
     doc.facts.sort(byId);
     doc.sources.sort(byId);
+    doc.compatibility?.sort(byId);
     for (const item of doc.components) item.operations.sort(compareAliases);
     for (const item of doc.facts) {
       if (

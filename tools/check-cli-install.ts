@@ -352,24 +352,23 @@ assert.partialDeepStrictEqual(
   },
 );
 
-assert.partialDeepStrictEqual(
-  installedResult(
-    0,
-    "audit",
-    "--environment",
-    join(dist, "examples/audit-environment.json"),
-  ),
-  {
-    command: "audit",
-    kind: "result",
-    asOf: "2027-01-31T23:59:59.000Z",
-    disposition: {
-      execution: "complete",
-      evidence: "partial",
-      decision: "unevaluated",
-    },
-  },
+const audit = installedResult(
+  0,
+  "audit",
+  "--environment",
+  join(dist, "examples/audit-environment.json"),
 );
+assert.partialDeepStrictEqual(audit, {
+  command: "audit",
+  kind: "result",
+  asOf: "2027-01-31T23:59:59.000Z",
+  disposition: {
+    execution: "complete",
+    evidence: "partial",
+    decision: "unevaluated",
+  },
+  coverage: { byRule: { VER: { evaluated: 0 } } },
+});
 for (const [example, strategy, at] of [
   ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
   ["emergency", "emergency", "2027-01-01T00:00:00.000Z"],
@@ -803,6 +802,6 @@ console.log(
     provider:
       "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
     audit:
-      "declared environment assessment with missing inputs, no network grant",
+      "readiness audit without inventory or verifier evidence stays partial, no network grant",
   }),
 );

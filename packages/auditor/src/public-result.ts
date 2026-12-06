@@ -1,5 +1,10 @@
 import type { AuditRuleId } from "@latchmap/core/audit-input";
 import type {
+  CapabilityResult,
+  Lane,
+  Operation,
+} from "@latchmap/core/capabilities";
+import type {
   Coverage,
   EvidenceClass,
   confidenceLevels,
@@ -168,10 +173,19 @@ export type AuditFactKind =
   | "capability-evidence"
   | "configuration"
   | "observed-configuration"
-  | "roster-omitted-count";
+  | "roster-omitted-count"
+  | "policy-history-anchor"
+  | "capability-target"
+  | "verified-capability"
+  | "credential-inventory"
+  | "account-path-evidence"
+  | "replacement-proof"
+  | "credential-lineage"
+  | "session-inventory";
 
 export type AuditMissingReason =
   | "policy-absent"
+  | "policy-uncompiled"
   | "policy-rp-mismatch"
   | "policy-revision-absent"
   | "capabilities-absent"
@@ -186,11 +200,39 @@ export type AuditMissingReason =
   | "inventory-absent"
   | "inventory-rp-mismatch"
   | "inventory-snapshot-mismatch"
-  | "roster-omitted-count-unknown";
+  | "roster-omitted-count-unknown"
+  | "policy-history-unverified"
+  | "configuration-not-current"
+  | "capability-target-absent"
+  | "capability-exact-evidence-absent"
+  | "capability-qualification-unknown"
+  | "inventory-readiness-absent"
+  | "inventory-readiness-mismatch"
+  | "credential-inventory-incomplete"
+  | "account-path-evidence-incomplete"
+  | "replacement-proof-unverified"
+  | "credential-lineage-unverified"
+  | "session-inventory-incomplete"
+  | "session-authority-unverified"
+  | "incident-algorithm-membership-unknown";
 
 export type AuditEvidence =
   | {
+      readonly kind: "capability-target";
+      readonly id: string;
+      readonly operation: Operation;
+      readonly alg: number;
+      readonly lane: Lane;
+      readonly required: "observed" | "documented";
+      readonly maxAgeMs: number;
+    }
+  | {
       readonly kind: "policy-revision";
+      readonly id: string;
+      readonly effective: string;
+    }
+  | {
+      readonly kind: "policy-incident";
       readonly id: string;
       readonly effective: string;
     }
@@ -200,6 +242,12 @@ export type AuditEvidence =
       readonly source: string;
       readonly at: string;
       readonly evidenceClass: EvidenceClass;
+      readonly qualification?: CapabilityResult["reasons"][number]["code"];
+    }
+  | {
+      readonly kind: "inventory-table";
+      readonly id: "accounts" | "credentials" | "methods" | "sessions";
+      readonly path: `/inventory/${"accounts" | "credentials" | "methods" | "sessions"}`;
     }
   | {
       readonly kind: "configuration";
@@ -223,7 +271,7 @@ type AuditScope = {
 };
 
 export type AuditWaiver = AuditScope & {
-  readonly component: string;
+  readonly environment: string;
   readonly owner: string;
   readonly issue: string;
   readonly id: string;
@@ -255,7 +303,7 @@ export type AuditDisposition =
 
 export type AuditOutcome = AuditScope &
   AuditDisposition & {
-    readonly severity: "info" | "low" | "medium";
+    readonly severity: "info" | "low" | "medium" | "high" | "critical";
     readonly confidence: {
       readonly level: (typeof confidenceLevels)[number];
       readonly reason: string;
@@ -263,6 +311,12 @@ export type AuditOutcome = AuditScope &
     readonly requiredFacts: readonly AuditFactKind[];
     readonly missingReasons: readonly AuditMissingReason[];
     readonly evidence: readonly AuditEvidence[];
+    readonly impact?: {
+      readonly unit: "accounts" | "credential-rows" | "recorded-sessions";
+      readonly affected: number;
+      readonly denominator: number;
+      readonly unknown: number;
+    };
     readonly limitation: string;
     readonly ownerRole: string;
     readonly remediation: string;

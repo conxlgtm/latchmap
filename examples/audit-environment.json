@@ -90,6 +90,38 @@
       }
     }
   ],
+  "compatibility": [
+    {
+      "id": "server-assertion-es256",
+      "component": "rp-service",
+      "request": {
+        "operation": "verify-assertion",
+        "alg": -7,
+        "lane": "server-only",
+        "scope": {
+          "environment": "synthetic-a",
+          "os": "synthetic-host",
+          "osBuild": "fixture-1",
+          "verifier": "rp-service",
+          "verifierBuild": "example-1",
+          "browser": { "state": "not-applicable" },
+          "browserBuild": { "state": "not-applicable" },
+          "provider": { "state": "not-applicable" },
+          "authenticator": { "state": "not-applicable" },
+          "firmware": { "state": "not-applicable" },
+          "transport": { "state": "not-applicable" },
+          "uv": { "state": "not-applicable" },
+          "discoverability": { "state": "not-applicable" },
+          "assertionMode": "allowlisted",
+          "backupRequirement": { "state": "not-applicable" }
+        },
+        "key": { "type": "EC2", "curve": "P-256" },
+        "peer": null,
+        "maxAgeMs": 2592000000,
+        "required": "observed"
+      }
+    }
+  ],
   "sources": [
     {
       "id": "example-code",

@@ -80,7 +80,25 @@
       "items": {
         "type": "object",
         "properties": {
-          "rule": { "type": "string", "const": "DATA-CONFIG" },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "DATA-ARTIFACTS",
+              "DATA-CONFIG",
+              "DATA-ROSTER",
+              "ALG",
+              "ALG-INVENTORY",
+              "REG",
+              "VER",
+              "LIFE",
+              "LIFE-PROOF",
+              "ACCESS",
+              "REC",
+              "POL",
+              "SESSION",
+              "CAP"
+            ]
+          },
           "rp": {
             "type": "string",
             "minLength": 1,
@@ -88,12 +106,23 @@
             "pattern": "^[A-Za-z0-9_-]+$"
           },
           "component": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "revision": { "type": "string", "const": "1" },
+          "environment": {
             "type": "string",
             "minLength": 1,
             "maxLength": 96,
             "pattern": "^[A-Za-z0-9_-]+$"
           },
-          "revision": { "type": "string", "const": "1" },
           "id": {
             "type": "string",
             "minLength": 1,
@@ -102,44 +131,9 @@
           },
           "condition": {
             "type": "string",
-            "enum": [
-              "configuration_registration_registration-offers",
-              "configuration_registration_registration-allowlist",
-              "configuration_registration_assertion-allowlist",
-              "configuration_registration_separate-proof",
-              "configuration_registration_retirement-proof-required",
-              "configuration_registration_independent-recovery-required",
-              "configuration_authentication_registration-offers",
-              "configuration_authentication_registration-allowlist",
-              "configuration_authentication_assertion-allowlist",
-              "configuration_authentication_separate-proof",
-              "configuration_authentication_retirement-proof-required",
-              "configuration_authentication_independent-recovery-required",
-              "configuration_recovery_registration-offers",
-              "configuration_recovery_registration-allowlist",
-              "configuration_recovery_assertion-allowlist",
-              "configuration_recovery_separate-proof",
-              "configuration_recovery_retirement-proof-required",
-              "configuration_recovery_independent-recovery-required",
-              "configuration_retirement_registration-offers",
-              "configuration_retirement_registration-allowlist",
-              "configuration_retirement_assertion-allowlist",
-              "configuration_retirement_separate-proof",
-              "configuration_retirement_retirement-proof-required",
-              "configuration_retirement_independent-recovery-required",
-              "configuration_persistence_registration-offers",
-              "configuration_persistence_registration-allowlist",
-              "configuration_persistence_assertion-allowlist",
-              "configuration_persistence_separate-proof",
-              "configuration_persistence_retirement-proof-required",
-              "configuration_persistence_independent-recovery-required",
-              "configuration_transport_registration-offers",
-              "configuration_transport_registration-allowlist",
-              "configuration_transport_assertion-allowlist",
-              "configuration_transport_separate-proof",
-              "configuration_transport_retirement-proof-required",
-              "configuration_transport_independent-recovery-required"
-            ]
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]+$"
           },
           "owner": {
             "type": "string",
@@ -169,6 +163,7 @@
           "rp",
           "component",
           "revision",
+          "environment",
           "id",
           "condition",
           "owner",

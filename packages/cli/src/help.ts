@@ -5,7 +5,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
        latchmap --help | --version
 
   assess    Compare access on an inventory snapshot, or report partial provider totals.
-  audit     Check declared scope, inventory coverage, and configuration evidence.
+  audit     Check scoped algorithm, access, and readiness evidence.
   simulate  Run a local scenario or compare synthetic strategies.
   validate  Check a local document and, optionally, a coverage gate.
   normalize Convert a validated inventory to private canonical line records.
@@ -25,6 +25,7 @@ Example (local npm install):
 Use a declarative JSON environment manifest for one relying party.
 In a checkout, use examples/audit-environment.json.
 Add --inventory PATH, --policy PATH, or --capabilities PATH to supply evidence.
+Use --history-anchor PATH with --policy to compare the selected history anchor.
 Use --rules PATH for rule settings, exclusions, and scoped waivers. With waivers,
 set --reference-time UTC. A waiver does not hide an observation.
 Pass --source ALIAS=PATH for each approved source file. No code or SQL is run.

@@ -146,6 +146,21 @@ export function decodeDocument(
             note("environment", `/facts/${auditIndex}/value/${auditItem}`);
           }
         } else if (
+          auditTable === "compatibility" &&
+          auditField === "request" &&
+          ((path.length === 4 &&
+            (auditItem === "alg" || auditItem === "maxAgeMs")) ||
+            (path.length === 5 && auditItem === "peer" && path[4] === "alg") ||
+            (path.length === 5 &&
+              auditItem === "key" &&
+              (path[4] === "modulusBits" || path[4] === "exponent")) ||
+            (path.length === 6 &&
+              auditItem === "peer" &&
+              path[4] === "key" &&
+              (path[5] === "modulusBits" || path[5] === "exponent")))
+        ) {
+          note("environment", `/${path.join("/")}`);
+        } else if (
           auditTable === "rules" &&
           path.length === 3 &&
           auditField === "maxOmittedAccounts"

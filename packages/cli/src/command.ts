@@ -109,6 +109,8 @@ const guidance: Record<string, string> = {
     "A frozen provider scenario already names its input. Omit --inventory.",
   EXPECTED_HISTORY_ANCHOR:
     "Supply an operator-approved policy history anchor document.",
+  AUDIT_ANCHOR_REQUIRES_POLICY:
+    "Supply the policy to compare with this history anchor.",
   SIMULATION_ANCHOR_MISMATCH:
     "Supply the expected head and policy digest for this RP, or omit the anchor.",
   SIMULATION_GRID_OVERRIDE_UNSUPPORTED:

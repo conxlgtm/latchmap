@@ -1,3 +1,4 @@
+import auditExample from "../../../examples/audit-environment.json" with { type: "json" };
 import { expect, test } from "vitest";
 import {
   decodeDocument,
@@ -46,6 +47,7 @@ const waiver = {
   id: "W1",
   rule: "DATA-CONFIG",
   rp: "rp",
+  environment: "example",
   component: "a",
   revision: "1",
   condition: "configuration_registration_registration-offers",
@@ -113,6 +115,54 @@ test("normalizes audit tables without reordering offers or collapsing provenance
     ],
     waivers: [{ id: "W1", expiresAt: "2027-01-01T00:00:00.000Z" }],
   });
+});
+
+test("accepts exact compatibility declarations and rejects unbound or duplicate claims", () => {
+  const synthetic = auditExample.compatibility[0];
+  if (!synthetic) throw new Error("Expected synthetic target");
+  const target = {
+    ...synthetic,
+    component: "a",
+    request: {
+      ...synthetic.request,
+      scope: { ...synthetic.request.scope, environment: "example" },
+    },
+  };
+  const doc = { ...environment, compatibility: [target] };
+  expect(decodeDocument(encode(doc))).toMatchObject({
+    compatibility: [{ id: target.id, request: { maxAgeMs: 2592000000 } }],
+  });
+  for (const [compatibility, path] of [
+    [[{ ...target, component: "absent" }], "/compatibility/0/component"],
+    [[synthetic, target], "/compatibility/0/component"],
+    [[target, { ...target, id: "duplicate" }], "/compatibility/1"],
+    [
+      [
+        {
+          ...target,
+          request: {
+            ...target.request,
+            scope: { ...target.request.scope, environment: "foreign" },
+          },
+        },
+      ],
+      "/compatibility/0/request/scope/environment",
+    ],
+  ] as const) {
+    expect(() => decodeDocument(encode({ ...doc, compatibility }))).toThrow(
+      expect.objectContaining({ code: "INVALID_DOCUMENT", path }),
+    );
+  }
+  const raw = JSON.stringify(doc).replace(
+    '"maxAgeMs":2592000000',
+    '"maxAgeMs":2592000000.000000000000001',
+  );
+  expect(() => decodeDocument(Buffer.from(raw))).toThrow(
+    expect.objectContaining({
+      code: "INVALID_NUMBER",
+      path: "/compatibility/0/request/maxAgeMs",
+    }),
+  );
 });
 
 const representation = {

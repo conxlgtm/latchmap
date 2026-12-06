@@ -11,6 +11,7 @@
       "id": "example-waiver",
       "rule": "DATA-CONFIG",
       "rp": "demo",
+      "environment": "synthetic-a",
       "component": "rp-service",
       "revision": "1",
       "condition": "configuration_registration_separate-proof",

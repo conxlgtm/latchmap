@@ -219,11 +219,9 @@ test("rule, scope, and evidence order do not depend on input order", () => {
     }),
   );
   expect(
-    result.outcomes.map(({ rule, component, condition }) => [
-      rule,
-      component,
-      condition,
-    ]),
+    result.outcomes
+      .filter(({ rule }) => rule.startsWith("DATA-"))
+      .map(({ rule, component, condition }) => [rule, component, condition]),
   ).toEqual([
     ["DATA-ARTIFACTS", null, "scoped-artifacts"],
     ["DATA-CONFIG", "a", "configuration_authentication"],
@@ -240,26 +238,23 @@ test("rule, scope, and evidence order do not depend on input order", () => {
 
 test("missing artifacts, configuration scope, and roster stay unresolved", () => {
   const result = report();
-  expect(result.outcomes.map(({ applicability }) => applicability)).toEqual([
+  const data = result.outcomes.filter(({ rule }) => rule.startsWith("DATA-"));
+  expect(data.map(({ applicability }) => applicability)).toEqual([
     "applicable",
     "unknown",
     "applicable",
   ]);
   expect(
-    result.outcomes.map(({ status, missingReasons }) => [
-      status,
-      missingReasons,
-    ]),
+    data.map(({ status, missingReasons }) => [status, missingReasons]),
   ).toEqual([
     ["not-evaluated", ["policy-absent", "capabilities-absent"]],
     ["not-evaluated", ["components-unknown"]],
     ["not-evaluated", ["inventory-absent"]],
   ]);
-  expect(result.coverage.global).toEqual({
-    evaluated: 0,
-    applicableOrUnresolved: 3,
-    excluded: 0,
-    notApplicable: 0,
+  expect(result.coverage.byRule).toMatchObject({
+    "DATA-ARTIFACTS": { evaluated: 0, applicableOrUnresolved: 1 },
+    "DATA-CONFIG": { evaluated: 0, applicableOrUnresolved: 1 },
+    "DATA-ROSTER": { evaluated: 0, applicableOrUnresolved: 1 },
   });
   expect(result.population).toBeUndefined();
 });
@@ -353,7 +348,7 @@ test("a finding does not erase a separate unknown configuration value", () => {
       coverage: "complete",
     },
   });
-  expect(result.coverage.global.evaluated).toBe(3);
+  expect(result.coverage.byRule["DATA-CONFIG"].evaluated).toBe(1);
   expect(result.outcomes[1]).toMatchObject({
     status: "potential-finding",
     missingReasons: ["configuration-value-unknown"],
@@ -426,6 +421,7 @@ const waiverScope = {
 } as const;
 const waiver = {
   ...waiverScope,
+  environment: environment.id,
   id: "conflict-waiver",
   condition: "configuration_registration_registration-offers",
   owner: "owner",
@@ -437,7 +433,11 @@ const waiver = {
 test("a waiver annotates the raw finding and expires at the exact gate instant", () => {
   const configuration = {
     ...ruleConfiguration,
-    waivers: [waiver, { ...waiver, id: "other-rp", rp: "other" }],
+    waivers: [
+      waiver,
+      { ...waiver, id: "other-env", environment: "other" },
+      { ...waiver, id: "other-rp", rp: "other" },
+    ],
   };
   for (const [gateAt, state] of [
     [before, "active"],
@@ -464,6 +464,49 @@ test("a waiver annotates the raw finding and expires at the exact gate instant",
     expect(result.coverage.byRule["DATA-CONFIG"].evaluated).toBe(1);
     expect(JSON.stringify(result)).not.toContain(waiver.reason);
   }
+});
+
+test("a readiness waiver applies only to its rule and keeps the confirmed finding", () => {
+  const configuration: AuditRuleConfiguration = {
+    ...ruleConfiguration,
+    waivers: [
+      {
+        ...waiver,
+        rule: "ALG",
+        condition: "alternative-offers",
+        component: "auth",
+      },
+      {
+        ...waiver,
+        id: "wrong-rule",
+        rule: "LIFE",
+        condition: "alternative-offers",
+        component: "auth",
+      },
+    ],
+  };
+  const result = report({
+    configuration,
+    gateAt: before,
+    environment: {
+      ...conflictingEnvironment,
+      facts: [
+        {
+          ...fact("singleton", "auth", [-7], "observed"),
+          coverage: "complete",
+        },
+      ],
+    },
+  });
+  expect(
+    result.outcomes.find(
+      ({ rule, condition }) =>
+        rule === "ALG" && condition === "alternative-offers",
+    ),
+  ).toMatchObject({
+    status: "confirmed-finding",
+    waiver: { id: waiver.id, state: "active" },
+  });
 });
 
 test("coverage distinguishes excluded checks from unknown and inapplicable checks", () => {
@@ -503,12 +546,8 @@ test("coverage distinguishes excluded checks from unknown and inapplicable check
     excluded: 1,
     notApplicable: 1,
   });
-  expect(result.coverage.global).toEqual({
-    evaluated: 0,
-    applicableOrUnresolved: 3,
-    excluded: 1,
-    notApplicable: 1,
-  });
+  expect(result.coverage.global).toMatchObject({ excluded: 1 });
+  expect(result.disposition.evidence).toBe("partial");
 });
 
 test("roster thresholds use only known, scoped roster counts", () => {
@@ -522,9 +561,11 @@ test("roster thresholds use only known, scoped roster counts", () => {
     capabilities: [capability],
     configuration,
   };
+  const roster = (result: ReturnType<typeof report>) =>
+    result.outcomes.find(({ rule }) => rule === "DATA-ROSTER");
   const pass = report({ ...scoped, inventory });
   expect(pass.population).toEqual(inventory);
-  expect(pass.outcomes.at(-1)?.status).toBe("pass");
+  expect(roster(pass)?.status).toBe("pass");
   expect(pass.disposition.evidence).toBe("partial");
   const covered = {
     ...inventory,
@@ -532,34 +573,33 @@ test("roster thresholds use only known, scoped roster counts", () => {
     omitted: 0,
     coverage: "complete",
   } as const;
-  expect(report({ ...scoped, inventory: covered }).disposition.evidence).toBe(
-    "complete",
-  );
-  expect(
-    report({ ...scoped, inventory: { ...covered, coverage: "partial" } })
-      .disposition.evidence,
-  ).toBe("partial");
+  const completeRoster = report({ ...scoped, inventory: covered });
+  expect(completeRoster.population).toEqual(covered);
+  expect(roster(completeRoster)?.status).toBe("pass");
+  expect(completeRoster.disposition.evidence).toBe("partial");
   expect(
     report({ ...scoped, inventory: { ...inventory, coverage: "complete" } })
       .disposition.evidence,
   ).toBe("partial");
-  expect(report({ inventory }).outcomes.at(-1)?.status).toBe(
-    "confirmed-finding",
-  );
+  expect(roster(report({ inventory }))?.status).toBe("confirmed-finding");
   expect(
-    report({
-      inventory: { ...inventory, declared: null, omitted: null },
-      configuration,
-    }).outcomes.at(-1)?.missingReasons,
+    roster(
+      report({
+        inventory: { ...inventory, declared: null, omitted: null },
+        configuration,
+      }),
+    )?.missingReasons,
   ).toEqual(["roster-omitted-count-unknown"]);
   expect(
     report({ inventory: { ...inventory, rp: "other" } }).population,
   ).toBeUndefined();
   expect(
-    report({
-      inventory: { ...inventory, asOf: later },
-      gateAt: later,
-    }).outcomes.at(-1)?.missingReasons,
+    roster(
+      report({
+        inventory: { ...inventory, asOf: later },
+        gateAt: later,
+      }),
+    )?.missingReasons,
   ).toEqual(["inventory-snapshot-mismatch"]);
 });
 
