@@ -23,6 +23,7 @@ function request(index: number): MigrationRequest {
   return {
     rp,
     account: uuid(index),
+    origin: "http://localhost:4242",
     source: uuid(20 + index),
     authoritySession: uuid(40 + index),
     idempotencyKey: uuid(60 + index),
@@ -68,8 +69,8 @@ async function seedOperationAccount(
   await owner.query(
     `INSERT INTO latchmap_rp.sessions
     (rp_id, account_id, session_id, token_digest, csrf_digest, authenticating_credential,
-     assurance, policy_epoch, authenticated_at, last_seen_at, idle_expires_at, expires_at)
-    VALUES ($1,$2,$3,$4,$5,$6,'uv',1,$7,$7,$8,$9)`,
+     assurance, policy_epoch, authenticated_at, last_seen_at, idle_expires_at, expires_at, origin)
+    VALUES ($1,$2,$3,$4,$5,$6,'uv',1,$7,$7,$8,$9,$10)`,
     [
       rp,
       input.account,
@@ -80,6 +81,7 @@ async function seedOperationAccount(
       at,
       instant(900),
       instant(3600),
+      input.origin,
     ],
   );
 }

@@ -4,6 +4,7 @@ import { inTransaction, type StorageAccess } from "./transaction.ts";
 export interface MigrationRequest {
   readonly rp: string;
   readonly account: string;
+  readonly origin: string;
   readonly source: string;
   readonly authoritySession: string;
   readonly idempotencyKey: string;
@@ -73,11 +74,12 @@ async function lockScope(
        ON (c.rp_id, c.account_id, c.credential_ref) =
           (s.rp_id, s.account_id, s.authenticating_credential)
      WHERE s.rp_id = $1 AND s.account_id = $2 AND s.session_id = $3
+       AND s.origin = $7
        AND c.credential_ref = $4 AND c.lifecycle = 'active'
        AND s.policy_epoch = $5 AND s.assurance = 'uv' AND s.invalidated_at IS NULL
        AND s.authenticated_at <= $6 AND s.authenticated_at > $6::timestamptz - INTERVAL '5 minutes'
        AND s.idle_expires_at > $6 AND s.expires_at > $6`,
-    [rp, account, authoritySession, source, policyEpoch, at],
+    [rp, account, authoritySession, source, policyEpoch, at, request.origin],
   );
   return eligible.rows.length === 1 ? at : undefined;
 }
@@ -93,6 +95,7 @@ async function storedStatus(
         purpose = 'migration'
         AND source_credential = $4 AND authority_session = $5
         AND policy_epoch = $6 AND expires_at = $7 AND request_digest = $8
+        AND origin = $9
       ) IS TRUE AS same_request
       FROM latchmap_rp.operations WHERE rp_id = $1 AND account_id = $2 AND idempotency_key = $3`,
       [
@@ -104,6 +107,7 @@ async function storedStatus(
         request.policyEpoch,
         request.expiresAt,
         request.requestDigest,
+        request.origin,
       ],
     )
   ).rows[0];
@@ -149,8 +153,8 @@ async function reserve(
     WITH saved AS (
       INSERT INTO latchmap_rp.operations
         (rp_id, account_id, operation_id, purpose, source_credential, authority_session,
-         request_digest, idempotency_key, policy_epoch, created_at, updated_at, expires_at)
-      VALUES ($1, $2, gen_random_uuid(), 'migration', $3, $4, $5, $6, $7, $8, $8, $9)
+         request_digest, idempotency_key, policy_epoch, created_at, updated_at, expires_at, origin)
+      VALUES ($1, $2, gen_random_uuid(), 'migration', $3, $4, $5, $6, $7, $8, $8, $9, $10)
       ON CONFLICT (rp_id, account_id) WHERE purpose = 'migration' AND state IN ('open', 'pending_proof', 'proved') DO NOTHING
       RETURNING operation_id
     )
@@ -167,6 +171,7 @@ async function reserve(
       policyEpoch,
       at,
       expiresAt,
+      request.origin,
     ],
   );
   const row = created.rows[0];

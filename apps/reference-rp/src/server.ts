@@ -5,6 +5,7 @@ import {
 } from "node:http";
 import {
   type AuthorityEndpoints,
+  type AuthorityFactory,
   handleAuthorityHttp,
 } from "./authority-http.ts";
 import { bindAddress, LabFault, labOrigin, rpId } from "./lab-boundary.ts";
@@ -45,12 +46,12 @@ export async function startLabHttp({
   port,
   page,
   verifyDatabase,
-  authority,
+  authority: createAuthority,
 }: {
   readonly port: number;
   readonly page: string;
   readonly verifyDatabase: () => Promise<void>;
-  readonly authority: AuthorityEndpoints;
+  readonly authority: AuthorityFactory;
 }): Promise<{ readonly origin: string; close(): Promise<void> }> {
   await verifyDatabase();
 
@@ -167,6 +168,13 @@ export async function startLabHttp({
     throw new LabFault("LAB_HTTP_LISTEN", 3);
   const origin = labOrigin(address.port);
   const host = `${rpId}:${address.port}`;
+  let authority: AuthorityEndpoints;
+  try {
+    authority = createAuthority(origin);
+  } catch (error) {
+    server.close();
+    throw error;
+  }
 
   let closing: Promise<void> | undefined;
   return {

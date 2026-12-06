@@ -41,9 +41,15 @@ export async function enrollment(
   return { token, csrf, operation };
 }
 
-async function freshEnrollment(access: StorageAccess, clock: TestClock) {
+async function freshEnrollment(
+  access: StorageAccess,
+  origin: string,
+  clock: TestClock,
+) {
   const code = await issueBootstrapGrant(access, clock.now);
-  const session = await authoritySessions(access, clock.now).redeem(code);
+  const session = await authoritySessions(access, origin, clock.now).redeem(
+    code,
+  );
   assert.equal(session.kind, "granted");
   assert(session.kind === "granted");
   return enrollment(access, session.token, session.csrf);
@@ -66,10 +72,13 @@ export async function checkRegistrationChallenge(
   origin: string,
   clock: TestClock,
   binding: CeremonyBinding,
-  other: CeremonyBinding,
 ) {
   const challenges = authorityChallenges(access, origin, clock.now);
   const options = { purpose: "registration", algorithms: [-7] } as const;
+  const {
+    bindings: [other],
+  } = await credentialSessions(access, origin, clock);
+  assert(other);
   assert.equal(
     (await challenges.issue({ ...binding, csrf: other.csrf }, options)).kind,
     "denied",
@@ -156,23 +165,127 @@ export async function checkRegistrationChallenge(
   assert.equal(completed.filter((result) => result === false).length, 1);
   assert.deepEqual(await states(access, binding.operation), ["consumed"]);
 
-  const expiry = await challenges.issue(other, options);
+  clock.set(60);
+  const expiry = await challenges.issue(binding, options);
   assert(expiry.kind === "issued");
-  clock.set(120);
-  const expired = {
-    ...other,
+  const boundary = {
+    ...binding,
     nonce: expiry.nonce,
     purpose: "registration",
   } as const;
-  assert.equal((await challenges.claim(expired)).kind, "denied");
-  assert.equal((await challenges.issue(other, options)).kind, "issued");
-  assert.deepEqual(await states(access, other.operation), [
+  let first = true;
+  type LockTrial =
+    Awaited<ReturnType<typeof challenges.claim>> | { readonly kind: "held" };
+  const results = await overlapBeforeCommit<LockTrial>(
+    access,
+    (connection) => {
+      if (first) {
+        first = false;
+        return decideAuthority(connection, async (client) => {
+          const count = await client.query(
+            "SELECT operation_id FROM latchmap_rp.operations WHERE rp_id = $1 AND operation_id = $2 FOR UPDATE",
+            [rpId, binding.operation],
+          );
+          assert.equal(count.rows.length, 1);
+          return { kind: "held" } as const;
+        });
+      }
+      return authorityChallenges(connection, origin, clock.now).claim(boundary);
+    },
+    async () => {
+      assert.deepEqual(await states(access, binding.operation), [
+        "consumed",
+        "issued",
+      ]);
+      clock.set(180);
+    },
+  );
+  assert.equal(results[0].kind, "held");
+  assert.equal(
+    results[1].kind,
+    "denied",
+    "A later lock wait carried the claim past expiry",
+  );
+  assert.equal((await challenges.issue(binding, options)).kind, "issued");
+  assert.deepEqual(await states(access, binding.operation), [
+    "consumed",
     "expired",
     "issued",
   ]);
 }
 
-async function credentialSessions(access: StorageAccess, clock: TestClock) {
+export async function checkExpiryAfterChallengeLock(
+  access: StorageAccess,
+  origin: string,
+  clock: TestClock,
+) {
+  clock.set(0);
+  const binding = await freshEnrollment(access, origin, clock);
+  const challenges = authorityChallenges(access, origin, clock.now);
+  const issued = await challenges.issue(binding, {
+    purpose: "registration",
+    algorithms: [-7],
+  });
+  assert(issued.kind === "issued");
+  const input = {
+    ...binding,
+    purpose: "registration",
+    nonce: issued.nonce,
+  } as const;
+  const checked = await challenges.claim(input);
+  assert(checked.kind === "claimed");
+  let first = true;
+  const results = await overlapBeforeCommit(
+    access,
+    (connection) => {
+      if (first) {
+        first = false;
+        return decideAuthority(connection, async (client) => {
+          const locked = await client.query(
+            "SELECT challenge_id FROM latchmap_rp.challenges WHERE rp_id = $1 AND challenge_id = $2 FOR UPDATE",
+            [rpId, checked.id],
+          );
+          assert.equal(locked.rows.length, 1);
+          return true;
+        });
+      }
+      return decideAuthority(connection, (client) =>
+        consumeVerifiedClaim(
+          client,
+          { ...input, algorithm: -7 },
+          checked,
+          origin,
+          clock.now,
+        ),
+      );
+    },
+    async () => {
+      assert.deepEqual(await states(access, binding.operation), ["claimed"]);
+      clock.set(120);
+    },
+  );
+  assert.equal(
+    results[1],
+    false,
+    "A claim expired while the final transition waited on its row",
+  );
+  assert.deepEqual(await states(access, binding.operation), ["claimed"]);
+  assert.equal(
+    (
+      await authoritySessions(access, origin, clock.now).logout(
+        binding.token,
+        binding.csrf,
+      )
+    ).kind,
+    "done",
+  );
+}
+
+async function credentialSessions(
+  access: StorageAccess,
+  origin: string,
+  clock: TestClock,
+) {
   const account = randomUUID();
   const credentialA = randomUUID();
   const credentialB = randomUUID();
@@ -210,8 +323,8 @@ async function credentialSessions(access: StorageAccess, clock: TestClock) {
       await client.query(
         `INSERT INTO latchmap_rp.sessions
         (rp_id,account_id,session_id,token_digest,csrf_digest,authenticating_credential,
-         assurance,policy_epoch,authenticated_at,last_seen_at,idle_expires_at,expires_at)
-        VALUES ($1,$2,$3,$4,$5,$6,'uv',1,$7,$8,$9,$10)`,
+         assurance,policy_epoch,authenticated_at,last_seen_at,idle_expires_at,expires_at,origin)
+        VALUES ($1,$2,$3,$4,$5,$6,'uv',1,$7,$8,$9,$10,$11)`,
         [
           rpId,
           account,
@@ -223,13 +336,14 @@ async function credentialSessions(access: StorageAccess, clock: TestClock) {
           index === 2 ? until(3540) : at,
           index === 2 ? until(3600) : until(900),
           until(3600),
+          origin,
         ],
       );
       await client.query(
         `INSERT INTO latchmap_rp.operations
         (rp_id,account_id,operation_id,purpose,authority_session,request_digest,idempotency_key,
-         policy_epoch,created_at,updated_at,expires_at)
-        VALUES ($1,$2,$3,'login',$4,$5,gen_random_uuid(),1,$6,$6,$7)`,
+         policy_epoch,created_at,updated_at,expires_at,origin)
+        VALUES ($1,$2,$3,'login',$4,$5,gen_random_uuid(),1,$6,$6,$7,$8)`,
         [
           rpId,
           account,
@@ -238,6 +352,7 @@ async function credentialSessions(access: StorageAccess, clock: TestClock) {
           tokenDigest(newToken()),
           at,
           until(3600),
+          origin,
         ],
       );
       bindings.push({ token, csrf, operation });
@@ -256,6 +371,7 @@ export async function checkCredentialBindingAndLimits(
   clock.set(0);
   const { bindings, credentialA, credentialB } = await credentialSessions(
     access,
+    origin,
     clock,
   );
   const [first, second, long] = bindings;
@@ -314,7 +430,21 @@ export async function checkCredentialBindingAndLimits(
     "A rate window did not reset at equality",
   );
 
-  const sessions = authoritySessions(access, clock.now);
+  clock.set(120);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(
+      (await challenge.claim({ ...input, nonce: "not-a-nonce" })).kind,
+      "denied",
+    );
+    assert.equal(
+      (await challenge.issue({ ...first, operation: randomUUID() }, options))
+        .kind,
+      "denied",
+    );
+  }
+  assert.equal((await challenge.claim(input)).kind, "limited");
+
+  const sessions = authoritySessions(access, origin, clock.now);
   clock.set(899);
   assert.equal((await sessions.status(second.token)).kind, "active");
   clock.set(900);
@@ -327,11 +457,12 @@ export async function checkCredentialBindingAndLimits(
 
 export async function checkExpiringGrants(
   access: StorageAccess,
+  origin: string,
   clock: TestClock,
 ) {
   clock.set(0);
   const code = await issueBootstrapGrant(access, clock.now);
-  const sessions = authoritySessions(access, clock.now);
+  const sessions = authoritySessions(access, origin, clock.now);
   const existing = await issueBootstrapGrant(access, clock.now);
   await access(async (client) => {
     const inserted = await client.query(
@@ -355,25 +486,25 @@ export async function checkExpiringGrants(
     "denied",
     "An existing credential cannot gain bootstrap authority",
   );
-  const fresh = await freshEnrollment(access, clock);
+  const fresh = await freshEnrollment(access, origin, clock);
   clock.set(299);
   assert.equal((await sessions.status(fresh.token)).kind, "active");
   clock.set(300);
   assert.equal((await sessions.status(fresh.token)).kind, "denied");
   assert.equal((await sessions.redeem(code)).kind, "denied");
 
-  clock.set(0);
   const late = await issueBootstrapGrant(access, clock.now);
   const elapsedAtCommit: StorageAccess = (action) =>
     access((client, control) =>
       action(client, async (statement) => {
         const committed = await control(statement);
-        if (statement === "COMMIT") clock.set(300);
+        if (statement === "COMMIT") clock.set(600);
         return committed;
       }),
     );
   const afterBoundary = await authoritySessions(
     elapsedAtCommit,
+    origin,
     clock.now,
   ).redeem(late);
   assert.equal(

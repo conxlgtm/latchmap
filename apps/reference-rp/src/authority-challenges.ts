@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { admitAuthorityAttempt } from "./authority-attempts.ts";
 import { decideAuthority } from "./authority-scope.ts";
-import { lockSession, type ActiveSession } from "./authority-sessions.ts";
+import {
+  lockSession,
+  recheckSession,
+  type ActiveSession,
+} from "./authority-sessions.ts";
 import {
   authorityLifetime,
   isToken,
@@ -46,58 +50,94 @@ const denied = { kind: "denied" } as const;
 const limited = { kind: "limited" } as const;
 const alreadyIssued = { kind: "already-issued" } as const;
 
-async function lockCeremony(
+async function boundSession(
   client: Client,
   binding: CeremonyBinding,
-  purpose: Purpose,
+  origin: string,
   now: () => Date,
+): Promise<ActiveSession | undefined> {
+  if (!isToken(binding.token) || !isToken(binding.csrf)) return undefined;
+  return lockSession(client, binding.token, origin, now, binding.csrf);
+}
+
+async function lockCeremony(
+  client: Client,
+  session: ActiveSession,
+  operationId: string,
+  purpose: Purpose,
+  origin: string,
+  now: () => Date,
+  nonceDigest?: Buffer,
 ): Promise<
   | { session: ActiveSession; target: string | null; deadline: Date | null }
   | undefined
 > {
-  if (!isToken(binding.token) || !isToken(binding.csrf)) return undefined;
-  const session = await lockSession(client, binding.token, now, binding.csrf);
-  if (session === undefined) return undefined;
   if (purpose === "login" && session.authority !== "credential")
     return undefined;
-  const fresh =
-    session.assurance === "uv" &&
-    session.at.getTime() - session.authenticated_at.getTime() <
-      authorityLifetime.stepUp;
   const operation = (
-    await client.query<{ target_credential: string | null; expires_at: Date }>(
+    await client.query<{
+      purpose: "first_enrollment" | "migration" | "login";
+      target_credential: string | null;
+      created_at: Date;
+      expires_at: Date;
+    }>(
       `
-    SELECT target_credential, expires_at FROM latchmap_rp.operations
-    WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND policy_epoch = $4 AND created_at <= $5
+    SELECT purpose, target_credential, created_at, expires_at FROM latchmap_rp.operations
+    WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND policy_epoch = $4 AND origin = $5
       AND (
-        ($6 = 'registration' AND state = 'open' AND expires_at > $5 AND (
+        ($6 = 'registration' AND state = 'open' AND (
           (purpose = 'first_enrollment' AND operation_id = $8)
-          OR (purpose = 'migration' AND authority_session = $7 AND $9)
+          OR (purpose = 'migration' AND authority_session = $7)
         ))
-        OR ($6 = 'login' AND purpose = 'login' AND state = 'open' AND expires_at > $5 AND authority_session = $7)
-        OR ($6 = 'proof' AND purpose = 'migration' AND state = 'pending_proof' AND authority_session = $7 AND $9)
+        OR ($6 = 'login' AND purpose = 'login' AND state = 'open' AND authority_session = $7)
+        OR ($6 = 'proof' AND purpose = 'migration' AND state = 'pending_proof' AND authority_session = $7)
       )
     FOR UPDATE`,
       [
         rpId,
         session.account,
-        binding.operation,
+        operationId,
         session.epoch,
-        session.at,
+        origin,
         purpose,
         session.session_id,
         session.authority_operation,
-        fresh,
       ],
     )
   ).rows[0];
-  return operation === undefined
-    ? undefined
-    : {
-        session,
-        target: operation.target_credential,
-        deadline: purpose === "proof" ? null : operation.expires_at,
-      };
+  if (operation === undefined) return undefined;
+  const rows = await client.query(
+    `
+    SELECT challenge_id FROM latchmap_rp.challenges
+    WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND purpose = $4
+      AND state IN ('issued','claimed')
+      AND ($5::bytea IS NULL OR (challenge_digest = $5 AND session_id = $6 AND origin = $7))
+    ORDER BY challenge_id FOR UPDATE`,
+    [
+      rpId,
+      session.account,
+      operationId,
+      purpose,
+      nonceDigest ?? null,
+      session.session_id,
+      origin,
+    ],
+  );
+  if (nonceDigest !== undefined && rows.rows.length === 0) return undefined;
+
+  const current = await recheckSession(client, session, origin, now);
+  if (current === undefined || operation.created_at > current.at)
+    return undefined;
+  const deadline = purpose === "proof" ? null : operation.expires_at;
+  if (deadline !== null && deadline <= current.at) return undefined;
+  if (
+    operation.purpose === "migration" &&
+    (current.assurance !== "uv" ||
+      current.at.getTime() - current.authenticated_at.getTime() >=
+        authorityLifetime.stepUp)
+  )
+    return undefined;
+  return { session: current, target: operation.target_credential, deadline };
 }
 
 async function permittedCredentials(
@@ -135,15 +175,20 @@ export function authorityChallenges(
   return {
     issue(binding: CeremonyBinding, options: ChallengeOptions) {
       return decideAuthority(access, async (client) => {
+        const authenticated = await boundSession(client, binding, origin, now);
+        if (authenticated === undefined) return denied;
+        if (!(await admitAuthorityAttempt(client, authenticated)))
+          return limited;
         const ceremony = await lockCeremony(
           client,
-          binding,
+          authenticated,
+          binding.operation,
           options.purpose,
+          origin,
           now,
         );
         if (ceremony === undefined) return denied;
         const { session, target, deadline } = ceremony;
-        if (!(await admitAuthorityAttempt(client, session))) return limited;
         const algorithms =
           options.purpose === "registration" ? options.algorithms : null;
         if (
@@ -216,10 +261,23 @@ export function authorityChallenges(
     },
     claim(input: ClaimInput) {
       return decideAuthority(access, async (client) => {
-        const ceremony = await lockCeremony(client, input, input.purpose, now);
-        if (ceremony === undefined || !isToken(input.nonce)) return denied;
+        const authenticated = await boundSession(client, input, origin, now);
+        if (authenticated === undefined) return denied;
+        if (!(await admitAuthorityAttempt(client, authenticated)))
+          return limited;
+        if (!isToken(input.nonce)) return denied;
+        const digest = tokenDigest(input.nonce);
+        const ceremony = await lockCeremony(
+          client,
+          authenticated,
+          input.operation,
+          input.purpose,
+          origin,
+          now,
+          digest,
+        );
+        if (ceremony === undefined) return denied;
         const { session } = ceremony;
-        if (!(await admitAuthorityAttempt(client, session))) return limited;
         const claim = randomUUID();
         const row = (
           await client.query<{
@@ -243,7 +301,7 @@ export function authorityChallenges(
               input.operation,
               session.session_id,
               input.purpose,
-              tokenDigest(input.nonce),
+              digest,
               session.at,
               claim,
               origin,
@@ -273,13 +331,24 @@ export async function consumeVerifiedClaim(
   origin: string,
   now: () => Date,
 ): Promise<boolean> {
-  const ceremony = await lockCeremony(client, input, input.purpose, now);
+  if (!isToken(input.nonce)) return false;
+  const authenticated = await boundSession(client, input, origin, now);
   if (
-    ceremony === undefined ||
-    ceremony.session.epoch !== checked.policyEpoch ||
-    !isToken(input.nonce)
+    authenticated === undefined ||
+    authenticated.epoch !== checked.policyEpoch
   )
     return false;
+  const digest = tokenDigest(input.nonce);
+  const ceremony = await lockCeremony(
+    client,
+    authenticated,
+    input.operation,
+    input.purpose,
+    origin,
+    now,
+    digest,
+  );
+  if (ceremony === undefined) return false;
   const { session } = ceremony;
   const result = await client.query(
     `
@@ -300,7 +369,7 @@ export async function consumeVerifiedClaim(
       input.operation,
       session.session_id,
       input.purpose,
-      tokenDigest(input.nonce),
+      digest,
       session.at,
       checked.claim,
       origin,

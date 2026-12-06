@@ -86,15 +86,13 @@ async function serve(directory: string, port: number) {
     const database = await openLabDatabase(directory);
     try {
       if (stop.signal.aborted) return;
-      const authority = authoritySessions(
-        await labStorage(directory),
-        () => new Date(),
-      );
+      const access = await labStorage(directory);
       const server = await startLabHttp({
         port,
         page: labPage,
         verifyDatabase: () => database.verify(),
-        authority,
+        authority: (origin) =>
+          authoritySessions(access, origin, () => new Date()),
       });
       try {
         if (stop.signal.aborted) return;

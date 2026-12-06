@@ -26,6 +26,8 @@ export interface AuthorityEndpoints {
   ): Promise<{ kind: "done" | "denied" | "limited" } | AuthorityStorageFailure>;
 }
 
+export type AuthorityFactory = (origin: string) => AuthorityEndpoints;
+
 type SendResponse = (
   response: ServerResponse,
   head: boolean,

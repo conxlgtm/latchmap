@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Client } from "pg";
 import { createLab, labStorage } from "../src/database.ts";
 import { LabFault, requireLabEnvironment } from "../src/lab-boundary.ts";
 import { applyLabMigrations, labMigrations } from "../src/migrations.ts";
+import { localController } from "./local-controller.ts";
 import { checkStorageConstraints } from "./storage-constraints.ts";
 import { at, checkOperationStorage, rp, uuid } from "./storage-operations.ts";
 
@@ -40,22 +40,6 @@ function denied(code: string, ...args: string[]) {
   assert.equal(status, 2);
   assert.equal(stdout, "");
   assert.deepEqual(JSON.parse(stderr), { kind: "lab-diagnostic", code });
-}
-
-async function controller(directory: string) {
-  const { Client } = await import("pg");
-  const client = new Client({
-    host: join(directory, "socket"),
-    port: 5432,
-    database: "latchmap_lab",
-    user: "latchmap_admin",
-    password: readFileSync(join(directory, "controller.secret"), "utf8").trim(),
-    ssl: false,
-    connectionTimeoutMillis: 2000,
-    query_timeout: 3000,
-  });
-  await client.connect();
-  return client;
 }
 
 async function populatePrior(owner: Client) {
@@ -145,7 +129,7 @@ const directory = await createLab(async (owner) => {
 });
 try {
   denied("LAB_SCHEMA_UPGRADE_REQUIRED", "serve", directory, "--port", "0");
-  const owner = await controller(directory);
+  const owner = await localController(directory);
   try {
     await confirmBinary(owner);
     const scope = [rp, uuid(1), uuid(61)];
@@ -206,7 +190,7 @@ try {
   }
   accepted("stop-db", directory);
   accepted("start-db", directory);
-  const restarted = await controller(directory);
+  const restarted = await localController(directory);
   try {
     await confirmBinary(restarted);
     await confirmOperationCounts(restarted);

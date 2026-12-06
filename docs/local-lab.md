@@ -22,11 +22,11 @@ The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks
 
 `pnpm --silent lab bootstrap "$run"` creates a new empty synthetic account. It prints the path of an owner-only code file, not the code. The code expires at five minutes and works once. Do not paste it in chat, put it in a URL, or use it with a personal profile. Reset removes the file with the named run.
 
-The lab client redeems the code with a same-origin JSON request. Redemption gives the browser first-enrollment authority, not a verified sign-in, recovery, or permission to change an existing credential. It does not open a passkey prompt. The opening page remains a status page.
+The lab client redeems the code with a same-origin JSON request. The run allows one live first-enrollment session at a time, across browser profiles and server ports. End that session or wait for expiry before redeeming another code. The policy must match the checked local baseline. Redemption does not authorize sign-in, recovery, or changes to an existing credential. It does not open a passkey prompt.
 
-The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. The lab uses Chromium's localhost exception to accept this cookie on `http://localhost`. Use a separate profile per run: cookie scope does not include the port. State-changing session requests require the exact origin and the corresponding CSRF token. Logout invalidates the session in PostgreSQL before it clears the cookie.
+The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. Chromium accepts this cookie on `http://localhost`. Use a separate profile per run. Cookie scope does not include the port, but stored operations and sessions require their original origin, including the port. State-changing requests also require the corresponding CSRF token. Logout invalidates the session in PostgreSQL before it clears the cookie.
 
-A challenge is valid for at most two minutes. It is bound to the active policy epoch, account, operation, session, purpose, origin and permitted options. An expired or spent challenge cannot be claimed again. Credential sessions have 15 minutes of idle time and one hour absolute. The lab limits challenge issue and claim attempts to six per session and 12 per account in a one-minute window.
+A challenge is valid for at most two minutes. It is bound to the active policy epoch, account, operation, session, purpose, origin and permitted options. An expired or spent challenge cannot be claimed again. Credential sessions have 15 minutes of idle time and one hour absolute. The lab limits authenticated challenge issue and claim attempts, including rejected attempts, to six per session and 12 per account in a one-minute window.
 
 ## Stop or reset the run
 
@@ -47,7 +47,7 @@ Stop `serve` before an upgrade. Start only the database for the named run, then 
 
 The lab keeps policy history and the active epoch separately from accounts, credentials, operations, challenges, sessions and events. Credentials and digests use `bytea`. Events contain scoped references, state changes and reason codes, not keys, challenges or session tokens.
 
-Storage decisions lock the policy row, then the account. Later transactions that need other locks take operations, challenges, sessions and credentials in that order, with IDs in ascending order within each table. Policy updates take an exclusive policy lock. Storage samples the time after the locks. It commits before any browser interaction. A storage reservation is not permission to enroll or retire a credential.
+Storage decisions lock the policy row, then the account. Bootstrap redemption takes its run-wide lock between those two. Other locks follow this order: operations, challenges, sessions and credentials, with IDs in ascending order within each table. Policy updates take an exclusive policy lock. Storage samples the decision time after the locks and commits before browser interaction. A reservation does not authorize enrollment or retirement.
 
 An exclusive expiry ends an open reservation. A stored pending credential still needs proof and may need fresh authority after expiry. A known serialization or deadlock error allows a bounded database retry. An unconfirmed commit does not: read the operation by its scoped idempotency key in a new transaction. Treat an unavailable reading as unresolved.
 

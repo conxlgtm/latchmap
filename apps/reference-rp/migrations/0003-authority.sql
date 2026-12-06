@@ -52,6 +52,12 @@ CREATE TABLE latchmap_rp.session_attempt_limits (
   FOREIGN KEY (rp_id, account_id, session_id) REFERENCES latchmap_rp.sessions (rp_id, account_id, session_id)
 );
 
+-- Existing rows have no origin evidence and cannot grant authority.
+ALTER TABLE latchmap_rp.operations
+  ADD COLUMN origin text CHECK (octet_length(origin) BETWEEN 1 AND 512);
+ALTER TABLE latchmap_rp.sessions
+  ADD COLUMN origin text CHECK (octet_length(origin) BETWEEN 1 AND 512);
+
 ALTER TABLE latchmap_rp.challenges
   ADD COLUMN origin text CHECK (octet_length(origin) BETWEEN 1 AND 512),
   ADD COLUMN claim_id uuid,
@@ -100,4 +106,5 @@ GRANT SELECT, INSERT ON latchmap_rp.account_attempt_limits, latchmap_rp.session_
 GRANT UPDATE (window_end, attempts)
   ON latchmap_rp.account_attempt_limits, latchmap_rp.session_attempt_limits TO latchmap_runtime;
 GRANT INSERT (origin) ON latchmap_rp.challenges TO latchmap_runtime;
+GRANT INSERT (origin) ON latchmap_rp.operations TO latchmap_runtime;
 GRANT UPDATE (claim_id, claimed_credential) ON latchmap_rp.challenges TO latchmap_runtime;

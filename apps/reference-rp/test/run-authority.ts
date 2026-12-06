@@ -12,15 +12,18 @@ import {
   openLabDatabase,
   resetLab,
 } from "../src/database.ts";
-import { LabFault, requireLabEnvironment } from "../src/lab-boundary.ts";
+import { LabFault, requireLabEnvironment, rpId } from "../src/lab-boundary.ts";
 import { labPage } from "../src/lab-page.ts";
 import { startLabHttp } from "../src/server.ts";
+import type { StorageAccess } from "../src/transaction.ts";
 import {
   checkCredentialBindingAndLimits,
+  checkExpiryAfterChallengeLock,
   checkExpiringGrants,
   checkRegistrationChallenge,
   enrollment,
 } from "./authority-transactions.ts";
+import { localController } from "./local-controller.ts";
 
 const base = Date.parse("2027-04-01T00:00:00.000Z");
 let moment = base;
@@ -52,7 +55,7 @@ function checkOperatorFile(directory: string) {
   );
 }
 
-async function redeemResponse(response: Response) {
+async function redeemResponse(response: Response, expectedAge = 300) {
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const set = response.headers.get("set-cookie");
@@ -68,7 +71,7 @@ async function redeemResponse(response: Response) {
     "Secure",
     "HttpOnly",
     "SameSite=Strict",
-    "Max-Age=300",
+    `Max-Age=${expectedAge}`,
   ]);
   const parsed: unknown = await response.json();
   assert(
@@ -78,9 +81,47 @@ async function redeemResponse(response: Response) {
       "maxAge" in parsed,
   );
   assert(isToken(parsed.csrf));
-  assert.equal(parsed.maxAge, 300);
+  assert.equal(parsed.maxAge, expectedAge);
   assert.deepEqual(Object.keys(parsed).sort(), ["csrf", "maxAge"]);
   return { cookie, token, csrf: parsed.csrf };
+}
+
+async function checkUnscannedPolicy(
+  directory: string,
+  access: StorageAccess,
+  origin: string,
+) {
+  const sessions = authoritySessions(access, origin, clock.now);
+  const active = await sessions.redeem(
+    await issueBootstrapGrant(access, clock.now),
+  );
+  assert(active.kind === "granted");
+  const waiting = await issueBootstrapGrant(access, clock.now);
+  const owner = await localController(directory);
+  const digest = Buffer.alloc(32, 0xa9);
+  try {
+    await owner.query("BEGIN");
+    await owner.query(
+      `INSERT INTO latchmap_rp.policy_history
+      (rp_id,epoch,revision,digest,effective_at,kind,document)
+      VALUES ($1,2,'unknown-head',$2,$3,'ordinary','{}'::jsonb)`,
+      [rpId, digest, clock.now()],
+    );
+    await owner.query(
+      `UPDATE latchmap_rp.policy_state
+      SET epoch = 2, head_revision = 'unknown-head', head_digest = $2, restore_state = 'verified'
+      WHERE rp_id = $1`,
+      [rpId, digest],
+    );
+    await owner.query("COMMIT");
+  } finally {
+    await owner.end();
+  }
+  assert.equal((await sessions.status(active.token)).kind, "denied");
+  assert.equal((await sessions.redeem(waiting)).kind, "denied");
+  await assert.rejects(issueBootstrapGrant(access, clock.now), {
+    code: "LAB_BOOTSTRAP_DENIED",
+  });
 }
 
 requireLabEnvironment(process.env);
@@ -89,12 +130,14 @@ try {
   const access = await labStorage(directory);
   const db = await openLabDatabase(directory);
   try {
-    const server = await startLabHttp({
+    const options = {
       port: 0,
       page: labPage,
       verifyDatabase: () => db.verify(),
-      authority: authoritySessions(access, clock.now),
-    });
+      authority: (origin: string) =>
+        authoritySessions(access, origin, clock.now),
+    };
+    const server = await startLabHttp(options);
     try {
       const { origin } = server;
       const request = (path: string, init?: RequestInit) =>
@@ -143,19 +186,25 @@ try {
         assert.equal(response.headers.get("set-cookie"), null);
         await response.body?.cancel();
       }
+      const secondPayload = JSON.stringify({
+        code: await issueBootstrapGrant(access, clock.now),
+      });
       const pair = await Promise.all([
         post("/bootstrap/redeem", payload),
-        post("/bootstrap/redeem", payload),
+        post("/bootstrap/redeem", secondPayload),
       ]);
       assert.deepEqual(
         pair.map((response) => response.status).sort(),
         [200, 403],
       );
-      const granted = pair.find((response) => response.status === 200);
+      const winner = pair.findIndex((response) => response.status === 200);
+      const granted = pair[winner];
       assert(granted);
       const first = await redeemResponse(granted);
-      const used = pair.find((response) => response.status === 403);
-      await used?.body?.cancel();
+      const consumedPayload = winner === 0 ? payload : secondPayload;
+      const awaitingPayload = winner === 0 ? secondPayload : payload;
+      for (const response of pair)
+        if (response.status === 403) await response.body?.cancel();
       await access(async (client) => {
         const { rows } = await client.query<{
           accounts: number;
@@ -168,7 +217,7 @@ try {
                  (SELECT count(*)::integer FROM latchmap_rp.sessions) AS sessions,
                  (SELECT count(*)::integer FROM latchmap_rp.credentials) AS credentials`);
         assert.deepEqual(rows, [
-          { accounts: 1, operations: 1, sessions: 1, credentials: 0 },
+          { accounts: 2, operations: 1, sessions: 1, credentials: 0 },
         ]);
       });
       const sessionRoute = () =>
@@ -184,23 +233,44 @@ try {
       assert.equal(active.status, 200);
       const status: unknown = await active.json();
       assert.deepEqual(status, { authority: "bootstrap" });
-      const secondPayload = JSON.stringify({
-        code: await issueBootstrapGrant(access, clock.now),
-      });
-      const replacement = await post("/bootstrap/redeem", secondPayload, {
+      const replacement = await post("/bootstrap/redeem", awaitingPayload, {
         cookie: first.cookie,
       });
       assert.equal(replacement.status, 403);
       await replacement.body?.cancel();
-      const second = await redeemResponse(
-        await post("/bootstrap/redeem", secondPayload),
-      );
+      const otherPort = await startLabHttp(options);
+      try {
+        assert.notEqual(otherPort.origin, origin);
+        for (const response of [
+          await fetch(`${otherPort.origin}/session`, {
+            headers: { cookie: first.cookie },
+          }),
+          await fetch(`${otherPort.origin}/logout`, {
+            method: "POST",
+            headers: {
+              origin: otherPort.origin,
+              cookie: first.cookie,
+              "x-latchmap-csrf": first.csrf,
+              "content-type": "application/json",
+            },
+            body: "{}",
+          }),
+        ]) {
+          assert.equal(
+            response.status,
+            403,
+            "A host-only cookie crossed the configured origin",
+          );
+          await response.body?.cancel();
+        }
+      } finally {
+        await otherPort.close();
+      }
       await checkRegistrationChallenge(
         access,
         origin,
         clock,
         await enrollment(access, first.token, first.csrf),
-        await enrollment(access, second.token, second.csrf),
       );
       const logout = await post("/logout", "{}", {
         cookie: first.cookie,
@@ -214,9 +284,34 @@ try {
       const invalidated = await sessionRoute();
       assert.equal(invalidated.status, 403);
       await invalidated.body?.cancel();
+      const reused = await post("/bootstrap/redeem", consumedPayload);
+      assert.equal(reused.status, 403);
+      await reused.body?.cancel();
+      const replayRace = await Promise.all([
+        post("/bootstrap/redeem", awaitingPayload),
+        post("/bootstrap/redeem", awaitingPayload),
+      ]);
+      assert.deepEqual(
+        replayRace.map((response) => response.status).sort(),
+        [200, 403],
+      );
+      const secondGranted = replayRace.find(
+        (response) => response.status === 200,
+      );
+      assert(secondGranted);
+      const second = await redeemResponse(secondGranted, 120);
+      const ended = await post("/logout", "{}", {
+        cookie: second.cookie,
+        "x-latchmap-csrf": second.csrf,
+      });
+      assert.equal(ended.status, 204);
+      for (const response of replayRace)
+        if (response.status === 403) await response.body?.cancel();
+      await checkExpiryAfterChallengeLock(access, origin, clock);
       await checkCredentialBindingAndLimits(access, origin, clock);
-      await checkExpiringGrants(access, clock);
+      await checkExpiringGrants(access, origin, clock);
       checkOperatorFile(directory);
+      await checkUnscannedPolicy(directory, access, origin);
     } finally {
       await server.close();
     }
@@ -226,12 +321,14 @@ try {
   console.log(
     JSON.stringify({
       probe: "local-lab-authority",
-      bootstrap: "one scoped session, no credential, concurrent reuse denied",
+      bootstrap:
+        "one scoped session, no credential, distinct and same-code races, unchecked policy denied",
       transport:
-        "origin, body, required CSRF, scoped protected cookie, server logout",
+        "exact origin including port, body, required CSRF, scoped protected cookie, server logout",
       challenge:
         "scope and options checked; one concurrent claim and one consumption",
-      expiry: "nonce, first enrollment, idle, and absolute checks at equality",
+      expiry:
+        "nonce, post-lock and commit time, first enrollment, idle, and absolute checks",
       limits: "session and account caps, reset at equality",
     }),
   );

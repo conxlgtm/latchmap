@@ -1,4 +1,5 @@
 import type { Client } from "pg";
+import { matchesInitialPolicyHead } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import { inTransaction, type StorageAccess } from "./transaction.ts";
 
@@ -18,26 +19,23 @@ export async function lockPolicy(client: Client): Promise<number | undefined> {
   return head?.restore_state === "verified" ? head.epoch : undefined;
 }
 
-export async function isEffective(
+export function isEffective(
   client: Client,
   epoch: number,
   at: Date,
 ): Promise<boolean> {
-  const result = await client.query(
-    `
-    SELECT 1 FROM latchmap_rp.policy_history WHERE rp_id = $1 AND epoch = $2 AND effective_at <= $3`,
-    [rpId, epoch, at],
-  );
-  return result.rows.length === 1;
+  return matchesInitialPolicyHead(client, epoch, at);
 }
 
 export async function lockAccount(
   client: Client,
   account: string,
   now: () => Date,
+  beforeAccountLock?: () => Promise<void>,
 ): Promise<AccountScope | undefined> {
   const epoch = await lockPolicy(client);
   if (epoch === undefined) return undefined;
+  await beforeAccountLock?.();
   const row = (
     await client.query<{ account_id: string }>(
       `
