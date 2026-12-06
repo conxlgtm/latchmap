@@ -7,7 +7,8 @@ import {
   type AccountScope,
   type AuthorityStorageFailure,
 } from "./authority-scope.ts";
-import { newToken, tokenDigest } from "./authority-token.ts";
+import { authorityLifetime, newToken, tokenDigest } from "./authority-token.ts";
+import { baselineAuthenticationAlgorithms } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 
@@ -26,7 +27,7 @@ type ActiveRow = Omit<ActiveSession, keyof AccountScope>;
 type Denied = { readonly kind: "denied" };
 const denied: Denied = { kind: "denied" };
 
-type SessionDelivery =
+export type SessionDelivery =
   | {
       readonly kind: "granted";
       readonly token: string;
@@ -41,6 +42,13 @@ type SessionStatus =
   | Denied
   | AuthorityStorageFailure;
 
+interface CommittedSession {
+  readonly kind: "committed";
+  readonly token: string;
+  readonly csrf: string;
+  readonly expiresAt: Date;
+}
+
 // Both queries bind the RP, account, epoch, and decision time first.
 const unexpiredSession = `
   s.rp_id = $1 AND s.policy_epoch = $3 AND s.invalidated_at IS NULL
@@ -50,10 +58,15 @@ const bootstrapAuthority = `
   EXISTS (SELECT FROM latchmap_rp.operations o
     WHERE (o.rp_id, o.account_id, o.operation_id) = (s.rp_id, s.account_id, s.authority_operation)
       AND o.origin = s.origin AND o.policy_epoch = s.policy_epoch
-      AND o.purpose = 'first_enrollment' AND o.state = 'open'
-      AND o.created_at = s.authenticated_at AND o.expires_at > $4)
-  AND NOT EXISTS (SELECT FROM latchmap_rp.credentials c
-    WHERE (c.rp_id, c.account_id) = (s.rp_id, s.account_id))`;
+      AND o.purpose = 'first_enrollment' AND o.created_at = s.authenticated_at AND o.expires_at > $4
+      AND (
+        (o.state = 'open' AND NOT EXISTS (SELECT FROM latchmap_rp.credentials c
+          WHERE (c.rp_id, c.account_id) = (s.rp_id, s.account_id)))
+        OR (o.state = 'pending_proof' AND EXISTS (SELECT FROM latchmap_rp.credentials c
+          WHERE (c.rp_id, c.account_id, c.credential_ref) = (o.rp_id, o.account_id, o.target_credential)
+            AND c.lifecycle = 'pending' AND c.enrollment_operation = o.operation_id
+            AND c.authority_session = s.session_id))
+      ))`;
 
 export async function lockSession(
   client: Client,
@@ -83,6 +96,7 @@ export async function recheckSession(
   session: ActiveSession,
   origin: string,
   now: () => Date,
+  afterLock?: () => Promise<void>,
 ): Promise<ActiveSession | undefined> {
   const locked = await client.query(
     `
@@ -92,6 +106,7 @@ export async function recheckSession(
     [rpId, session.account, session.session_id, origin, session.epoch],
   );
   if (locked.rowCount !== 1) return undefined;
+  await afterLock?.();
   return readActiveSession(client, session, session.session_id, origin, now);
 }
 
@@ -118,9 +133,18 @@ async function readActiveSession(
       ))
         OR EXISTS (SELECT FROM latchmap_rp.credentials c
           WHERE (c.rp_id, c.account_id, c.credential_ref) = (s.rp_id, s.account_id, s.authenticating_credential)
-            AND c.lifecycle = 'active')
+            AND s.assurance = 'uv' AND c.lifecycle = 'active' AND c.proved_at <= $4
+            AND c.cose_algorithm = ANY($7::integer[]))
       )`,
-      [rpId, account, epoch, at, sessionId, origin],
+      [
+        rpId,
+        account,
+        epoch,
+        at,
+        sessionId,
+        origin,
+        baselineAuthenticationAlgorithms,
+      ],
     )
   ).rows[0];
   return active === undefined ? undefined : { account, epoch, at, ...active };
@@ -227,6 +251,78 @@ async function redeem(
   } as const;
 }
 
+// Call under the account lock, after the verified effect and before commit.
+export async function saveCredentialSession(
+  client: Client,
+  { account, epoch, at }: AccountScope,
+  credential: string,
+  origin: string,
+): Promise<CommittedSession> {
+  const token = newToken();
+  const csrf = newToken();
+  const expiresAt = new Date(at.getTime() + authorityLifetime.absolute);
+  const idle = new Date(at.getTime() + authorityLifetime.idle);
+  await client.query(
+    `INSERT INTO latchmap_rp.sessions
+      (rp_id,account_id,session_id,token_digest,csrf_digest,authenticating_credential,assurance,policy_epoch,
+       authenticated_at,last_seen_at,idle_expires_at,expires_at,origin)
+     VALUES ($1,$2,gen_random_uuid(),$3,$4,$5,'uv',$6,$7,$7,$8,$9,$10)`,
+    [
+      rpId,
+      account,
+      tokenDigest(token),
+      tokenDigest(csrf),
+      credential,
+      epoch,
+      at,
+      idle,
+      expiresAt,
+      origin,
+    ],
+  );
+  return { kind: "committed", token, csrf, expiresAt };
+}
+
+export async function confirmSessionDelivery(
+  access: StorageAccess,
+  delivery: CommittedSession,
+  origin: string,
+  now: () => Date,
+): Promise<SessionDelivery> {
+  const current = await decideAuthority(access, async (client) => {
+    const session = await lockSession(client, delivery.token, origin, now);
+    return session === undefined ? denied : ({ kind: "active" } as const);
+  });
+  if (current.kind !== "active") return current;
+  const maxAge = Math.floor(
+    (delivery.expiresAt.getTime() - now().getTime()) / 1000,
+  );
+  return maxAge < 1
+    ? denied
+    : { kind: "granted", token: delivery.token, csrf: delivery.csrf, maxAge };
+}
+
+export async function invalidateSession(
+  client: Client,
+  session: ActiveSession,
+  origin: string,
+): Promise<boolean> {
+  const changed = await client.query(
+    `UPDATE latchmap_rp.sessions SET invalidated_at = $6
+     WHERE rp_id = $1 AND account_id = $2 AND session_id = $3 AND origin = $4
+       AND policy_epoch = $5 AND invalidated_at IS NULL`,
+    [
+      rpId,
+      session.account,
+      session.session_id,
+      origin,
+      session.epoch,
+      session.at,
+    ],
+  );
+  return changed.rowCount === 1;
+}
+
 export function authoritySessions(
   access: StorageAccess,
   origin: string,
@@ -246,18 +342,7 @@ export function authoritySessions(
         redeem(client, code, origin, now),
       );
       if (delivery.kind !== "committed") return delivery;
-      const current = await status(delivery.token);
-      if (current.kind !== "active") return current;
-      const maxAge = Math.floor(
-        (delivery.expiresAt.getTime() - now().getTime()) / 1000,
-      );
-      if (maxAge < 1) return denied;
-      return {
-        kind: "granted",
-        token: delivery.token,
-        csrf: delivery.csrf,
-        maxAge,
-      };
+      return confirmSessionDelivery(access, delivery, origin, now);
     },
     status,
     logout(
@@ -269,21 +354,9 @@ export function authoritySessions(
         if (current === undefined) return denied;
         const session = await recheckSession(client, current, origin, now);
         if (session === undefined) return denied;
-        const changed = await client.query(
-          `
-          UPDATE latchmap_rp.sessions SET invalidated_at = $6
-          WHERE rp_id = $1 AND account_id = $2 AND session_id = $3 AND origin = $4
-            AND policy_epoch = $5 AND invalidated_at IS NULL`,
-          [
-            rpId,
-            session.account,
-            session.session_id,
-            origin,
-            session.epoch,
-            session.at,
-          ],
-        );
-        return changed.rowCount === 1 ? { kind: "done" } : denied;
+        return (await invalidateSession(client, session, origin))
+          ? { kind: "done" }
+          : denied;
       });
     },
   };

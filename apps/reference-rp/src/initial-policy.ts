@@ -9,6 +9,8 @@ const initialEpoch = 1;
 const revision = "lab-initial";
 const effective = "2025-01-01T00:00:00.000Z";
 const kind = "ordinary";
+export const baselineRegistrationAlgorithms = [-7, -257] as const;
+export const baselineAuthenticationAlgorithms = baselineRegistrationAlgorithms;
 const fresh = {
   requireUV: true,
   requirePhishingResistance: true,
@@ -19,7 +21,7 @@ const initial: PolicyDocument = {
   schemaVersion: "1.0",
   rp: rpId,
   sources: [-9],
-  targets: [-7, -257],
+  targets: baselineRegistrationAlgorithms,
   profiles: [
     {
       id: "lab",
@@ -39,8 +41,8 @@ const initial: PolicyDocument = {
       id: revision,
       effective,
       mode: kind,
-      register: [-7, -257],
-      authenticate: [-7, -257],
+      register: baselineRegistrationAlgorithms,
+      authenticate: baselineAuthenticationAlgorithms,
       deprecatedForRegistration: [],
       distrust: [],
       restrictions: [],

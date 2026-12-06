@@ -1,30 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AuthorityStorageFailure } from "./authority-scope.ts";
-import { isToken } from "./authority-token.ts";
+import type { SessionDelivery } from "./authority-sessions.ts";
+import { authorityLifetime, isToken } from "./authority-token.ts";
+import type { labAuthority } from "./lab-authority.ts";
+import { readAssertion, readRegistration } from "./webauthn.ts";
 
-export interface AuthorityEndpoints {
-  redeem(code: string): Promise<
-    | {
-        kind: "granted";
-        token: string;
-        csrf: string;
-        maxAge: number;
-      }
-    | { kind: "denied" | "limited" }
-    | AuthorityStorageFailure
-  >;
-  status(
-    token: string,
-  ): Promise<
-    | { kind: "active"; authority: "bootstrap" | "credential" }
-    | { kind: "denied" }
-    | AuthorityStorageFailure
-  >;
-  logout(
-    token: string,
-    csrf: string,
-  ): Promise<{ kind: "done" | "denied" | "limited" } | AuthorityStorageFailure>;
-}
+export type AuthorityEndpoints = ReturnType<typeof labAuthority>;
 
 export type AuthorityFactory = (origin: string) => AuthorityEndpoints;
 
@@ -38,20 +18,26 @@ type SendResponse = (
 
 type Headers = IncomingMessage["headersDistinct"];
 const maxBodySize = 4 * 1024;
+const maxFinishSize = 24 * 1024;
 const json = "application/json; charset=utf-8";
 const jsonMediaType =
   /^application\/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/iu;
 const emptyJson = /^[ \t\r\n]*\{[ \t\r\n]*\}[ \t\r\n]*$/u;
+const explicitConsent =
+  /^[ \t\r\n]*\{[ \t\r\n]*"consent"[ \t\r\n]*:[ \t\r\n]*true[ \t\r\n]*\}[ \t\r\n]*$/u;
 // Match one member before parsing so JSON.parse cannot hide duplicate keys.
 const singleMember =
   /^[ \t\r\n]*\{[ \t\r\n]*("(?:[^"\\]|\\.)*")[ \t\r\n]*:[ \t\r\n]*("(?:[^"\\]|\\.)*")[ \t\r\n]*\}[ \t\r\n]*$/u;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const sessionCookie = "__Host-latchmap_session";
-const cookieAttributes = "Path=/; Secure; HttpOnly; SameSite=Strict";
+const csrfCookie = "__Host-latchmap_csrf";
+const loginCookie = "__Host-latchmap_login";
+const cookieAttributes = "Path=/; Secure; SameSite=Strict";
 const empty = Buffer.alloc(0);
 const decisionErrors = {
   denied: 403,
   limited: 429,
+  "already-issued": 409,
   unavailable: 503,
   unconfirmed: 503,
 } as const;
@@ -64,8 +50,9 @@ const singletonHeaders = [
   "x-latchmap-csrf",
 ];
 
-function sessionToken(
+function readCookie(
   cookies: string[] | undefined,
+  cookieName: string,
 ): string | null | undefined {
   let token: string | undefined;
   for (const raw of cookies ?? []) {
@@ -74,9 +61,9 @@ function sessionToken(
       const cookie = pair.replace(/^[ \t]+|[ \t]+$/gu, "");
       const equals = cookie.indexOf("=");
       const name = equals < 0 ? cookie : cookie.slice(0, equals);
-      if (name.replace(/[ \t]+$/u, "") !== sessionCookie) continue;
+      if (name.replace(/[ \t]+$/u, "") !== cookieName) continue;
       const value = cookie.slice(equals + 1);
-      if (token !== undefined || name !== sessionCookie || !isToken(value))
+      if (token !== undefined || name !== cookieName || !isToken(value))
         return null;
       token = value;
     }
@@ -119,6 +106,51 @@ function bootstrapCode(body: string): string | undefined {
   }
 }
 
+function member(body: string, key: string): unknown {
+  try {
+    const value: unknown = JSON.parse(body);
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      Object.keys(value).length === 1 &&
+      Object.hasOwn(value, key)
+    ) {
+      const entry: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
+      return entry;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function cookie(
+  name: string,
+  value: string,
+  age: number,
+  httpOnly: boolean,
+): string {
+  return `${name}=${value}; ${cookieAttributes}; Max-Age=${age}${httpOnly ? "; HttpOnly" : ""}`;
+}
+
+const readPaths = new Set(["/credentials", "/session"]);
+const finishPaths = new Set([
+  "/authentication/finish",
+  "/registration/finish",
+  "/proof/finish",
+]);
+const postPaths = new Set([
+  ...finishPaths,
+  "/authentication/options",
+  "/authentication/cancel",
+  "/registration/options",
+  "/registration/cancel",
+  "/proof/options",
+  "/proof/cancel",
+  "/bootstrap/redeem",
+  "/logout",
+]);
+
 export function handleAuthorityHttp(
   request: IncomingMessage,
   response: ServerResponse,
@@ -128,7 +160,7 @@ export function handleAuthorityHttp(
   send: SendResponse,
 ): boolean {
   const path = request.url;
-  if (path !== "/session" && path !== "/bootstrap/redeem" && path !== "/logout")
+  if (path === undefined || (!readPaths.has(path) && !postPaths.has(path)))
     return false;
 
   const head = request.method === "HEAD";
@@ -138,7 +170,7 @@ export function handleAuthorityHttp(
   };
   const fail = (status: number, error: string): void =>
     reply(status, { error });
-  const statusRoute = path === "/session";
+  const statusRoute = readPaths.has(path);
   if (
     statusRoute ? !head && request.method !== "GET" : request.method !== "POST"
   ) {
@@ -161,11 +193,29 @@ export function handleAuthorityHttp(
     fail(400, "bad_request");
     return true;
   }
-  const token = sessionToken(headers.cookie);
+  const token = readCookie(headers.cookie, sessionCookie);
   if (token === null) {
     fail(400, "bad_request");
     return true;
   }
+  const clear = (): void => {
+    response.setHeader("Set-Cookie", [
+      cookie(sessionCookie, "", 0, true),
+      cookie(csrfCookie, "", 0, false),
+    ]);
+  };
+  const deliver = (
+    result: SessionDelivery | { readonly kind: "limited" },
+  ): void => {
+    if (result.kind !== "granted")
+      return fail(decisionErrors[result.kind], result.kind);
+    if (response.destroyed) return;
+    response.setHeader("Set-Cookie", [
+      cookie(sessionCookie, result.token, result.maxAge, true),
+      cookie(csrfCookie, result.csrf, result.maxAge, false),
+    ]);
+    reply(200, { csrf: result.csrf, maxAge: result.maxAge });
+  };
 
   const run = async (): Promise<void> => {
     const length = headers["content-length"]?.[0];
@@ -173,8 +223,12 @@ export function handleAuthorityHttp(
       if (length !== undefined && length !== "0")
         return fail(400, "bad_request");
       if (token === undefined) return fail(403, "denied");
-      const result = await authority.status(token);
+      const result =
+        path === "/session"
+          ? await authority.status(token)
+          : await authority.credentials(token);
       if (result.kind === "active") reply(200, { authority: result.authority });
+      else if (result.kind === "credentials") reply(200, result.view);
       else fail(decisionErrors[result.kind], result.kind);
       return;
     }
@@ -185,7 +239,8 @@ export function handleAuthorityHttp(
     if (length === undefined || !/^[1-9][0-9]*$/u.test(length))
       return fail(400, "bad_request");
     const size = Number(length);
-    if (size > maxBodySize) return fail(413, "body_too_large");
+    if (size > (finishPaths.has(path) ? maxFinishSize : maxBodySize))
+      return fail(413, "body_too_large");
 
     const body = await readBody(request, size);
     if (response.destroyed) return;
@@ -194,30 +249,110 @@ export function handleAuthorityHttp(
       if (token !== undefined) return fail(403, "denied");
       const code = bootstrapCode(body);
       if (code === undefined) return fail(400, "bad_request");
-      const result = await authority.redeem(code);
-      if (result.kind !== "granted")
-        return fail(decisionErrors[result.kind], result.kind);
-      if (response.destroyed) return;
-      response.setHeader(
-        "Set-Cookie",
-        `${sessionCookie}=${result.token}; ${cookieAttributes}; Max-Age=${result.maxAge}`,
-      );
-      reply(200, { csrf: result.csrf, maxAge: result.maxAge });
-      return;
+      return deliver(await authority.redeem(code));
     }
 
-    if (!emptyJson.test(body)) return fail(400, "bad_request");
     const csrf = headers["x-latchmap-csrf"]?.[0];
+    if (path.startsWith("/authentication/")) {
+      if (path === "/authentication/options") {
+        if (!emptyJson.test(body)) return fail(400, "bad_request");
+        if (token !== undefined) {
+          const status = await authority.status(token);
+          if (status.kind !== "denied") {
+            const error = status.kind === "active" ? "denied" : status.kind;
+            return fail(decisionErrors[error], error);
+          }
+        }
+        const result = await authority.loginOptions();
+        if (result.kind !== "login_options")
+          return fail(decisionErrors[result.kind], result.kind);
+        if (response.destroyed) return;
+        response.setHeader(
+          "Set-Cookie",
+          cookie(
+            loginCookie,
+            result.token,
+            authorityLifetime.challenge / 1000,
+            true,
+          ),
+        );
+        return reply(200, { options: result.options });
+      }
+      const intent = readCookie(headers.cookie, loginCookie);
+      if (intent === null) return fail(400, "bad_request");
+      if (intent === undefined || !isToken(csrf)) return fail(403, "denied");
+      if (path === "/authentication/cancel") {
+        if (!emptyJson.test(body)) return fail(400, "bad_request");
+        const result = await authority.cancelLogin(intent, csrf);
+        if (result.kind !== "done")
+          return fail(decisionErrors[result.kind], result.kind);
+        return send(response, false, 204, empty);
+      }
+      const input = readAssertion(member(body, "credential"));
+      if (input === undefined) return fail(400, "bad_request");
+      if (input.nonce !== csrf) return fail(403, "denied");
+      if (token !== undefined) {
+        const status = await authority.status(token);
+        if (status.kind !== "denied") {
+          const error = status.kind === "active" ? "denied" : status.kind;
+          return fail(decisionErrors[error], error);
+        }
+      }
+      return deliver(await authority.loginFinish(intent, input));
+    }
+
     if (token === undefined || !isToken(csrf)) return fail(403, "denied");
-    const result = await authority.logout(token, csrf);
-    if (result.kind !== "done")
-      return fail(decisionErrors[result.kind], result.kind);
-    if (response.destroyed) return;
-    response.setHeader(
-      "Set-Cookie",
-      `${sessionCookie}=; ${cookieAttributes}; Max-Age=0`,
-    );
-    send(response, false, 204, empty);
+    switch (path) {
+      case "/logout": {
+        if (!emptyJson.test(body)) return fail(400, "bad_request");
+        const result = await authority.logout(token, csrf);
+        if (result.kind !== "done")
+          return fail(decisionErrors[result.kind], result.kind);
+        if (response.destroyed) return;
+        clear();
+        return send(response, false, 204, empty);
+      }
+      case "/registration/options":
+      case "/proof/options": {
+        const registering = path === "/registration/options";
+        if (!(registering ? explicitConsent : emptyJson).test(body))
+          return fail(400, "bad_request");
+        const result = registering
+          ? await authority.registrationOptions(token, csrf)
+          : await authority.proofOptions(token, csrf);
+        return result.kind === "options"
+          ? reply(200, { options: result.options })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      case "/registration/finish": {
+        const input = readRegistration(member(body, "credential"));
+        if (input === undefined) return fail(400, "bad_request");
+        const result = await authority.registrationFinish(token, csrf, input);
+        return result.kind === "pending_proof"
+          ? reply(200, { state: result.kind })
+          : fail(decisionErrors[result.kind], result.kind);
+      }
+      case "/proof/finish": {
+        const input = readAssertion(member(body, "credential"));
+        return input === undefined
+          ? fail(400, "bad_request")
+          : deliver(await authority.proofFinish(token, csrf, input));
+      }
+      case "/registration/cancel":
+      case "/proof/cancel": {
+        const nonce = member(body, "challenge");
+        if (!isToken(nonce)) return fail(400, "bad_request");
+        const result = await authority.cancelEnrollment(
+          token,
+          csrf,
+          path === "/proof/cancel" ? "proof" : "registration",
+          nonce,
+        );
+        if (result.kind !== "done")
+          return fail(decisionErrors[result.kind], result.kind);
+        return send(response, false, 204, empty);
+      }
+    }
   };
   void run().catch(() => {
     if (response.headersSent) response.destroy();

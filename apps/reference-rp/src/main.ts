@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { authoritySessions } from "./authority-sessions.ts";
 import {
   defaultPort,
   LabFault,
   requireLabEnvironment,
 } from "./lab-boundary.ts";
-import { labPage } from "./lab-page.ts";
 
 const help = `Usage: pnpm --silent lab COMMAND
 
@@ -77,6 +75,7 @@ function argumentsFor(args: readonly string[]): Command {
 
 async function serve(directory: string, port: number) {
   const { labStorage, openLabDatabase } = await import("./database.ts");
+  const { labAuthority } = await import("./lab-authority.ts");
   const { startLabHttp } = await import("./server.ts");
   const stop = new AbortController();
   const interrupt = () => stop.abort();
@@ -89,10 +88,8 @@ async function serve(directory: string, port: number) {
       const access = await labStorage(directory);
       const server = await startLabHttp({
         port,
-        page: labPage,
         verifyDatabase: () => database.verify(),
-        authority: (origin) =>
-          authoritySessions(access, origin, () => new Date()),
+        authority: (origin) => labAuthority(access, origin, () => new Date()),
       });
       try {
         if (stop.signal.aborted) return;

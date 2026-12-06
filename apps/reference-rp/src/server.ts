@@ -9,7 +9,7 @@ import {
   handleAuthorityHttp,
 } from "./authority-http.ts";
 import { bindAddress, LabFault, labOrigin, rpId } from "./lab-boundary.ts";
-import { labPageCsp } from "./lab-page.ts";
+import { labClient, labPage, labPageCsp, labSetupPage } from "./lab-page.ts";
 
 const proxyHeader =
   /^(?:forwarded|x-forwarded)(?:-|$)|^(?:via|x-real-ip|x-original-host|x-original-url|x-rewrite-url|x-host|x-http-host-override|proxy-connection)$/u;
@@ -44,18 +44,18 @@ function send(
 
 export async function startLabHttp({
   port,
-  page,
-  verifyDatabase,
   authority: createAuthority,
+  verifyDatabase,
 }: {
   readonly port: number;
-  readonly page: string;
-  readonly verifyDatabase: () => Promise<void>;
+  // The factory receives the configured listener origin, never a request header.
   readonly authority: AuthorityFactory;
+  readonly verifyDatabase: () => Promise<void>;
 }): Promise<{ readonly origin: string; close(): Promise<void> }> {
   await verifyDatabase();
 
-  const html = Buffer.from(page);
+  const html = Buffer.from(labPage);
+  const setup = Buffer.from(labSetupPage);
   const server = createServer(
     {
       maxHeaderSize: 8 * 1024,
@@ -114,6 +114,16 @@ export async function startLabHttp({
 
       if (request.url === "/") {
         send(response, head, 200, html, "text/html; charset=utf-8");
+      } else if (request.url === "/setup") {
+        send(response, head, 200, setup, "text/html; charset=utf-8");
+      } else if (request.url === "/lab-client.mjs") {
+        send(
+          response,
+          head,
+          200,
+          labClient,
+          "application/javascript; charset=utf-8",
+        );
       } else if (request.url === "/healthz") {
         void Promise.resolve()
           .then(verifyDatabase)

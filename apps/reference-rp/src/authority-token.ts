@@ -15,6 +15,7 @@ export function newToken(): string {
 export function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
+    value.length === 36 &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu.test(
       value,
     )
@@ -25,6 +26,7 @@ export function isToken(value: unknown): value is string {
   // A 32-byte encoding has two zero padding bits in its last character.
   return (
     typeof value === "string" &&
+    value.length === 43 &&
     /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u.test(value)
   );
 }

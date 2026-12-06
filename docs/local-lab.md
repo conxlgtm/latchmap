@@ -16,17 +16,29 @@ pnpm --silent lab serve "$run" --port 0
 
 Open the printed `http://localhost:PORT` address in a new disposable browser profile. Do not use a personal profile. The listener binds only to `127.0.0.1`. The relying party ID is `localhost`. The server accepts only the configured Host and origin. It does not use forwarded headers. A [trustworthy localhost context](https://www.w3.org/TR/secure-contexts/#is-origin-trustworthy) is for this lab only. Do not replace `localhost` with its IP address in the browser address.
 
-The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks the active database and reports its availability, not account or device readiness. The Modern Web Guidance passkey guide and [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/) describe the origin and RP ID boundary. The lab does not use conditional creation without consent.
+The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks the active database and reports its availability. It does not check account or device readiness.
 
 ## First-enrollment authority
 
 `pnpm --silent lab bootstrap "$run"` creates a new empty synthetic account. It prints the path of an owner-only code file, not the code. The code expires at five minutes and works once. Do not paste it in chat, put it in a URL, or use it with a personal profile. Reset removes the file with the named run.
 
-The lab client redeems the code with a same-origin JSON request. The run has one first-enrollment slot across browser profiles and server ports. End that session or wait for expiry before redeeming another code. Moving the clock backward does not reopen a replaced slot. The policy must match the checked local baseline. Redemption does not authorize sign-in, recovery, or changes to an existing credential. It does not open a passkey prompt.
+Open `/setup` at the printed address. Enter the operator code in the form. Never include the code in the URL. The run has one first-enrollment slot across browser profiles and server ports. End that session or wait for expiry before redeeming another code. Moving the clock backward does not reopen a replaced slot. Redemption does not open a passkey prompt or authorize sign-in, recovery, or changes to an existing passkey.
 
-The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. Chromium accepts this cookie on `http://localhost`. Use a separate profile per run. Cookie scope does not include the port, but stored operations and sessions require their original origin, including the port. State-changing requests also require the corresponding CSRF token. Logout invalidates the session in PostgreSQL before it clears the cookie.
+The browser session uses a host-only `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`. Chromium accepts this cookie on `http://localhost`. A separate readable, secure cookie supplies the CSRF token. The lab also checks the stored CSRF digest and the exact origin, including the port. Cookies alone do not identify the port. Logout invalidates the session in PostgreSQL before it clears the cookies.
 
 A challenge is valid for at most two minutes. It is bound to the active policy epoch, account, operation, session, purpose, origin and permitted options. An expired or spent challenge cannot be claimed again. Credential sessions have 15 minutes of idle time and one hour absolute. The lab limits authenticated challenge issue and claim attempts, including rejected attempts, to six per session and 12 per account in a one-minute window.
+
+## Create and test a first passkey
+
+1. Select **Set up your first passkey** from the empty account. Select **Continue to browser** only if you want to create it. **Do this later** does not start a browser prompt.
+2. After creation, the passkey needs a sign-in test. Select **Test the new passkey** before the setup session expires. Only that passkey can satisfy the test.
+3. Check **Ready to sign in** and the UTC proof time. Sign out. On the opening page, select **Sign in with a passkey**. Use the same disposable authenticator.
+
+After an interruption, check the passkey list before you try again. Your device may have saved a passkey even when the lab did not save it. The lab does not remove device credentials. If you cannot sign in, ask the lab operator. There is no recovery override or automatic fallback.
+
+Sign-in uses a discoverable passkey. The public options expose no account or passkey list. A short-lived cookie and the challenge bind the request to the browser and origin. The lab binds the claim to the stored owner and checks the returned user handle before it verifies the signature. It rechecks the scoped state before it grants a session. The run limits public sign-in options to 12 per minute. A credential status read extends an active credential session's idle time but never its absolute expiry.
+
+The checked lab policy permits ES256 and RS256. Both are mechanics fixtures. The first enrollment accepts no attestation evidence beyond format `none`, and it makes no claim about hardware trust. Registration and assertion require user presence and verification. Zero-to-zero counters are valid. A non-increasing nonzero counter, a changed backup eligibility flag, or an impossible flag combination denies the attempt. These facts do not diagnose cloning or show access on another device.
 
 ## Stop or reset the run
 
@@ -58,3 +70,5 @@ Run `pnpm test:lab:isolation` from the workspace root. It creates its own dispos
 Run `pnpm test:lab:storage` for migration, constraints, binary round-trips, concurrent reservations and commit reconciliation on the same PostgreSQL version. It uses only synthetic rows in disposable runs.
 
 Run `pnpm test:lab:authority` for bootstrap, session and challenge checks on PostgreSQL and the live loopback HTTP boundary. The injected clock changes only for this test. The test does not verify a passkey signature.
+
+Run `pnpm test:lab:webauthn` with the pinned Playwright Chromium installed. The command uses fresh disposable runs for the real-browser and software-authenticator lanes. It checks consent, separate proof, restart, sign-in, sign-out and protocol refusals. It does not test a physical device.

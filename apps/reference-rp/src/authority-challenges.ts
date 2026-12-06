@@ -14,6 +14,7 @@ import {
   newToken,
   tokenDigest,
 } from "./authority-token.ts";
+import { baselineAuthenticationAlgorithms } from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 import type { StorageAccess } from "./transaction.ts";
 
@@ -75,6 +76,7 @@ async function lockCeremony(
   origin: string,
   now: () => Date,
   nonceDigest?: Buffer,
+  credentialToLock?: string,
 ): Promise<
   | { session: ActiveSession; target: string | null; deadline: Date | null }
   | undefined
@@ -98,7 +100,10 @@ async function lockCeremony(
           OR (purpose = 'migration' AND authority_session = $7)
         ))
         OR ($6 = 'login' AND purpose = 'login' AND state = 'open' AND authority_session = $7)
-        OR ($6 = 'proof' AND purpose = 'migration' AND state = 'pending_proof' AND authority_session = $7)
+        OR ($6 = 'proof' AND state = 'pending_proof' AND (
+          (purpose = 'first_enrollment' AND operation_id = $8)
+          OR (purpose = 'migration' AND authority_session = $7)
+        ))
       )
     FOR UPDATE`,
       [
@@ -133,10 +138,27 @@ async function lockCeremony(
   );
   if (nonceDigest !== undefined && rows.rows.length === 0) return undefined;
 
-  const current = await recheckSession(client, session, origin, now);
+  const current = await recheckSession(
+    client,
+    session,
+    origin,
+    now,
+    credentialToLock === undefined
+      ? undefined
+      : async () => {
+          await client.query(
+            `SELECT 1 FROM latchmap_rp.credentials
+         WHERE rp_id = $1 AND account_id = $2 AND credential_ref = $3 FOR UPDATE`,
+            [rpId, session.account, credentialToLock],
+          );
+        },
+  );
   if (current === undefined || operation.created_at > current.at)
     return undefined;
-  const deadline = purpose === "proof" ? null : operation.expires_at;
+  const deadline =
+    purpose === "proof" && operation.purpose === "migration"
+      ? null
+      : operation.expires_at;
   if (deadline !== null && deadline <= current.at) return undefined;
   if (
     operation.purpose === "migration" &&
@@ -167,8 +189,15 @@ async function permittedCredentials(
     `
     SELECT credential_ref FROM latchmap_rp.credentials
     WHERE rp_id = $1 AND account_id = $2 AND credential_ref = ANY($3::uuid[]) AND lifecycle = $4
+      AND cose_algorithm = ANY($5::integer[])
     ORDER BY credential_ref`,
-    [rpId, account, wanted, options.purpose === "proof" ? "pending" : "active"],
+    [
+      rpId,
+      account,
+      wanted,
+      options.purpose === "proof" ? "pending" : "active",
+      baselineAuthenticationAlgorithms,
+    ],
   );
   return rows.length === wanted.length
     ? rows.map((row) => row.credential_ref)
@@ -335,6 +364,45 @@ export function authorityChallenges(
             } as const);
       });
     },
+    cancel(
+      binding: CeremonyBinding,
+      purpose: "registration" | "proof",
+      nonce: string,
+    ) {
+      return decideAuthority(access, async (client) => {
+        const authenticated = await boundSession(client, binding, origin, now);
+        if (authenticated === undefined || !isToken(nonce)) return denied;
+        const digest = tokenDigest(nonce);
+        const ceremony = await lockCeremony(
+          client,
+          authenticated,
+          binding.operation,
+          purpose,
+          origin,
+          now,
+          digest,
+        );
+        if (ceremony === undefined) return denied;
+        const { account, session_id, at } = ceremony.session;
+        const changed = await client.query(
+          `UPDATE latchmap_rp.challenges SET state = 'expired'
+           WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND session_id = $4
+             AND purpose = $5 AND challenge_digest = $6 AND origin = $7 AND state = 'issued'
+             AND issued_at <= $8 AND expires_at > $8`,
+          [
+            rpId,
+            account,
+            binding.operation,
+            session_id,
+            purpose,
+            digest,
+            origin,
+            at,
+          ],
+        );
+        return changed.rowCount === 1 ? ({ kind: "done" } as const) : denied;
+      });
+    },
   };
 }
 
@@ -345,7 +413,7 @@ export async function consumeVerifiedClaim(
   checked: CheckedClaim,
   origin: string,
   now: () => Date,
-): Promise<boolean> {
+): Promise<ActiveSession | undefined> {
   if (
     !isToken(input.nonce) ||
     !isUuid(checked.id) ||
@@ -354,13 +422,13 @@ export async function consumeVerifiedClaim(
       ? !isAlgorithmId(input.algorithm)
       : !isUuid(input.credential))
   )
-    return false;
+    return undefined;
   const authenticated = await boundSession(client, input, origin, now);
   if (
     authenticated === undefined ||
     authenticated.epoch !== checked.policyEpoch
   )
-    return false;
+    return undefined;
   const digest = tokenDigest(input.nonce);
   const ceremony = await lockCeremony(
     client,
@@ -370,8 +438,9 @@ export async function consumeVerifiedClaim(
     origin,
     now,
     digest,
+    input.purpose === "registration" ? undefined : input.credential,
   );
-  if (ceremony === undefined) return false;
+  if (ceremony === undefined) return undefined;
   const { session } = ceremony;
   const result = await client.query(
     `
@@ -401,5 +470,5 @@ export async function consumeVerifiedClaim(
       input.purpose === "registration" ? input.algorithm : null,
     ],
   );
-  return result.rowCount === 1;
+  return result.rowCount === 1 ? session : undefined;
 }

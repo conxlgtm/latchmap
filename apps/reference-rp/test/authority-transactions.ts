@@ -142,14 +142,16 @@ export async function checkRegistrationChallenge(
     epoch = checked.policyEpoch,
     connection = access,
   ) =>
-    decideAuthority(connection, (client) =>
-      consumeVerifiedClaim(
-        client,
-        { ...claim, algorithm },
-        { ...checked, policyEpoch: epoch },
-        origin,
-        clock.now,
-      ),
+    decideAuthority(
+      connection,
+      async (client) =>
+        (await consumeVerifiedClaim(
+          client,
+          { ...claim, algorithm },
+          { ...checked, policyEpoch: epoch },
+          origin,
+          clock.now,
+        )) !== undefined,
     );
   assert.equal(await consume(-257), false);
   assert.equal(await consume(-7, checked.policyEpoch + 1), false);
@@ -249,14 +251,16 @@ export async function checkExpiryAfterChallengeLock(
           return true;
         });
       }
-      return decideAuthority(connection, (client) =>
-        consumeVerifiedClaim(
-          client,
-          { ...input, algorithm: -7 },
-          checked,
-          origin,
-          clock.now,
-        ),
+      return decideAuthority(
+        connection,
+        async (client) =>
+          (await consumeVerifiedClaim(
+            client,
+            { ...input, algorithm: -7 },
+            checked,
+            origin,
+            clock.now,
+          )) !== undefined,
       );
     },
     async () => {
@@ -392,14 +396,16 @@ export async function checkCredentialBindingAndLimits(
   const checked = await challenge.claim(input);
   assert(checked.kind === "claimed");
   const finish = (credential: string) =>
-    decideAuthority(access, (client) =>
-      consumeVerifiedClaim(
-        client,
-        { ...input, purpose: "login", credential },
-        checked,
-        origin,
-        clock.now,
-      ),
+    decideAuthority(
+      access,
+      async (client) =>
+        (await consumeVerifiedClaim(
+          client,
+          { ...input, purpose: "login", credential },
+          checked,
+          origin,
+          clock.now,
+        )) !== undefined,
     );
   assert.equal(
     await finish(credentialB),

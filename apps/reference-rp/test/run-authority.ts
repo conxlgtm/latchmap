@@ -13,7 +13,7 @@ import {
   resetLab,
 } from "../src/database.ts";
 import { LabFault, requireLabEnvironment, rpId } from "../src/lab-boundary.ts";
-import { labPage } from "../src/lab-page.ts";
+import { labAuthority } from "../src/lab-authority.ts";
 import { startLabHttp } from "../src/server.ts";
 import type { StorageAccess } from "../src/transaction.ts";
 import {
@@ -59,7 +59,7 @@ function checkOperatorFile(directory: string) {
 async function redeemResponse(response: Response, expectedAge = 300) {
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  const set = response.headers.get("set-cookie");
+  const [set, csrfSet] = response.headers.getSetCookie();
   const fields = set?.split("; ");
   const cookie = fields?.[0];
   const prefix = "__Host-latchmap_session=";
@@ -70,9 +70,9 @@ async function redeemResponse(response: Response, expectedAge = 300) {
   assert.deepEqual(fields?.slice(1), [
     "Path=/",
     "Secure",
-    "HttpOnly",
     "SameSite=Strict",
     `Max-Age=${expectedAge}`,
+    "HttpOnly",
   ]);
   const parsed: unknown = await response.json();
   assert(
@@ -83,6 +83,10 @@ async function redeemResponse(response: Response, expectedAge = 300) {
   );
   assert(isToken(parsed.csrf));
   assert.equal(parsed.maxAge, expectedAge);
+  assert.equal(
+    csrfSet,
+    `__Host-latchmap_csrf=${parsed.csrf}; Path=/; Secure; SameSite=Strict; Max-Age=${expectedAge}`,
+  );
   assert.deepEqual(Object.keys(parsed).sort(), ["csrf", "maxAge"]);
   return { cookie, token, csrf: parsed.csrf };
 }
@@ -133,10 +137,8 @@ try {
   try {
     const options = {
       port: 0,
-      page: labPage,
       verifyDatabase: () => db.verify(),
-      authority: (origin: string) =>
-        authoritySessions(access, origin, clock.now),
+      authority: (origin: string) => labAuthority(access, origin, clock.now),
     };
     const server = await startLabHttp(options);
     try {
@@ -278,10 +280,10 @@ try {
         "x-latchmap-csrf": first.csrf,
       });
       assert.equal(logout.status, 204);
-      assert.equal(
-        logout.headers.get("set-cookie"),
-        "__Host-latchmap_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0",
-      );
+      assert.deepEqual(logout.headers.getSetCookie(), [
+        "__Host-latchmap_session=; Path=/; Secure; SameSite=Strict; Max-Age=0; HttpOnly",
+        "__Host-latchmap_csrf=; Path=/; Secure; SameSite=Strict; Max-Age=0",
+      ]);
       const invalidated = await sessionRoute();
       assert.equal(invalidated.status, 403);
       await invalidated.body?.cancel();
