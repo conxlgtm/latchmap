@@ -224,10 +224,14 @@ export async function runIntegratedAssessment(
     limits,
     signal,
     (data) =>
-      evaluate(data.facts, data.digest, async (count) => {
-        const evidence = data.evidenceFor(rp);
-        for await (const bundle of data.accounts()) count(bundle, evidence);
-      }),
+      evaluate(
+        data.facts,
+        () => data.digest(),
+        async (count) => {
+          const evidence = data.evidenceFor(rp);
+          for await (const bundle of data.accounts()) count(bundle, evidence);
+        },
+      ),
     files.out,
   );
   let snapshot = indexed?.value;
