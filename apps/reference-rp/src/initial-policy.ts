@@ -22,14 +22,23 @@ const routineRevision = "lab-ordinary-replacement";
 const routineEffective = "2026-01-01T00:00:00.000Z";
 export const incidentEpoch = 3;
 const incidentRevision = "lab-emergency-es256-distrust";
+export const rotationEpoch = 4;
+export const rotationCohort = "lab-credential-rotation";
+const rotationEffective = routineEffective;
 const incidentAlgorithms = [-257] as const;
 const unknownAlgorithms: readonly number[] = [];
 export const baselineRegistrationAlgorithms = [-7, -257] as const;
 export const baselineAuthenticationAlgorithms = baselineRegistrationAlgorithms;
 
+export function replacementAlgorithm(epoch: number): -7 | -257 | undefined {
+  if (epoch === routineEpoch) return -257;
+  if (epoch === rotationEpoch) return -7;
+  return undefined;
+}
+
 export function authenticationAlgorithms(epoch: number): readonly number[] {
   if (epoch === incidentEpoch) return incidentAlgorithms;
-  if (epoch === initialEpoch || epoch === routineEpoch)
+  if (epoch === initialEpoch || replacementAlgorithm(epoch) !== undefined)
     return baselineAuthenticationAlgorithms;
   return unknownAlgorithms;
 }
@@ -95,6 +104,25 @@ const routine: PolicyDocument = {
   ],
 };
 
+const rotation: PolicyDocument = {
+  ...initial,
+  targets: [-7],
+  revisions: [
+    {
+      id: rotationCohort,
+      effective: rotationEffective,
+      mode: kind,
+      register: [-7],
+      authenticate: baselineAuthenticationAlgorithms,
+      deprecatedForRegistration: [],
+      distrust: [],
+      restrictions: [],
+      eligibleCohorts: [rotationCohort],
+      retirement: "disabled",
+    },
+  ],
+};
+
 function policyDigest(document: string): Buffer {
   return createHash("sha256")
     .update("latchmap:local-policy:v1\n")
@@ -121,6 +149,18 @@ const routineAnchor = Object.freeze({
 export const routinePolicy = {
   policy: compilePolicy(routine, digests, routineAnchor),
   anchor: routineAnchor,
+} as const;
+
+const rotationText = JSON.stringify(rotation);
+const rotationDigest = policyDigest(rotationText);
+const rotationAnchor = Object.freeze({
+  rp: rpId,
+  head: null,
+  policyDigest: rotationDigest.toString("hex"),
+});
+export const rotationPolicy = {
+  policy: compilePolicy(rotation, digests, rotationAnchor),
+  anchor: rotationAnchor,
 } as const;
 
 let checked: { readonly document: string; readonly digest: Buffer } | undefined;
@@ -199,29 +239,42 @@ export function incidentPolicyPin(
     : { head: seal.head, digest: seal.digest.toString("hex") };
 }
 
-function ordinaryValues(epoch: number) {
+function ordinaryValues(
+  epoch: typeof initialEpoch | typeof routineEpoch | typeof rotationEpoch,
+) {
   const baseline = checkedInitialPolicy();
-  return epoch === initialEpoch
-    ? [
-        rpId,
-        initialEpoch,
-        revision,
-        baseline.digest,
-        effective,
-        kind,
-        baseline.document,
-        null,
-      ]
-    : [
-        rpId,
-        routineEpoch,
-        routineRevision,
-        routineDigest,
-        routineEffective,
-        kind,
-        routineText,
-        baseline.digest,
-      ];
+  if (epoch === initialEpoch)
+    return [
+      rpId,
+      initialEpoch,
+      revision,
+      baseline.digest,
+      effective,
+      kind,
+      baseline.document,
+      null,
+    ];
+  if (epoch === rotationEpoch)
+    return [
+      rpId,
+      rotationEpoch,
+      rotationCohort,
+      rotationDigest,
+      rotationEffective,
+      kind,
+      rotationText,
+      baseline.digest,
+    ];
+  return [
+    rpId,
+    routineEpoch,
+    routineRevision,
+    routineDigest,
+    routineEffective,
+    kind,
+    routineText,
+    baseline.digest,
+  ];
 }
 
 function incidentValues(effective: string, seal: IncidentSeal) {
@@ -250,15 +303,21 @@ export async function matchesOrdinaryPrefix(
   if (
     epoch !== initialEpoch &&
     epoch !== routineEpoch &&
-    epoch !== incidentEpoch
+    epoch !== incidentEpoch &&
+    epoch !== rotationEpoch
   )
     return false;
   const count = await client.query(
     "SELECT 1 FROM latchmap_rp.policy_history WHERE rp_id = $1 HAVING count(*) = $2::integer",
-    [rpId, epoch],
+    [rpId, epoch === rotationEpoch ? 2 : epoch],
   );
   if (count.rows.length !== 1) return false;
-  for (let i = initialEpoch; i <= Math.min(epoch, routineEpoch); i++) {
+  const tail = epoch === rotationEpoch ? rotationEpoch : routineEpoch;
+  const prefix =
+    epoch === initialEpoch
+      ? ([initialEpoch] as const)
+      : ([initialEpoch, tail] as const);
+  for (const i of prefix) {
     const result = await client.query(
       `SELECT 1 FROM latchmap_rp.policy_history AS history WHERE ${exactHistory}`,
       ordinaryValues(i),
@@ -303,7 +362,10 @@ export async function matchesLabPolicyHead(
   let values: unknown[];
   if (epoch === initialEpoch || epoch === routineEpoch)
     values = ordinaryValues(epoch);
-  else if (epoch === incidentEpoch) {
+  else if (epoch === rotationEpoch) {
+    if (!(await matchesOrdinaryPrefix(client, epoch))) return false;
+    values = ordinaryValues(epoch);
+  } else if (epoch === incidentEpoch) {
     let effective = pinnedIncidentEffective;
     if (effective === undefined) {
       const { rows } = await client.query<{ effective: string }>(
@@ -380,4 +442,34 @@ export async function activateRoutinePolicy(
     throw outcome.failure;
   if (outcome.kind !== "committed" || !outcome.value)
     throw new LabFault("LAB_ROUTINE_POLICY_UNAVAILABLE", 3);
+}
+
+export async function activateRotationPolicy(
+  owner: Client,
+  now: () => Date,
+  checkFloor: () => Promise<void>,
+): Promise<void> {
+  const outcome = await inTransaction(postgresControl(owner), async () => {
+    const {
+      rows: [state],
+    } = await owner.query<{ epoch: number }>(
+      "SELECT epoch FROM latchmap_rp.policy_state WHERE rp_id = $1 FOR UPDATE",
+      [rpId],
+    );
+    if (state?.epoch !== initialEpoch) return false;
+    await checkFloor();
+    const at = now();
+    if (
+      at < new Date(rotationEffective) ||
+      !(await matchesLabPolicyHead(owner, initialEpoch, at)) ||
+      !(await matchesOrdinaryPrefix(owner, initialEpoch))
+    )
+      return false;
+    await appendPolicy(owner, ordinaryValues(rotationEpoch));
+    return true;
+  });
+  if (outcome.kind === "rolled-back" && outcome.failure instanceof LabFault)
+    throw outcome.failure;
+  if (outcome.kind !== "committed" || !outcome.value)
+    throw new LabFault("LAB_ROTATION_POLICY_UNAVAILABLE", 3);
 }

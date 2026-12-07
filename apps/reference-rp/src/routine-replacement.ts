@@ -18,7 +18,7 @@ import {
   recordAssertion,
   transitionCeremony,
 } from "./credential-store.ts";
-import { routineEpoch } from "./initial-policy.ts";
+import { replacementAlgorithm, rotationEpoch } from "./initial-policy.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
 import { reserveMigrationAt } from "./migration-store.ts";
 import {
@@ -63,6 +63,7 @@ type ReplacementView =
     }
   | {
       readonly kind: "offer";
+      readonly control?: "credential_rotation";
       readonly targets: readonly {
         readonly id: number;
         readonly label: string;
@@ -88,18 +89,28 @@ async function operationFor(
   origin: string,
   operation: string | null,
 ): Promise<RoutineOperation | undefined> {
+  const algorithm = replacementAlgorithm(session.epoch);
+  if (algorithm === undefined) return undefined;
   const {
     rows: [row],
   } = await client.query<RoutineOperation>(
     `SELECT operation_id, state, source_credential, target_credential, target_algorithm, expires_at, authority_session
      FROM latchmap_rp.operations
      WHERE rp_id = $1 AND account_id = $2 AND policy_epoch = $3 AND origin = $4
-       AND purpose = 'migration' AND target_algorithm IS NOT NULL
+       AND purpose = 'migration' AND target_algorithm = $7
        AND (($5::uuid IS NOT NULL AND operation_id = $5) OR
          ($5::uuid IS NULL AND (state <> 'open' OR expires_at > $6)))
        AND state IN ('open','pending_proof','proved','completed')
      ORDER BY state = 'completed', updated_at DESC, operation_id DESC LIMIT 1`,
-    [rpId, session.account, session.epoch, origin, operation, session.at],
+    [
+      rpId,
+      session.account,
+      session.epoch,
+      origin,
+      operation,
+      session.at,
+      algorithm,
+    ],
   );
   return row;
 }
@@ -117,7 +128,7 @@ export function routineReplacement(
     session: ActiveSession,
   ): Promise<ReplacementView> {
     if (
-      session.epoch !== routineEpoch ||
+      replacementAlgorithm(session.epoch) === undefined ||
       session.authenticating_credential === null
     )
       return null;
@@ -155,6 +166,7 @@ export function routineReplacement(
               source,
               target,
               origin,
+              operation.operation_id,
             ))
           : fresh &&
             (operation.state === "open" ||
@@ -184,7 +196,16 @@ export function routineReplacement(
       ? { kind: "held", reason: "coexistence_unconfirmed" }
       : {
           kind: "offer",
-          targets: choices.map((id) => ({ id, label: "RS256 (lab fixture)" })),
+          ...(session.epoch === rotationEpoch
+            ? { control: "credential_rotation" as const }
+            : {}),
+          targets: choices.map((id) => ({
+            id,
+            label:
+              session.epoch === rotationEpoch
+                ? "ES256 (credential rotation control)"
+                : "RS256 (lab fixture)",
+          })),
         };
   }
 
@@ -532,14 +553,17 @@ export function routineReplacement(
       operation: string,
       nonce: string,
     ) {
+      const authorized = await inspect(token, csrf, operation, "proof");
+      if (authorized.kind !== "bound") return authorized;
       return challenges.cancel({ token, csrf, operation }, "proof", nonce);
     },
     cancelReplacement(token: string, csrf: string, operation: string) {
       return decideAuthority(access, async (client) => {
         const session = await lockSession(client, token, origin, now, csrf);
+        const algorithm = session && replacementAlgorithm(session.epoch);
         if (
           session === undefined ||
-          session.epoch !== routineEpoch ||
+          algorithm === undefined ||
           session.authenticating_credential === null
         )
           return denied;
@@ -548,7 +572,7 @@ export function routineReplacement(
         } = await client.query<{ created_at: Date }>(
           `SELECT created_at FROM latchmap_rp.operations WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3
              AND source_credential = $4 AND policy_epoch = $5 AND origin = $6 AND purpose = 'migration' AND state = 'open'
-             AND target_algorithm IS NOT NULL FOR UPDATE`,
+             AND target_algorithm = $7 FOR UPDATE`,
           [
             rpId,
             session.account,
@@ -556,11 +580,23 @@ export function routineReplacement(
             session.authenticating_credential,
             session.epoch,
             origin,
+            algorithm,
           ],
         );
         if (row === undefined) return denied;
         const current = await recheckSession(client, session, origin, now);
         if (current === undefined || current.at < row.created_at) return denied;
+        if (
+          current.epoch === rotationEpoch &&
+          (!freshRoutineSession(current) ||
+            !separateFixture(
+              current,
+              session.authenticating_credential,
+              origin,
+              witness,
+            ))
+        )
+          return denied;
         await transitionCeremony(
           client,
           current,
@@ -574,9 +610,10 @@ export function routineReplacement(
     retireOriginal(token: string, csrf: string, operation: string) {
       return decideAuthority(access, async (client) => {
         const session = await lockSession(client, token, origin, now, csrf);
+        const algorithm = session && replacementAlgorithm(session.epoch);
         if (
           session === undefined ||
-          session.epoch !== routineEpoch ||
+          algorithm === undefined ||
           session.authenticating_credential === null
         )
           return denied;
@@ -588,8 +625,8 @@ export function routineReplacement(
         }>(
           `SELECT source_credential, target_credential FROM latchmap_rp.operations
            WHERE rp_id = $1 AND account_id = $2 AND operation_id = $3 AND policy_epoch = $4 AND origin = $5
-             AND purpose = 'migration' AND state = 'proved' AND target_algorithm IS NOT NULL FOR UPDATE`,
-          [rpId, session.account, operation, session.epoch, origin],
+             AND purpose = 'migration' AND state = 'proved' AND target_algorithm = $6 FOR UPDATE`,
+          [rpId, session.account, operation, session.epoch, origin, algorithm],
         );
         if (row === undefined) return denied;
         const sourceId = row.source_credential;
@@ -629,6 +666,7 @@ export function routineReplacement(
             source,
             target,
             origin,
+            operation,
           ))
         )
           return denied;

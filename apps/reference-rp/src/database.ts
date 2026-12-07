@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { Client } from "pg";
 import {
+  activateRotationPolicy,
   activateRoutinePolicy,
   installInitialPolicy,
 } from "./initial-policy.ts";
@@ -584,6 +585,15 @@ export function activateRoutineLab(
 ): Promise<void> {
   return withLabOwner(directory, (owner, lab) =>
     activateRoutinePolicy(owner, now, () => checkIncidentAnchor(owner, lab)),
+  );
+}
+
+export function activateRotationLab(
+  directory: string,
+  now: () => Date,
+): Promise<void> {
+  return withLabOwner(directory, (owner, lab) =>
+    activateRotationPolicy(owner, now, () => checkIncidentAnchor(owner, lab)),
   );
 }
 

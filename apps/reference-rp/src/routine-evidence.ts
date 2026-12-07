@@ -8,9 +8,17 @@ import {
   decidePolicy,
   registrationPreferences,
 } from "../../../packages/policy/src/actions.ts";
+import { prerequisiteIssue } from "../../../packages/policy/src/evidence-guards.ts";
 import type { ActiveSession } from "./authority-sessions.ts";
 import { authorityLifetime } from "./authority-token.ts";
-import { routineEpoch, routinePolicy } from "./initial-policy.ts";
+import {
+  replacementAlgorithm,
+  rotationCohort,
+  rotationEpoch,
+  rotationPolicy,
+  routineEpoch,
+  routinePolicy,
+} from "./initial-policy.ts";
 import { rpId } from "./lab-boundary.ts";
 
 export interface CoexistenceObservation {
@@ -35,13 +43,27 @@ export interface RoutineKey {
   readonly root: boolean;
 }
 
-const candidateKey: PolicyKey = {
+const es256: PolicyKey = {
+  alg: -7,
+  type: "EC2",
+  curve: "P-256",
+  modulusBits: null,
+  exponent: null,
+};
+
+const rs256: PolicyKey = {
   alg: -257,
   type: "RSA",
   curve: null,
   modulusBits: 2048,
   exponent: 65537,
 };
+
+function replacementPolicy(epoch: number) {
+  if (epoch === rotationEpoch) return rotationPolicy;
+  if (epoch === routineEpoch) return routinePolicy;
+  return undefined;
+}
 
 export function scopedKey(
   algorithm: number,
@@ -59,22 +81,16 @@ export function scopedKey(
     "curve" in parameters &&
     parameters.curve === "P-256"
   )
-    return {
-      alg: -7,
-      type: "EC2",
-      curve: "P-256",
-      modulusBits: null,
-      exponent: null,
-    };
+    return es256;
   if (
-    algorithm === candidateKey.alg &&
+    algorithm === rs256.alg &&
     parameters.kty === "RSA" &&
     "modulusBits" in parameters &&
-    parameters.modulusBits === candidateKey.modulusBits &&
+    parameters.modulusBits === rs256.modulusBits &&
     "exponent" in parameters &&
-    parameters.exponent === candidateKey.exponent
+    parameters.exponent === rs256.exponent
   )
-    return candidateKey;
+    return rs256;
   return undefined;
 }
 
@@ -119,7 +135,7 @@ export async function routineKey(
 
 export function freshRoutineSession(session: ActiveSession): boolean {
   return (
-    session.epoch === routineEpoch &&
+    replacementAlgorithm(session.epoch) !== undefined &&
     session.authority === "credential" &&
     session.assurance === "uv" &&
     session.at.getTime() - session.authenticated_at.getTime() <
@@ -141,7 +157,7 @@ export function separateFixture(
     witness.source === source &&
     witness.origin === origin &&
     witness.epoch === session.epoch &&
-    witness.target === candidateKey.alg &&
+    witness.target === replacementAlgorithm(session.epoch) &&
     witness.observedAt <= at &&
     at - witness.observedAt < authorityLifetime.idle
   );
@@ -181,9 +197,8 @@ function originalPath(
     original.provedAt === null ||
     original.provedAt > session.at ||
     original.reference !== session.authenticating_credential ||
-    !routinePolicy.policy.document.sources.some(
-      (algorithm) => algorithm === original.key.alg,
-    )
+    original.key.alg !== es256.alg ||
+    (session.epoch === rotationEpoch && original.proofReceipt === null)
   )
     return undefined;
   return path(
@@ -207,7 +222,7 @@ function context(
     action,
     mode: "execute",
     profile: "lab",
-    cohort: null,
+    cohort: session.epoch === rotationEpoch ? rotationCohort : null,
     verifier: "simplewebauthn-14.1.0",
     use: { kind: "fresh" },
     authorizer,
@@ -219,19 +234,22 @@ export function replacementChoices(
   session: ActiveSession,
   original: RoutineKey,
 ): readonly number[] {
+  const seal = replacementPolicy(session.epoch);
+  if (seal === undefined || !freshRoutineSession(session)) return [];
   const authorized = originalPath(session, original);
-  if (authorized === undefined || !freshRoutineSession(session)) return [];
+  if (authorized === undefined) return [];
+  const candidate = session.epoch === rotationEpoch ? es256 : rs256;
   const request = context(
     session,
-    path(session, "candidate", candidateKey, null, "new"),
+    path(session, "candidate", candidate, null, "new"),
     authorized,
     "register",
   );
   return registrationPreferences(
-    routinePolicy.policy,
+    seal.policy,
     { ...request, registrationOptions: { uvRequired: true } },
-    [candidateKey],
-    routinePolicy.anchor,
+    [candidate],
+    seal.anchor,
   );
 }
 
@@ -241,18 +259,17 @@ export function allowsReplacementRegistration(
   candidate: PolicyKey,
   reference: string,
 ): boolean {
+  const seal = replacementPolicy(session.epoch);
+  if (seal === undefined || !freshRoutineSession(session)) return false;
   const authorized = originalPath(session, original);
-  if (authorized === undefined || !freshRoutineSession(session)) return false;
+  if (authorized === undefined) return false;
   const request = context(
     session,
     path(session, reference, candidate, session.at, "new"),
     authorized,
     "register",
   );
-  return (
-    decidePolicy(routinePolicy.policy, request, routinePolicy.anchor)
-      .verdict === "allow"
-  );
+  return decidePolicy(seal.policy, request, seal.anchor).verdict === "allow";
 }
 
 function replacementPath(
@@ -291,10 +308,14 @@ export function allowsReplacementProof(
   target: RoutineKey,
   mode: "options" | "verified",
 ): boolean {
+  const seal = replacementPolicy(session.epoch);
+  if (seal === undefined || !freshRoutineSession(session)) return false;
   const authorized = originalPath(session, original);
   if (
     authorized === undefined ||
-    !freshRoutineSession(session) ||
+    target.key.alg !== replacementAlgorithm(session.epoch) ||
+    target.reference === original.reference ||
+    target.credentialId.equals(original.credentialId) ||
     (target.lifecycle !== "pending" && target.lifecycle !== "active") ||
     (mode === "verified"
       ? target.createdAt >= session.at
@@ -305,7 +326,7 @@ export function allowsReplacementProof(
   const request = context(session, item, authorized, "proof");
   return (
     decidePolicy(
-      routinePolicy.policy,
+      seal.policy,
       mode === "options"
         ? { ...request, proofOptions: { uvRequired: true } }
         : {
@@ -317,7 +338,7 @@ export function allowsReplacementProof(
               phishingResistant: true,
             },
           },
-      routinePolicy.anchor,
+      seal.anchor,
     ).verdict === "allow"
   );
 }
@@ -328,13 +349,19 @@ export async function allowsReplacementRetirement(
   original: RoutineKey,
   target: RoutineKey,
   origin: string,
+  operation: string,
 ): Promise<boolean> {
+  const seal = replacementPolicy(session.epoch);
+  if (seal === undefined) return false;
   const reference = session.authenticating_credential;
   if (
     !freshRoutineSession(session) ||
     reference !== target.reference ||
     reference === original.reference ||
     !original.root ||
+    original.key.alg !== es256.alg ||
+    target.key.alg !== replacementAlgorithm(session.epoch) ||
+    target.credentialId.equals(original.credentialId) ||
     original.lifecycle !== "active" ||
     target.lifecycle !== "active" ||
     target.provedAt === null ||
@@ -371,23 +398,60 @@ export async function allowsReplacementRetirement(
     session.authenticated_at,
   );
   const replacement = replacementPath(session, source, target);
-  const request = context(session, source, authorizer, "retire");
-  return (
-    decidePolicy(
-      routinePolicy.policy,
-      {
-        ...request,
-        retirement: {
-          consented: true,
-          continuity: "confirmed",
-          replacement: {
-            ...replacement,
-            persistedAt: target.createdAt.toISOString(),
-            usable: "yes",
-          },
-        },
+  const request = {
+    ...context(session, source, authorizer, "retire"),
+    retirement: {
+      // The route requires explicit confirmation before it can change a key.
+      consented: true,
+      continuity: "confirmed",
+      replacement: {
+        ...replacement,
+        persistedAt: target.createdAt.toISOString(),
+        usable: "yes",
       },
-      routinePolicy.anchor,
-    ).verdict === "allow"
+    },
+  } as const;
+  if (session.epoch !== rotationEpoch)
+    return decidePolicy(seal.policy, request, seal.anchor).verdict === "allow";
+
+  // The seal disables algorithm retirement. This rule applies to the named keys only.
+  if (
+    original.proofReceipt === null ||
+    target.proofReceipt === null ||
+    session.at.getTime() - sourceUse.signed_at.getTime() >=
+      authorityLifetime.stepUp ||
+    decidePolicy(
+      seal.policy,
+      context(session, source, source, "authenticate"),
+      seal.anchor,
+    ).verdict !== "allow" ||
+    prerequisiteIssue(request, (item) =>
+      decidePolicy(seal.policy, item, seal.anchor),
+    ) !== null
+  )
+    return false;
+  const receipt = await client.query(
+    `SELECT 1 FROM latchmap_rp.credentials AS key
+     JOIN latchmap_rp.challenges AS proof
+       ON (proof.rp_id, proof.account_id, proof.challenge_id) = (key.rp_id, key.account_id, key.proof_receipt)
+     JOIN latchmap_rp.sessions AS signer
+       ON (signer.rp_id, signer.account_id, signer.session_id) = (proof.rp_id, proof.account_id, proof.session_id)
+     WHERE key.rp_id = $1 AND key.account_id = $2 AND key.credential_ref = $3
+       AND key.enrollment_operation = $4 AND proof.operation_id = $4 AND proof.origin = $5
+       AND proof.challenge_id = $6 AND proof.purpose = 'proof' AND proof.state = 'consumed'
+       AND proof.claimed_credential = $3 AND proof.consumed_at = key.proved_at
+       AND signer.authenticating_credential = $7 AND signer.policy_epoch = $8
+       AND signer.origin = $5 AND signer.assurance = 'uv'`,
+    [
+      rpId,
+      session.account,
+      target.reference,
+      operation,
+      origin,
+      target.proofReceipt,
+      original.reference,
+      session.epoch,
+    ],
   );
+  return receipt.rowCount === 1;
 }

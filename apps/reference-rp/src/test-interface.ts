@@ -9,6 +9,7 @@ import { issueBootstrapGrant } from "./bootstrap-grant.ts";
 import { readKey } from "./credential-store.ts";
 import {
   activateLabIncident,
+  activateRotationLab,
   activateRoutineLab,
   createLab,
   incidentCheckpoint,
@@ -19,13 +20,14 @@ import {
   startLab,
   stopLab,
 } from "./database.ts";
-import { routineEpoch } from "./initial-policy.ts";
+import { replacementAlgorithm } from "./initial-policy.ts";
 import { labAuthority } from "./lab-authority.ts";
 import { LabFault, requireLabEnvironment, rpId } from "./lab-boundary.ts";
 import {
   routineKey,
   scopedKey,
   type CoexistenceObservation,
+  type RoutineKey,
 } from "./routine-evidence.ts";
 import { startLabHttp } from "./server.ts";
 import {
@@ -113,6 +115,7 @@ export async function startRoutineTestLab() {
       origin,
       issueFirstCode: () => issueBootstrapGrant(access, now),
       activateRoutinePolicy: () => activateRoutineLab(directory, now),
+      activateRotationPolicy: () => activateRotationLab(directory, now),
       activateIncident: () => activateLabIncident(directory, now),
       reconcileIncident: () => reconcileLabIncident(directory, now),
       checkpoint: () => incidentCheckpoint(directory, "save"),
@@ -150,6 +153,35 @@ export async function startRoutineTestLab() {
           throw new LabFault("LAB_FIXTURE_COUNTS_UNAVAILABLE", 3);
         return counts;
       },
+      async evidence() {
+        const result = await decideAuthority(access, async (client) => {
+          const {
+            rows: [policy],
+          } = await client.query<{
+            epoch: number;
+            revision: string;
+            digest: string;
+          }>(
+            `SELECT epoch, head_revision AS revision, encode(head_digest, 'hex') AS digest
+             FROM latchmap_rp.policy_state WHERE rp_id = $1`,
+            [rpId],
+          );
+          if (policy === undefined) return undefined;
+          const { rows: credentials } = await client.query<{
+            algorithm: number;
+            lifecycle: RoutineKey["lifecycle"];
+            proved: boolean;
+          }>(
+            `SELECT cose_algorithm AS algorithm, lifecycle, proved_at IS NOT NULL AS proved
+             FROM latchmap_rp.credentials WHERE rp_id = $1 ORDER BY created_at, credential_ref`,
+            [rpId],
+          );
+          return { policy, credentials };
+        });
+        if (result === undefined || "kind" in result)
+          throw new LabFault("LAB_FIXTURE_EVIDENCE_UNAVAILABLE", 3);
+        return result;
+      },
       async witnessCoexistence(input: SeparateFixture): Promise<void> {
         const attempt = {};
         observation = attempt;
@@ -162,12 +194,18 @@ export async function startRoutineTestLab() {
           input.sourceId !== sourceId.toString("base64url")
         )
           notObserved();
-        const source = await access((client) =>
-          readKey(client, sourceId, "active"),
-        );
-        if (source?.algorithm !== -7) notObserved();
+        const binding = await decideAuthority(access, async (client) => {
+          const source = await readKey(client, sourceId, "active");
+          if (source?.algorithm !== -7) return undefined;
+          const scope = await lockAccount(client, source.account, now);
+          if (scope === undefined) return undefined;
+          const algorithm = replacementAlgorithm(scope.epoch);
+          if (algorithm === undefined) return undefined;
+          return { source, epoch: scope.epoch, algorithm };
+        });
+        if (binding === undefined || "kind" in binding) notObserved();
+        const { source, epoch, algorithm } = binding;
         async function checkOriginal() {
-          if (source === undefined) notObserved();
           const nonce = newToken();
           const assertion = readAssertion(
             await input.original(await makeAssertionOptions(nonce, [sourceId])),
@@ -182,7 +220,7 @@ export async function startRoutineTestLab() {
         // Keep the probe separate from the account so it cannot compete for its resident slot.
         const probeHandle = randomBytes(32);
         const registrationNonce = newToken();
-        const supported = [-257];
+        const supported = [algorithm];
         const result = readRegistration(
           await input.destination.create(
             await makeRegistrationOptions(
@@ -196,7 +234,7 @@ export async function startRoutineTestLab() {
         if (result?.nonce !== registrationNonce) notObserved();
         const candidate = await verifyRegistration(result, origin, supported);
         if (
-          candidate?.algorithm !== -257 ||
+          candidate?.algorithm !== algorithm ||
           scopedKey(candidate.algorithm, candidate.keyParameters) ===
             undefined ||
           candidate.credentialId.equals(sourceId)
@@ -219,7 +257,7 @@ export async function startRoutineTestLab() {
         await checkOriginal();
         const observed = await decideAuthority(access, async (client) => {
           const state = await lockAccount(client, source.account, now);
-          if (state?.epoch !== routineEpoch) return undefined;
+          if (state?.epoch !== epoch) return undefined;
           if (state.at.getTime() - startedAt >= authorityLifetime.challenge)
             return undefined;
           const current = await routineKey(

@@ -100,3 +100,5 @@ Run `pnpm test:lab:replacement` for the signed software lane. It checks the old-
 Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It checks consent, separate proof and explicit retirement. After a lost reply, only the saved result for that test confirms success. An earlier test does not count.
 
 Run `pnpm test:lab:incident` on PostgreSQL 17. It uses signed software credentials. The drill checks interrupted enrollment, dependent proof, session refusal, independent sign-in, and recovery of trusted incident history after a stale database restore.
+
+Run `pnpm test:lab:rotation` for the Chromium credential rotation control. Both keys use ES256. Only the selected old credential stops working. The lab does not retire the algorithm.

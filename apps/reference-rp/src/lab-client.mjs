@@ -288,7 +288,9 @@ function replacementActions(data, notice, content, controls) {
       } else {
         content.push(element("p", unsupported));
       }
-      return "Add a passkey for the next sign-in rules. Your original passkey stays active.";
+      return replacement.control === "credential_rotation"
+        ? "Replace one passkey without changing the sign-in rules. Your original passkey stays active."
+        : "Add a passkey for the next sign-in rules. Your original passkey stays active.";
     case "open":
       if (canAct) {
         controls.push(
@@ -368,7 +370,9 @@ function replacementConsent(data, notice) {
   });
   render(
     "Add a passkey",
-    "Adding a passkey for the next sign-in rules is optional.",
+    data.replacement.control === "credential_rotation"
+      ? "This test replaces one passkey. The lab continues to accept the same algorithm."
+      : "Adding a passkey for the next sign-in rules is optional.",
     element("p", "Your original passkey stays active.", "message"),
     element(
       "p",

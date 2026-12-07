@@ -11,6 +11,7 @@ import {
   initialEpoch,
   matchesLabPolicyHead,
   matchesOrdinaryPrefix,
+  rotationEpoch,
   routineEpoch,
 } from "./initial-policy.ts";
 import { LabFault, rpId } from "./lab-boundary.ts";
@@ -198,7 +199,9 @@ export async function checkIncidentAnchor(
       mismatch();
   } else {
     if (
-      (state.epoch !== initialEpoch && state.epoch !== routineEpoch) ||
+      (state.epoch !== initialEpoch &&
+        state.epoch !== routineEpoch &&
+        state.epoch !== rotationEpoch) ||
       !(await matchesOrdinaryPrefix(client, state.epoch))
     )
       mismatch();
