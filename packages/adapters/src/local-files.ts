@@ -2,6 +2,7 @@ import { type BigIntStats, constants, linkSync } from "node:fs";
 import {
   type FileHandle,
   lstat,
+  mkdir,
   mkdtemp,
   open,
   rmdir,
@@ -594,47 +595,138 @@ export function publishLinesFrom(
   });
 }
 
+/** A new private tree counts as complete only after the final index is linked. */
+export function publishExampleDirectory(
+  name: string,
+  files: ReadonlyMap<string, Uint8Array>,
+  index: { readonly name: string; readonly bytes: Uint8Array },
+  signal: AbortSignal,
+): Promise<void> {
+  return withParent(name, true, signal, async (parent, path) => {
+    await mkdir(path, { mode: 0o700 });
+    const directories = new Map<string, { file: FileHandle; path: string }>();
+    const created: string[] = [];
+    let complete = false;
+    async function pin(key: string, directory: string) {
+      const file = await open(directory, directoryOnly);
+      directories.set(key, { file, path: directory });
+      if (!isOwnerOnly(await file.stat({ bigint: true })))
+        throw new LocalFileFault(3, "unsafe-directory");
+      return file;
+    }
+    try {
+      const root = await pin("", path);
+      for (const [name, bytes] of files) {
+        checkAbort(signal);
+        const { parts, leaf } = pathParts(name);
+        let directory = root;
+        let key = "";
+        for (const part of parts) {
+          if (part === "" || part === ".")
+            throw new LocalFileFault(2, "invalid-path");
+          key += `/${part}`;
+          const existing = directories.get(key);
+          if (existing) directory = existing.file;
+          else {
+            const child = `${fdPath(directory)}/${part}`;
+            await mkdir(child, { mode: 0o700 });
+            try {
+              directory = await pin(key, child);
+            } catch (error) {
+              if (!directories.has(key))
+                await Promise.allSettled([rmdir(child)]);
+              throw error;
+            }
+          }
+        }
+        const destination = `${fdPath(directory)}/${leaf}`;
+        const file = await open(destination, "wx", 0o600);
+        created.push(destination);
+        try {
+          await file.writeFile(bytes, { signal });
+          const info = await file.stat({ bigint: true });
+          if (!isOwnerOnly(info) || info.size !== BigInt(bytes.byteLength))
+            throw new LocalFileFault(3, "file-io");
+          await file.sync();
+        } finally {
+          await file.close();
+        }
+      }
+      const { parts, leaf } = pathParts(index.name);
+      if (parts.length !== 0) throw new LocalFileFault(2, "invalid-path");
+      await stageNewFileAt(
+        parent,
+        `${fdPath(root)}/${leaf}`,
+        signal,
+        async (file) => {
+          await file.writeFile(index.bytes, { signal });
+          return index.bytes.byteLength;
+        },
+      );
+      complete = true;
+    } finally {
+      if (!complete)
+        await Promise.allSettled(created.map((file) => unlink(file)));
+      for (const entry of Array.from(directories.values()).reverse()) {
+        await Promise.allSettled([entry.file.close()]);
+        if (!complete && entry.path !== path)
+          await Promise.allSettled([rmdir(entry.path)]);
+      }
+      if (!complete) await Promise.allSettled([rmdir(path)]);
+    }
+  });
+}
+
 async function stageNewFile(
   name: string,
   signal: AbortSignal,
   write: (file: FileHandle) => Promise<number>,
 ): Promise<void> {
-  return withParent(name, true, signal, async (parent, path) => {
-    // Reject known collisions before spending space. Only the link commits.
+  return withParent(name, true, signal, (parent, path) =>
+    stageNewFileAt(parent, path, signal, write),
+  );
+}
+
+async function stageNewFileAt(
+  parent: FileHandle,
+  path: string,
+  signal: AbortSignal,
+  write: (file: FileHandle) => Promise<number>,
+): Promise<void> {
+  // Reject known collisions before spending space. Only the link commits.
+  try {
+    await lstat(path);
+    throw new LocalFileFault(2, "output-exists");
+  } catch (error) {
+    if (errno(error) !== "ENOENT") throw error;
+  }
+  const scratch = await mkdtemp(`${fdPath(parent)}/.latchmap-`);
+  const staged = `${scratch}/body`;
+  try {
+    const file = await open(staged, "wx", 0o600);
     try {
-      await lstat(path);
-      throw new LocalFileFault(2, "output-exists");
-    } catch (error) {
-      if (errno(error) !== "ENOENT") throw error;
-    }
-    const scratch = await mkdtemp(`${fdPath(parent)}/.latchmap-`);
-    const staged = `${scratch}/body`;
-    try {
-      const file = await open(staged, "wx", 0o600);
-      try {
-        checkAbort(signal);
-        const size = await write(file);
-        const info = await file.stat();
-        const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
-        if (
-          !info.isFile() ||
-          info.size !== size ||
-          !ownerCanRead ||
-          (info.mode & 0o077) !== 0
-        ) {
-          throw new LocalFileFault(3, "file-io");
-        }
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      // No interrupt callback can run between this check and the commit.
       checkAbort(signal);
-      linkSync(staged, path);
+      const size = await write(file);
+      const info = await file.stat();
+      const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
+      if (
+        !info.isFile() ||
+        info.size !== size ||
+        !ownerCanRead ||
+        (info.mode & 0o077) !== 0
+      ) {
+        throw new LocalFileFault(3, "file-io");
+      }
+      await file.sync();
     } finally {
-      // Never remove the destination. Cleanup after commit or failure is best effort.
-      await Promise.allSettled([unlink(staged)]);
-      await Promise.allSettled([rmdir(scratch)]);
+      await file.close();
     }
-  });
+    // No interrupt callback can run between this check and the commit.
+    checkAbort(signal);
+    linkSync(staged, path);
+  } finally {
+    // Never remove the destination. Cleanup after commit or failure is best effort.
+    await Promise.allSettled([unlink(staged)]);
+    await Promise.allSettled([rmdir(scratch)]);
+  }
 }

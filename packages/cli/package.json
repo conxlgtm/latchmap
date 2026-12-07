@@ -52,6 +52,8 @@
     "dist/examples/provider-totals.json",
     "dist/examples/provider-totals-scenario.yaml",
     "dist/examples/release-gate.json",
+    "dist/examples/SHA256SUMS",
+    "dist/examples/twelve.json",
     "dist/examples/retirement-control-capabilities.json",
     "dist/examples/retirement-control-emergency-anchor.json",
     "dist/examples/retirement-control-emergency-policy.json",

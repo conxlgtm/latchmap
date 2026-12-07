@@ -13,6 +13,7 @@ const top = `Usage: latchmap COMMAND [OPTIONS]
   report    Verify and render a private saved result.
   normalize Convert a validated inventory to private canonical line records.
   generate  Save a synthetic population as a private inventory stream.
+  examples  Copy the bundled examples to a new private directory.
 
 Run latchmap COMMAND --help for examples and input requirements.
 Pass approved paths to the CLI. Do not print inventories into an agent transcript.
@@ -185,6 +186,16 @@ Example (local npm install):
 
 Use a local synthetic population document. The command writes private NDJSON to
 an unused path and no records to stdout. It does not forecast sign-in outcomes.
+${contract}
+`,
+  examples: `Usage: latchmap examples --out NEW_DIRECTORY
+
+From a fresh working directory:
+  latchmap examples --out examples
+
+Copy the installed, version-matched examples offline. The destination must not
+exist. The command writes no stdout. Do not use a copy without SHA256SUMS or
+after a failed exit.
 ${contract}
 `,
 };

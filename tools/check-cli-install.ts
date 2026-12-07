@@ -10,11 +10,12 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
@@ -102,6 +103,101 @@ const installed = join(
   "main.js",
 );
 const cwd = { cwd: consumer, env, encoding: "utf8" } as const;
+
+const copiedName = "copied examples";
+const copied = join(consumer, copiedName);
+const copyArgs = [installed, "examples", "--out"];
+const deniedCopy = spawnSync(
+  process.execPath,
+  [...restricted, "--allow-fs-write=*", ...copyArgs, "unflushed examples"],
+  cwd,
+);
+assert.equal(deniedCopy.status, 3);
+assert.equal(deniedCopy.stdout, "");
+assert.equal(existsSync(join(consumer, "unflushed examples")), false);
+assert.equal(
+  execFileSync(process.execPath, [...copyArgs, copiedName], cwd),
+  "",
+);
+const expectedExamples = manifest.files
+  .filter((name) => name.startsWith("dist/examples/"))
+  .map((name) => name.slice("dist/examples/".length))
+  .sort();
+const copiedEntries = readdirSync(copied, {
+  recursive: true,
+  withFileTypes: true,
+});
+assert.deepEqual(
+  copiedEntries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(copied, join(entry.parentPath, entry.name)))
+    .sort(),
+  expectedExamples,
+);
+assert.equal(statSync(copied).mode & 0o777, 0o700);
+const index = expectedExamples
+  .filter((name) => name !== "SHA256SUMS")
+  .map(
+    (name) =>
+      `${createHash("sha256")
+        .update(readFileSync(join(copied, name)))
+        .digest("hex")}  ${name}\n`,
+  )
+  .join("");
+assert.equal(readFileSync(join(copied, "SHA256SUMS"), "utf8"), index);
+for (const entry of copiedEntries) {
+  const mode = statSync(join(entry.parentPath, entry.name)).mode & 0o777;
+  assert.equal(mode, entry.isDirectory() ? 0o700 : 0o600);
+}
+const copyAgain = spawnSync(process.execPath, [...copyArgs, copiedName], cwd);
+assert.equal(copyAgain.status, 2);
+assert.equal(copyAgain.stdout, "");
+assert.partialDeepStrictEqual(JSON.parse(copyAgain.stderr), {
+  code: "output-exists",
+});
+assert.equal(readFileSync(join(copied, "SHA256SUMS"), "utf8"), index);
+
+const copiedAssessment = execFileSync(
+  process.execPath,
+  [
+    ...restricted,
+    installed,
+    "assess",
+    "--inventory",
+    join(copiedName, "twelve.json"),
+    "--policy",
+    join(copiedName, "cutoff.json"),
+    "--format",
+    "json",
+  ],
+  cwd,
+);
+assert.partialDeepStrictEqual(JSON.parse(copiedAssessment), {
+  command: "assess",
+  population: { included: 12 },
+  current: { direct: { yes: 10 } },
+  retireNow: { direct: { yes: 6 } },
+  loss: { certain: 4 },
+});
+
+const installedTwelve = join(dirname(installed), "examples", "twelve.json");
+const packedTwelve = readFileSync(installedTwelve);
+try {
+  writeFileSync(
+    installedTwelve,
+    Buffer.concat([packedTwelve, Buffer.from(" ")]),
+  );
+  const corrupt = spawnSync(process.execPath, [...copyArgs, "unverified"], cwd);
+  assert.equal(corrupt.status, 3);
+  assert.equal(corrupt.stdout, "");
+  assert.partialDeepStrictEqual(JSON.parse(corrupt.stderr), {
+    code: "EXAMPLES_DATA_INVALID",
+  });
+  assert.equal(existsSync(join(consumer, "unverified")), false);
+} finally {
+  writeFileSync(installedTwelve, packedTwelve);
+}
+
 execFileSync(
   process.execPath,
   [
@@ -270,6 +366,7 @@ assert.partialDeepStrictEqual(JSON.parse(scenario), {
 const dist = dirname(installed);
 const bundledDocs = [
   "file-contracts",
+  "first-assessment",
   "account-model",
   "policy",
   "capabilities",

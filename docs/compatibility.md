@@ -1,10 +1,42 @@
 # Compatibility probes
 
-Use the Node and pnpm versions in the root `package.json`, with the npm shipped in that Node release. A separate npm shim can silently select another Node version. Run these commands from the workspace root. Install the tools before disconnecting the network.
+What do you need to run an offline assessment or a compatibility probe? The CLI file adapter is observed on Linux x64. A successful probe establishes only the scope it tested.
+
+## Setup downloads
+
+Use the Node and pnpm versions in the root `package.json`. Use npm from that Node release. A separate npm shim can silently select another Node version.
+
+| Task | Stage before going offline |
+| --- | --- |
+| Approved local CLI install | The pinned Node runtime with its bundled npm and the approved local tarball. The package bundles its runtime code and examples. No provider, browser, or PostgreSQL download is needed. |
+| Source checkout | The checkout, pinned Node and pnpm, and the frozen workspace dependencies. `pnpm install --frozen-lockfile` can download packages unless they are cached. |
+| Database and browser probes | Install PostgreSQL 17 for storage and lab probes. Stage the pinned browser and its system libraries for browser probes. The software authenticator comes from the workspace install. |
+| Release verification | Stage the lane tools and inputs as described below. The dependency check contacts the public npm registry. |
+
+## Windows shell
+
+These docs use a Linux shell. To try the Linux x64 CLI from a Windows host, use an x64 Linux distribution in WSL, not PowerShell or `cmd.exe`. WSL is unchecked, and this does not establish native Windows support.
+
+Open the distribution's shell. Keep the checkout, tarball, and private outputs on the Linux filesystem under your Linux home, not under `/mnt/c`. Install the pinned Linux tools there. Then use the same shell commands as on Linux. Use `Ctrl-C` in that shell to stop a foreground command. If file publication fails in WSL, use an observed Linux x64 environment. Do not bypass ownership, permission, or durability checks.
+
+## Read results without color or a hosted viewer
+
+Use `--no-color` for terminal reports, and read the state labels and reason IDs. For a saved result, `report --format json` provides the validated fields in text that a local editor or assistive tool can read. Do not use color as evidence of a pass.
+
+Keep full results private in all three formats. Open the HTML file from disk. Use the browser's heading and table navigation, text search, or zoom. No script or network access is required. If the layout does not work with your reader, use the terminal or JSON form. See the [saved-report contract](file-contracts.md#saved-reports) for commands and privacy limits.
+
+## Run the probes
+
+Run these from the workspace root. For the offline probe, install `strace` before disconnecting the network.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm test:compat:offline
+```
+
+For the database and browser probes below, use disposable local state. Do not point any probe at a live provider or use a personal browser profile. Stage the PostgreSQL binaries and browser system libraries before running the probes. The Playwright install command needs network access unless the browser is already present.
+
+```sh
 pnpm test:db
 pnpm --filter @latchmap/test-harness exec playwright install chromium
 pnpm test:browser
@@ -84,7 +116,7 @@ Each full workload has one warmup and three timed runs. Compare forecast digests
 | [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) | server 14.1.0, browser 14.0.0 | MIT. WebAuthn options, ceremonies and verification. |
 | [NID WebAuthn Emulator](https://registry.npmjs.org/nid-webauthn-emulator/0.2.18) | 0.2.18 | MIT. Software authenticator only. |
 
-The lockfile pins the JavaScript dependency tree. These notices do not grant LatchMap publication rights. The [maintainer decisions](decisions.md#project-decisions) remain open.
+The lockfile pins the JavaScript dependency tree. The CLI package includes `THIRD-PARTY-NOTICES.txt` for bundled dependencies. These notices do not grant LatchMap publication rights. See the [maintainer decisions](decisions.md#project-decisions) and [contribution rules](../CONTRIBUTING.md).
 
 ## Phase 3 observations
 

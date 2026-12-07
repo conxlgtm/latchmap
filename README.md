@@ -1,74 +1,49 @@
 # LatchMap
 
-**If we stop accepting a passkey signature algorithm at cutoff, which accounts can still sign in?** LatchMap is an offline, read-only CLI. It compares policies against the same accounts and reports what changes, what was already true, and what the records cannot establish.
+**Which accounts would lose direct sign-in if you stopped accepting ES256?**
 
-## First working milestone
+In the seven-account Supabase example, a count of accounts with only ES256 passkeys flags four. Four do lose direct access, but they are not the same four. G can still sign in another way. F has a replacement on file but no verified sign-in with it. Follow up with F.
 
-Run `latchmap assess --example twelve --policy examples/cutoff.json` to compare access before and after refusal at the same snapshot. The example includes 12 synthetic accounts, including dormant and empty accounts and accounts with missing records. See [the twelve-account walkthrough](docs/first-assessment.md) for the expected results and a private account trace.
+LatchMap compares two policies against the same local records. Try the hypothetical ES256 refusal without connecting to Supabase or changing anyone's access.
 
-The [Supabase Auth pilot](docs/pilots/supabase.md) compares stored passkey counts with sign-in impact for seven more synthetic accounts. The separate exporter reads authorized local database metadata. The assessment still reads local files only.
+## Run the Supabase example
 
-| Outcome | What the reader can conclude |
-| --- | --- |
-| Can sign in directly | A verified target passkey or another eligible direct method works under the policy. Report these two groups separately. |
-| Needs account recovery | No direct method qualifies. An approved recovery route exists; recovery has not necessarily happened. |
-| No eligible method | Complete records rule out both direct sign-in and recovery within the stated scope. |
-| Not enough information | A missing fact could change the answer. Say which fact, rather than calling the account locked out. |
-
-## Try the CLI now
-
-From a built checkout on Linux, validate the supplied manifest:
+Use Linux x64 with the Node.js and pnpm versions in the [development instructions](#development). In the source checkout:
 
 ```sh
-pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manifest.json
+pnpm install --frozen-lockfile
+pnpm build:cli
+pnpm --silent latchmap assess --example supabase --policy examples/cutoff.json \
+  --reference-time 2027-02-01T23:59:59Z --format terminal
 ```
 
-This checks the manifest, not the contents of the CSV files it names. The example declares some tables partial and leaves the account universe unknown. It exits 0 without a gate. To require both complete coverage and a known universe:
+The result includes:
 
-```sh
-pnpm --silent latchmap validate --input fixtures/contracts/documents/valid-manifest.json \
-  --gate fixtures/contracts/documents/coverage-gate.json --format json
+```text
+Accounts included: 7 of 7 on the roster.
+Direct losses: 4 definite, 0 additional possible.
 ```
 
-A failed gate still produces a valid result and exits 1. Validation does not assess sign-in access. See [local file and output rules](docs/file-contracts.md#command-line-files).
+Confirmed direct sign-in drops from six accounts to two. Two accounts have an eligible recovery route but no direct path. One newly has no eligible method. Another loses direct access with recovery still unknown. Ask for recorded proof of the replacement and verify the missing recovery facts. A completed report does not authorize a cutoff.
 
-Validate the same scenario as JSON or restricted YAML, or generate a small synthetic line inventory:
-
-```sh
-pnpm --silent latchmap validate --input examples/scenario-small.yaml
-scratch=$(mktemp -d)
-pnpm --silent latchmap generate --population examples/population-small.json --out "$scratch/population.ndjson"
-```
-
-Generation writes a new private file. It does not forecast sign-in outcomes.
-
-Use `latchmap normalize --help` to convert a validated JSON, NDJSON, or CSV inventory to canonical line records. All three formats work with `assess`. If a provider supplies only algorithm totals, use `assess --provider-totals`; the result does not estimate account impact. See the [local export guide and worked examples](docs/organization-export.md#try-complete-and-totals-only-inputs).
-
-Use `latchmap simulate --help` to run a synthetic scenario, a bundled strategy, or a frozen projection from mapped account rows. See the [model rules](docs/file-contracts.md#strategy-simulation).
-
-Use `latchmap audit --help` to check a declared environment and its supplied evidence. The [audit contract](docs/file-contracts.md#environment-audit) explains missing data, contradictory facts, and waivers.
-
-Use `--bundle` with `assess`, `audit`, or `simulate` to save a result with a digest and a run receipt. Use `report` to read it without reopening the original inputs, or add `--format html --out NEW_PATH` to open a confidential report offline. See [saved reports](docs/file-contracts.md#saved-reports).
-
-Use `compare` to review changed inputs before differences between two saved results. Use `check` for exact local CI thresholds. A valid check report can record failure. See [comparison and CI checks](docs/file-contracts.md#compare-results-and-check-ci-thresholds).
+See the [Supabase pilot](docs/pilots/supabase.md) for the same stored rows before and after evidence was added. Start the separate [twelve-account walkthrough](docs/first-assessment.md) to inspect an uncertain recovery in a private synthetic trace.
 
 ## Use LatchMap with a coding agent
 
 Point your agent at the [LatchMap skill](skills/latchmap/SKILL.md). No plugin or skill installation is needed. In an npm install, point it at `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md` instead. Use an existing `latchmap` executable and tell the agent which local files it may read.
 
-## Who uses it
+## Where to go next
 
-- **Offline analyst:** Compare the same accounts under both policies. Ask for K's recovery status and L's missing method records; do not count either as locked out.
-- **Identity engineer:** Trace B's replacement to its enrollment authority. Explain why it counts in the planned case but not the emergency case. Test uncertain behavior only in an authorized, isolated lab.
-- **Security reviewer:** Ask for a successful sign-in test of H's exact replacement. A saved passkey proves registration, not access. Check the scope and date of the evidence before accepting a retest.
-- **Release maintainer:** Reject an assessment that drops dormant I or empty J. Trace the expected result to the tested revision; check privacy, package contents, and publication rights before release.
+- [Prepare a private inventory](docs/organization-export.md) or [interpret the account facts](docs/account-model.md). Start with the privacy instructions before you handle real records.
+- [Find a command, field, or diagnostic](docs/file-contracts.md#start-here). See how to validate input, simulate a strategy, read an offline report, or check a CI gate.
+- [Check assumptions, recovery, and rollback](docs/policy.md#assumption-worksheet) before you use an assessment in a decision.
+- [Review platform support, downloads, and accessible output](docs/compatibility.md). Native macOS and Windows checks remain unchecked.
 
 ## Development
 
-Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). From a clean checkout, run:
+Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). After installing the dependencies in the quickstart, run:
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm build
 pnpm check
 ```
@@ -78,6 +53,8 @@ The build compiles the synthetic fixture and private CLI. `pnpm check` checks fo
 Run `pnpm test:compat:offline` to check SQLite, schema export, validation, and the bundled assessment from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
 
 Use the separate [local reference lab](docs/local-lab.md) to check the loopback server and its private database. The CLI does not start the lab.
+
+Read the [contribution rules](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), and [private disclosure process](SECURITY.md) before you contribute.
 
 See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
 

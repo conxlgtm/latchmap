@@ -6,6 +6,20 @@ Use `latchmap --help` to find the command. Give the CLI the approved input paths
 
 If the inputs are sensitive, the operator runs the CLI separately and shares only an approved, sanitized summary. A local CLI does not make a coding agent's transcript local.
 
+Shell examples use an approved local install with `latchmap` on `PATH`. In a source checkout, use the pinned tools, run `pnpm install --frozen-lockfile` and `pnpm build`, and use `pnpm --silent latchmap` in place of `latchmap`.
+
+Find the rule for your task:
+
+| Task | Reference |
+| --- | --- |
+| Prepare a private export or record missing data | [Export guide](organization-export.md), [inventory fields and witnesses](#inventory-rows-and-evidence) |
+| Choose an input, decode a CSV cell, or resolve an import error | [Command-line files](#command-line-files), [CSV bundle encoding](#csv-inventory-bundles), [streaming limits and diagnostics](#streaming-import-scratch) |
+| Check a file version, pointer, hash, or random draw | [File versions](#file-versions), [input rules](#input-and-evidence), [canonical bytes](#canonical-bytes), [indexed draws](#indexed-simulation-draws) |
+| Model a strategy or check an assumption | [Simulation](#strategy-simulation), [cohort overlap](#cohort-input-and-overlap), [outages and retries](#operational-failures), [recovery load](#recovery-workload), [metrics](#time-series-metrics), [scenario grids](#scenario-grids) |
+| Review an audit finding, source check, or size boundary | [Audit rules](#environment-audit), [source inspection](#selected-source-inspection), [size limits](#size-limits) |
+| Read access counts or attach evidence | [Assessment JSON](#assessment-json), [linked evidence](#combine-linked-evidence) |
+| Render, share, compare, or gate a saved result | [Saved reports](#saved-reports), [HTML and share copies](#view-or-share-the-html-report), [comparison and CI](#compare-results-and-check-ci-thresholds) |
+
 ## File versions
 
 Every top-level file has a `kind` and a string `schemaVersion`. The current reader accepts exactly `1.0`. It rejects newer major and minor revisions without guessing or rewriting the input. A future 1.x reader must either support old bytes explicitly or convert a copy losslessly. A change in interpretation needs its own policy, registry, rule, model, event-order, or draw revision. Product versions do not select file readers.
@@ -21,6 +35,26 @@ The [v1 schemas](../schemas/v1/) come from the strict runtime decoders. A recogn
 - A manifest names each table file and its coverage. A complete table must have a file, even when it has no rows. Reject duplicate RP scopes. The account universe can remain unknown. A receipt records runtime, OS, build, timing, resource observations, raw artifact hashes, warnings, and a versioned command recipe. Input and output flags must refer to a hashed artifact in the corresponding role. Neither document authorizes an operation.
 
 To prepare an approved snapshot outside LatchMap, see the [organization export guide](organization-export.md).
+
+### Inventory rows and evidence
+
+The [inventory schema](../schemas/v1/inventory.schema.json) gives the row fields. The reader also checks scoped ownership, evidence references, chronology, backup flags and enrollment lineage. With complete account coverage and a known universe, the observed roster must match that count exactly.
+
+| Field or claim | Rule |
+| --- | --- |
+| Account `coverage: "inherit"` | Credentials inherit from `snapshot.coverage.credentials`. Direct alternatives and recovery both inherit from `snapshot.coverage.methods`. A partial or unknown list cannot prove absence. |
+| `lastAssertion`, `lastVerified` | Use the latest cited, qualifying success for that path. A negative observation does not advance the timestamp. |
+| Freshness and conflicts | A claim becomes stale at the end of its configured window. Keep stale and conflicting evidence. Where a conflict leaves a fact unresolved, do not promote it to known. |
+| Persistence and reachability | Cite `persist-credential` and `reachable-credential`, respectively. Storage-only observations can establish persistence, not independent enrollment authority. |
+| Method approval, verification, independence and availability | These are separate claims. Approved recovery does not mean completed recovery. |
+| `storage.lastUsedAt`, `storage.algorithm` | A source timestamp is not verified sign-in. Distinguish mapped, unfamiliar numeric and unreadable algorithm metadata. Keep a valid unfamiliar ID numeric without claiming support. Use `alg: null` for unreadable key metadata. |
+| Generated activity, device and environment facts | Keep the activity state, device profile alias and environment even when the account has no paths. A device profile is a synthetic label, not a device identifier. A known synthetic `lastActivity` cannot precede a successful assertion. An unknown time stays `null`. |
+
+An assertion must follow evidence of persistence. The `user-verification` and `phishing-resistance` claims must identify the same verification record by RP, account, subject, scope, source, instant and artifact digest. In [WebAuthn assertion verification](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion), the RP checks the signature and applicable flags. LatchMap uses the recorded facts.
+
+For source-to-evidence mapping, see the source checkout's `docs/pilots/supabase.md`. Do not include raw keys, tokens or user handles.
+
+If validation fails, correct the field on a private copy. The diagnostic locates the field and row or record without naming the account. For CSV headers or cells, see [CSV bundle encoding](#csv-inventory-bundles). For an incomplete scan, read [`diagnostics.stopped`](#streaming-import-scratch) before assuming later rows passed.
 
 ## Canonical bytes
 
@@ -255,15 +289,17 @@ An observed `round-trip-observation` records lengths before and after, byte iden
 
 ## Command-line files
 
-`validate --input PATH` checks one document or one CSV directory. For a standalone manifest it checks declarations only. For a private JSON, NDJSON or [CSV inventory](organization-export.md#export-csv-tables) it checks all rows and references and reports the observed row counts, declared coverage, snapshot and semantic digest. `--gate FILE` can require complete recorded coverage or a known account universe. Missing or inapplicable evidence fails a required condition. A valid partial inventory is not a failed import.
+`validate --input PATH` checks one local document or [CSV directory](#csv-inventory-bundles). A standalone `manifest.json` gets declaration checks only. For owner-only JSON or NDJSON/JSONL inventory files, or a private CSV bundle, it checks all rows and joins. The summary reports observed counts, coverage, snapshot and semantic digest. `validate` and `normalize` can read multiple RP scopes. `--gate FILE` can require complete coverage or a known universe. Missing or inapplicable evidence fails a required condition. A valid partial inventory is not a failed import.
 
 `normalize --input PATH --out NEW_PATH` checks a private inventory and saves a new canonical line file within the line-reader limits. It does not overwrite inputs, output rows to stdout, or interpret access. Use `.ndjson` or `.jsonl` for a line file. The first line is the [inventory header](../schemas/v1/inventory-line-header.schema.json). Each later line is a [table and row](../schemas/v1/inventory-line-record.schema.json). Use one strict JSON value per line, LF or CRLF, and a final newline. Canonical output uses LF. Blank lines, malformed tails and invalid references fail the whole import.
 
-`assess --inventory PATH --policy PATH` reads one owner-only JSON, NDJSON or CSV inventory. The policy must match its only declared RP. `--rp` checks that selection when supplied and is required for a private account trace. The optional `--reference-time` measures snapshot age at a specified UTC instant; it does not move the comparison.
+`assess --inventory PATH --policy PATH` reads the same inventory formats. Its only declared RP must match the policy. `ASSESSMENT_SINGLE_RP` rejects more than one RP, and `ASSESSMENT_SCOPE_MISMATCH` rejects a mismatch. `--rp` checks the scope; it does not select a subset of a multi-RP inventory. It is required for a private account trace. `--reference-time` measures age at a UTC instant without moving the comparison.
 
 For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=ALIAS`. Keep `--out` and the correct RP for any private account explanation.
 
 `generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout.
+
+`examples --out NEW_DIRECTORY` copies the curated, version-matched example tree from the local build or install. It works offline and creates a new private directory. It does not overwrite a path or write success output to stdout. The command writes `SHA256SUMS` last. If an interrupted copy leaves a directory without that file, do not use the directory.
 
 Set positive budgets with `--limits FILE`. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per stream or CSV record including its delimiter, and 4 GiB per stream or CSV bundle. The CSV record ceiling includes raw quoting, newlines and any leading BOM. The default row limit is 10 million. A limits file can allow up to 6 GiB and 12 million rows. Other budgets can only decrease. An import allows at most two million accounts, 4,096 child records per account, and 32 MiB of normalized child rows per streamed account. No input is silently sampled.
 
@@ -273,7 +309,27 @@ The JSON output follows the [validation summary schema](../schemas/v1/validation
 
 Choose `--format terminal` or `--format json`. A terminal is interactive; a pipe receives JSON. `--out PATH` writes the complete result to a new file instead of stdout. Exit 0 means the command completed without a failed gate, 1 means a completed gate failed, 2 means invalid input or invocation, 3 means execution failed, and 130 means interruption. Diagnostics go to stderr. No validation result establishes sign-in access.
 
-The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS, Btrfs, tmpfs, or overlayfs with trusted local backing. Supply a finished export, not a file another process is writing. Use explicit paths, not URLs, environment substitutions or paths through symlinks. For output, use a directory you own that others cannot write. The CLI writes a private sibling file and publishes it without replacing an existing file. Unsupported filesystems fail closed. These protections do not cover shell redirects, privileged users, backups or snapshots. Cleanup is not secure erasure.
+Use explicit local paths, not URLs, implicit environment substitutions or paths through symlinks. NDJSON and CSV readers process local files incrementally. No command accepts inventory on stdin, through a pipe or through a FIFO. Use owner-only inventories (for example, mode `0600` for a file and `0700` for a CSV directory). Public configuration such as a validation gate does not need inventory permissions. `non-private-input` and `non-private-input-directory` identify permissions failures.
+
+The local file implementation requires Linux x64 with `/proc/self/fd` on ext2/3/4, XFS, Btrfs, tmpfs, or overlayfs with trusted local backing. Supply a finished export. For output, use a directory you own that others cannot write. The CLI stages file output privately beside the destination and publishes without replacement. Unsupported filesystems fail closed. These protections do not cover shell redirects, privileged users, backups or snapshots. Cleanup is not secure erasure.
+
+### CSV inventory bundles
+
+Place `manifest.json` and the named tables in one private directory. Use the [manifest schema](../schemas/v1/inventory-manifest.schema.json) and the [exact column layout](../schemas/v1/inventory-csv.layout.json). Use each header exactly once and in the listed order. For a complete empty table, supply a header-only file. Omit a non-complete table file only if the manifest does not name it. The CLI refuses symbolic and hard links to bundle files. Keep the bundle unchanged during the run and write output outside it.
+
+| Input | Rule |
+| --- | --- |
+| File bytes | UTF-8 with optional leading UTF-8 BOM. Use commas and LF or CRLF between records. The last record can end without a delimiter. Blank records fail. |
+| Quotes | Double-quote each cell with a comma, quote, or newline. Double each quote inside a quoted cell. Quoted line breaks remain part of the value. |
+| Aliases and enums | Use text with no added whitespace. Preserve case and leading zeroes. `0007` and `7` differ. |
+| Dates, integers and booleans | Use UTC `Z` dates, base-10 integers, and `true` or `false`. Integers allow no grouping, plus signs, decimal points or exponents. Algorithm IDs are signed 32-bit integers. |
+| Lists and structured facts | Encode strict JSON in the cell, then apply CSV quoting. Use `[]` for a known empty list. `key-parameter` takes an integer or `{"state":"not-applicable"}`. |
+| Blank cells | `blank: "null"` means explicit JSON `null`. `"omit"` leaves the field absent. `"reject"` requires a value. Where the layout has `omitMarker`, use `\N` to omit the field instead of recording null. |
+| Evidence subtype | Leave blank for non-observations. For an observation, use the matching evidence subtype. |
+
+CSV text stays inert. The CLI does not execute formulas or instructions. Review text before passing it to a spreadsheet. The reader rejects invalid cells but cannot detect a spreadsheet's change from `0007` to valid alias `7`.
+
+CSV record locations use `/tables/<table>/records/<n>`. Record 1 is the header. A quoted record can span physical lines. Diagnostics name the table and field, not cell text or the source filename. Check `INVALID_CSV_HEADER` against the column layout, `INVALID_CSV` against the file and cell encoding rules, and `CSV_RECORD_LIMIT` against the [raw byte budget](#command-line-files).
 
 ### Streaming import scratch
 
@@ -380,14 +436,16 @@ The receipt lists raw digests only for inputs measured during reads. Indexed inv
 
 ### View or share the HTML report
 
+Keep the full HTML report private. Review the limited copy before sharing it.
+
 ```sh
 latchmap report --input "$run/cutoff.json" --format html --out "$run/cutoff.html"
 latchmap report --input "$run/cutoff.json" --format html --share --out "$run/share.html"
 ```
 
-Open the file from disk. It contains no scripts or external resources. The full report is confidential. It shows the saved facts, estimates, gaps, and a recipe with placeholders. It does not change accounts or authorize a cutoff.
+Open the file from disk. It contains no scripts or external resources. The full report shows saved facts, estimates, gaps and a recipe with placeholders. It does not change accounts or authorize a cutoff.
 
-The limited copy can show one cutoff outcome table for a complete account roster. It withholds the whole table if any positive cell is below 10, so totals or neighboring counts cannot reveal the hidden values. Use `--min-cell COUNT` with `--share` to raise the threshold. The copy omits private labels, dates, input hashes, and local references. It cannot be used as a saved result. Review it before sharing. Comparing two copies can still disclose information; the copy is not anonymous.
+The limited copy can show one cutoff outcome table for a complete account roster. It withholds the whole table if any positive cell is below 10, so totals or neighboring counts cannot reveal the hidden values. Use `--min-cell COUNT` with `--share` to raise the threshold. The copy omits private labels, dates, input hashes, and local references. It cannot be used as a saved result. Comparing two copies can still disclose information. The copy is not anonymous.
 
 ### Compare results and check CI thresholds
 

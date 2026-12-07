@@ -17,6 +17,14 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     return { kind: "version" } as const;
   if (kind === "lab") throw new CliFault(2, "SOURCE_ONLY_LAB");
   if (!isCommand(kind)) throw new CliFault(2, "INVALID_ARGUMENTS");
+  if (kind === "examples") {
+    const [, flag, out] = argv;
+    if (flag === undefined || (flag === "--out" && out === undefined))
+      throw new CliFault(2, "EXAMPLES_OUTPUT_REQUIRED", "/out");
+    if (argv.length !== 3 || flag !== "--out" || !out || out.startsWith("-"))
+      throw new CliFault(2, "INVALID_ARGUMENTS");
+    return { kind, out } as const;
+  }
 
   let input: string | undefined;
   let before: string | undefined;

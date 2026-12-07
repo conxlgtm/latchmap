@@ -16,6 +16,8 @@ If the provider supplies only credential totals, use `assess --provider-totals`.
 
 See `docs/file-contracts.md` in a checkout or `node_modules/@latchmap/cli/dist/docs/file-contracts.md` in an npm install. Read the **Command-line files** and **Assessment JSON** sections for scope, counts, and file rules.
 
+For a local synthetic example, use `latchmap examples --out NEW_DIRECTORY` if you need the bundled files. Use the copy only after a successful exit.
+
 For a synthetic comparison, run both inputs. Check population digest, scope, model and draw versions, seed, policy continuity, and equivalent observation times. Check missing runs separately. Keep the assumptions and denominator with the counts. Do not turn model differences into claims about real users.
 
 For saved bundles, use `compare --help` and `check --help`. Check `.payload.comparability` before you interpret count differences. For a `check-result`, read `.disposition` and every requested condition, even if execution completed. A failed gate is not a failed run. A pass does not authorize a cutoff.

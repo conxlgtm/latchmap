@@ -1,54 +1,44 @@
 # The twelve-account cutoff assessment
 
+Which accounts lose direct sign-in if the policy stops accepting ES256? Compare two policies against the same twelve synthetic accounts.
+
 ## Run the example
 
-Use the versions of Node.js and pnpm pinned in the [development instructions](../README.md#development). From the source checkout, install the locked dependencies and build:
+Use an approved local installation of LatchMap. Start in a new private working directory outside the source checkout.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build
+latchmap examples --out examples
+latchmap assess --example twelve --policy examples/cutoff.json --format terminal
 ```
 
-Run the assessment on the bundled synthetic accounts:
-
-```sh
-pnpm --silent latchmap assess --example twelve --policy examples/cutoff.json --format terminal
-pnpm --silent latchmap assess --example twelve --policy examples/cutoff.json --format json
-```
-
-The two formats report the same counts. JSON is one document followed by a newline. The CLI reads local files and does not contact an identity provider or change any account.
-
-For CI, `pnpm test:compat:offline` exercises the packed CLI from a fresh offline installation.
+LatchMap reads local files. The assessment does not contact a provider or change account access.
 
 ## Read the result
 
-The snapshot is January 31, 2027 at 23:59:59 UTC. The proposed cutoff is February 1, 2027 at 00:00:00 UTC. The comparison rejects algorithm `-7` at the same snapshot instant. It does not predict changes between the snapshot and cutoff.
+Both views use January 31, 2027 at 23:59:59 UTC. The second view applies the proposed ES256 refusal at that instant. No sign-in, recovery, or change to the records occurs between views.
 
-| Access at the snapshot | Current | If the source is refused |
+| Access at the snapshot | Current | If ES256 is refused |
 | --- | ---: | ---: |
-| Verified target passkey (T) | 3 | 3 |
-| Other eligible direct method (O) | 7 | 3 |
-| Recovery only (R) | 0 | 2 |
-| No eligible method (N) | 1 | 2 |
-| Missing evidence (U) | 1 | 2 |
-| Included accounts | 12 | 12 |
+| Verified target passkey | 3 | 3 |
+| Other eligible direct method | 7 | 3 |
+| Recovery only | 0 | 2 |
+| No eligible method | 1 | 2 |
+| Not enough evidence | 1 | 2 |
 
-- Confirmed direct access falls from 10 to 6. Four accounts lose it, one more may lose it, and one already lacked it. After refusal, five definitely lack direct access and a sixth may lack it.
-- Target coverage is 3/12: one account already had a qualifying target, and two gained one. The observed campaign rate is 2/8 among known source accounts without a qualifying target at baseline. Nine accounts have known source credentials across ten rows. The missing credential list for L limits what the rate can establish.
-- The recorded assertions and method verifications used for the evidence age are 11 hours, 59 minutes, and 59 seconds old at the snapshot. Evidence age is not a readiness measure.
+Confirmed direct access falls from **10 to 6**. Four accounts lose confirmed direct access. After refusal, five accounts definitely lack direct access: those four and one that already lacked it. One more account may lose it.
 
-The campaign rate applies only to the example's ES256 source and RS256 target. A policy that changes those roles can still show cutoff impact, but it cannot use this campaign baseline.
+K is one of the four confirmed losses. K has no eligible direct method after refusal, but the records do not establish whether K can recover. Request dated evidence that an approved recovery route is available for K. An eligible route does not prove that recovery occurred.
 
-For the two recovery-only accounts, check the approved recovery routes before any cutoff decision. Eligibility does not mean recovery occurred. For K, request evidence of approved recovery. K's loss of direct access is already known. For L, request the missing credential list and alternative sign-in and recovery records. Do not count L as locked out. For the two accounts with no eligible method after refusal, arrange an eligible method and verify it. A saved replacement without qualifying proof does not count as direct access.
+L accounts for the possible additional loss. Request L's missing credential, alternative sign-in, and recovery records. The missing records do not prove a lockout.
 
 ## Inspect one synthetic account
 
-Use a private destination. This command writes the trace only to the named file. Choose a new filename if the file already exists.
+Keep the trace in the private working directory. Use a new file outside the copied examples:
 
 ```sh
-private_dir=$(mktemp -d)
-pnpm --silent latchmap assess --example twelve --policy examples/cutoff.json \
-  --explain-account K --rp demo --format json --out "$private_dir/k.json"
+latchmap assess --example twelve --policy examples/cutoff.json --explain-account K --rp demo --format json --out k-trace.json
 ```
 
-The trace shows why K loses direct access and why recovery remains unknown. The aggregate report omits account and credential aliases. Neither report authorizes a cutoff or evaluates a release gate.
+In the trace, `current.direct` is `yes`, `retireNow.direct` is `no`, and `retireNow.recovery` is `unknown`. The aggregate report omits account and credential aliases. Neither report authorizes a cutoff.
+
+See [Assessment JSON](file-contracts.md#assessment-json) for campaign rates and their denominators. See [Compare results and check CI thresholds](file-contracts.md#compare-results-and-check-ci-thresholds) for CI.

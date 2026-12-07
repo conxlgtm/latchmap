@@ -1,13 +1,16 @@
 # Local reference lab
 
-Use this lab only for disposable synthetic data. Do not expose it through a proxy, tunnel, container port mapping, or shared network. The assessment CLI does not start or contact the lab.
+How can you test a first passkey without touching a real account? Use the loopback reference RP from a source checkout. The installed CLI does not include or start this lab.
 
 ## Start and inspect a run
 
-Use the pinned Node and pnpm versions. The lab needs a non-root Linux user, `/tmp`, and PostgreSQL 17. Put `postgres` and `initdb` on `PATH`, or set `PG17_BINDIR` to their absolute directory. Do not supply a database URL, `PGHOST`, or a production environment.
+Use the Node and pnpm pins in `package.json`. Install the workspace dependencies with `pnpm install --frozen-lockfile` before the run. See [setup downloads](compatibility.md#setup-downloads). Use a non-root Linux user with writable `/tmp` and PostgreSQL 17. Put `postgres` and `initdb` on `PATH`, or set `PG17_BINDIR` to their absolute directory.
+
+Use only synthetic data and a disposable authenticator. Do not use a production environment or supply a database URL or `PGHOST`. Do not expose the lab through a proxy, tunnel, container port mapping, or shared network.
 
 ```sh
 run=$(pnpm --silent lab init)
+printf 'Run directory: %s\n' "$run"
 pnpm --silent lab inspect "$run"
 pnpm --silent lab serve "$run" --port 0
 ```
@@ -20,7 +23,14 @@ The opening page and `/healthz` do not start a passkey prompt. `/healthz` checks
 
 ## First-enrollment authority
 
-`pnpm --silent lab bootstrap "$run"` creates a new empty synthetic account. It prints the path of an owner-only code file, not the code. The code expires at five minutes and works once. Do not paste it in chat, put it in a URL, or use it with a personal profile. Reset removes the file with the named run.
+Leave `serve` running. Do not share the enrollment code or use it with a personal profile. In a second terminal at the workspace root, set `run` to the exact printed run directory:
+
+```sh
+run='/path/printed/by/init'
+pnpm --silent lab bootstrap "$run"
+```
+
+Open the printed owner-only file locally. The code works once and expires after five minutes. Reset removes the file with the named run.
 
 Open `/setup` at the printed address. Enter the operator code in the form. Never include the code in the URL. The run has one first-enrollment slot across browser profiles and server ports. End that session or wait for expiry before redeeming another code. Moving the clock backward does not reopen a replaced slot. Redemption does not open a passkey prompt or authorize sign-in, recovery, or changes to an existing passkey.
 
@@ -34,11 +44,13 @@ A challenge is valid for at most two minutes. It is bound to the active policy e
 2. After creation, the passkey needs a sign-in test. Select **Test the new passkey** before the setup session expires. Only that passkey can satisfy the test.
 3. Check **Ready to sign in** and the UTC proof time. Sign out. On the opening page, select **Sign in with a passkey**. Use the same disposable authenticator.
 
-After an interruption, check the passkey list before you try again. Your device may have saved a passkey even when the lab did not save it. The lab does not remove device credentials. If you cannot sign in, ask the lab operator. There is no recovery override or automatic fallback.
+After an interruption, check the saved passkey list before retrying. Your authenticator may have saved a passkey even if the lab did not. The lab cannot remove keys from your authenticator. If you cannot sign in, ask the lab operator to review the saved state. There is no recovery override or automatic fallback.
 
 Sign-in uses a discoverable passkey. The public options expose no account or passkey list. A short-lived cookie and the challenge bind the request to the browser and origin. The lab binds the claim to the stored owner and checks the returned user handle before it verifies the signature. It rechecks the scoped state before it grants a session. The run limits public sign-in options to 12 per minute. A credential status read extends an active credential session's idle time but never its absolute expiry.
 
 The checked lab policy permits ES256 and RS256. Both are mechanics fixtures. The first enrollment accepts no attestation evidence beyond format `none`, and it makes no claim about hardware trust. Registration and assertion require user presence and verification. Zero-to-zero counters are valid. A non-increasing nonzero counter, a changed backup eligibility flag, or an impossible flag combination denies the attempt. These facts do not diagnose cloning or show access on another device.
+
+If you only need to check the lab setup, [stop the run](#stop-or-reset-the-run) here. Use the next drills only on disposable runs.
 
 ## Replace a passkey in a controlled run
 
@@ -54,9 +66,22 @@ The software lane uses ES256 and RS256 to test mechanics. It does not recommend 
 
 ## Exercise emergency distrust
 
-Use a disposable synthetic run. `pnpm --silent lab distrust-es256 "$run" --confirm` applies the checked incident. It denies ES256 and credentials that depend on affected or unverified authority. Earlier sessions and unfinished operations cannot resume. A fresh sign-in with an independently enrolled, proved RS256 passkey still works. The incident freezes enrollment and does not authorize recovery or deletion.
+This drill is irreversible in the named run. Use only a disposable synthetic run. To check independent sign-in, start with a proved RS256 passkey that does not depend on affected authority.
 
-Keep the run's private controller files outside database backups. If a database restore loses the checked incident, the lab refuses to serve. Leave its trusted anchor in place. Run `pnpm --silent lab reconcile-incident "$run"` on the same running database, then start `serve` again. Reconciliation reapplies the trusted distrust. It cannot clear it. If the anchor is missing or does not match the run, do not recreate it from the database.
+```sh
+pnpm --silent lab distrust-es256 "$run" --confirm
+```
+
+The incident denies ES256 and credentials that depend on affected or unverified authority. Earlier sessions and unfinished operations cannot resume. Fresh sign-in with the independently enrolled, proved RS256 passkey still works. The incident freezes enrollment and does not authorize recovery or deletion.
+
+Keep the run's private controller files outside database backups. If a stale restore loses the checked incident, the lab refuses to serve. Leave the trusted anchor in place. With the same restored database running and `serve` stopped, run:
+
+```sh
+pnpm --silent lab reconcile-incident "$run"
+pnpm --silent lab serve "$run" --port 0
+```
+
+Reconciliation reapplies trusted distrust. It cannot clear it. If the anchor is missing or does not match the run, stop. Do not recreate it from the database. See [recovery and rollback decisions](policy.md#recovery-and-rollback).
 
 If an account has no independently trusted credential, it cannot sign in during this incident. This does not establish recovery eligibility. The lab has no support recovery command.
 
@@ -67,7 +92,9 @@ If an account has no independently trusted credential, it cannot sign in during 
 3. Run `pnpm --silent lab inspect "$run"` to check that PostgreSQL stopped.
 4. Close the disposable browser. Remove only the profile you created for this run.
 
-Use `pnpm --silent lab start-db "$run"` if you want to continue the same run. Use `pnpm --silent lab reset "$run" --confirm` to remove the run. Reset checks the database marker even if PostgreSQL stopped. It stops PostgreSQL before it removes any data. Do not use reset on a directory that the lab did not create.
+Use `pnpm --silent lab start-db "$run"` to continue the same run.
+
+Only reset a named run that you created and no longer need. `pnpm --silent lab reset "$run" --confirm` checks the database marker even if PostgreSQL stopped. It stops PostgreSQL before removing the run. Profile removal does not prove removal of a device credential.
 
 Each run has its own private socket and data directory. PostgreSQL has no TCP listener. The application uses a restricted database role. Its connection does not load the separate controller credential. The lab does not isolate other processes that run as the same OS user. Keep both files private.
 
@@ -109,6 +136,6 @@ Run `pnpm test:lab:fault-ui` for browser interruptions and saved status after re
 
 Run `pnpm test:lab:reconcile` to compare seven synthetic lab observations with fixed simulations. Use `--out NEW_DIRECTORY` to keep the reconciliation tables, companion assessment, combined HTML and gate result in a new private directory. Without it, the runner checks and removes its scratch reports.
 
-The report shows the modeled and observed policy, time and environment separately. Disabled-algorithm refusal and device loss compare outcomes only. Their lab and model event sequences differ.
+The report lists the modeled and observed policy, time, and environment separately. Disabled-algorithm refusal and device loss compare outcomes only. Their lab and model event sequences differ.
 
-The altered control changes the pending count in a copy. The combined HTML must show the changed field. The companion assessment uses separate records and a foreign environment sample that must remain unmatched. Replay rows are not verifier samples and cannot satisfy an observed device gate.
+The altered control changes a pending count in a copy. The combined HTML must show the changed field. The companion assessment uses separate records and leaves a foreign environment sample unmatched. Reconciliation rows are not verifier samples and cannot satisfy an observed device gate. See [capability evidence](capabilities.md) for the scope of each observation.

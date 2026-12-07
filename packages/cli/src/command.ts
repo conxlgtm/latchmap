@@ -56,6 +56,7 @@ import {
   renderAudit,
   runAuditFile,
 } from "./audit-file.ts";
+import { copyExamples } from "./copy-examples.ts";
 import {
   decodeLocalDocument,
   readDocument,
@@ -153,6 +154,9 @@ const guidance: Record<string, string> = {
     "Set TMPDIR to a private directory outside the CSV input.",
   NORMALIZE_INPUT_REQUIRED: "Supply --input with a private inventory file.",
   NORMALIZE_OUTPUT_REQUIRED: "Supply --out with a new .ndjson or .jsonl path.",
+  EXAMPLES_OUTPUT_REQUIRED: "Supply --out with a new local directory.",
+  EXAMPLES_DATA_INVALID:
+    "Check or reinstall the approved package. Its bundled examples are missing or do not match their checksums.",
   ASSESSMENT_INPUT_REQUIRED:
     "Supply an owner-only --inventory, explicit --provider-totals, or --example. See latchmap assess --help.",
   ASSESSMENT_POLICY_REQUIRED:
@@ -428,6 +432,11 @@ export async function runCommand(
             : `${manifest.version}\n`,
         stderr: "",
       };
+    }
+    if (options.kind === "examples") {
+      source = "output";
+      await copyExamples(options.out, signal);
+      return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (options.out !== undefined) {
       source = "output";

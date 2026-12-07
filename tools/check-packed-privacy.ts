@@ -271,10 +271,11 @@ subscribe('sqlite.db.query', ({sql}) => {
       readonly status?: 0 | 2 | 3 | 130 | "killed";
       readonly out?: string;
       readonly detail?: boolean;
+      readonly tree?: boolean;
       readonly preload?: string;
     } = {},
   ) => {
-    const { status = 0, out, detail = false, preload } = options;
+    const { status = 0, out, detail = false, tree = false, preload } = options;
     const killed = status === "killed";
     const before = snapshot(install.workRoot, killed ? ["tmp"] : []);
     const capture = (suffix: string) =>
@@ -438,6 +439,26 @@ subscribe('sqlite.db.query', ({sql}) => {
     );
     const path = join(work, out);
     const stat = lstatSync(path);
+    if (tree) {
+      assert.ok(
+        stat.isDirectory() &&
+          (stat.mode & 0o777) === 0o700 &&
+          stat.uid === process.getuid?.(),
+        `${stage}: output directory is not private`,
+      );
+      for (const entry of entries(path)) {
+        const item = join(path, entry);
+        const child = lstatSync(item);
+        assert.ok(child.uid === stat.uid, `${stage}: unexpected example owner`);
+        if (child.isDirectory()) assert.equal(child.mode & 0o777, 0o700);
+        else {
+          assert.ok(child.isFile(), `${stage}: example is not a regular file`);
+          assert.equal(child.mode & 0o777, 0o600);
+          scrubbed(readFileSync(item), stage);
+        }
+      }
+      return readFileSync(join(path, "SHA256SUMS"), "utf8");
+    }
     assert.ok(
       stat.isFile() &&
         (stat.mode & 0o777) === 0o600 &&
@@ -448,6 +469,15 @@ subscribe('sqlite.db.query', ({sql}) => {
     scrubbed(text, stage, detail ? [account, credential] : []);
     return text;
   };
+
+  const examplesIndex = run("examples", ["examples"], {
+    out: "out/examples",
+    tree: true,
+  });
+  assert.equal(
+    examplesIndex,
+    readFileSync(join(install.packageRoot, "dist/examples/SHA256SUMS"), "utf8"),
+  );
 
   const assess = ["assess", "--inventory", input, "--policy", policy];
   const savedName = "out/private-aggregate.json";

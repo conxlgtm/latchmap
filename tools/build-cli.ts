@@ -4,6 +4,11 @@ import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
+import {
+  exampleChecksums,
+  exampleIndex,
+  examplePaths,
+} from "../packages/cli/src/example-catalog.ts";
 
 const root = resolve(import.meta.dirname, "../packages/cli");
 const out = join(root, "dist");
@@ -51,60 +56,48 @@ copyFileSync(
 );
 const docs = [
   "file-contracts.md",
+  "first-assessment.md",
   "account-model.md",
   "policy.md",
   "capabilities.md",
   "organization-export.md",
 ];
-const examples = [
-  "assessment-lab-sample.json",
-  "audit-environment.json",
-  "audit-rules.json",
-  "audit-source.sql",
-  "audit-source.ts.txt",
-  "ci-check.sh",
-  "cohort-marginals.json",
-  "cutoff.json",
-  "coverage-gate.json",
-  "emergency-policy.json",
-  "emergency.yaml",
-  "es256-retirement.yaml",
-  "inventory-small.json",
-  "population-small.json",
-  "provider-inventory.json",
-  "provider-inventory-scenario.yaml",
-  "provider-totals.json",
-  "provider-totals-scenario.yaml",
-  "release-gate.json",
-  "retirement-control-capabilities.json",
-  "retirement-control-emergency-anchor.json",
-  "retirement-control-emergency-policy.json",
-  "retirement-control-population.json",
-];
-const csvExampleFiles = [
-  "manifest.json",
-  "accounts.csv",
-  "credentials.csv",
-  "methods.csv",
-  "evidence.csv",
-  "sessions.csv",
-];
 const schemas = Object.keys(contracts).map((name) => `${name}.schema.json`);
 for (const [directory, files] of [
   ["docs", docs],
-  ["examples", examples],
-  ["examples/inventory-csv", csvExampleFiles],
   ["schemas/v1", [...schemas, "inventory-csv.layout.json"]],
   ["skills/latchmap", ["SKILL.md"]],
 ] as const) {
   mkdirSync(join(out, directory), { recursive: true });
   for (const file of files) {
-    copyFileSync(
-      new URL(`../${directory}/${file}`, import.meta.url),
-      join(out, directory, file),
-    );
+    const source = new URL(`../${directory}/${file}`, import.meta.url);
+    const destination = join(out, directory, file);
+    if (file === "account-model.md") {
+      const text = readFileSync(source, "utf8");
+      writeFileSync(
+        destination,
+        text.replace(
+          "[scoped account fixture (source checkout only)](../fixtures/domain/scoped-accounts.json)",
+          "scoped account fixture (source checkout only)",
+        ),
+      );
+    } else copyFileSync(source, destination);
   }
 }
+
+const exampleData = new Map<string, Buffer>();
+for (const path of examplePaths) {
+  const input = path === "twelve.json" ? "twelve-inventory.json" : path;
+  const bytes = readFileSync(new URL(`../examples/${input}`, import.meta.url));
+  exampleData.set(path, bytes);
+  const destination = join(out, "examples", path);
+  mkdirSync(dirname(destination), { recursive: true });
+  writeFileSync(destination, bytes);
+}
+writeFileSync(
+  join(out, "examples", exampleIndex),
+  exampleChecksums(exampleData),
+);
 
 // Keep the upstream copyright and permission notices with the bundled code.
 const adapters = new URL("../packages/adapters/package.json", import.meta.url);
