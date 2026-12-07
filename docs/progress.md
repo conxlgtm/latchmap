@@ -50,11 +50,11 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 42 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` | [Lab reconciliation](#phase-42-lab-reconciliation) |
 | 43 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3e43edcb88118d3dc11a8d23ceef2f9798097306` | [Privacy checks](#phase-43-privacy-and-untrusted-inputs) |
 | 44 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `7fb1092441aac76ae4d7d66ea48bcac0907577a7` | [Scale evidence](#phase-44-scale-and-interruption) · [Run procedure](compatibility.md#scale-and-interruption-checks) |
-| 45 | Held | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea` | [Release verification](#phase-45-release-verification) · Exact Linux lanes passed. Native parity and protected hosted verification pending. |
-| 46 | Local checks complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea` | [Operator guides](#phase-46-operator-and-contributor-guides) · Human reader check pending. |
-| 47 | Held | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea` | [Private CLI distribution](#phase-47-private-cli-distribution) · Exact Linux package and operator-only privacy checks passed. Native and release approvals pending. |
-| 48 | Rehearsed locally; held | Implementing assistant; independent preparation reviewer: GPT-6.2 Sol Max | `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea` | [Private handoff](#private-handoff) · No independent human invited or observed. |
-| 49 | Provisional; held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea` | [Private handoff](#private-handoff) · B1–B4 running. Native evidence, human sign-off and owner approval pending. |
+| 45 | Local verification complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `9cb96897cd7a684e0514cdea7c1c2e9781d5c773` | [Current candidate](#current-licensed-candidate) · Protected workflow linted locally; no hosted release run claimed. |
+| 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `9cb96897cd7a684e0514cdea7c1c2e9781d5c773` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
+| 47 | Held for native verification | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `9cb96897cd7a684e0514cdea7c1c2e9781d5c773` | [Current candidate](#current-licensed-candidate) · Linux install, package and privacy checks passed. |
+| 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
+| 49 | Held | Implementing assistant; fresh GPT-6.2 Astra Max review pending | `9cb96897cd7a684e0514cdea7c1c2e9781d5c773` | [Current candidate](#current-licensed-candidate) · Full scale run, native macOS receipt and owner review pending. |
 | 50 | Maintainer only | | | No push, public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1047,6 +1047,18 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 **Rehearsal preparation:** A private kit with the verified tarball, checksums, and synthetic prompts passed an offline install smoke. The source lab stays separate. No participant, provider, or public service was given the kit. Independent human use and the remaining release gates are still open.
 
 ## Private handoff
+
+### Current licensed candidate
+
+`@latchmap/cli@1.0.0`, tested source `9cb96897cd7a684e0514cdea7c1c2e9781d5c773`, exact tarball SHA-256 `394961f79df3232af233f3059965090fdf13f7bf3b4806b3098ca1703c07fabd`. The owner confirmed rights and GitHub repository protections. The 77-member archive contains Apache-2.0, Conner Alegre's notice and the required third-party notices. Two clean, locked offline builds matched byte for byte. The CycloneDX 1.6 BOM passed its official schema. No signature, registry attestation or publication is claimed.
+
+- **45:** `pnpm check` passed 1,452 fast tests and 1,461 full tests in 95 files. The full run used 10,000 generated histories with six fault families and no retries. Dependency audit, secret scan, merge verification and three consecutive isolated lab runs passed. Each full lab passed 14/14 on PostgreSQL 17.12 and Chromium 156.0.8078.4. An absent lane, altered semantic digest and altered archive were rejected.
+- **46:** 145 source and 100 installed local links resolved. The installed skill matched the checkout. The public examples passed against the exact packed CLI. The first docs attempt stopped before tests because the host did not have pinned `strace`; its receipt was retained. The pinned docs lane passed. A human reader run is no longer required.
+- **47:** Offline Linux install, semantic parity and strict file and network boundaries passed. Fresh consumer trials found seven unresolved outcomes in A, matched the strategy populations in C, rejected the bad policy without using the nearby stale result in D, and found three direct losses after new proof in V. B gave the right counts without the denominator or pending proof caveat; the separate published-skill trial supplied both. Private synthetic inputs stayed outside the agent shell. The exact native Apple Silicon APFS kit awaits a run on the owner's Mac. Windows is unsupported and deferred.
+- **48:** Independent human rehearsal is deferred, not passed. Existing private material remains available for optional post-release feedback.
+- **49:** The fresh Astra Max review is in progress; the first transport ended without a verdict. The 128-account reference smoke passed. Exact full B1–B4 is running; a partial benchmark does not pass the release gate. GitHub Private Vulnerability Reporting is the disclosure channel after the owner enables it. No synthetic acknowledgment is required. The release verifier and personal review remain open. Source and evidence stay private; nothing was pushed, tagged, uploaded, scheduled or published.
+
+### Earlier unlicensed candidate
 
 The provisional private CLI is `@latchmap/cli@1.0.0`: exact source `9cbe8ccb3770f2cd4aa8bcd96713b8760ac01bea`, archive SHA-256 `10530c67fba5e385ea89c89490b17043b71a6c942deee0811ec2d024fd7b19e2`. A second clean build matched byte for byte. The owner-only kit binds the archive, source, checksums, CycloneDX BOM and receipts. The earlier kit and failed attempts are retained separately. This ledger does not change the tested revision.
 
