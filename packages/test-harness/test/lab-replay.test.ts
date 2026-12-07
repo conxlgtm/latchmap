@@ -60,6 +60,11 @@ test("fixed replay histories agree and a changed pending count stays visible in 
     [],
     [],
   ]);
+  expect(
+    observed
+      .filter(({ comparison }) => comparison === "outcome-only")
+      .map(({ observed }) => observed.case),
+  ).toEqual(["refused", "source-loss"]);
   const altered = alteredReplay(observed);
   expect(
     altered
@@ -72,6 +77,43 @@ test("fixed replay histories agree and a changed pending count stays visible in 
   ).toBe(1);
   using output = mkdtempDisposableSync(join(tmpdir(), "latchmap-replay-ci-"));
   publishReplayReports(output.path, observed, altered);
+  const assessment = decodeDocument(
+    readFileSync(join(output.path, "assessment.json")),
+  );
+  if (assessment.kind !== "result")
+    throw new Error("Expected an assessment bundle");
+  expect(assessment.payload.report).toMatchObject({
+    integration: {
+      tests: {
+        observed: "untested",
+        targets: [{ id: "server-assertion-es256", state: "untested" }],
+        samples: [{ status: "unmatched", reasons: ["scope"] }],
+      },
+    },
+  });
+  const alteredFile = readFileSync(
+    join(output.path, "reconciliation-altered.json"),
+    "utf8",
+  );
+  expect(JSON.parse(alteredFile)).toMatchObject({
+    control: "altered",
+    assessment: {
+      role: "separate-synthetic-example",
+      digest: assessment.payloadDigest,
+    },
+    results: expect.arrayContaining([
+      {
+        ...altered.find(({ observed }) => observed.case === "pending"),
+        differences: ["pending"],
+      },
+    ]),
+  });
+  const html = readFileSync(
+    join(output.path, "assessment-altered.html"),
+    "utf8",
+  );
+  expect(html).toMatch(/data-match="no"[^>]*><th scope="row">pending<\/th>/u);
+  expect(html).toContain("pending (0 observed, 1 modeled)");
   const decision = decodeDocument(
     readFileSync(join(output.path, "assessment-check.json")),
   );

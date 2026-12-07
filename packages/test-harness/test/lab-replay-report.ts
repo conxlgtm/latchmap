@@ -10,12 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  decodeDocument,
-  payloadDigest,
-  type EnvironmentDocument,
-  type LabResultDocument,
-} from "@latchmap/adapters/contracts";
+import { decodeDocument } from "@latchmap/adapters/contracts";
 import type { ReplayOutcome } from "./lab-replay-contract.ts";
 
 const cliEntry = fileURLToPath(
@@ -27,10 +22,8 @@ const assets = [
   "provider-inventory-scenario.yaml",
   "cutoff.json",
   "retirement-control-capabilities.json",
+  "audit-environment.json",
 ] as const;
-const snapshot = "2027-01-31T23:59:59.000Z";
-const expires = "2027-02-02T00:00:00.000Z";
-const av = { state: "not-applicable" } as const;
 
 function cli(expected: number, ...args: string[]) {
   const result = spawnSync(process.execPath, [cliEntry, ...args], {
@@ -47,6 +40,7 @@ function cli(expected: number, ...args: string[]) {
     );
   }
   assert(result.stderr === "", "Unexpected reconciliation diagnostic");
+  return result.stdout;
 }
 
 function privateJson(directory: string, file: string, value: unknown): string {
@@ -58,74 +52,42 @@ function privateJson(directory: string, file: string, value: unknown): string {
   return path;
 }
 
-function environmentFor(rows: readonly ReplayOutcome[]): EnvironmentDocument {
-  const components: EnvironmentDocument["components"] = [];
-  const targets: NonNullable<EnvironmentDocument["compatibility"]> = [];
-  for (const { observed } of rows) {
-    const virtual = observed.lane === "observed_virtual";
-    const component = `replay-${observed.case}`;
-    const version = payloadDigest("environment", {
-      environment: observed.environment,
-      policy: observed.policyDigest,
-    });
-    components.push({
-      id: component,
-      kind: "relying-party",
-      version,
-      coverage: "partial",
-      operations: ["authentication"],
-    });
-    targets.push({
-      id: observed.case,
-      component,
-      request: {
-        operation: "verify-assertion",
-        alg: virtual ? -7 : -257,
-        lane: virtual ? "virtual-browser" : "software-protocol",
-        scope: {
-          environment: "synthetic-a",
-          os: "Linux",
-          osBuild:
-            /_linux_(x64|arm64)_([A-Za-z0-9._-]+)$/u.exec(
-              observed.environment,
-            )?.[2] ?? null,
-          verifier: component,
-          verifierBuild: version,
-          browser: virtual ? "Chromium" : av,
-          browserBuild: virtual
-            ? (/^chromium-([0-9.]+)_/u.exec(observed.environment)?.[1] ?? null)
-            : av,
-          provider: virtual
-            ? "Chrome-DevTools-Protocol"
-            : "nid-webauthn-emulator",
-          authenticator: virtual ? "CDP-CTAP2" : "NID-0.2.18",
-          firmware: av,
-          transport: virtual ? "internal" : "in-process",
-          uv: "required",
-          discoverability: "required",
-          assertionMode: virtual ? "discoverable" : null,
-          backupRequirement: "not-required",
-        },
-        key: virtual
-          ? { type: "EC2", curve: "P-256" }
-          : { type: "RSA", modulusBits: 2048, exponent: 65537 },
-        peer: null,
-        maxAgeMs: 604_800_000,
-        required: "observed",
-      },
-    });
-  }
-  return {
-    kind: "environment",
-    schemaVersion: "1.0",
-    id: "synthetic-a",
-    rp: "demo",
-    asOf: snapshot,
-    components,
-    facts: [],
-    compatibility: targets,
-    sources: [],
-  };
+function escape(text: string) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function combinedHtml(
+  assessment: string,
+  results: readonly ReplayOutcome[],
+  control: "live" | "altered",
+) {
+  const end = "</main>";
+  const position = assessment.indexOf(end);
+  assert(position !== -1 && position === assessment.lastIndexOf(end));
+  const rows = results.map(
+    ({ observed, modeled, comparison, limitation, differences }) => {
+      const fields = Object.keys(observed.facts).join(", ");
+      const mismatch = differences.length !== 0;
+      const finding = mismatch
+        ? `Disagreement: ${differences.map((field) => `${field} (${String(observed.facts[field])} observed, ${String(modeled.facts[field])} modeled)`).join(", ")}`
+        : "Compared fields agree";
+      return `<tr data-match="${mismatch ? "no" : "yes"}" data-comparison="${comparison}"><th scope="row">${escape(observed.case)}</th><td>${escape(observed.lane)}<br>${escape(observed.environment)}<br>${escape(observed.at)}<br>Policy: <code>${escape(observed.policyDigest)}</code></td><td>${escape(modeled.at)}<br>Policy: <code>${escape(modeled.policyDigest)}</code><br>Scenario: <code>${escape(modeled.scenarioDigest)}</code></td><td>${escape(finding)}<br>${escape(fields)}${limitation === undefined ? "" : `<p>Outcome only. ${escape(limitation)}</p>`}</td></tr>`;
+    },
+  );
+  const notice =
+    control === "altered"
+      ? "This control changes one observed pending count. Do not use this copy as evidence."
+      : "These are synthetic lab observations compared with fixed simulations.";
+  const replay = `<section id="lab-replay" data-control="${control}">
+<h2>Lab reconciliation</h2><p>${notice}</p>
+<p>This table uses different records and policies from the companion assessment. It supplies no verifier sample or physical-device evidence. Agreement is limited to the listed fields.</p>
+<div class="table-scroll"><table><caption>Comparison by history and environment</caption>
+<thead><tr><th scope="col">Case</th><th scope="col">Lab lane, environment, time and policy</th><th scope="col">Model time, policy and scenario</th><th scope="col">Comparison</th></tr></thead>
+<tbody>${rows.join("")}</tbody></table></div></section>`;
+  return assessment.slice(0, position) + replay + assessment.slice(position);
 }
 
 function readAssessment(path: string) {
@@ -134,32 +96,24 @@ function readAssessment(path: string) {
     doc.kind !== "result" ||
     doc.payload.report.basis !== "point-in-time-model"
   )
-    throw new Error("Expected a saved point-in-time replay assessment");
-  const report = doc.payload.report;
-  const integration = report.integration;
-  if (integration?.audit.status !== "linked")
-    throw new Error("Replay audit did not link");
-  return { report, integration, audit: integration.audit };
-}
-
-function attach(
-  scope: LabResultDocument["scope"],
-  rows: readonly ReplayOutcome[],
-  id: string,
-): LabResultDocument {
-  return {
-    kind: "lab-result",
-    schemaVersion: "1.0",
-    id,
-    basis: "synthetic-fixture",
-    scope,
-    tests: rows.map(({ observed, differences }) => ({
-      target: observed.case,
-      status: differences.length === 0 ? "passed" : "failed",
-      at: observed.at,
-      expiresAt: expires,
-    })),
-  };
+    throw new Error("Expected a saved point-in-time assessment");
+  const { integration } = doc.payload.report;
+  assert.equal(integration?.audit.status, "linked");
+  assert.equal(integration?.forecasts[0]?.status, "linked");
+  assert.equal(integration?.tests.observed, "untested");
+  assert.deepEqual(integration?.tests.targets, [
+    { id: "server-assertion-es256", state: "untested" },
+  ]);
+  const samples = integration?.tests.samples;
+  const control = samples?.[0];
+  assert(
+    samples?.length === 1 &&
+      control?.artifact === "unmatched-environment-control" &&
+      control.target === "server-assertion-es256" &&
+      control.status === "unmatched",
+  );
+  assert.deepEqual(control.reasons, ["scope"]);
+  return doc.payloadDigest;
 }
 
 export function publishReplayReports(
@@ -173,9 +127,18 @@ export function publishReplayReports(
     copyFileSync(new URL(file, examples), path);
     chmodSync(path, 0o600);
   }
-  const environment = environmentFor(observed);
-  const manifest = privateJson(work.path, "environment.json", environment);
-  const args = [
+  const sample = decodeDocument(
+    readFileSync(new URL("assessment-lab-sample.json", examples)),
+  );
+  assert(sample.kind === "lab-result");
+  const foreign = privateJson(work.path, "foreign.json", {
+    ...sample,
+    id: "unmatched-environment-control",
+    scope: { ...sample.scope, environment: "unmeasured-device" },
+  });
+  const result = join(directory, "assessment.json");
+  cli(
+    0,
     "assess",
     "--inventory",
     join(work.path, assets[0]),
@@ -186,43 +149,14 @@ export function publishReplayReports(
     "--capabilities",
     join(work.path, assets[3]),
     "--environment",
-    manifest,
+    join(work.path, assets[4]),
+    "--test-evidence",
+    foreign,
     "--bundle",
     "--out",
-  ];
-  const baseline = join(work.path, "baseline.json");
-  cli(0, ...args, baseline);
-  const { report, audit } = readAssessment(baseline);
-  const { inventory, policy } = audit.report.inputDigests;
-  if (inventory === null || policy === null)
-    throw new Error("Unbound replay inputs");
-  const scope = {
-    rp: report.scope.rp,
-    environment: environment.id,
-    asOf: report.asOf,
-    inventoryDigest: inventory,
-    policyDigest: policy,
-    environmentDigest: audit.bindingDigest,
-  };
-  const ordinary = privateJson(
-    directory,
-    "lab-samples.json",
-    attach(scope, observed, "replayed-lab-cases"),
+    result,
   );
-  const differs = privateJson(
-    directory,
-    "altered-samples.json",
-    attach(scope, altered, "altered-pending-control"),
-  );
-  const foreign = privateJson(
-    work.path,
-    "foreign.json",
-    attach(
-      { ...scope, environment: "unmeasured-device" },
-      observed.slice(0, 1),
-      "unmatched-environment-control",
-    ),
-  );
+  const digest = readAssessment(result);
   const gate = privateJson(work.path, "gate.json", {
     kind: "gate",
     schemaVersion: "1.0",
@@ -232,72 +166,50 @@ export function publishReplayReports(
         id: "observed-test-required",
         scope: "report",
         metric: "required-test",
-        target: "proved",
+        target: "server-assertion-es256",
         operator: "eq",
         expected: true,
         missing: "fail",
       },
     ],
   });
-  for (const [name, rows, samples] of [
-    ["assessment", observed, ordinary],
-    ["assessment-altered", altered, differs],
+  const decision = join(directory, "assessment-check.json");
+  cli(
+    1,
+    "check",
+    "--input",
+    result,
+    "--gate",
+    gate,
+    "--format",
+    "json",
+    "--out",
+    decision,
+  );
+  const checked = decodeDocument(readFileSync(decision));
+  assert(
+    checked.kind === "check-result" && checked.disposition.gate === "fail",
+  );
+  assert.equal(
+    checked.payload.conditions[0]?.reason,
+    "TEST_OBSERVATION_MISSING",
+  );
+  const html = cli(0, "report", "--input", result, "--format", "html");
+  const assessment = { role: "separate-synthetic-example", digest };
+  for (const [suffix, control, results] of [
+    ["", "live", observed],
+    ["-altered", "altered", altered],
   ] as const) {
-    const result = join(directory, `${name}.json`);
-    cli(
-      0,
-      ...args,
-      result,
-      "--test-evidence",
-      samples,
-      "--test-evidence",
-      foreign,
-    );
-    const { integration } = readAssessment(result);
-    assert.equal(integration.tests.observed, "untested");
-    assert.equal(integration.forecasts[0]?.status, "linked");
-    const unmatched = integration.tests.samples.find(
-      (row) => row.artifact === "unmatched-environment-control",
-    );
-    assert(
-      unmatched?.status === "unmatched" && unmatched.reasons.includes("scope"),
-    );
-    for (const row of rows) {
-      const target = integration.tests.targets.find(
-        ({ id }) => id === row.observed.case,
-      );
-      assert.equal(
-        target?.state,
-        row.differences.length ? "sample-fail" : "sample-pass",
-      );
-    }
-    const html = join(directory, `${name}.html`);
-    cli(0, "report", "--input", result, "--format", "html", "--out", html);
-    const letter = readFileSync(html, "utf8");
-    assert(letter.includes('id="tests"'));
-    assert(letter.includes("unmatched-environment-control"));
-    if (rows.some(({ differences }) => differences.length > 0))
-      assert(letter.includes("sample-fail"));
-    const decision = join(directory, `${name}-check.json`);
-    cli(
-      1,
-      "check",
-      "--input",
-      result,
-      "--gate",
-      gate,
-      "--format",
-      "json",
-      "--out",
-      decision,
-    );
-    const checked = decodeDocument(readFileSync(decision));
-    assert(
-      checked.kind === "check-result" && checked.disposition.gate === "fail",
-    );
-    assert.equal(
-      checked.payload.conditions[0]?.reason,
-      "TEST_OBSERVATION_MISSING",
+    privateJson(directory, `reconciliation${suffix}.json`, {
+      schema: 1,
+      control,
+      assessment,
+      results,
+    });
+    writeFileSync(
+      join(directory, `assessment${suffix}.html`),
+      combinedHtml(html, results, control),
+      { flag: "wx", mode: 0o600 },
     );
   }
 }

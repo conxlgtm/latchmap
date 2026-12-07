@@ -161,6 +161,8 @@ export function predictReplay(caseId: ReplayCase): ReplayPrediction {
     view.progress.returns !== 1
   )
     throw new Error("Model replay has no comparable observation.");
+  if (caseId === "rollback" && run.faults.registrationCommitFailures !== 1)
+    throw new Error("Model rollback did not reach its save boundary.");
   const direct = directStatus(view);
   const pending = view.pendingProof;
   const provenance = {

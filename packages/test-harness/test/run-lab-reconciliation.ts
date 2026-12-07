@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStrictJson } from "@latchmap/adapters/contracts";
-import {
-  alteredReplay,
-  reconcileReplay,
-  type ReplayOutcome,
-} from "./lab-replay-contract.ts";
+import { alteredReplay, reconcileReplay } from "./lab-replay-contract.ts";
 import { predictReplay } from "./lab-replay-model.ts";
 import { publishReplayReports } from "./lab-replay-report.ts";
 
@@ -62,19 +58,6 @@ function collect(file: string, lane: string): unknown[] {
   return observations;
 }
 
-function save(
-  directory: string,
-  name: string,
-  results: readonly ReplayOutcome[],
-  control: "live" | "altered",
-) {
-  writeFileSync(
-    join(directory, name),
-    `${JSON.stringify({ schema: 1, control, results })}\n`,
-    { flag: "wx", mode: 0o600 },
-  );
-}
-
 try {
   const args = process.argv.slice(2);
   assert(
@@ -101,13 +84,14 @@ try {
   const destination = args[1] === undefined ? scratch?.path : resolve(args[1]);
   assert(destination !== undefined);
   if (scratch === undefined) mkdirSync(destination, { mode: 0o700 });
-  save(destination, "reconciliation.json", live, "live");
-  save(destination, "reconciliation-altered.json", altered, "altered");
   publishReplayReports(destination, live, altered);
   console.log(
     JSON.stringify({
       cases: live.length,
       agreements: live.length - differing.length,
+      outcomeOnly: live
+        .filter(({ comparison }) => comparison === "outcome-only")
+        .map(({ observed }) => observed.case),
       differences: differing.map(({ observed, differences }) => ({
         case: observed.case,
         environment: observed.environment,

@@ -46,6 +46,8 @@ export interface ReplayPrediction {
 export interface ReplayOutcome {
   readonly observed: ReplayObservation;
   readonly modeled: ReplayPrediction;
+  readonly comparison: "checkpoints" | "outcome-only";
+  readonly limitation?: string;
   readonly differences: readonly (keyof ReplayFacts)[];
 }
 
@@ -124,9 +126,17 @@ function compare(
   observed: ReplayObservation,
   modeled: ReplayPrediction,
 ): ReplayOutcome {
+  const limitation =
+    observed.case === "source-loss"
+      ? "The lab rolls back a save after device loss. The model loses the source before it can authorize the save."
+      : observed.case === "refused"
+        ? "The lab refuses a disabled algorithm. The model freezes registration."
+        : undefined;
   return {
     observed,
     modeled,
+    comparison: limitation === undefined ? "checkpoints" : "outcome-only",
+    ...(limitation === undefined ? {} : { limitation }),
     differences: fieldsFor(observed.case).filter(
       (field) => observed.facts[field] !== modeled.facts[field],
     ),
