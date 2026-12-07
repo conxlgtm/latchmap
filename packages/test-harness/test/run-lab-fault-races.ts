@@ -22,7 +22,7 @@ type Http = ReturnType<typeof labHttp>;
 type Device = ReturnType<typeof authenticator>;
 type Target = Parameters<Lab["pauseMigration"]>[0];
 type Pause = ReturnType<Lab["pauseMigration"]>;
-type Action = NonNullable<Parameters<Pause["resume"]>[0]>;
+type Action = NonNullable<Parameters<Pause["resume"]>[0]> | "terminate_backend";
 type Snapshot = Awaited<ReturnType<Lab["migrationSnapshot"]>>;
 type Credential = Snapshot["credentials"][number];
 
@@ -75,7 +75,14 @@ async function atBoundary(
         throw new Error("Request ended before boundary");
       }),
     ]);
-    pause.resume(await observe(pause));
+    const action = await observe(pause);
+    if (action === "terminate_backend") {
+      assert.equal(
+        await pause.terminateBackend(),
+        true,
+        "PostgreSQL did not confirm backend termination",
+      );
+    } else pause.resume(action);
     return await response;
   } finally {
     pause.resume(position === "before_commit" ? "rollback" : "commit");
@@ -403,6 +410,7 @@ async function ordinaryRaces() {
           JSON.stringify({
             case: name,
             faultReason: reason,
+            ...(killBackend ? { backendStopConfirmed: true } : {}),
             expiredClaims: 1,
             replayDenials: 2,
             orphanLoginDenials: 1,

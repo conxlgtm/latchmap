@@ -16,7 +16,8 @@ type Target =
       readonly operation: string;
     };
 type Position = "before_commit" | "after_commit";
-type Action = "commit" | "rollback" | "terminate_backend" | "lose_ack";
+type Action = "commit" | "rollback" | "lose_ack";
+type Release = Action | "backend_stopped";
 
 const capturedState = {
   options: "open",
@@ -58,7 +59,7 @@ export function testDurableBoundary(storage: StorageAccess) {
     target: Target;
     position: Position;
     entered: PromiseWithResolvers<number | undefined>;
-    release: PromiseWithResolvers<Action>;
+    release: PromiseWithResolvers<Release>;
     taken: boolean;
     cancel(): void;
   };
@@ -109,16 +110,7 @@ export function testDurableBoundary(storage: StorageAccess) {
             return control("COMMIT");
           case "rollback":
             return control("ROLLBACK");
-          case "terminate_backend":
-            await storage(async (observer) => {
-              // This PID comes from the held connection in this owned database.
-              const { rows } = await observer.query<{ stopped: boolean }>(
-                "SELECT pg_terminate_backend($1, 1000) AS stopped",
-                [backend.pid],
-              );
-              if (rows[0]?.stopped !== true)
-                throw new LabFault("LAB_TEST_BACKEND_NOT_STOPPED", 3);
-            });
+          case "backend_stopped":
             throw new LabFault("LAB_TEST_BACKEND_STOPPED", 3);
           case "lose_ack":
             throw new LabFault("LAB_TEST_BOUNDARY_ACTION_INVALID", 3);
@@ -134,7 +126,7 @@ export function testDurableBoundary(storage: StorageAccess) {
     if (armed !== undefined)
       throw new LabFault("LAB_TEST_BOUNDARY_ALREADY_ARMED", 3);
     const entered = Promise.withResolvers<number | undefined>();
-    const release = Promise.withResolvers<Action>();
+    const release = Promise.withResolvers<Release>();
     const hold: Hold = {
       target,
       position,
@@ -155,6 +147,9 @@ export function testDurableBoundary(storage: StorageAccess) {
           action !== "lose_ack")
       )
         throw new LabFault("LAB_TEST_BOUNDARY_ACTION_INVALID", 3);
+      releaseHeld(action);
+    }
+    function releaseHeld(action: Release): void {
       armed = undefined;
       clearTimeout(timer);
       entered.resolve(undefined);
@@ -175,6 +170,24 @@ export function testDurableBoundary(storage: StorageAccess) {
     return {
       reached,
       resume,
+      async terminateBackend(): Promise<boolean> {
+        const pid = await backendPid();
+        if (position !== "before_commit" || armed !== hold)
+          throw new LabFault("LAB_TEST_BOUNDARY_NOT_HELD", 3);
+        const stopped = await storage(async (observer) => {
+          if (armed !== hold)
+            throw new LabFault("LAB_TEST_BOUNDARY_NOT_HELD", 3);
+          // The PID comes from the held connection in this owned database.
+          const { rows } = await observer.query<{ stopped: boolean }>(
+            "SELECT pg_terminate_backend($1, 1000) AS stopped",
+            [pid],
+          );
+          return rows[0]?.stopped === true;
+        });
+        if (armed !== hold) throw new LabFault("LAB_TEST_BOUNDARY_NOT_HELD", 3);
+        releaseHeld(stopped ? "backend_stopped" : "rollback");
+        return stopped;
+      },
       async waitForBlocked() {
         const pid = await backendPid();
         if (position !== "before_commit" || armed !== hold)
