@@ -425,6 +425,17 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
   const frozen = "population" in report;
   const last = reference.views.at(-1);
   if (!last) throw new TypeError("Saved forecast must have a final view");
+  let refusalAt: string | null | undefined;
+  if ("example" in report) refusalAt = report.boundary.at;
+  else {
+    const strategy = report.assumptions.strategy;
+    if (strategy.kind === "emergency") refusalAt = strategy.incidentAt;
+    else if ("cutoff" in strategy) refusalAt = strategy.cutoff;
+  }
+  // A baseline already subject to refusal cannot measure losses it already includes.
+  const afterRefusal =
+    refusalAt != null &&
+    Date.parse(refusalAt) <= Date.parse(report.analysis.snapshot);
   const direct = { min: report.accounts, max: 0 };
   let unresolvedAccounts = 0;
   let lossMax = 0;
@@ -464,7 +475,9 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
   const denominator = frozen ? report.population.declared : report.accounts;
   const omitted = frozen ? report.population.omitted : 0;
   const lossUpper =
-    denominator === null || omitted === null ? null : lossMax + omitted;
+    afterRefusal || denominator === null || omitted === null
+      ? null
+      : lossMax + omitted;
   return {
     ...base,
     family: frozen ? "frozen-forecast" : "synthetic-forecast",

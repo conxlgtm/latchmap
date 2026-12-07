@@ -469,13 +469,15 @@ A [saved-report gate](../schemas/v1/gate.schema.json) has `target: "saved-report
 | --- | --- |
 | `account-coverage`, `audit-coverage` | Included accounts over declared accounts; evaluated checks over applicable, unresolved, or excluded checks. |
 | `unknown-accounts`, `unknown-rate` | Unresolved outcomes among included accounts. Rates use the included roster, not the declared scope. Gate roster coverage separately. Forecasts use the maximum across saved replicates. |
-| `direct-loss-upper`, `direct-loss-rate-upper` | Upper bound on newly lost direct access, including any omitted accounts when the scope bounds them. A forecast measures the change from its starting snapshot to its final modeled observation and takes the largest bound across saved replicates. |
+| `direct-loss-upper`, `direct-loss-rate-upper` | Upper bound on newly lost direct access, including any omitted accounts when the scope bounds them. A forecast takes the largest bound across saved replicates. If the starting snapshot already includes the modeled refusal, the bound is unavailable. |
 | `recovery-attempts`, `recovery-peak-attempts`, `recovery-backlog` | Modeled total attempts, the largest daily count, and cases still queued at the forecast end. Each uses the maximum over saved replicates; missing workload or capacity data is not zero. |
 | `confirmed-findings`, `new-blockers` | Counts at or above `minimumSeverity`. A confirmed finding newly crosses the requested threshold if it was absent or below it in the matched baseline check. Confirmed critical findings block independently of requested limits. |
 | `required-rule` | All applicable checks for `rule` must be evaluated. This checks coverage, not whether each check passed. Use `operator: "eq"` and `expected: true`. |
 | `required-test` | An observed result is required for `target`. This reader accepts synthetic test samples only; they cannot satisfy this condition. Use `operator: "eq"` and `expected: true`. |
 
 An unavailable observation, zero denominator, or wrong baseline cannot satisfy a required condition. The [example gate](../examples/release-gate.json) allows up to five possible new direct losses (confirmed plus additional possible) in the bundled twelve-account assessment. That limit is for sample data only.
+
+The bundled immediate emergency starts with refusal already active. A check of its saved forecast cannot infer pre-refusal access from that snapshot. It reports `OBSERVATION_MISSING` for a required direct-loss bound and exits 1 with a valid result. To measure the change, supply a forecast with a qualifying pre-refusal baseline.
 
 In a [check result](../schemas/v1/check-result.schema.json), inspect `.disposition` and `.payload.conditions`. `execution: "complete"` means the check ran. `gate: "fail"` means at least one requirement was not met or could not be evaluated. `decision` and `evidence` retain their distinct meanings. For example, a threshold of four with `actual: 5` gives `status: "fail"` with `reason: "THRESHOLD_NOT_MET"`:
 

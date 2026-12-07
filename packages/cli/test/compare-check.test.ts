@@ -112,6 +112,53 @@ async function check(code: 0 | 1, input: string, config: string) {
   return doc;
 }
 
+test("an immediate refusal without a pre-refusal snapshot cannot pass a loss gate", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-check-start-"));
+  const saved = join(temp.path, "emergency.json");
+  await bundle(
+    saved,
+    "simulate",
+    "--scenario",
+    "examples/emergency.yaml",
+    "--history-anchor",
+    "examples/retirement-control-emergency-anchor.json",
+  );
+  const result = await check(
+    1,
+    saved,
+    gate(join(temp.path, "gate.json"), [maxLoss, exactRate]),
+  );
+  expect(result.disposition).toMatchObject({
+    execution: "complete",
+    decision: "insufficient-evidence",
+    gate: "fail",
+  });
+  expect(
+    result.payload.conditions.map(({ actual, status, reason }) => ({
+      actual,
+      status,
+      reason,
+    })),
+  ).toEqual([
+    { actual: null, status: "unavailable", reason: "OBSERVATION_MISSING" },
+    { actual: null, status: "unavailable", reason: "OBSERVATION_MISSING" },
+  ]);
+
+  const planned = join(temp.path, "planned.json");
+  await bundle(
+    planned,
+    "simulate",
+    "--scenario",
+    "examples/es256-retirement.yaml",
+  );
+  const plannedResult = await check(1, planned, join(temp.path, "gate.json"));
+  expect(plannedResult.payload.conditions[0]).toMatchObject({
+    actual: 14,
+    status: "fail",
+    reason: "THRESHOLD_NOT_MET",
+  });
+});
+
 test("reports exact rates and keeps a valid failed check separate from bad input or execution failure", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-check-"));
   const saved = join(temp.path, "candidate.json");
