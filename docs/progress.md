@@ -48,7 +48,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 40 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6f2a718c4df504904692b5af3594b23756f12e32` | [Browser algorithm change](#phase-40-browser-algorithm-change) |
 | 41 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3207b8559891342d10fc11bc29ff901cd01b209d` | [Durable fault boundaries](#phase-41-durable-fault-boundaries) |
 | 42 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` | [Lab reconciliation](#phase-42-lab-reconciliation) |
-| 43 | | | | |
+| 43 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3e43edcb88118d3dc11a8d23ceef2f9798097306` | [Privacy checks](#phase-43-privacy-and-untrusted-inputs) |
 | 44 | | | | |
 | 45 | | | | |
 | 46 | | | | |
@@ -811,3 +811,19 @@ The first Astra Max reviewer held `7177e5dc12d6231e33fd190d4e4b3d5c66f59405`. Ma
 On the approved revision, `pnpm check` passed 1,318 tests in 87 files. The live command saved its table, companion assessment, gate and combined HTML in a `0700` scratch directory with `0600` files. Chromium 158.0.8127.36 rendered both letters at 390 px without page requests or page overflow. The altered row showed pending `0` observed versus `1` modeled. The companion rejected the foreign environment sample. Its required-observation gate failed with `TEST_OBSERVATION_MISSING`. No replay supplied a verifier sample or physical observation.
 
 The ordinary table SHA-256 was `b5ed0f32b26e2787c56874816486b3c5ab5f74d53ecbe4d02940a98cff8b8ea6`. The altered table SHA-256 was `046738b8797ec38eab7ceb9adc39405a9460f0758640ba4c745f26fa90889436`. The tables and letters remain outside the checkout. CI runs the fixed comparison and report controls through `pnpm check`. Live Chromium and signed software verification ran locally.
+
+## Phase 43 privacy and untrusted inputs
+
+On `3e43edcb88118d3dc11a8d23ceef2f9798097306`, `pnpm check` passed 1,319 tests in 87 files. `pnpm build` and both default and strict packed checks passed. The strict CLI and signed lab checks ran on Linux x64 in a read-only container with only loopback. Node 26.14.0, PostgreSQL 17.12, `strace` 6.13 and `setpriv` 2.41.5 ran in image `sha256:a5142aa0ec4fd3c91c6a263bf4a68b280dae6d3e3707d9f275f50272befb6420`.
+
+| Check | Observed result |
+| --- | --- |
+| Installed CLI | Seven canaries across 16 flows. Eight refusals or execution failures, one handled interrupt and one killed process. No prohibited marker or network syscall. The archive and install each contained the same 69 expected files. |
+| Private and shared output | The explicit detail kept account and credential aliases in the permitted owner-only JSON fields. It could not be bundled or shared. The share copy withheld a small cell and its complement. The comparison used the same saved input twice. It does not establish safety across releases. |
+| Crash and writes | `SIGKILL` during the second SQLite insert produced empty streams and no final file. Only the empty staged body, SQLite database and permitted journal could remain in their private directories. Landlock denied a control write outside each allowed scope. Its rules cover writes, creation, removal, links, moves and truncation, not arbitrary metadata changes. |
+| Signed lab | Five rejected requests, one proved credential and a removed cluster. The trace counted 17 HTTP connects, 28 private database connects, one bind each, four expected NSS misses and 22 denied `io_uring` setups. No DNS or unexpected destination. The two issuing responses were checked as decoded HTTP text, not wire bytes. |
+| Parser property | Seed `0x43c0ffee` covered 96 generated documents, variable chunk boundaries, depth limits and 96 invalid UTF-8 suffixes. The cases used independent expected declarations. |
+
+The first Sol Max review held `b45553ec740055b446ccae368a059be14fb579ca` on crash evidence, transient writes and missing scans of issuing responses. The second closed the write finding. It required an exact residue check and rejected the use of reserialized JSON as evidence about an original response. The final independent Sol Max review closed both on the tested revision. The native host refused the strict lab run because it had live NSS sockets. The isolated run mounted no host NSS endpoint.
+
+The private aggregate receipt SHA-256 was `a5954ccdd04174e3d11f2224a41656b640ef4e273cc1e2ead02568f1d54c52da`. The installed tarball matched Phase 42. The default CI check has no upload step and reports the write fence as not run. No raw network trace or report was retained in the repo. See [privacy limits](boundaries.md#privacy-review).
