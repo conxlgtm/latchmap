@@ -50,7 +50,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 42 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` | [Lab reconciliation](#phase-42-lab-reconciliation) |
 | 43 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3e43edcb88118d3dc11a8d23ceef2f9798097306` | [Privacy checks](#phase-43-privacy-and-untrusted-inputs) |
 | 44 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `7fb1092441aac76ae4d7d66ea48bcac0907577a7` | [Scale evidence](#phase-44-scale-and-interruption) · [Run procedure](compatibility.md#scale-and-interruption-checks) |
-| 45 | | | | |
+| 45 | Held | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e05b77e5e21414abde3f5dcb71915690acf827e1` | [Release verification](#phase-45-release-verification) · Gate repairs and native support remain open. |
 | 46 | Planned | Implementing assistant; independent review pending | | Supabase-first quickstart, task-based guides and references, installed example-copy, and clean checkout and package checks. |
 | 47 | | | | |
 | 48 | | | | |
@@ -941,3 +941,67 @@ The first Sol Max review held the gate on parent directory sync failure and the 
 The emergency control now rejects an incorrect first boundary even when the horizon matches. All four saved million-account results showed immediate refusal at Jan 1 00:00 UTC. All 36 observations recorded 599,215 direct paths and 400,785 with no eligible path. The restart check now binds the input digests too.
 
 The first repair did not pass strict TypeScript. The final repair at `7fb1092441aac76ae4d7d66ea48bcac0907577a7` passed `pnpm check` (1,340 tests in 90 files) and the isolated 128-account smoke. The smoke retained all stable digests, decisions and event counts. The [mixed scale reference](../fixtures/benchmarks/mixed-90-day.json) matched all four measured runs. The repair changed benchmark tools, not the scheduler or offline product. The million-account timings remain observations of `0f2db14e1a43e37bab2df813bf452eba6266c145`. The fresh Sol Max review approved the repaired revision. Phase 49 must remeasure its own build.
+
+## Phase 45 release verification
+
+The [workflow](../.github/workflows/check.yml) uses the [versioned check list](../tools/release-matrix.ts). It separates the proposed merge, scheduled, and exact candidate profiles. The maintainer owns the scheduled checks. Only the scheduled workflow on `main` aggregates native receipts. Pull requests receive no write or publishing permissions.
+
+| Check at `e05b77e5e21414abde3f5dcb71915690acf827e1` | Observed result |
+| --- | --- |
+| Clean frozen workspace | `pnpm check` passed 1,390 tests in 92 files. The release workspace ran 10,000 generated histories and passed 1,399 tests in 92 files. No skips, unresolved tests, or retries. |
+| Fault controls | The oracles rejected six changed synthetic observations: distrust, proof, ownership, a failed write, missing evidence, and duplicate counts. |
+| Build, offline pack, and Linux parity | The clean install passed. Both line endings gave the same assessment. The two case-sensitive aliases remained distinct. Traversal and links were refused. A second publication did not replace the private file. |
+| PostgreSQL and Chromium | The smoke passed three probes. Three consecutive full runs passed 14 probes each in 112.726 s, 96.047 s, and 95.741 s. Each used a new isolated container and the same revision and batch. None retried. |
+| Package privacy, scale, and guides | The strict write fence and the 128-account smoke passed. Installed examples, Markdown lint, and schema export passed. The smoke does not qualify a scale claim. |
+| Tool and dependency checks | `actionlint` 1.7.9 passed. Gitleaks 8.30.1 passed the history scan. The registry audit passed after the development-only KaTeX update for `GHSA-238p-pmpm-9mq7`. |
+| Verifier controls | The merge evidence passed. Removing `lab-smoke` returned `missing_receipt`. Changing the package digest without changing its bytes returned `package_digest_mismatch`. Both failures exited 1. |
+
+Linux x64 kernel 7.3.5, Node 26.14.0, pnpm 10.34.9, npm 11.21.3, PostgreSQL 17.12, Chromium 156.0.8078.4, strace 6.13, and setpriv 2.41.5. The lab ran on loopback with a disposable browser home. Seeds: `0x912c8d1f`, `0x43c0ffee`, `0x45c0ffee`, `pml-control-1`, and `pml-mixed-1`.
+
+- Package SHA-256: `9fdbe8f4051b72d5356a1a07193be104d6ff6d9eb49f8cf2953c878fe82cdac1`.
+- Semantic SHA-256: `06a59d1f779b56e4810f93ff62dbe983e2f7e5e0f4b78760abdcc7b6ed1755d6`.
+- Frozen lock SHA-256: `c1928e113aa2d9b49feab74efa40fcd1c1f757315df0cabd0f150ed9f27293b5`.
+- Private receipt index SHA-256: `da8873d5c14b2873ba893b3a8ccc7106f0c20e4942235dc5635247a6278f838b`.
+
+Earlier batches remain failed. The initial run found conflicting npm configuration, nested Vitest counts, and an advisory in the Markdown linter. The lab repairs separated teardown and counter checks, reaped adopted processes, and gave Chromium private scratch for Crashpad. The durable race check now expects the one acknowledgment loss the probe exercises and requires all 50 denials and zero duplicate effects. A control refused to replace the original failed receipt.
+
+The scheduled verifier refused `missing_receipt` for `cli-darwin-arm64`. Native macOS arm64 and Windows x64 remain untested. The current file adapter refuses both. The local Linux results do not clear the native gate or the exact candidate benchmark. No hosted workflow run, physical device test, or release approval is claimed.
+
+Sol Max held the phase. It found gaps in native file support, reported test coverage, artifact collision handling, boundary tool pins, the scheduled performance runner, and validation of the full benchmark dossier. The Linux results and both tamper controls stand. None substitutes for native support.
+
+### Receipt gate 1.1
+
+The exact revision `3b2badaa6cd4a1074d989abe4f942789fe8fc779` produced 12 passing Linux receipts. The merge profile accepted its four required receipts. The scheduled profile rejected the batch with `missing_receipt cli-darwin-arm64`.
+
+| Check | Observed result |
+| --- | --- |
+| Frozen workspace | `pnpm check` passed 1,431 tests in 94 files and 1,024 generated histories. The full workspace passed 1,440 tests in 94 files and 10,000 histories. Both recorded all six altered-observation controls, with no skip or retry. |
+| Offline package | The clean Linux install preserved case-sensitive aliases and agreed across LF and CRLF inputs. The strict write fence, installed examples, schema export, and Markdown checks passed. |
+| Isolated lab | Smoke passed 3 of 3 probes. Three full runs passed 14 of 14 each without retries, in 115.283 s, 96.380 s, and 95.450 s. Each full run recorded 50 fresh overlapping registration pairs, 50 denials, zero duplicate effects, 52 exact proof logins, and all four incident orderings. |
+| Boundary tools | The pinned installer ran `strace` 6.13 on Ubuntu 24.04. The strict runs recorded `strace` 6.13 and `setpriv` 2.41.5. `actionlint` 1.7.9, Gitleaks 8.30.1, shell syntax, and the dependency audit passed. |
+| Scheduled smoke | The local 128-account run finished in 4.172 s. It used four CPUs, an 8 GiB cgroup with no swap, a separate ext4 SSD mount with 172,777,635,840 bytes free, and only loopback. The launcher refused overlapping scratch before it started the workload. |
+| Dossier and receipt controls | The 26 benchmark tests passed, including extra attempts, mismatched report and restart observations, and wrong runner limits. The live receipt controls refused a missing lab lane, a collision across artifact folders, empty history evidence, and a changed approved digest. |
+
+The lab used Linux x64 kernel 7.3.5, PostgreSQL 17.12, and Chromium 156.0.8078.4. The workspace used Node 26.14.0, npm 11.21.3, and pnpm 10.34.9. The [workflow](../.github/workflows/check.yml) keeps artifact groups separate and requires an approved Linux reference runner for scheduled scale checks. This batch did not exercise the hosted workflow.
+
+- Package SHA-256: `658b76f16351b9a2a3f24dea8a948770fe16b5766e260faa7aed117494f90a60`.
+- Semantic SHA-256: `06a59d1f779b56e4810f93ff62dbe983e2f7e5e0f4b78760abdcc7b6ed1755d6`.
+- Frozen lock SHA-256: `c1928e113aa2d9b49feab74efa40fcd1c1f757315df0cabd0f150ed9f27293b5`.
+- Private receipt index SHA-256: `0ef97c242ef10e253b5b1d5202dc1f80d22c440e07eefe6ccfdf0acf629c7478`.
+- Smoke dossier SHA-256: `7bfc0d724e399be642b87f304f52892f4eec38bacc9512c374cd3814b0951447`.
+
+The earlier `c7ac6aeac3a7a1115fcb5908796362bb113b20ef` batch remains incomplete. Docker refused the lab mount before startup. The repair specifies private mount propagation. The earlier receipts did not contribute to this batch.
+
+The 128-account smoke does not replace Phase 49's B1–B4 measurements. Phase 45 remains held. macOS arm64 and Windows x64 still need equivalent file handling and exact-package tests on approved native runners.
+
+The fresh Sol Max review held `3b2badaa6cd4a1074d989abe4f942789fe8fc779`. It confirmed that the observed batch retains actual coverage and race results. It confirmed the collision guards and pinned tools. It required an approved receipt index for the local candidate verifier and stronger checks for the fixed benchmark workload and physical disk failure. The scheduled envelope still needs a protected run on an approved runner.
+
+### Candidate evidence binding
+
+At `df75d324174ca80ce9219f496a0aa21f35b2ced3`, `pnpm check` passed 1,448 tests in 94 files. The 88 focused receipt and benchmark tests passed. The Linux pack, offline parity, PostgreSQL and Chromium smoke, and merge verifier passed. The live controls again rejected missing, conflicting, incomplete, and altered evidence. `actionlint` and Gitleaks passed.
+
+Candidate verification now requires the independently approved index digest. The unchanged partial snapshot still failed on its missing workspace receipt. Adding whitespace without changing the parsed pack receipt returned `receipt_index_digest_mismatch`, exit 1. The protected workflow also rejects a changed artifact during download.
+
+The candidate benchmark checks the reviewed Phase 44 inputs and semantic results. The exact local 128-account smoke passed in 4.977 s. A separate 2,048-account control on an empty 2 MiB `tmpfs` observed one `ENOSPC` with `strace` 6.13. The worker exited 3 with `INVENTORY_SCRATCH_LIMIT`. It left no published result, trace files, or scratch residue.
+
+Fresh Sol Max approved the local evidence repairs only. Phase 45 remains held. The three full lab receipts belong to `3b2badaa6cd4a1074d989abe4f942789fe8fc779`, not this revision. No protected hosted run or native result was obtained. The exact candidate still needs native parity, full lab and B1–B4 measurements, and maintainer sign-off.
