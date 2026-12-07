@@ -26,6 +26,11 @@ jobs:
       package: ${{ steps.merge.outputs.package }}
       semantic: ${{ steps.merge.outputs.semantic }}
     steps:
+      - name: Require protected private scheduled evidence
+        if: github.event_name == 'schedule' && (!github.event.repository.private || !github.ref_protected || github.ref != 'refs/heads/main')
+        run: |
+          echo 'Scheduled evidence transfers require protected main in a private repository. Keep the release check open.'
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -39,11 +44,6 @@ jobs:
         run: |
           echo "EVIDENCE_DIR=$RUNNER_TEMP/latchmap-evidence" >> "$GITHUB_ENV"
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/latchmap-browsers" >> "$GITHUB_ENV"
-      - name: Require protected private scheduled evidence
-        if: github.event_name == 'schedule' && (!github.event.repository.private || !github.ref_protected || github.ref != 'refs/heads/main')
-        run: |
-          echo 'Scheduled evidence transfers require protected main in a private repository. Keep the release check open.'
-          exit 1
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Prepare the Linux tools
         run: |
