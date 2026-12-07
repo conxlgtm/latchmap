@@ -12,7 +12,7 @@ evidence=$(cd -- "$3" && pwd -P)
 control=$(mktemp -d)
 trap 'rmdir -- "$control"' EXIT
 
-docker run --rm --network none --read-only --cap-drop ALL \
+docker run --rm --init --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
   --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 \
   --tmpfs /dev/shm:rw,nosuid,nodev,mode=1777 \

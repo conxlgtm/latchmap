@@ -359,17 +359,27 @@ export async function checkSoftwareCeremonies(step: (stage: string) => void) {
         if (response.ok) await close(await session(response));
         else await deny(response);
       }
-      step("software:nonzero-counter-must-increase");
+      step("software:counter-increases");
       client.authenticator.params = {
         ...client.authenticator.params,
         signCounterIncrement: 1,
       };
       await attempt((input) => input, 200);
+      assert.deepEqual(
+        (await lab.credentialFlags()).map((row) => row.counter),
+        ["1"],
+      );
+      step("software:equal-counter-refused");
       client.authenticator.params = {
         ...client.authenticator.params,
         signCounterIncrement: 0,
       };
       await attempt((input) => input);
+      assert.deepEqual(
+        (await lab.credentialFlags()).map((row) => row.counter),
+        ["1"],
+      );
+      step("software:teardown");
       return {
         lane: "software authenticator",
         algorithms: ["RS256 positive", "EdDSA refused"],
