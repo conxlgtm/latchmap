@@ -1,53 +1,59 @@
 # Capability evidence
 
-The initial registry separates algorithm names from what actually worked. [IANA](https://www.iana.org/assignments/cose/algorithms.csv) supplies the ES256 and ML-DSA-44 labels. [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864#section-2.1) defines ESP256 (`-9`) separately from ES256 (`-7`). [RFC 8812](https://www.rfc-editor.org/rfc/rfc8812) identifies RS256 (`-257`). A registry label, including a deprecation label, is not a local cutoff policy.
+An allowlisted ES256 assertion worked with one virtual Chrome authenticator. That supports a request in the tested scope, not one for physical hardware or another browser build.
 
 ## Local observation: `compat-20261206`
 
-On Linux 7.3.5 x64, `pnpm test:browser` ran at `ea572c0b81f6bdb3599bc6a781a62eb90f060ed7` from 01:43:30.032 to 01:43:31.536 UTC on 2026-12-06. Each entry uses the recording cutoff. SimpleWebAuthn server 14.1.0 and Node 26.14.0 verified the key parameters and a fresh assertion. Both requests required user verification. Neither lane used a physical authenticator.
+Run `compat-20261206` used Linux 7.3.5 x64, SimpleWebAuthn server 14.1.0 and Node 26.14.0. `pnpm test:browser` recorded it at commit `ea572c0b81f6bdb3599bc6a781a62eb90f060ed7` on December 6, 2026, 01:43:30.032 to 01:43:31.536 UTC.
 
-| Context | What was observed | What it does not show |
+The registry has four positive operations per measured lane: `create`, `verify-registration`, `assert` and `verify-assertion`. Both lanes required user verification. Assertions used an allowlist and the entries use the recording cutoff.
+
+| Lane | Key tested | Scope |
 | --- | --- | --- |
-| Chrome for Testing 156.0.8078.4, Playwright 1.64.1, DevTools virtual CTAP2, internal transport | Creation, verified registration, allowlisted assertion, and verified assertion with ES256 on EC2 P-256. | No other curve, RS256 browser result, hardware, or multi-device access. |
-| NID 0.2.18, in-process software authenticator | The same four operations with RS256, a 2048-bit RSA modulus and public exponent 65537. | No browser, other RSA parameters, or hardware observation. |
-| ML-DSA-44 | The server runtime reported a verification capability; no ceremony or signature verification was performed. | No observed positive operation in the registry. |
+| Chrome for Testing 156.0.8078.4, Playwright 1.64.1, DevTools virtual CTAP2, internal transport | ES256, EC2 P-256 | No RS256 browser test, other curve, hardware or multi-device observation. |
+| NID 0.2.18, in-process software authenticator | RS256, RSA 2048 bits, exponent 65537 | No browser, other RSA parameters or hardware observation. |
+| Server runtime | ML-DSA-44 capability reported | No ceremony or signature verification. No positive operation in the registry. |
 
-Neither test tried credential discovery without an allowlist. The assertion mode records that limit. The backup setting describes the request, not the credential's backup flags. In the source checkout, `packages/adapters/test/initial-registry.test.ts` distinguishes all eight measured claims from other builds, curves, key sizes and modes.
+Neither measured lane tested assertion without an allowlist, coexistence or sync. The backup setting is a request requirement, not a report of credential backup flags.
 
-A claimed positive must use compatible key parameters on both paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. For ML-DSA-44, the registry uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) and parameter set `ML-DSA-44`. Unknown algorithm IDs remain available for scoped evidence.
+### Registry labels and key parameters
 
-A fresh, definitive rejection counts as unsupported for the exact parameters tested. A key-format rule alone does not turn an untested request into an observed failure.
+[IANA](https://www.iana.org/assignments/cose/algorithms.csv) names ES256 (`-7`) and ML-DSA-44 (`-48`). [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864#section-2.1) distinguishes ESP256 (`-9`) from ES256. [RFC 8812](https://www.rfc-editor.org/rfc/rfc8812) identifies RS256 (`-257`). A registry label, including a deprecation label, does not set local policy.
 
-The [capability](../schemas/v1/capabilities.schema.json) and [registry](../schemas/v1/registry.schema.json) schemas define the file shapes. The initial registry is `data/registry/initial.json` in the source checkout or `dist/registry.json` in the CLI package. `latchmap validate --input PATH` checks the file without testing a device.
+A positive claim needs compatible key parameters on all named paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. ML-DSA-44 uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) with parameter set `ML-DSA-44`. Unknown algorithm IDs can carry scoped evidence.
+A key-format rule alone does not establish an observed failure for an untested request.
+
+The [capability](../schemas/v1/capabilities.schema.json) and [registry](../schemas/v1/registry.schema.json) schemas define the records. The initial registry is `data/registry/initial.json` in the checkout or `dist/registry.json` in the CLI package. `latchmap validate --input PATH` checks the file, not a device.
 
 ## Local replacement observation
 
-`pnpm test:lab:replacement-ui` ran on Linux 7.3.5 x64 with Chromium 158.0.8127.36, Playwright 1.64.1, Node 26.14.0, SimpleWebAuthn server 14.1.0 and PostgreSQL 17.12. The browser lane required discoverable keys and user verification. DevTools supplied two CTAP2 virtual authenticators with separately controlled presence. Registration used attestation `none`.
+`pnpm test:lab:replacement-ui` used Linux 7.3.5 x64, Chromium 158.0.8127.36, Playwright 1.64.1, Node 26.14.0, SimpleWebAuthn server 14.1.0 and PostgreSQL 17.12.
+The browser lane required discoverability and user verification. DevTools supplied two virtual CTAP2 authenticators with separately controlled presence. Registration used attestation `none`.
 
 | Lane | Result | Scope limit |
 | --- | --- | --- |
-| Chromium virtual, internal ES256 (`-7`, EC2 P-256) to USB RS256 (`-257`, RSA 2048, exponent 65537) | The verifier stored two distinct algorithms. The target needed its own signed test. After explicit retirement and an HTTP and database restart, the source assertion received `403` and the target received `200`. | Only the selected source credential was retired. The lab did not disable all ES256 sign-in. |
-| Ordinary lab policy | The registration options endpoint refused ES256 with `403` and saved no replacement. The only offered target was RS256. | Policy refusal is not a browser or device capability result. |
-| Chromium virtual, ES256 to ES256 | A separate rotation test refused the old key and accepted the new key after restart. | Zero algorithm migrations. |
-| NID 0.2.18 software protocol | A separate signed test exercised ES256 to RS256 with the same relying party. | No browser or hardware evidence. |
-| Physical devices, provider synchronization, other browser and OS combinations | Not tested in this replacement run. | Unknown. Do not infer scope from the virtual result. |
-| ML-DSA-44, ESP256 and other proposed targets | The replacement policy did not offer them. | No new support observation. |
+| Chromium virtual: internal ES256 (`-7`, EC2 P-256) to USB RS256 (`-257`, RSA 2048, exponent 65537) | Stored both algorithms. The target needed a separate signed test. After explicit retirement and an HTTP and database restart, source sign-in returned `403` and target sign-in returned `200`. | Only the selected source was retired. ES256 sign-in was not disabled. |
+| Ordinary lab policy | Registration options refused ES256 with `403` and saved no replacement. The only target offer was RS256. | A policy refusal does not test device support. |
+| Chromium virtual: ES256 to ES256 | Refused the old key and accepted the new key after restart. | Rotation, not algorithm migration. |
+| NID 0.2.18 software protocol | A separate signed test exercised ES256 to RS256 for the same RP. | No browser or hardware evidence. |
+| Physical devices, provider sync, other browser or OS combinations | Untested. | Unknown. |
+| ML-DSA-44, ESP256, other targets | Not offered. | No new support observation. |
 
-ES256 and RS256 test the replacement process. This pair is not a security upgrade recommendation. The observed result does not authorize a production change.
+The tested pair exercises replacement. It does not recommend a security upgrade or authorize a production change.
 
 ## Decision cases
 
-These cases use an exact algorithm, operation, environment, policy requirements and evaluation time unless the row says otherwise.
+Match the algorithm, operation, key parameters, environment, policy requirements and time before using an observation.
 
 | Input | Baseline conclusion |
 | --- | --- |
-| Scoped vendor documentation and no observation | Supported for a documented request. Unknown for an observed request. |
-| A definitive negative from the required lane | Unsupported. No matching evidence would mean unknown. |
-| A cancelled ceremony or expired observation | Unknown. Neither proves a definitive negative. |
-| Fresh negative vendor documentation contradicts a fresh positive observation of the same claim | Conflict, even when the request requires observed support. Documentation alone cannot answer an observed request. |
+| Scoped vendor documentation, no observation | Supported when documented evidence is sufficient. Unknown when observation is required. |
+| Fresh, definitive rejection in the required lane | Unsupported for the tested parameters. No matching evidence means unknown. |
+| Cancelled ceremony or expired observation | Unknown. Neither is a definitive rejection. |
+| Matching fresh negative vendor documentation and fresh positive observation | Conflict, even if observation is required. |
 | Two qualifying observations disagree | Conflict until a qualifying later entry supersedes the contrary record. |
-| Different build or virtual evidence for physical request | Unknown. A separate reason gives the result and age status in the recorded scope. |
-| Only one side of a coexistence or sync test was retested | Unknown. Coexistence needs the exact old and new paths. Sync needs the same key parameters in both named environments. |
-| A simulation assumes support without evidence | Baseline unknown. Only the simulation result uses the assumption. |
+| Different build or virtual result for a physical request | Unknown. A reason identifies the result and age status in the recorded scope. |
+| Only one side of coexistence or sync was retested | Unknown. Coexistence needs the exact old and new paths. Sync needs the same key parameters in both named environments. |
+| Model assumption without evidence | Baseline unknown. Only the simulation uses the assumption. |
 
-Semantic SHA-256: `3ba7f94d257d6f2bcf3c7417ad52295c58c8e315f157c801e4bc71fc263dd795`. It covers the revision, sources, labels and scoped observations in the `registry` digest domain. A matching digest is not a signature. The resolver never fetches a citation.
+Semantic SHA-256: `3ba7f94d257d6f2bcf3c7417ad52295c58c8e315f157c801e4bc71fc263dd795`. The `registry` digest covers the revision, sources, labels and scoped observations. It is not a signature. Resolution does not fetch citations.

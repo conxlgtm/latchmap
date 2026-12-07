@@ -1,6 +1,6 @@
 # Algorithm policy
 
-What changes when a scheduled cutoff becomes an incident? From an approved local install, use a fresh private working directory and copy the version-matched examples:
+Use an approved local install on Linux x64. From a fresh private working directory, run the next command only if the preceding command succeeds:
 
 ```sh
 latchmap examples --out examples
@@ -8,11 +8,11 @@ latchmap validate --input examples/cutoff.json
 latchmap assess --example twelve --policy examples/cutoff.json
 ```
 
-Validation checks the file and its internal history. The assessment shows confirmed direct access dropping from 10 accounts to 6. That does not identify four confirmed lockouts. Follow the [twelve-account example](first-assessment.md) to see why. Neither command approves the cutoff or tests an authenticator.
+Validation checks the file and its internal history. The [twelve-account assessment](first-assessment.md) shows confirmed direct access dropping from 10 accounts to 6. It does not show four confirmed lockouts or authorize a cutoff.
 
-The [planned policy](../examples/cutoff.json) and [emergency policy](../examples/emergency-policy.json) both cover the synthetic `demo` relying party. Before refusal, both allow ES256 and RS256 sign-in. Only RS256 is offered for new registration. Registration order does not grant authentication permission.
+The [planned policy](../examples/cutoff.json) and [emergency policy](../examples/emergency-policy.json) cover the same synthetic relying party, `demo`. Initially both allow ES256 and RS256 sign-in and offer only RS256 for registration. Registration order does not grant sign-in permission.
 
-The planned revision stops ES256 authentication at `2027-02-01T00:00:00Z`. The separate incident starts at `2027-01-31T23:59:59Z` and suspects authority used since January 15. It freezes enrollment and distrusts ES256. Neither policy deletes a credential.
+The scheduled refusal starts at `2027-02-01T00:00:00Z`. The separate incident starts at `2027-01-31T23:59:59Z` and treats authority used since January 15 as suspect. It freezes enrollment and distrusts ES256. Neither policy deletes credentials.
 
 | Action and evidence | Before refusal | Planned policy at cutoff | Emergency policy at incident |
 | --- | --- | --- | --- |
@@ -23,21 +23,19 @@ The planned revision stops ES256 authentication at `2027-02-01T00:00:00Z`. The s
 | Explicitly retire a trusted ES256 row with consent, a proved replacement and confirmed continuity | Allow | Allow | Deny |
 | Model a separately approved and verified independent recovery route | Eligible | Eligible | Eligible |
 
-The table assumes the evidence in each row. A proof decision does not record an assertion. Recovery eligibility does not complete recovery. A modeled allowance does not authorize a real RP. In the source checkout, `packages/policy/test/policy-examples.test.ts` checks the millisecond before each boundary, the boundary itself, and the millisecond after it.
+A decision applies at its effective instant, not before. Each row assumes the listed evidence. Permission to prove a credential does not record an assertion. Recovery eligibility does not complete recovery. Neither the model nor validation tests an authenticator.
 
-The [policy schema](../schemas/v1/policy.schema.json) defines the file shape. For each executable decision, the caller supplies the trusted RP, current policy digest, and incident head from outside the file. A previously verified policy object does not supply current authority. A resumed decision needs a binding for the same RP, account, and subject. In the source checkout, `fixtures/policy/head-oracles.json` contains test-only anchors.
+The [policy schema](../schemas/v1/policy.schema.json) defines the fields. For execution, supply the trusted RP, current policy digest and incident head from outside the file. A previously verified policy does not supply current authority. A resumed decision needs a binding for the same RP, account and subject.
 
-Policy restrictions use known fields, never executable expressions. Later revisions cannot remove active incident distrust. A different key can also lose authority if it depends only on a suspect enrollment or session. Missing lineage or a missing incident start does not establish independence. The model can describe an unknown COSE ID, but the local execution path is limited to the verifier and key parameters that the [compatibility tests](capabilities.md) actually exercised.
+Restrictions use known fields, never executable expressions. Later revisions cannot clear active incident distrust. A different key can lose authority if it depends only on suspect enrollment or a suspect session. Missing lineage or a missing incident start does not establish independence.
 
-An enrollment preference does not authorize the person who presents the request. Check the authorizer against current policy. Retirement also requires a currently usable replacement with recorded proof after storage. Every recovery route needs independently verified approval, even outside an incident. An alternate history requires the verified policy and history prefix at a declared fork. Only the model can use it.
+Check the authorizer separately from the registration preference. Each preference needs an interval with an eligible authorizer and a later proof and sign-in path in the same cohort. Check that the proposed key still has time for both steps and that known incidents do not taint enrollment authority. Retirement needs a currently usable replacement with proof after storage. Recovery needs independently verified approval, including outside an incident.
 
-Each registration preference needs an interval with an eligible authorizer and a later proof and sign-in path in the same cohort. A real offer also checks that the presented key still has enough time to reach those steps.
-
-The proof and sign-in path must also survive any known incident that would taint the enrollment authority. An accepted authorizer today does not guarantee that a credential created under that authority will still qualify later.
+An alternate history needs a verified policy and history prefix at its declared fork. Only the model can use it. The model can describe unknown COSE IDs, but local execution is limited to the verifier and key parameters in the [capability observations](capabilities.md).
 
 ## Assumption worksheet
 
-For each row, record the RP, cohort or account, operation, evaluation time, and source. Mark the fact verified, assumed, unknown, or conflicting. Use assumptions only in forecasts. Keep unknowns in the assessment until evidence resolves them.
+For each claim, record the RP, cohort or account, operation, time and source. Mark it verified, assumed, unknown or conflicting. Use assumptions only in forecasts.
 
 | Fact | What a forecast can assume | What to verify before relying on it |
 | --- | --- | --- |
@@ -47,13 +45,13 @@ For each row, record the RP, cohort or account, operation, evaluation time, and 
 | Enrollment | That a cohort can enroll and prove a target on time. | Current authority and consent, safe coexistence, and a qualifying assertion from the exact saved target. Verify lineage separately during distrust. |
 | Recovery | Availability, demand, or capacity for a separate route. | Independent approval, availability, and required assurance. Record a completed recovery separately. |
 
-Use the [account model](account-model.md) for coverage and access states, and the [simulation contract](file-contracts.md#strategy-simulation) for equations and workload assumptions. A digest can bind inputs but does not prove who supplied the evidence.
+See the [simulation contract](file-contracts.md#strategy-simulation) for equations and workload assumptions. A digest binds inputs but does not authenticate the witness.
 
 ## Recovery and rollback
 
-1. Pause the decision if loss exceeds a gate or a required fact remains unknown. Keep the result and its evidence cut.
-2. Check the exact replacement and current authority. If direct access fails, ask the recovery owner to verify an independent route. Do not treat a recovery record as a successful recovery.
-3. For an ordinary cutoff, model a revised date or narrower scope as a separate input. Compare saved results under the [same comparison requirements](file-contracts.md#compare-results-and-check-ci-thresholds). Keep the original gate and result.
-4. For emergency distrust, do not restore suspect authority to regain access. Stop on missing or conflicting trusted history. Refer the decision to the incident and recovery owners.
+1. Pause if loss exceeds a gate or a required fact is unknown. Keep the result and evidence cut.
+2. Check the exact replacement and current authority. If direct access fails, ask the recovery owner to verify an independent route.
+3. For an ordinary cutoff, model a revised date or narrower scope separately. Keep the original gate and result. Use the [same comparison requirements](file-contracts.md#compare-results-and-check-ci-thresholds).
+4. For an incident, never restore suspect authority to regain access. Stop if trusted history is missing or conflicts. Refer the decision to the incident and recovery owners.
 
-Changing the model does not change an account or reverse credential retirement. For a disposable restore drill only, see `docs/local-lab.md#exercise-emergency-distrust` in the source checkout.
+Ordinary rollback can restore permission for an active, still-trusted credential. It cannot reverse credential retirement. Changing the model does not change account state. For a disposable drill, see `docs/local-lab.md#exercise-emergency-distrust` in the source checkout.

@@ -6,7 +6,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | --- | --- | --- | --- | --- |
 | 1 | Complete; owner removed the formal reader check | Implementing assistant; tabletop reviewers: LetterReader and StateReviewer (AI) | `132183df6ae515511e41bc900bedc192b1500746` | [Three walkthroughs](phase-1-review.md) · [Owner decision](design.md#report-screenshots) |
 | 2 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP02Astra`) | `cd1b5ac4036350540184d156a46c648695348753` | [Original checks](#workspace-checks) · [Review fixes](#phase-2-review-fixes) |
-| 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](compatibility.md#phase-3-observations) |
+| 3 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP03Astra`) | `ffda939de8495a86e63abeedf17610fa9b2a13a1` | [Compatibility matrix and reproduction](https://github.com/conxlgtm/latchmap/blob/402e5b8c8dd7f74c813729c6b971e2754df538f9/docs/compatibility.md#phase-3-observations) |
 | 4 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP04Astra`) | `37afee11729b371b880394e3cf868c7445e6914f` | [File contracts](file-contracts.md) · [Conformance](#phase-4-conformance) |
 | 5 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP05Astra`) | `c83ee812307306c90ffb73e02490300ae86d0305` | [CLI and filesystem checks](#phase-5-cli-and-filesystem) |
 | 6 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra (`CloseP06Astra`) | `3a5821c9b8f525cf7122f6b123379e2195a8ed2f` | [Account facts](account-model.md) · [Model verification](#phase-6-account-model) |
@@ -125,7 +125,7 @@ The exit reviewer held Phase 2 for three further cases: removing only the fixtur
 
 ## Phase 3 review
 
-The independent reviewer cleared Phase 4 after checking the code and the [compatibility receipt](compatibility.md#phase-3-observations) at `402e5b8c8dd7f74c813729c6b971e2754df538f9`. The review requested a separate notice for the lab browser. The [component table](compatibility.md#pinned-components) now identifies the notices from the tested Chrome for Testing build.
+The independent reviewer cleared Phase 4 after checking the code and the [compatibility receipt](https://github.com/conxlgtm/latchmap/blob/402e5b8c8dd7f74c813729c6b971e2754df538f9/docs/compatibility.md#phase-3-observations) at `402e5b8c8dd7f74c813729c6b971e2754df538f9`. The review requested a separate notice for the lab browser. The [component table](compatibility.md#pinned-components) now identifies the notices from the tested Chrome for Testing build.
 
 ## Phase 4 conformance
 

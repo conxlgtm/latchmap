@@ -1,73 +1,72 @@
 # LatchMap
 
-**Which accounts would lose direct sign-in if you stopped accepting ES256?**
+LatchMap helps you find who could lose sign-in access when you retire a passkey algorithm. Compare policies against the same local inventory before changing production. The result separates continued sign-in, recovery, and cases where your evidence cannot tell you what will happen.
 
-In the seven-account Supabase example, a count of accounts with only ES256 passkeys flags four. Four do lose direct access, but they are not the same four. G can still sign in another way. F has a replacement on file but no verified sign-in with it. Follow up with F.
+## Use with your coding agent
 
-LatchMap compares two policies against the same local records. Try the hypothetical ES256 refusal without connecting to Supabase or changing anyone's access.
+Give your agent the [LatchMap skill](skills/latchmap/SKILL.md) and this request:
 
-## Run the Supabase example
+```text
+Read the LatchMap skill. Use the bundled synthetic Supabase example
+and examples/cutoff.json. Compare direct sign-in before and after ES256
+refusal at reference time 2027-02-01T23:59:59Z. Report definite and possible
+direct losses, distinguish recovery from direct access, and name one
+evidence check. Do not contact Supabase or use real account data.
+```
 
-Use Linux x64 with the Node.js and pnpm versions in the [development instructions](#development). In the source checkout:
+Use Linux x64, the currently verified CLI platform. Native macOS and Windows verification is required and still pending.
+
+- With an approved tarball, [install it offline](#quickstart) and [copy the synthetic files](#run-the-supabase-example) into the agent's workspace. Use `./node_modules/.bin/latchmap`. The installed skill is `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`.
+- With a source checkout, [build the CLI](#development). Tell the agent to use `pnpm --silent latchmap` in place of `latchmap` and use the checkout's `examples/cutoff.json`.
+
+The agent's shell must not have read access to private inputs, full reports, account traces, or private diagnostics. For sensitive work, run LatchMap in a separate operator environment that the agent cannot read. Review the output and give the agent only an approved aggregate. A prompt cannot enforce this boundary.
+
+## Quickstart
+
+Install from an approved local CLI tarball. There is no registry install. Use the Node.js version in [`.node-version`](.node-version) and the npm bundled with it. In a new private directory outside the checkout, replace the tarball path and run:
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build:cli
-pnpm --silent latchmap assess --example supabase --policy examples/cutoff.json \
+umask 077
+npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund /path/to/approved-cli.tgz
+```
+
+### Run the Supabase example
+
+After installation succeeds, run these commands from the same directory. The `examples` directory must not exist.
+
+```sh
+./node_modules/.bin/latchmap examples --out examples
+./node_modules/.bin/latchmap assess --example supabase --policy examples/cutoff.json \
   --reference-time 2027-02-01T23:59:59Z --format terminal
 ```
 
-The result includes:
-
-```text
-Accounts included: 7 of 7 on the roster.
-Direct losses: 4 definite, 0 additional possible.
-```
-
-Confirmed direct sign-in drops from six accounts to two. Two accounts have an eligible recovery route but no direct path. One newly has no eligible method. Another loses direct access with recovery still unknown. Ask for recorded proof of the replacement and verify the missing recovery facts. A completed report does not authorize a cutoff.
-
-See the [Supabase pilot](docs/pilots/supabase.md) for the same stored rows before and after evidence was added. Start the separate [twelve-account walkthrough](docs/first-assessment.md) to inspect an uncertain recovery in a private synthetic trace.
-
-## Use LatchMap with a coding agent
-
-Point your agent at the [LatchMap skill](skills/latchmap/SKILL.md). No plugin or skill installation is needed. In an npm install, point it at `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md` instead. Use an existing `latchmap` executable and tell the agent which local files it may read.
+The [Supabase guide](docs/pilots/supabase.md) explains the result, including what the stored passkeys alone cannot tell you. For a separate example with an account trace, use the [twelve-account walkthrough](docs/first-assessment.md).
 
 ## Where to go next
 
-- [Prepare a private inventory](docs/organization-export.md) or [interpret the account facts](docs/account-model.md). Start with the privacy instructions before you handle real records.
+- [Prepare a private inventory](docs/organization-export.md) and [read the account outcomes](docs/account-model.md).
 - [Find a command, field, or diagnostic](docs/file-contracts.md#start-here). See how to validate input, simulate a strategy, read an offline report, or check a CI gate.
 - [Check assumptions, recovery, and rollback](docs/policy.md#assumption-worksheet) before you use an assessment in a decision.
-- [Review platform support, downloads, and accessible output](docs/compatibility.md). Native macOS and Windows checks remain unchecked.
+- [Check platform support and accessible output](docs/compatibility.md), or try the separate [synthetic reference lab](docs/local-lab.md).
 
 ## Development
 
-Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). After installing the dependencies in the quickstart, run:
+Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). From the checkout root, build the CLI:
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build:cli
+```
+
+Setup can download development dependencies. Run the built CLI with `pnpm --silent latchmap`. Before submitting a change, run:
 
 ```sh
 pnpm build
 pnpm check
 ```
 
-The build compiles the synthetic fixture and private CLI. `pnpm check` checks formatting, lint, types, imports, runtime dependencies, and fast tests. The reserved-ID fixture test must pass. Run one test file with `pnpm exec vitest run <file>`. The fast checks need no browser, server database, or identity provider.
+For changes to the packaged CLI, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md), and [private security reporting](SECURITY.md).
 
-Run `pnpm test:compat:offline` to check SQLite, schema export, validation, and the bundled assessment from a fresh, offline CLI installation. The separate [compatibility probes](docs/compatibility.md) use a disposable PostgreSQL server and a synthetic authenticator.
+## Scope
 
-Use the separate [local reference lab](docs/local-lab.md) to check the loopback server and its private database. The CLI does not start the lab.
-
-Read the [contribution rules](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), and [private disclosure process](SECURITY.md) before you contribute.
-
-See the [file contracts](docs/file-contracts.md) for the versioned manifest, receipt, and evidence formats. `pnpm check:schemas` checks the published schemas against their runtime decoders.
-
-The [scoped account model](docs/account-model.md) shows how a missing account, an empty account, a stale assertion, and a registration without proof differ.
-
-The [capability registry](docs/capabilities.md) records the narrow cases actually tested. Checking a local registry file does not test a device.
-
-The [policy examples](docs/policy.md) distinguish a scheduled cutoff from an incident. They include the action decisions immediately before and after both boundaries.
-
-## Scope and authority
-
-Assessment reads local files. It must not call providers, open a listener, change an account, or send telemetry. The separate reference lab is for disposable synthetic identities only. No hosted dashboard, remote discovery, credential extraction, custom cryptography, recovery service, or production enforcement. An algorithm in an example is not a claim that it is broken. A report is not permission to change a policy.
-
-The organization owns the cutoff, acceptable assurance, recovery, incident response, and any decision to share results. The project maintainer owns the release, not those decisions.
-
-[Glossary and decision owners](docs/decisions.md) · [Trust boundaries](docs/boundaries.md) · [Phase 1 walkthroughs](docs/phase-1-review.md) · [Design review](docs/design.md) · [Progress](docs/progress.md) · [Development rules](AGENTS.md)
+The CLI reads local files. It does not contact providers, send telemetry, or change accounts. An example algorithm is not a claim that it is broken. An assessment does not authorize a cutoff.

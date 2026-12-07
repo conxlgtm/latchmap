@@ -4,7 +4,8 @@ Which accounts lose direct sign-in if the policy stops accepting ES256? Compare 
 
 ## Run the example
 
-Use an approved local installation of LatchMap. Start in a new private working directory outside the source checkout.
+Use an approved local installation on Linux x64. Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
+The `examples` directory must not exist. Run the assessment only after the copy succeeds.
 
 ```sh
 latchmap examples --out examples
@@ -25,11 +26,11 @@ Both views use January 31, 2027 at 23:59:59 UTC. The second view applies the pro
 | No eligible method | 1 | 2 |
 | Not enough evidence | 1 | 2 |
 
-Confirmed direct access falls from **10 to 6**. Four accounts lose confirmed direct access. After refusal, five accounts definitely lack direct access: those four and one that already lacked it. One more account may lose it.
+Confirmed direct access falls from **10 to 6**. Four accounts lose confirmed direct access. Five accounts definitely lack direct access after refusal, including one that already lacked it. One more account may lose direct access.
 
-K is one of the four confirmed losses. K has no eligible direct method after refusal, but the records do not establish whether K can recover. Request dated evidence that an approved recovery route is available for K. An eligible route does not prove that recovery occurred.
+K loses confirmed direct access. The records do not establish whether K can recover. Request dated evidence that an approved recovery route is available for K. An eligible route does not prove that recovery occurred.
 
-L accounts for the possible additional loss. Request L's missing credential, alternative sign-in, and recovery records. The missing records do not prove a lockout.
+L is the possible additional loss. Request L's missing credential, alternative sign-in, and recovery records. The missing records do not prove a lockout.
 
 ## Inspect one synthetic account
 

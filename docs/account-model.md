@@ -2,7 +2,7 @@
 
 ## What goes in `lastAssertion`?
 
-Account `demo / 01` registered replacement passkey `t1` on January 25, 2027. The export shows no successful sign-in with it:
+`demo / 01` registered replacement passkey `t1` on January 25, 2027. No qualifying assertion is recorded:
 
 ```json
 {
@@ -12,39 +12,38 @@ Account `demo / 01` registered replacement passkey `t1` on January 25, 2027. The
 }
 ```
 
-If you record a successful sign-in with `t1`, cite the evidence and update `lastAssertion`. A failed attempt leaves it unchanged.
+Set `lastAssertion` to the time of the latest cited, qualifying assertion for that exact saved credential. The assertion follows storage and meets the required assurance.
+A registration, a failed attempt, or a source last-use timestamp does not update it. See [assertion evidence rules](file-contracts.md#inventory-rows-and-evidence).
 
 ## Does an empty list mean there is no recovery?
 
-For `demo / 00`, the recovery list is complete and empty. There are no recovery methods on file. For `demo / 01`, the empty list may be missing methods. Check with the source owner before ruling out recovery.
+For `demo / 00`, complete coverage and an empty list establish no recovery methods. For `demo / 01`, the list inherits partial coverage and cannot establish absence. Ask the source owner for the missing recovery records.
 
 ## Read the rest of the snapshot
 
-The [scoped account fixture (source checkout only)](../fixtures/domain/scoped-accounts.json) shows four observed accounts in a declared scope of five. The fifth account is missing, not empty. These facts use February 1, 2027 at 00:00 UTC and a seven-day proof window:
+The [scoped account fixture (source checkout only)](../fixtures/domain/scoped-accounts.json) includes four of five declared accounts. The missing account is not an empty account.
+Use February 1, 2027 at 00:00 UTC and a seven-day proof window:
 
-| RP / account | Recorded facts | What the facts do not show |
-| --- | --- | --- |
-| `demo / 00` | Complete credential and method lists with no rows. | The snapshot alone gives no policy result. |
-| `demo / 01` | `s1` has an old assertion and an unknown curve. `t1` still needs proof. Two sessions cite `s1`. | Sessions do not prove access. Reasons include `STALE_ASSERTION`, `UNKNOWN_CURVE`, `PENDING_PROOF`, `MISSING_ASSERTION` and `UNKNOWN_REACHABILITY`. |
-| `demo / 1` | No credentials. An approved recovery method has a dated verification. | Approval is not completed recovery or a sign-in. |
-| `other / 01` | This RP has its own `s1`. | Algorithm, key parameters, reachability and proof are unknown. |
+| RP / account | Recorded facts |
+| --- | --- |
+| `demo / 00` | Complete empty credential and method lists. A policy result still needs a policy. |
+| `demo / 01` | `s1`: `STALE_ASSERTION`, `UNKNOWN_CURVE`. `t1`: `PENDING_PROOF`, `MISSING_ASSERTION`, `UNKNOWN_REACHABILITY`. Two sessions cite `s1`, but do not prove sign-in. |
+| `demo / 1` | No credentials. An approved recovery method has dated verification. That does not prove completed recovery or sign-in. |
+| `other / 01` | A separate `s1` has unknown algorithm, key parameters, reachability and proof. |
 
 LatchMap counts `(rp, account)` pairs, not people or credentials. Aliases are case-sensitive. `01` and `1` differ. A credential has one owner within an RP, but another RP can reuse its alias.
 
 ## Check an inventory file
 
-Use `validate` to check owner-only JSON or NDJSON/JSONL files, or a private CSV bundle directory. `normalize` accepts the same formats. Both can read more than one RP, as in this fixture. `assess --inventory` accepts those formats but requires exactly one declared RP that matches the policy.
-
-Supply a local path. Incremental CSV and NDJSON reads do not accept piped stdin. See [formats, byte limits and permissions](file-contracts.md#command-line-files) and [row validation and troubleshooting](file-contracts.md#inventory-rows-and-evidence).
-
-The [inventory schema](../schemas/v1/inventory.schema.json) gives the field shapes. For `"inherit"`, freshness, conflicts, and the witness for each claim, see [inventory rows and evidence](file-contracts.md#inventory-rows-and-evidence).
+Use `validate` or `normalize` for private JSON, NDJSON/JSONL or CSV inventory bundles, including inventories with multiple RPs.
+`assess --inventory` requires exactly one declared RP that matches the policy. Supply a local path, not stdin.
+See [formats and permissions](file-contracts.md#command-line-files) and [inventory rows and evidence](file-contracts.md#inventory-rows-and-evidence) for field rules.
 
 ## Cutoff assessment
 
-The classifier uses the same validated RP snapshot and observation time for both views. It applies the current policy first. The planned view also refuses the selected algorithms. The next policy revision can identify those algorithms, but the classifier does not move the clock or apply that revision's other rules.
+Both views use the same validated RP snapshot and observation time. The refusal view adds the selected algorithm refusals. It does not advance time or apply other rules from the next policy revision.
+The classifier uses recorded facts. It does not verify signatures or infer assurance flags.
 
-The classifier uses recorded facts. It does not verify a signature or infer flags from a credential row. See [what qualifies as assertion evidence](file-contracts.md#inventory-rows-and-evidence).
-
-The aggregate counts accounts without credentials and reports credential rows separately. It omits account and path aliases. A separate bounded explanation can show them for one account.
-
-In a source checkout, see `docs/phase-1-review.md` for the hand-checked twelve-account results. Its campaign baseline uses the same alias namespace as the cutoff snapshot. A missing baseline does not show that a target was absent. Campaign gains describe the current view. Gains retained under refusal are a separate projection.
+The aggregate includes accounts without credentials, counts credential rows separately and omits account and path aliases. A one-account explanation can show aliases. Do not give a model's shell read access to a private explanation.
+Campaign gains describe the current view. Gains retained under refusal are a separate projection. Compare baseline aliases only in the same namespace. A missing baseline does not prove a target was absent.
+See [assessment JSON](file-contracts.md#assessment-json).
