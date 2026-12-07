@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { observeTestCredentialFlags } from "../../../apps/reference-rp/src/test-interface.ts";
 
 const entry = fileURLToPath(
   new URL("../../../apps/reference-rp/src/main.ts", import.meta.url),
@@ -26,6 +27,7 @@ export function openLab() {
   const directory = lab("init");
   assert(/^\/tmp\/latchmap-lab-[A-Za-z0-9]+$/u.test(directory));
   return {
+    credentialFlags: () => observeTestCredentialFlags(directory),
     code() {
       const file = lab("bootstrap", directory);
       assert(dirname(file) === directory);
@@ -43,14 +45,21 @@ export function openLab() {
       );
       const lines = createInterface({ input: child.stdout });
       const exited = once(child, "exit");
-      async function stop() {
+      async function finish(signal: "SIGTERM" | "SIGKILL") {
         if (child.exitCode === null && child.signalCode === null)
-          child.kill("SIGTERM");
+          child.kill(signal);
         lines.close();
         const outcome: readonly unknown[] = await exited;
-        const [status] = outcome;
-        assert.equal(status, 0, "Lab server did not stop cleanly");
+        if (signal === "SIGTERM")
+          assert.equal(outcome[0], 0, "Lab server did not stop cleanly");
+        else
+          assert.equal(
+            outcome[1],
+            signal,
+            "The isolated lab server did not terminate",
+          );
       }
+      const stop = () => finish("SIGTERM");
       try {
         const ready: readonly unknown[] = await Promise.race([
           once(lines, "line", { signal: AbortSignal.timeout(10_000) }),
@@ -63,7 +72,7 @@ export function openLab() {
           typeof origin === "string" &&
             /^http:\/\/localhost:[0-9]+$/u.test(origin),
         );
-        return { origin, stop };
+        return { origin, stop, crash: () => finish("SIGKILL") };
       } catch (error) {
         await stop();
         throw error;

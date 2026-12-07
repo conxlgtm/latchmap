@@ -31,6 +31,10 @@ import {
 } from "./routine-evidence.ts";
 import { startLabHttp } from "./server.ts";
 import {
+  migrationSnapshot,
+  testDurableBoundary,
+} from "./test-durable-boundary.ts";
+import {
   prepareIndependentFixture,
   type IndependentFixture,
 } from "./test-independent-fixture.ts";
@@ -42,6 +46,8 @@ import {
   verifyAssertion,
   verifyRegistration,
 } from "./webauthn.ts";
+
+export type { MigrationSnapshot } from "./test-durable-boundary.ts";
 
 type AssertionFixture = (
   options: PublicKeyCredentialRequestOptionsJSON,
@@ -61,6 +67,25 @@ function notObserved(): never {
   throw new LabFault("LAB_COEXISTENCE_NOT_OBSERVED", 3);
 }
 
+export async function observeTestCredentialFlags(directory: string) {
+  const access = await labStorage(directory);
+  const observed = await decideAuthority(access, async (client) => {
+    const { rows } = await client.query<{
+      counter: string;
+      eligible: boolean;
+      backedUp: boolean;
+    }>(
+      `SELECT signature_counter AS counter, backup_eligible AS eligible, backup_state AS "backedUp"
+       FROM latchmap_rp.credentials WHERE rp_id = $1`,
+      [rpId],
+    );
+    return rows;
+  });
+  if ("kind" in observed)
+    throw new LabFault("LAB_TEST_CREDENTIAL_FLAGS_UNAVAILABLE", 3);
+  return observed;
+}
+
 // Test-only boundary. The caller owns both isolated synthetic authenticators and acts as their account holder.
 export async function startRoutineTestLab() {
   requireLabEnvironment(process.env);
@@ -71,6 +96,7 @@ export async function startRoutineTestLab() {
   let observation: object | undefined;
   try {
     const access = await labStorage(directory);
+    const boundary = testDurableBoundary(access);
     async function listen(port: number) {
       const database = await openLabDatabase(directory);
       try {
@@ -78,7 +104,7 @@ export async function startRoutineTestLab() {
           port,
           verifyDatabase: () => database.verify(),
           authority: (origin) =>
-            labAuthority(access, origin, now, () => witness),
+            labAuthority(boundary.access, origin, now, () => witness),
         });
         return { server, database };
       } catch (error) {
@@ -91,6 +117,7 @@ export async function startRoutineTestLab() {
     const { origin } = running.server;
     const port = Number(new URL(origin).port);
     async function stopHttp() {
+      boundary.cancel();
       const current = running;
       running = undefined;
       observation = undefined;
@@ -119,6 +146,9 @@ export async function startRoutineTestLab() {
       activateIncident: () => activateLabIncident(directory, now),
       reconcileIncident: () => reconcileLabIncident(directory, now),
       checkpoint: () => incidentCheckpoint(directory, "save"),
+      pauseMigration: boundary.pauseMigration,
+      migrationSnapshot: (operation: string) =>
+        migrationSnapshot(access, operation),
       async restoreCheckpoint() {
         await stopHttp();
         await incidentCheckpoint(directory, "restore");

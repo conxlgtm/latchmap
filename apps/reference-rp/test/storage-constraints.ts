@@ -243,6 +243,14 @@ async function checkIdentity(owner: Client) {
   await expectSqlState(
     owner,
     "23514",
+    "Public key bytes cannot exceed the declared storage limit",
+    `UPDATE latchmap_rp.credentials SET public_key = $4
+     WHERE rp_id = $1 AND account_id = $2 AND credential_ref = $3`,
+    [rp, account, credential, Buffer.alloc(65_537)],
+  );
+  await expectSqlState(
+    owner,
+    "23514",
     "A user handle cannot exceed 64 bytes",
     insertAccount,
     [rp, uuid(8), Buffer.alloc(65), at],
@@ -293,6 +301,26 @@ async function checkIdentity(owner: Client) {
     "Short credential ID bytes changed",
   );
   assert.deepEqual(short[0].transports, ["usb", "internal"]);
+
+  await sql(owner, "BEGIN");
+  try {
+    // Check index eligibility without asserting the production planner's cost estimate.
+    await sql(owner, "SET LOCAL enable_seqscan = off");
+    const plan = await sql<{ "QUERY PLAN": string }>(
+      owner,
+      `EXPLAIN (COSTS OFF) SELECT credential_ref FROM latchmap_rp.credentials
+       WHERE rp_id = $1 AND credential_id = $2`,
+      [rp, credentialId],
+    );
+    assert(
+      plan.rows.some((row) =>
+        row["QUERY PLAN"].includes("credentials_rp_id_credential_id_key"),
+      ),
+      "The scoped binary lookup cannot use the unique credential index",
+    );
+  } finally {
+    await sql(owner, "ROLLBACK");
+  }
 }
 
 async function checkReferences(owner: Client) {

@@ -55,6 +55,8 @@ async function checkBrowser() {
           hasUserVerification: true,
           isUserVerified: true,
           automaticPresenceSimulation: true,
+          defaultBackupEligibility: true,
+          defaultBackupState: false,
         },
       },
     );
@@ -88,7 +90,22 @@ async function checkBrowser() {
       assert.equal(creationRequests, 0);
       step("browser:registration");
       await click("Set up your first passkey");
-      await click("Continue to browser");
+      const [registration] = await Promise.all([
+        page.waitForRequest(`${origin}/registration/finish`),
+        click("Continue to browser"),
+      ]);
+      const body: unknown = registration.postDataJSON();
+      assert(typeof body === "object" && body !== null && "credential" in body);
+      const { credential } = body;
+      assert(
+        typeof credential === "object" &&
+          credential !== null &&
+          "id" in credential,
+      );
+      assert(typeof credential.id === "string");
+      const credentialId = Buffer.from(credential.id, "base64url").toString(
+        "base64",
+      );
       await visible("Test your first passkey to finish setup.");
       assert.equal(creationRequests, 1);
       step("browser:bound-proof");
@@ -97,8 +114,8 @@ async function checkBrowser() {
       step("browser:sign-out-after-proof");
       await click("Sign out");
       await visible("Sign in to Paper Mill");
-      step("browser:restart");
-      await server.stop();
+      step("browser:restart-after-process-death");
+      await server.crash();
       server = undefined;
       lab.restartDatabase();
       server = await lab.serve(new URL(origin).port);
@@ -119,6 +136,60 @@ async function checkBrowser() {
       await visible("Sign in to Paper Mill");
       const status = await context.request.get(`${origin}/session`);
       assert.equal(status.status(), 403);
+
+      async function trySignIn(expected: number) {
+        const [response] = await Promise.all([
+          page.waitForResponse(`${origin}/authentication/finish`),
+          click("Sign in with a passkey"),
+        ]);
+        assert.equal(response.status(), expected);
+      }
+      step("browser:backup-state-update");
+      const before = await lab.credentialFlags();
+      assert.equal(before.length, 1);
+      assert.partialDeepStrictEqual(before[0], {
+        eligible: true,
+        backedUp: false,
+      });
+      await cdp.send("WebAuthn.setCredentialProperties", {
+        authenticatorId,
+        credentialId,
+        backupState: true,
+      });
+      await trySignIn(200);
+      await ready();
+      const saved = await lab.credentialFlags();
+      assert.equal(saved.length, 1);
+      assert.partialDeepStrictEqual(saved[0], {
+        eligible: true,
+        backedUp: true,
+      });
+      await click("Sign out");
+      await visible("Sign in to Paper Mill");
+
+      step("browser:backup-eligibility-mismatch");
+      await cdp.send("WebAuthn.setCredentialProperties", {
+        authenticatorId,
+        credentialId,
+        backupEligibility: false,
+        backupState: false,
+      });
+      await trySignIn(403);
+      await visible("Sign-in did not finish");
+      assert.deepEqual(await lab.credentialFlags(), saved);
+      await click("Back to sign-in");
+      await cdp.send("WebAuthn.setCredentialProperties", {
+        authenticatorId,
+        credentialId,
+        backupEligibility: true,
+      });
+      await trySignIn(200);
+      await ready();
+      assert.partialDeepStrictEqual((await lab.credentialFlags())[0], {
+        eligible: true,
+        backedUp: false,
+      });
+      await click("Sign out");
       assert.equal(nonLoopback, 0);
       return {
         version: browser.version(),
@@ -126,6 +197,10 @@ async function checkBrowser() {
         consent: "defer opened no request",
         result:
           "register, separate proof, restart HTTP and PostgreSQL, sign in, sign out",
+        processDeath:
+          "isolated HTTP process stopped with SIGKILL before restart",
+        backupFlags:
+          "BE mismatch refused without a write; signed BS changes persisted",
         nonLoopback,
       };
     } finally {
@@ -146,9 +221,44 @@ async function checkBrowser() {
   }
 }
 
+async function checkFailedBrowserSetup() {
+  step("browser:failed-setup-cleanup");
+  const lab = openLab();
+  try {
+    const server = await lab.serve();
+    try {
+      await assert.rejects(async () => {
+        // The Node executable cannot start a Chromium session.
+        const unexpected = await chromium.launch({
+          executablePath: process.execPath,
+          timeout: 3_000,
+        });
+        await unexpected.close();
+      });
+    } finally {
+      await server.stop();
+    }
+    await assert.rejects(
+      fetch(server.origin, { signal: AbortSignal.timeout(1_000) }),
+      (error: unknown) => {
+        if (!(error instanceof Error)) return false;
+        return (
+          typeof error.cause === "object" &&
+          error.cause !== null &&
+          "code" in error.cause &&
+          error.cause.code === "ECONNREFUSED"
+        );
+      },
+    );
+  } finally {
+    lab.reset();
+  }
+}
+
 try {
   const software = await checkSoftwareCeremonies(step);
   const browser = await checkBrowser();
+  await checkFailedBrowserSetup();
   console.log(
     JSON.stringify({
       probe: "local-lab-webauthn",
@@ -156,6 +266,7 @@ try {
       software,
       browser,
       cleanup: "complete",
+      failedBrowserSetup: "HTTP stopped and disposable database removed",
     }),
   );
 } catch {

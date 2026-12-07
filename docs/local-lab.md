@@ -102,3 +102,7 @@ Run `pnpm test:lab:replacement-ui` with the pinned Chromium. It uses two virtual
 Run `pnpm test:lab:incident` on PostgreSQL 17. It uses signed software credentials. The drill checks interrupted enrollment, dependent proof, session refusal, independent sign-in, and recovery of trusted incident history after a stale database restore.
 
 Run `pnpm test:lab:rotation` for the Chromium credential rotation control. Both keys use ES256. Only the selected old credential stops working. The lab does not retire the algorithm.
+
+Run `pnpm test:lab:fault-races` for the PostgreSQL schedules and 50 concurrent completion trials. Each trial uses a fresh synthetic account. The runner checks post-restart state and allowed sign-in.
+
+Run `pnpm test:lab:fault-ui` for browser interruptions and saved status after restart. It distinguishes an unregistered device key, a pending row and a proved replacement. The runner does not test physical synchronization or overwrite.

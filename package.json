@@ -24,6 +24,8 @@
     "test:lab:replacement-ui": "node packages/test-harness/test/run-lab-replacement-ui.ts",
     "test:lab:incident": "node packages/test-harness/test/run-lab-incident.ts",
     "test:lab:rotation": "node packages/test-harness/test/run-lab-replacement-ui.ts --rotation",
+    "test:lab:fault-races": "node packages/test-harness/test/run-lab-fault-races.ts",
+    "test:lab:fault-ui": "node packages/test-harness/test/run-lab-replacement-ui.ts --faults",
     "test:browser": "node packages/test-harness/test/compat/webauthn.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:markdown": "markdownlint-cli2 \"*.md\" \"docs/**/*.md\"",

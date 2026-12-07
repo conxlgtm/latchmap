@@ -1,245 +1,38 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type {
-  AuthenticationResponseJSON,
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-  RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import {
-  AuthenticatorEmulator,
-  PasskeysCredentialsMemoryRepository,
-  WebAuthnEmulator,
-} from "nid-webauthn-emulator";
 import { startRoutineTestLab } from "../../../apps/reference-rp/src/test-interface.ts";
+import {
+  assertPasskeys,
+  authenticator,
+  challengeLifetimeMs,
+  creationOptions,
+  credentialList,
+  csrfCookie,
+  deny,
+  es256,
+  json,
+  labHttp,
+  object,
+  requestOptions,
+  rs256,
+  sessionCookie,
+  sessionHeaders,
+  string,
+  type Session,
+} from "./lab-software-fixture.ts";
 
-const es256 = -7;
-const rs256 = -257;
-const challengeLifetimeMs = 120_000;
 const replacementProofLifetimeMs = 300_000;
-const sessionCookie = "__Host-latchmap_session";
-const csrfCookie = "__Host-latchmap_csrf";
-const loginCookie = "__Host-latchmap_login";
 
 let stage = "setup";
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function object(value: unknown): Record<string, unknown> {
-  assert(isObject(value));
-  return value;
-}
-
-function string(value: unknown): string {
-  assert(typeof value === "string" && value.length > 0);
-  return value;
-}
-
-async function json(response: Response, expected = 200) {
-  assert.equal(response.status, expected);
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  return object(await response.json());
-}
-
-async function deny(response: Response, expected: 400 | 403 | 409 = 403) {
-  assert.equal(response.headers.getSetCookie().length, 0);
-  const body = await json(response, expected);
-  if (expected === 400) assert.deepEqual(body, { error: "bad_request" });
-  if (expected === 403) assert.deepEqual(body, { error: "denied" });
-}
-
-function cookieValue(response: Response, name: string) {
-  const prefix = `${name}=`;
-  const header = response.headers
-    .getSetCookie()
-    .find((entry) => entry.startsWith(prefix));
-  assert(header !== undefined && header.includes("; Secure;"));
-  return string(header.slice(prefix.length).split(";", 1)[0]);
-}
-
-interface Session {
-  cookie: string;
-  "x-latchmap-csrf": string;
-}
-
-async function sessionHeaders(response: Response): Promise<Session> {
-  const body = await json(response);
-  const session = cookieValue(response, sessionCookie);
-  const csrf = cookieValue(response, csrfCookie);
-  assert.equal(csrf, body.csrf);
-  return {
-    cookie: `${sessionCookie}=${session}; ${csrfCookie}=${csrf}`,
-    "x-latchmap-csrf": csrf,
-  };
-}
-
-function credentialList(ids: readonly string[]) {
-  return ids.map((id) => ({ id, type: "public-key" as const }));
-}
-
-function creationOptions(
-  value: unknown,
-  algorithms: readonly number[],
-  excludedIds: readonly string[],
-): PublicKeyCredentialCreationOptionsJSON {
-  const options = object(value);
-  const user = object(options.user);
-  const rp = object(options.rp);
-  const selection = object(options.authenticatorSelection);
-  const params = algorithms.map((alg) => ({
-    type: "public-key" as const,
-    alg,
-  }));
-  const exclusions = credentialList(excludedIds);
-  assert.equal(rp.id, "localhost");
-  assert.equal(selection.residentKey, "required");
-  assert.equal(selection.userVerification, "required");
-  assert.equal(options.attestation, "none");
-  assert.deepEqual(options.pubKeyCredParams, params);
-  assert.deepEqual(options.excludeCredentials ?? [], exclusions);
-  return {
-    challenge: string(options.challenge),
-    rp: { id: rp.id, name: string(rp.name) },
-    user: {
-      id: string(user.id),
-      name: string(user.name),
-      displayName: string(user.displayName),
-    },
-    pubKeyCredParams: params,
-    excludeCredentials: exclusions,
-    authenticatorSelection: {
-      residentKey: "required",
-      userVerification: "required",
-    },
-    attestation: "none",
-  };
-}
-
-function requestOptions(
-  value: unknown,
-  allowedIds: readonly string[],
-): PublicKeyCredentialRequestOptionsJSON {
-  const options = object(value);
-  const allowed = credentialList(allowedIds);
-  assert.equal(options.rpId, "localhost");
-  assert.equal(options.userVerification, "required");
-  assert.deepEqual(options.allowCredentials ?? [], allowed);
-  return {
-    challenge: string(options.challenge),
-    rpId: options.rpId,
-    userVerification: "required",
-    allowCredentials: allowed,
-  };
-}
-
-function authenticator(origin: string, algorithm: "ES256" | "RS256") {
-  const repository = new PasskeysCredentialsMemoryRepository();
-  let cancelCreation = false;
-  let creationDeclined = false;
-  const device = new WebAuthnEmulator(
-    new AuthenticatorEmulator({
-      algorithmIdentifiers: [algorithm],
-      credentialsRepository: repository,
-      signCounterIncrement: 0,
-      verifications: { userPresent: true, userVerified: true },
-      userMakeCredentialInteraction: () => {
-        if (cancelCreation) {
-          creationDeclined = true;
-          return undefined;
-        }
-        return { options: { uv: true, up: true } };
-      },
-    }),
-  );
-  // Use the verifier's exported JSON types at the emulator boundary.
-  const create: (
-    options: PublicKeyCredentialCreationOptionsJSON,
-  ) => RegistrationResponseJSON = device.createJSON.bind(device, origin);
-  const get: (
-    options: PublicKeyCredentialRequestOptionsJSON,
-  ) => AuthenticationResponseJSON = device.getJSON.bind(device, origin);
-  return {
-    create,
-    get,
-    cancel(options: PublicKeyCredentialCreationOptionsJSON) {
-      const before = repository.loadCredentials().length;
-      creationDeclined = false;
-      cancelCreation = true;
-      try {
-        assert.throws(() => create(options), { name: "NotAllowedError" });
-      } finally {
-        cancelCreation = false;
-      }
-      assert(creationDeclined);
-      assert.equal(repository.loadCredentials().length, before);
-    },
-  };
-}
-
-function assertPasskeys(
-  view: Record<string, unknown>,
-  states: readonly ("active" | "pending" | "retired")[],
-) {
-  const passkeys: unknown = view.passkeys;
-  assert(Array.isArray(passkeys));
-  const rows = passkeys.map(object);
-  assert.deepEqual(rows.map((row) => row.state).sort(), [...states].sort());
-  for (const row of rows) {
-    if (row.state === "pending") assert.equal(row.lastProof, null);
-    else assert(Number.isFinite(Date.parse(string(row.lastProof))));
-  }
-}
 
 async function exercise(scenario: "expiry" | "retirement") {
   stage = `${scenario}:setup`;
   const lab = await startRoutineTestLab();
   try {
     const { origin } = lab;
-    const url = new URL(origin);
-    assert.equal(url.hostname, "localhost");
-    assert.equal(url.origin, origin);
     const original = authenticator(origin, "ES256");
     const destination = authenticator(origin, "RS256");
-    const post = (path: string, body: object, headers?: Session) =>
-      fetch(`${origin}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin, ...headers },
-        body: JSON.stringify(body),
-        redirect: "error",
-      });
-    const read = (path: string, headers: { cookie: string }) =>
-      fetch(`${origin}${path}`, {
-        headers: { cookie: headers.cookie },
-        redirect: "error",
-      });
-
-    async function login(driver: typeof original, id: string) {
-      const response = await post("/authentication/options", {});
-      const options = requestOptions((await json(response)).options, []);
-      const cookie = cookieValue(response, loginCookie);
-      // Select the fixture key even when the device also has a preflight key.
-      const credential = driver.get({
-        ...options,
-        allowCredentials: credentialList([id]),
-      });
-      assert.equal(credential.id, id);
-      return post(
-        "/authentication/finish",
-        { credential },
-        {
-          cookie: `${loginCookie}=${cookie}`,
-          "x-latchmap-csrf": options.challenge,
-        },
-      );
-    }
-
-    async function assertCredentialSession(session: Session) {
-      assert.deepEqual(await json(await read("/session", session)), {
-        authority: "credential",
-      });
-    }
+    const { post, read, login, assertCredentialSession } = labHttp(origin);
 
     function list(session: Session) {
       return read("/credentials", session).then((response) => json(response));

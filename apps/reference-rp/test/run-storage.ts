@@ -14,9 +14,9 @@ import { at, checkOperationStorage, rp, uuid } from "./storage-operations.ts";
 
 const entry = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const handle = Buffer.from([0, 0x81, 0x22, 0xff]);
-const longKey = Buffer.alloc(4096, 0x80);
+const longKey = Buffer.alloc(65_536, 0x80);
 longKey[0] = 0;
-longKey[4095] = 0xff;
+longKey[longKey.length - 1] = 0xff;
 const credential = Buffer.from([0, 0xff, 0x80, 0, 0x41]);
 
 function command(...args: string[]) {
@@ -67,8 +67,9 @@ async function confirmBinary(owner: Client) {
     credential_id: Buffer;
     public_key: Buffer;
     signature_counter: string;
+    stored_key_bytes: number;
   }>(
-    `SELECT user_handle, credential_id, public_key, signature_counter
+    `SELECT user_handle, credential_id, public_key, signature_counter, pg_column_size(c.public_key) AS stored_key_bytes
       FROM latchmap_rp.accounts a JOIN latchmap_rp.credentials c USING (rp_id, account_id)
       WHERE a.rp_id = $1 AND a.account_id = $2`,
     [rp, uuid(1)],
@@ -83,6 +84,11 @@ async function confirmBinary(owner: Client) {
   );
   assert(row.public_key.equals(longKey), "Stored public key bytes changed");
   assert.equal(row.signature_counter, "4294967295");
+  assert(row.stored_key_bytes > 0);
+  return {
+    inertKeyBytes: row.public_key.length,
+    storedKeyBytes: row.stored_key_bytes,
+  };
 }
 
 async function migrationVersions(owner: Client) {
@@ -180,8 +186,9 @@ try {
   accepted("stop-db", directory);
   accepted("start-db", directory);
   const restarted = await localController(directory);
+  let binary;
   try {
-    await confirmBinary(restarted);
+    binary = await confirmBinary(restarted);
     await confirmOperationCounts(restarted);
   } finally {
     await restarted.end();
@@ -195,6 +202,7 @@ try {
       failedUpgrade: "preserved version 1 and binary rows; no partial table",
       constraints:
         "scoped policy, identity, operation, session and binary checks",
+      binary,
       contention: "same key overlapped on two backends; one committed effect",
       commit: "explicit rollback; unknown reconciled to present or absent",
       persisted: { operations: 4, live: 3, events: 5 },

@@ -122,6 +122,11 @@ async function session(response: Response) {
   };
 }
 
+function bodyAtBytes(body: object, limit: number): string {
+  const json = JSON.stringify(body);
+  return json + " ".repeat(limit - Buffer.byteLength(json));
+}
+
 export async function checkSoftwareCeremonies(step: (stage: string) => void) {
   const lab = openLab();
   try {
@@ -129,13 +134,13 @@ export async function checkSoftwareCeremonies(step: (stage: string) => void) {
     try {
       const post = (
         path: string,
-        body: object,
+        body: object | string,
         headers: Record<string, string> = {},
       ) =>
         fetch(`${origin}${path}`, {
           method: "POST",
           headers: { "content-type": "application/json", origin, ...headers },
-          body: JSON.stringify(body),
+          body: typeof body === "string" ? body : JSON.stringify(body),
           redirect: "error",
         });
       const bootstrap = async () =>
@@ -219,20 +224,45 @@ export async function checkSoftwareCeremonies(step: (stage: string) => void) {
       step("software:pending-registration");
       const browser = await bootstrap();
       await deny(await post("/registration/options", {}, browser), 400);
+      const notice = { consent: true };
+      const optionsLimit = 4096;
+      const refusedOptions = await post(
+        "/registration/options",
+        bodyAtBytes(notice, optionsLimit + 1),
+        browser,
+      );
+      assert.deepEqual(await json(refusedOptions, 413), {
+        error: "body_too_large",
+      });
       const options = await creationOptions(
-        await post("/registration/options", { consent: true }, browser),
+        await post(
+          "/registration/options",
+          bodyAtBytes(notice, optionsLimit),
+          browser,
+        ),
       );
       const client = authenticator();
       const registration = client.createJSON(origin, options);
       const { attestationObject, clientDataJSON } = registration.response;
+      const registrationBody = {
+        credential: {
+          ...registration,
+          response: { attestationObject, clientDataJSON },
+        },
+      };
+      const finishLimit = 24_576;
+      const refusedFinish = await post(
+        "/registration/finish",
+        bodyAtBytes(registrationBody, finishLimit + 1),
+        browser,
+      );
+      assert.deepEqual(await json(refusedFinish, 413), {
+        error: "body_too_large",
+      });
+      assert.deepEqual((await list(browser)).passkeys, []);
       const registered = await post(
         "/registration/finish",
-        {
-          credential: {
-            ...registration,
-            response: { attestationObject, clientDataJSON },
-          },
-        },
+        bodyAtBytes(registrationBody, finishLimit),
         browser,
       );
       assert.deepEqual(await json(registered), { state: "pending_proof" });
@@ -356,6 +386,13 @@ export async function checkSoftwareCeremonies(step: (stage: string) => void) {
           "equal nonzero counter",
         ],
         zeroCounterAccepted: true,
+        bodyBytes: {
+          options: { accepted: optionsLimit, refused: optionsLimit + 1 },
+          signedRegistration: {
+            accepted: finishLimit,
+            refused: finishLimit + 1,
+          },
+        },
       };
     } finally {
       await stop();
