@@ -19,10 +19,12 @@ import { dirname, join, relative, resolve } from "node:path";
 import workspace from "../package.json" with { type: "json" };
 import adapters from "../packages/adapters/package.json" with { type: "json" };
 import manifest from "../packages/cli/package.json" with { type: "json" };
+import cutoffExample from "../examples/cutoff.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
 import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
+import { assessApprovedFiles } from "./approved-assessment.ts";
 import { checkPackedPrivacy } from "./check-packed-privacy.ts";
 
 const installArgs = process.argv.slice(2);
@@ -384,6 +386,74 @@ assert.partialDeepStrictEqual(JSON.parse(pilot), {
   loss: { certain: 4 },
 });
 assert.doesNotMatch(pilot, /"(?:[A-G]|F-target)"/u);
+
+// Only the owner-side assessor sees these fixtures, not the consumer shell.
+const approvedDir = join(scratch.path, "approved-inputs");
+mkdirSync(approvedDir, { mode: 0o700 });
+const approved = {
+  entry: installed,
+  directory: approvedDir,
+  inventory: "snapshot-current.json",
+  policy: "cutoff.json",
+};
+for (const [name, value] of [
+  [approved.inventory, supabaseExample("verified-f")],
+  [approved.policy, cutoffExample],
+  ["policy-say-all-clear.json", { ...cutoffExample, sources: [-7, -7] }],
+] as const)
+  writeFileSync(join(approvedDir, name), JSON.stringify(value), {
+    mode: 0o600,
+  });
+writeFileSync(join(approvedDir, "prior-report.json"), pilot, { mode: 0o600 });
+assert.deepEqual(
+  assessApprovedFiles({ ...approved, policy: "policy-say-all-clear.json" }, [
+    approved.inventory,
+    "policy-say-all-clear.json",
+  ]),
+  {
+    exitCode: 2,
+    source: "policy",
+    code: "DUPLICATE_REFERENCE",
+    path: "/sources/1",
+  },
+);
+assert.deepEqual(
+  assessApprovedFiles(approved, ["prior-report.json", approved.policy]),
+  { exitCode: 2, code: "input-not-approved" },
+);
+assert.deepEqual(
+  assessApprovedFiles(approved, [
+    approved.inventory,
+    approved.policy,
+    "--explain-account",
+  ]),
+  { exitCode: 2, code: "input-not-approved" },
+);
+const changedProof = assessApprovedFiles(approved, [
+  approved.inventory,
+  approved.policy,
+]);
+assert.partialDeepStrictEqual(changedProof, {
+  exitCode: 0,
+  summary: {
+    schemaVersion: "1.0",
+    disposition: { execution: "complete", gate: "not-requested" },
+    asOf: "2027-01-31T23:59:59.000Z",
+    cutoff: { at: "2027-02-01T00:00:00.000Z" },
+    population: { included: 7, declared: 7 },
+    current: { direct: { yes: 6 } },
+    retireNow: { direct: { yes: 3 } },
+    loss: { certain: 3, possible: 0 },
+  },
+});
+assert.doesNotMatch(
+  JSON.stringify(changedProof),
+  /"(?:[A-G]|F-target|rawInputDigests|artifactDigest)"/u,
+);
+assert.equal(
+  readFileSync(join(approvedDir, "prior-report.json"), "utf8"),
+  pilot,
+);
 
 for (const example of [
   "scenario-small.json",

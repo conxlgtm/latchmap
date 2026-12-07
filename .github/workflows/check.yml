@@ -39,6 +39,11 @@ jobs:
         run: |
           echo "EVIDENCE_DIR=$RUNNER_TEMP/latchmap-evidence" >> "$GITHUB_ENV"
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/latchmap-browsers" >> "$GITHUB_ENV"
+      - name: Require private scheduled evidence
+        if: github.event_name == 'schedule' && !github.event.repository.private
+        run: |
+          echo 'Scheduled evidence transfers require a private repository. Keep the release check open.'
+          exit 1
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Prepare the Linux tools
         run: |
@@ -80,7 +85,7 @@ jobs:
               "$lane" "$TESTED_REVISION" "$EVIDENCE_BATCH"
           done
       - name: Retain Linux receipts
-        if: always() && !cancelled()
+        if: always() && !cancelled() && github.event.repository.private && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latchmap-linux-receipts
@@ -99,7 +104,7 @@ jobs:
             ${{ env.EVIDENCE_DIR }}/lab-full-2.receipt.json
             ${{ env.EVIDENCE_DIR }}/lab-full-3.receipt.json
       - name: Transfer the exact test package
-        if: always() && !cancelled() && steps.merge.outcome == 'success' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        if: always() && !cancelled() && github.event.repository.private && steps.merge.outcome == 'success' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latchmap-test-package
@@ -108,7 +113,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: always() && !cancelled() && needs.linux.outputs.package != '' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && github.event.repository.private && needs.linux.outputs.package != '' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     needs: linux
     timeout-minutes: 15
     strategy:
@@ -152,7 +157,7 @@ jobs:
           retention-days: 14
 
   scale:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.event.repository.private && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.LATCHMAP_SCALE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
@@ -197,7 +202,7 @@ jobs:
           retention-days: 14
 
   scheduled:
-    if: always() && !cancelled() && needs.linux.outputs.package != '' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && github.event.repository.private && needs.linux.outputs.package != '' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     needs: [linux, native, scale]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
