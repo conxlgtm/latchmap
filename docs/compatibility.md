@@ -18,6 +18,10 @@ Run `pnpm test:lab:isolation` separately to check the [reference lab lifecycle a
 
 Run `pnpm test:lab:privacy` with `strace` and PostgreSQL 17 in an isolated Linux environment. Keep the network restricted to loopback and do not mount a host name-service socket. The runner refuses live NSS socket paths. It reports counts and deletes its private syscall capture. The trace checks attempted destinations. It does not enforce network isolation.
 
+For the strict write check, use a recent `setpriv` with Linux Landlock. Run `pnpm test:lab:privacy --write-boundary` in a disposable environment with a read-only root and workspace, private `/tmp` and `/dev/shm`, and a separate empty owner-only mount at `/privacy-fence-control`. The runner permits lab writes only to the disposable temporary mounts. A control checks that the kernel blocks creation in the separate writable mount.
+
+After `pnpm build`, run `node tools/check-cli-install.ts --write-boundary` in the same type of isolated environment. Allow execution from its private scratch so the installed launcher can run. The packaged command can write only to its test output and scratch directories. The normal CI probe reports the write fence as not run.
+
 The browser probe needs the Chromium build pinned by Playwright, not a personal profile or the system browser. On hosts with a packaged Playwright browser, set `PLAYWRIGHT_BROWSERS_PATH` to that installation. Otherwise use the [Playwright installation instructions](https://playwright.dev/docs/browsers). The [software authenticator](https://github.com/Nikkei/nid-webauthn-emulator) runs a separate protocol test. Neither lane establishes support on physical hardware.
 
 ## Pinned components

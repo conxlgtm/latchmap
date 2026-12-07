@@ -16,9 +16,14 @@ import { createInterface } from "node:readline";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import {
+  verifyWriteBoundary,
+  writeBoundary,
+} from "../../../tools/privacy-write-boundary.ts";
+import {
   assertPasskeys,
   authenticator,
   creationOptions,
+  csrfCookie,
   es256,
   json,
   object,
@@ -207,7 +212,10 @@ async function runLane(scratch: string, seed: string) {
       return response;
     };
     const checkOutput = async (response: Response) => {
-      for (const [, value] of response.headers) scrubbed(value);
+      for (const [name, value] of response.headers) {
+        scrubbed(name);
+        scrubbed(value);
+      }
       const output = await response.text();
       scrubbed(output);
       return output;
@@ -227,13 +235,32 @@ async function runLane(scratch: string, seed: string) {
       return object(JSON.parse(await checkOutput(view)));
     };
     const rememberSession = async (response: Response) => {
-      await checkOutput(response.clone());
-      const session = await sessionHeaders(response);
+      const session = await sessionHeaders(response.clone());
+      const tokens = new Map<string, string>();
       for (const cookie of response.headers.getSetCookie()) {
-        const token = cookie.slice(cookie.indexOf("=") + 1).split(";", 1)[0];
-        assert(token !== undefined && token.length > 0);
-        secrets.push(token);
+        const match = /^([^=;]+)=([A-Za-z0-9_-]{43})(;.*)$/u.exec(cookie);
+        const name = match?.[1];
+        const token = match?.[2];
+        assert(
+          (name === sessionCookie || name === csrfCookie) &&
+            token !== undefined &&
+            !tokens.has(name),
+        );
+        tokens.set(name, token);
       }
+      assert.equal(tokens.size, 2);
+      assert.notEqual(tokens.get(sessionCookie), tokens.get(csrfCookie));
+      assert.equal(tokens.get(csrfCookie), session["x-latchmap-csrf"]);
+      secrets.push(...tokens.values());
+      for (const [name, value] of response.headers) {
+        scrubbed(name);
+        if (name !== "set-cookie") scrubbed(value);
+      }
+      for (const cookie of response.headers.getSetCookie())
+        scrubbed(cookie.slice(cookie.indexOf(";")));
+      const body = object(await response.json());
+      assert.equal(body.csrf, tokens.get(csrfCookie));
+      scrubbed(JSON.stringify({ ...body, csrf: null }));
       return session;
     };
 
@@ -316,7 +343,9 @@ async function runLane(scratch: string, seed: string) {
       ),
     );
     assert.notEqual(active.cookie, bootstrap.cookie);
-    assert.deepEqual(await json(await http("/session", undefined, active)), {
+    const activeOutput = await http("/session", undefined, active);
+    assert.equal(activeOutput.status, 200);
+    assert.deepEqual(JSON.parse(await checkOutput(activeOutput)), {
       authority: "credential",
     });
     assertPasskeys(await credentialView(active), ["active"]);
@@ -466,7 +495,7 @@ function destinations(trace: string, directory: string, port: string) {
   return counts;
 }
 
-function runTraced() {
+function runTraced(fence: boolean) {
   for (const path of nssSockets) {
     try {
       // Do not let a known host NSS endpoint become a lab dependency.
@@ -481,6 +510,11 @@ function runTraced() {
   const scratch = mkdtempSync("/tmp/latchmap-lab-privacy-");
   try {
     privatePath(scratch, "directory");
+    const controlDirectory = "/privacy-fence-control";
+    if (fence) {
+      privatePath(controlDirectory, "directory");
+      verifyWriteBoundary(scratch, controlDirectory, env);
+    }
     const tracePath = join(scratch, "network");
     writeFileSync(tracePath, "", { mode: 0o600 });
     const seed = randomBytes(12).toString("hex");
@@ -499,6 +533,7 @@ function runTraced() {
         "inject=io_uring_setup:error=ENOSYS",
         "-o",
         tracePath,
+        ...(fence ? writeBoundary(["/tmp", "/dev/shm"]) : []),
         process.execPath,
         fileURLToPath(import.meta.url),
         "--lane",
@@ -531,6 +566,11 @@ function runTraced() {
       network.unexpected === 0;
     return {
       labPrivacy: passed ? "passed" : "failed",
+      writeBoundary: fence
+        ? passed
+          ? "enforced"
+          : "not-confirmed"
+        : "not-run",
       ...(passed
         ? { rejected: 5, active: 1 }
         : {
@@ -557,8 +597,9 @@ try {
   )
     process.exitCode = await runLane(scratch, seed);
   else {
-    assert(args.length === 0);
-    const result = runTraced();
+    const fence = args.length === 1 && mode === "--write-boundary";
+    assert(args.length === 0 || fence);
+    const result = runTraced(fence);
     console.log(JSON.stringify(result));
     process.exitCode = result.labPrivacy === "passed" ? 0 : 1;
   }

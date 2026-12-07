@@ -14,6 +14,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import inventory from "../examples/twelve-inventory.json" with { type: "json" };
+import {
+  verifyWriteBoundary,
+  writeBoundary,
+} from "./privacy-write-boundary.ts";
 
 function digest(bytes: string | Buffer) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -43,11 +47,14 @@ function* entries(parent: string, prefix = ""): Generator<string> {
   }
 }
 
-function snapshot(root: string, skip?: string) {
+function snapshot(root: string, skip: readonly string[] = []) {
   return digest(
     JSON.stringify(
       [".", ...entries(root)].sort().flatMap((name) => {
-        if (name === skip) return [];
+        if (
+          skip.some((entry) => name === entry || name.startsWith(`${entry}/`))
+        )
+          return [];
         const path = join(root, name);
         const stat = lstatSync(path, { bigint: true });
         return [
@@ -70,6 +77,7 @@ function snapshot(root: string, skip?: string) {
 }
 
 interface PackedInstall {
+  readonly fence: boolean;
   readonly installed: string;
   readonly packageRoot: string;
   readonly tarball: string;
@@ -87,6 +95,8 @@ export function checkPackedPrivacy(install: PackedInstall): {
   readonly cases: number;
   readonly rejected: number;
   readonly interrupted: number;
+  readonly crashed: number;
+  readonly writeBoundary: "enforced" | "not-run";
   readonly archiveMembers: number;
   readonly installedFiles: number;
   readonly unexpectedNetworkSyscalls: number;
@@ -94,8 +104,12 @@ export function checkPackedPrivacy(install: PackedInstall): {
 } {
   const work = join(install.workRoot, "input");
   const temp = join(install.workRoot, "tmp");
+  const outputDirectory = join(work, "out");
   mkdirSync(work, { mode: 0o700 });
   mkdirSync(temp, { mode: 0o700 });
+  mkdirSync(outputDirectory, { mode: 0o700 });
+  if (install.fence) verifyWriteBoundary(outputDirectory, work, install.env);
+  const fence = install.fence ? writeBoundary([outputDirectory, temp]) : [];
   const nonce = randomUUID();
   const account = `account-${nonce}`;
   const credential = `credential-${nonce}`;
@@ -215,21 +229,54 @@ export function checkPackedPrivacy(install: PackedInstall): {
   });
   symlinkSync(sentinel, join(work, "alias.json"));
 
+  const model = inventory.accounts[0];
+  assert(model !== undefined);
+  put(
+    "crash.ndjson",
+    [
+      JSON.stringify({
+        kind: inventory.kind,
+        schemaVersion: inventory.schemaVersion,
+        snapshot: { ...inventory.snapshot, accountUniverse: 2 },
+      }),
+      ...[account, "crash-control-b"].map((id) =>
+        JSON.stringify({ table: "accounts", row: { ...model, account: id } }),
+      ),
+      "",
+    ].join("\n"),
+  );
+  const crashHook = `import { subscribe } from 'node:diagnostics_channel';
+let inserted = 0;
+subscribe('sqlite.db.query', ({sql}) => {
+  if (sql.trimStart().startsWith('INSERT INTO records') && ++inserted === 2)
+    process.kill(process.pid, 'SIGKILL');
+});`;
+  put(
+    "limits.json",
+    JSON.stringify({
+      kind: "limits",
+      schemaVersion: "1.0",
+      maxOutputBytes: 64,
+    }),
+  );
+
   let cases = 0;
   let rejected = 0;
   let interrupted = 0;
+  let crashed = 0;
   const run = (
     stage: string,
     args: readonly string[],
     options: {
-      readonly status?: number;
+      readonly status?: 0 | 2 | 3 | 130 | "killed";
       readonly out?: string;
       readonly detail?: boolean;
       readonly preload?: string;
     } = {},
   ) => {
     const { status = 0, out, detail = false, preload } = options;
-    const before = snapshot(install.workRoot);
+    const killed = status === "killed";
+    const before = snapshot(install.workRoot, killed ? ["tmp"] : []);
     const capture = (suffix: string) =>
       join(install.captureRoot, `${stage}.${suffix}`);
     const stdoutPath = capture("stdout");
@@ -246,6 +293,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
           ...install.traceArgs,
           "-o",
           tracePath,
+          ...fence,
           process.execPath,
           ...(preload === undefined ? [] : ["--import", preload]),
           install.installed,
@@ -266,10 +314,14 @@ export function checkPackedPrivacy(install: PackedInstall): {
         },
       );
       assert.ok(
-        !result.error && result.signal === null,
+        !result.error && result.signal === (killed ? "SIGKILL" : null),
         `${stage}: process failure`,
       );
-      assert.equal(result.status, status, `${stage}: unexpected exit`);
+      assert.equal(
+        result.status,
+        killed ? null : status,
+        `${stage}: unexpected exit`,
+      );
     } finally {
       closeSync(stderr);
       closeSync(stdout);
@@ -281,6 +333,44 @@ export function checkPackedPrivacy(install: PackedInstall): {
     scrubbed(output, `${stage} stdout`);
     scrubbed(diagnostic, `${stage} stderr`);
     cases++;
+    if (killed) {
+      assert.ok(
+        output === "" && diagnostic === "",
+        "Crash emitted process output",
+      );
+      const staged = readdirSync(outputDirectory).filter((name) =>
+        /^\.latchmap-[A-Za-z0-9]{6}$/u.test(name),
+      );
+      const [entry] = staged;
+      assert(staged.length === 1 && entry !== undefined);
+      const stagedDirectory = join(outputDirectory, entry);
+      assert.equal(lstatSync(stagedDirectory).mode & 0o777, 0o700);
+      assert.equal(
+        lstatSync(join(stagedDirectory, "body")).mode & 0o777,
+        0o600,
+      );
+      assert.ok(
+        snapshot(install.workRoot, ["tmp", join("input", "out", entry)]) ===
+          before,
+        "Crash changed input or published a result",
+      );
+      const remaining = readdirSync(temp);
+      assert.equal(
+        remaining.length,
+        1,
+        "Crash did not reach private import scratch",
+      );
+      const [scratch] = remaining;
+      assert(
+        typeof scratch === "string" && scratch.startsWith(".latchmap-import-"),
+      );
+      const directory = join(temp, scratch);
+      const db = join(directory, "inventory.sqlite");
+      assert.equal(lstatSync(directory).mode & 0o777, 0o700);
+      assert.equal(lstatSync(db).mode & 0o777, 0o600);
+      crashed++;
+      return diagnostic;
+    }
     if (status !== 0) {
       assert.ok(output.length === 0, `${stage}: failure wrote to stdout`);
       matches(
@@ -309,7 +399,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
       `${stage}: published output also went to stdout`,
     );
     assert.ok(
-      snapshot(install.workRoot, join("input", out)) === before,
+      snapshot(install.workRoot, [join("input", out)]) === before,
       `${stage}: changed files outside output`,
     );
     const path = join(work, out);
@@ -326,7 +416,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
   };
 
   const assess = ["assess", "--inventory", input, "--policy", policy];
-  const savedName = "private-aggregate.json";
+  const savedName = "out/private-aggregate.json";
   const saved = json(
     run("aggregate", [...assess, "--bundle"], { out: savedName }),
     "aggregate",
@@ -356,7 +446,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
     "aggregate",
   );
 
-  const privateName = "detail.json";
+  const privateName = "out/detail.json";
   const detailArgs = [...assess, "--rp", "demo", "--explain-account", account];
   const detail = json(
     run("detail", detailArgs, { out: privateName, detail: true }),
@@ -411,21 +501,21 @@ export function checkPackedPrivacy(install: PackedInstall): {
   );
   run("detail-bundle", [...detailArgs, "--bundle"], {
     status: 2,
-    out: "rejected.json",
+    out: "out/rejected.json",
   });
   run(
     "detail-share",
     ["report", "--input", privateName, "--format", "html", "--share"],
-    { status: 2, out: "rejected.html" },
+    { status: 2, out: "out/rejected.html" },
   );
 
   const html = ["report", "--input", savedName, "--format", "html"];
-  const privateHtml = run("private-html", html, { out: "private.html" });
+  const privateHtml = run("private-html", html, { out: "out/private.html" });
   assert.ok(
     /<strong>6<\/strong><span>of 12 included accounts/u.test(privateHtml),
     "private HTML: aggregate counts missing",
   );
-  const shared = run("share", [...html, "--share"], { out: "share.html" });
+  const shared = run("share", [...html, "--share"], { out: "out/share.html" });
   assert.ok(
     shared.includes("default-src 'none'") &&
       !/<table|<svg|<pre|2027-|included accounts can still sign in/u.test(
@@ -467,7 +557,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
     stage: string,
     args: readonly string[],
     code: string,
-    out = "rejected.json",
+    out = "out/rejected.json",
   ) =>
     matches(json(run(stage, args, { status: 2, out }), stage), { code }, stage);
   rejectedWith(
@@ -494,7 +584,7 @@ export function checkPackedPrivacy(install: PackedInstall): {
   matches(
     json(
       run("interrupt", assess, {
-        out: "interrupted.json",
+        out: "out/interrupted.json",
         status: 130,
         preload: install.interrupt,
       }),
@@ -503,6 +593,22 @@ export function checkPackedPrivacy(install: PackedInstall): {
     { code: "interrupted" },
     "interrupt",
   );
+  matches(
+    json(
+      run("execution-fault", [...assess, "--limits", "limits.json"], {
+        out: "out/fault.json",
+        status: 3,
+      }),
+      "execution-fault",
+    ),
+    { code: "output-byte-limit" },
+    "execution-fault",
+  );
+  run("crash", ["normalize", "--input", "crash.ndjson"], {
+    out: "out/crashed.ndjson",
+    status: "killed",
+    preload: `data:text/javascript,${encodeURIComponent(crashHook)}`,
+  });
 
   matches(
     json(
@@ -539,6 +645,8 @@ export function checkPackedPrivacy(install: PackedInstall): {
     cases,
     rejected,
     interrupted,
+    crashed,
+    writeBoundary: install.fence ? "enforced" : "not-run",
     archiveMembers: members.length,
     installedFiles: installedMembers.size,
     unexpectedNetworkSyscalls: 0,

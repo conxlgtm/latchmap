@@ -845,6 +845,7 @@ const captureRoot = join(scratch.path, "privacy-captures");
 mkdirSync(workRoot, { mode: 0o700 });
 mkdirSync(captureRoot, { mode: 0o700 });
 const packedPrivacy = checkPackedPrivacy({
+  fence: process.argv.includes("--write-boundary"),
   installed,
   packageRoot: dirname(dist),
   tarball,
