@@ -44,7 +44,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 36 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `253af9a2aa99b625e93e2e4d89d2a316f65bf55f` | [Conventional WebAuthn](#phase-36-conventional-webauthn) |
 | 37 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e97a33e42516b4c5b7aaa84664c8db05c5ca8898` | [Ordinary replacement](#phase-37-ordinary-replacement) |
 | 38 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `02e8bbf9d26b14ca37382cdb686765919be4da43` | [Emergency distrust](#phase-38-emergency-distrust) |
-| 39 | | | | |
+| 39 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `ee27bc05d4d617f8648a913a343dbddf10fc8be8` | [Browser rotation control](#phase-39-browser-rotation-control) |
 | 40 | | | | |
 | 41 | | | | |
 | 42 | | | | |
@@ -752,3 +752,17 @@ On `e97a33e42516b4c5b7aaa84664c8db05c5ca8898`, `pnpm check` (1,316 tests in 86 f
 The first Sol Max review held the phase because a matching ordinary head could hide a divergent earlier document. The shared-lock check now requires the complete sealed ordinary history. A regression uses the genuine ordinary head with a different baseline document. Startup and grants both fail closed. The storage upgrade fixture uses the genuine baseline and still tests a serialization retry. A fresh independent Sol Max reviewer approved `02e8bbf9d26b14ca37382cdb686765919be4da43`.
 
 On the approved revision, `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:incident`, `pnpm test:lab:replacement`, `pnpm test:lab:replacement-ui`, `pnpm test:lab:webauthn`, `pnpm test:lab:authority`, `pnpm test:lab:storage`, `pnpm test:lab:isolation` and `pnpm test:compat:offline` passed. The CLI tarball matched Phase 32. The PostgreSQL 17.12 drill restored only its disposable application database. It did not replace the operator anchor or establish physical-device or production capability.
+
+## Phase 39 browser rotation control
+
+`pnpm test:lab:rotation` drove Chromium 158.0.8127.36 with two CTAP2 virtual authenticators and PostgreSQL 17.12. Internal and USB transports both used resident keys and user verification. The harness controlled presence separately for each authenticator. The page ran at 390 px with zero requests outside the lab origin.
+
+| Check | Observed result |
+| --- | --- |
+| Consent and availability | Without coexistence proof, the lab held enrollment. **Do this later** made no native ceremony call. With the destination withheld, the user canceled without saving a replacement. This is not a device support result. |
+| Separate proof | The new row stayed pending after a canceled test. An assertion from the exact new key activated it. The original stayed active until explicit retirement. |
+| Persistence | PostgreSQL stored two distinct verified credentials with COSE ID `-7`. After the HTTP server and database restarted, the old assertion received `403` and the new assertion received `200`. |
+
+The `lab-credential-rotation` seal (epoch 4, digest `5e2db53cfb8480fdc67cfcfcd23c6633ac10b1abd6811ac3770d9ac3cb90e5c8`) permits retirement of the named credential only. Zero algorithm migrations. The result is `observed_virtual`, not a physical-device, provider or production claim.
+
+The fresh Sol Max reviewer approved `ee27bc05d4d617f8648a913a343dbddf10fc8be8` with no material findings. `pnpm check` passed 1,316 tests in 86 files. The rotation, incident, replacement, replacement UI, WebAuthn, authority, storage, isolation and offline compatibility commands passed on that revision. The CLI tarball matched Phase 32.
