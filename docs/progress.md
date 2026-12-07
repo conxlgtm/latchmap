@@ -45,7 +45,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 37 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `e97a33e42516b4c5b7aaa84664c8db05c5ca8898` | [Ordinary replacement](#phase-37-ordinary-replacement) |
 | 38 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `02e8bbf9d26b14ca37382cdb686765919be4da43` | [Emergency distrust](#phase-38-emergency-distrust) |
 | 39 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `ee27bc05d4d617f8648a913a343dbddf10fc8be8` | [Browser rotation control](#phase-39-browser-rotation-control) |
-| 40 | | | | |
+| 40 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6f2a718c4df504904692b5af3594b23756f12e32` | [Browser algorithm change](#phase-40-browser-algorithm-change) |
 | 41 | | | | |
 | 42 | | | | |
 | 43 | | | | |
@@ -766,3 +766,17 @@ On the approved revision, `pnpm check` passed 1,316 tests in 86 files. `pnpm tes
 The `lab-credential-rotation` seal (epoch 4, digest `5e2db53cfb8480fdc67cfcfcd23c6633ac10b1abd6811ac3770d9ac3cb90e5c8`) permits retirement of the named credential only. Zero algorithm migrations. The result is `observed_virtual`, not a physical-device, provider or production claim.
 
 The fresh Sol Max reviewer approved `ee27bc05d4d617f8648a913a343dbddf10fc8be8` with no material findings. `pnpm check` passed 1,316 tests in 86 files. The rotation, incident, replacement, replacement UI, WebAuthn, authority, storage, isolation and offline compatibility commands passed on that revision. The CLI tarball matched Phase 32.
+
+## Phase 40 browser algorithm change
+
+The Chromium virtual lane observed one algorithm change on one synthetic account. PostgreSQL stored an ES256 (`-7`) source and a different RS256 (`-257`) target. The target stayed pending until its own signed test. Explicit retirement changed only the source row.
+
+| Check | Observed result |
+| --- | --- |
+| Disabled registration choice | The lab refused ES256 registration with `403`. No replacement appeared. The next consented offer contained only RS256. |
+| Persistence and sign-in | The source remained retired and the proved target remained active after HTTP and PostgreSQL restarted. A fresh source assertion received `403`. A fresh target assertion received `200`. |
+| Rotation control | The separate ES256-to-ES256 test still reported zero algorithm migrations. |
+
+The ordinary seal was `lab-ordinary-replacement` (epoch 2, digest `cfcff1ec3f290272e4a6f5a4d2e72e55427b241c8f216342774e11e671f71d96`). See the [capability matrix](capabilities.md#local-replacement-observation) for exact builds and untested environments. This is a process test, not an algorithm cutoff or a security recommendation.
+
+The fresh Sol Max reviewer approved `6f2a718c4df504904692b5af3594b23756f12e32` with no material findings. `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:replacement-ui`, `pnpm test:lab:rotation` and `pnpm test:lab:replacement` passed on the same revision.
