@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { release, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { parseStrictJson } from "../packages/adapters/src/contracts/json.ts";
 import { checkReleaseBenchmark } from "./release-benchmark.ts";
 import {
@@ -224,19 +224,26 @@ function run(
       case "lab-smoke":
       case "lab-full-1":
       case "lab-full-2":
-      case "lab-full-3":
+      case "lab-full-3": {
         lastStep = "lab-isolation";
         requireReleaseLabPlatform(lane);
+        const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH;
+        assert(browserCache !== undefined && isAbsolute(browserCache));
+        // Chromium needs a writable home even with a separate temporary profile.
+        using home = mkdtempDisposableSync(
+          join(tmpdir(), "latchmap-release-lab-"),
+        );
+        const env = {
+          PATH: process.env.PATH,
+          HOME: home.path,
+          PG17_BINDIR: process.env.PG17_BINDIR,
+          PLAYWRIGHT_BROWSERS_PATH: browserCache,
+        };
         for (const probe of releaseLabPlan(lane)) {
           step(probe.id, () => {
             const versions = checkReleaseLabOutput(
               probe,
-              command(process.execPath, [probe.file, ...probe.args], {
-                PATH: process.env.PATH,
-                HOME: process.env.HOME,
-                PG17_BINDIR: process.env.PG17_BINDIR,
-                PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
-              }),
+              command(process.execPath, [probe.file, ...probe.args], env),
             );
             if (versions.postgres !== undefined) postgres = versions.postgres;
             if (versions.chromium !== undefined) {
@@ -247,6 +254,7 @@ function run(
         }
         assert(postgres !== null && chromium !== null);
         break;
+      }
       case "dependency-audit":
         step("locked-dependency-audit", () => {
           using audit = mkdtempDisposableSync(

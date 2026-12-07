@@ -15,6 +15,7 @@ async function checkBrowser() {
   try {
     server = await lab.serve();
     const { origin } = server;
+    step("browser:launch");
     browser = await chromium.launch({
       executablePath:
         process.env.LATCHMAP_CHROMIUM ?? chromium.executablePath(),
@@ -26,6 +27,7 @@ async function checkBrowser() {
         "--proxy-bypass-list=localhost;127.0.0.1",
       ],
     });
+    step("browser:setup");
     const context = await browser.newContext({
       serviceWorkers: "block",
       viewport: { width: 390, height: 844 },

@@ -32,7 +32,7 @@ Keep receipts outside the checkout. Use one batch ID, a clean checkout at the ex
 
 Use the same Node and pnpm pins on each host. Use Gitleaks 8.30.1 from `tools/install-release-scanner.sh` and `strace` on the Linux host. The dependency check contacts the public npm registry. The assessments and live lab checks do not contact it.
 
-Build the lab image with `tools/release-lab.Dockerfile`, passing the host UID and GID as `RUNNER_UID` and `RUNNER_GID`. Use `tools/release-lab-container.sh` to run it with a read-only checkout, private temporary mounts, and no external network. Pass the pinned Playwright browser cache. Run `lab-full-1`, `lab-full-2`, and `lab-full-3` in order on the same revision. Stop at the first failure. Keep that receipt and investigate before starting a new batch.
+Build the lab image with `tools/release-lab.Dockerfile`, passing the host UID and GID as `RUNNER_UID` and `RUNNER_GID`. Use `tools/release-lab-container.sh` for a read-only checkout, a disposable browser home, and no external network. Pass the pinned Playwright browser cache. Run `lab-full-1`, `lab-full-2`, and `lab-full-3` in order on the same revision. Stop at the first failure. Keep that receipt and investigate before starting a new batch.
 
 For a release, use the `candidate` profile and the exact full `runs.ndjson` dossier. Take the required hashes from the approved package, Linux parity run, and benchmark dossier. Do not use an imported receipt as a source of approval. Preserve the full candidate checks and maintainer sign-off separately.
 
