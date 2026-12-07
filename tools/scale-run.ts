@@ -80,19 +80,27 @@ async function publish(files: ReadonlyMap<string, Uint8Array>) {
   try {
     for (const [name, bytes] of files)
       await publishFile(join(pending, name), bytes, signal);
+    const outputs = Array.from(files, ([name, bytes]) => ({
+      name,
+      bytes: bytes.byteLength,
+      sha256: hash("sha256", bytes),
+    }));
     await syncDirectory(pending);
     signal.throwIfAborted();
     // The runner makes a new owner-only directory for each attempt.
     renameSync(pending, final);
-    await syncDirectory(root);
-  } finally {
+    try {
+      await syncDirectory(root);
+    } catch (error) {
+      // Withdraw only the directory just added by this attempt.
+      renameSync(final, pending);
+      throw error;
+    }
+    return outputs;
+  } catch (error) {
     await rm(pending, { recursive: true, force: true });
+    throw error;
   }
-  return [...files].map(([name, bytes]) => ({
-    name,
-    bytes: bytes.byteLength,
-    sha256: hash("sha256", bytes),
-  }));
 }
 
 function decisionDigest(report: SimulationResult) {

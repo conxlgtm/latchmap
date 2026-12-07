@@ -1,0 +1,35 @@
+{
+  "kind": "scale-reference",
+  "schemaVersion": "1.0",
+  "measuredRevision": "0f2db14e1a43e37bab2df813bf452eba6266c145",
+  "toolVersion": "0.0.0",
+  "drawVersion": "1",
+  "modelVersion": "1",
+  "seed": "pml-mixed-1",
+  "scope": "demo",
+  "accounts": 1000000,
+  "inputs": {
+    "scenario": "3e41e0f98f832a304cef5df9b439e3b2d12797ed522eff127a59b208cddceaea",
+    "policy": "af37b8a9f62431be9ce58df10e70fcda1ce7dd37bd40b0432eddfb5bc0f6b7aa",
+    "population": "7bcc3d2e5b443c54876744c000abf2f947c2c5ae90ff298373f2e96798931a8f",
+    "stream": {
+      "bytes": 4522522014,
+      "rows": {
+        "accounts": 1000000,
+        "credentials": 1300000,
+        "methods": 233768,
+        "evidence": 7902608,
+        "sessions": 0
+      },
+      "sha256": "35ed0f9f6f5d4db0d9900cdba06a34700aa6a410af2a8cf9ac01b1208f065049"
+    }
+  },
+  "expected": {
+    "events": 110480894,
+    "buckets": { "T": 555516, "O": 63503, "R": 34677, "N": 319541, "U": 26763 },
+    "decisions": "3469748bb1e3bb388b0563f1a572dc2120779e23907baae6140037ca12f60475",
+    "forecast": "82f6baaea70da1847af4f806ca3ddafa0910bdb13d2c05185062619a5c2bec9a",
+    "assessmentPayload": "9bb7a67dac85284502680e79938b64c3faa3dcf12363525ebb08e6361fbec451",
+    "assessmentHtml": "34449a494965f9840a5e7ce87b8171d367faf76275318f6f77e2cb89bfaa39ea"
+  }
+}

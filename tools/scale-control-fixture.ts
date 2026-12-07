@@ -319,6 +319,25 @@ export function checkScaleControl(
   } else {
     assert.equal(result.policy.continuity, "verified");
     assert.equal(run.counts.offers, 0);
+    const start = "2027-01-01T00:00:00.000Z";
+    const [first] = run.views;
+    assert.equal(result.start, start);
+    assert(first !== undefined && first.labels.includes("policy-cutoff"));
+    assert.equal(first.at, start);
+    assert.equal(first.evaluatesAt, start);
+    assert.equal(first.phase, "after-boundary");
+    for (const view of run.views) {
+      assert.deepEqual(
+        view.buckets,
+        expected,
+        `Emergency result at ${view.at}`,
+      );
+      assert.deepEqual(view.direct, {
+        yes: expected.O,
+        no: expected.N,
+        unknown: 0,
+      });
+    }
   }
   return final.buckets;
 }

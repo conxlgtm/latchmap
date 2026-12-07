@@ -268,7 +268,7 @@ def main():
         failure(sample('b3', mixed_sizes[0], 'interrupted', 15, source=small, preload=str(hook)), 'interrupted', 130)
     restarted = sample('b3', mixed_sizes[0], 'restart', 1200, source=fixtures['b3', mixed_sizes[0]][0])
     success(restarted, 1200)
-    for field in ('forecast', 'assessment', 'events'):
+    for field in ('inputs', 'forecast', 'assessment', 'events'):
         assert restarted['data'][field] == verified['b3', mixed_sizes[0]][field]
     log({'status': 'complete', 'smoke': args.smoke,
          'cgroupMemoryPeakBytes': int((CGROUP / 'memory.peak').read_text())})
