@@ -4,23 +4,32 @@ import { hash } from "node:crypto";
 import {
   existsSync,
   linkSync,
-  lstatSync,
   mkdirSync,
   mkdtempDisposableSync,
-  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { parseStrictJson } from "../packages/adapters/src/contracts/json.ts";
-import { checkReleaseBenchmark } from "./release-benchmark.ts";
+import {
+  checkReleaseBenchmark,
+  checkScheduledBenchmark,
+} from "./release-benchmark.ts";
+import {
+  collectReleaseReceipts,
+  readReleaseJson,
+  receiptSuffix,
+} from "./release-evidence-files.ts";
 import {
   checkReleaseLabOutput,
   releaseLabPlan,
   requireReleaseLabPlatform,
 } from "./release-lab.ts";
-import { isReleaseLane, RELEASE_MATRIX } from "./release-matrix.ts";
+import {
+  isReleaseLane,
+  releaseBoundaryTools,
+  RELEASE_MATRIX,
+} from "./release-matrix.ts";
 import type { ReleaseLane } from "./release-matrix.ts";
 import {
   packageSha256,
@@ -30,10 +39,10 @@ import {
 import type { ReleaseStep } from "./release-package.ts";
 import { verifyRelease } from "./release-receipts.ts";
 import type { ReleaseReceipt } from "./release-receipts.ts";
+import { isWorkspaceEvidence, workspacePassed } from "./release-workspace.ts";
+import type { WorkspaceEvidence } from "./release-workspace.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const maximumReceiptBytes = 16 * 1024;
-const receiptSuffix = ".receipt.json";
 const lockfile = join(root, "pnpm-lock.yaml");
 const lockDigest = () => hash("sha256", readFileSync(lockfile));
 const timestamp = () => new Date().toISOString();
@@ -52,7 +61,15 @@ function command(file: string, args: readonly string[], env = process.env) {
 
 function checkout(revision: string) {
   assert.equal(command("git", ["rev-parse", "HEAD"]), revision);
-  command("git", ["--no-optional-locks", "diff", "--quiet", "HEAD", "--"]);
+  assert.equal(
+    command("git", [
+      "--no-optional-locks",
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=normal",
+    ]),
+    "",
+  );
 }
 
 function expectedDigest(variable: string) {
@@ -61,13 +78,18 @@ function expectedDigest(variable: string) {
   return value;
 }
 
-function readJson(path: string) {
-  const stats = lstatSync(path);
-  assert(stats.isFile() && stats.size > 0 && stats.size <= maximumReceiptBytes);
-  return parseStrictJson(readFileSync(path), {
-    maxBytes: maximumReceiptBytes,
-    maxDepth: 16,
-  });
+function boundaryVersion(tool: "strace" | "setpriv", version: string): string {
+  const header = command(tool, ["--version"], {
+    ...process.env,
+    LC_ALL: "C",
+  }).split("\n", 1)[0];
+  assert.equal(
+    header,
+    tool === "strace"
+      ? `strace -- version ${version}`
+      : `setpriv from util-linux ${version}`,
+  );
+  return version;
 }
 
 function packedProbe(tarball: string, sha256: string, fence: boolean) {
@@ -85,38 +107,43 @@ function packedProbe(tarball: string, sha256: string, fence: boolean) {
   });
 }
 
-function workspace(step: ReleaseStep, full: boolean) {
+function workspace(
+  step: ReleaseStep,
+  lane: "workspace" | "workspace-full",
+  record: (evidence: WorkspaceEvidence) => void,
+) {
   using scratch = mkdtempDisposableSync(
     join(tmpdir(), "latchmap-release-checks-"),
   );
   const counts = join(scratch.path, "vitest.json");
-  step(full ? "release-generated-histories" : "fast-workspace", () => {
-    try {
-      command("pnpm", ["check"], {
-        ...process.env,
-        CI: "true",
-        LATCHMAP_TEST_COUNTS: counts,
-        LATCHMAP_RELEASE_HISTORIES: full ? "1" : "0",
-      });
-    } finally {
-      if (existsSync(counts))
-        console.log(JSON.stringify({ vitest: readJson(counts) }));
-    }
-    const result = readJson(counts);
-    assert.partialDeepStrictEqual(result, {
-      failed: 0,
-      skipped: 0,
-      inconclusive: 0,
-      retried: 0,
-    });
-    assert(
-      result !== null &&
-        typeof result === "object" &&
-        "passed" in result &&
-        typeof result.passed === "number" &&
-        result.passed > 0,
-    );
-  });
+  step(
+    lane === "workspace-full"
+      ? "release-generated-histories"
+      : "fast-workspace",
+    () => {
+      let evidence: WorkspaceEvidence | undefined;
+      try {
+        command("pnpm", ["check"], {
+          ...process.env,
+          CI: "true",
+          LATCHMAP_TEST_COUNTS: counts,
+          LATCHMAP_RELEASE_HISTORIES: lane === "workspace-full" ? "1" : "0",
+        });
+      } finally {
+        if (existsSync(counts)) {
+          const observed = readReleaseJson(counts);
+          if (isWorkspaceEvidence(observed)) {
+            evidence = observed;
+            record(observed);
+          }
+        }
+      }
+      assert(
+        evidence !== undefined &&
+          workspacePassed(evidence, RELEASE_MATRIX.histories[lane]),
+      );
+    },
+  );
   step("secret-scan", () => {
     const config = join(scratch.path, "gitleaks.toml");
     writeFileSync(config, "[extend]\nuseDefault = true\n", { mode: 0o600 });
@@ -156,6 +183,11 @@ function run(
   const seeds: string[] = [];
   let postgres: string | null = null;
   let chromium: string | null = null;
+  let strace: string | null = null;
+  let setpriv: string | null = null;
+  let workspaceEvidence: ReleaseReceipt["evidence"]["workspace"] = null;
+  let durableRaces: ReleaseReceipt["evidence"]["durableRaces"] = null;
+  let performanceSmoke: ReleaseReceipt["evidence"]["performanceSmoke"] = null;
   let lastStep = "platform-and-revision";
   const step: ReleaseStep = (id, check) => {
     lastStep = id;
@@ -169,6 +201,12 @@ function run(
     assert.equal(process.arch, platform.arch);
     assert.equal(process.versions.node, RELEASE_MATRIX.node);
     checkout(revision);
+    lastStep = "boundary-toolchain";
+    const pinned = releaseBoundaryTools(lane);
+    if (pinned.strace !== null)
+      strace = boundaryVersion("strace", pinned.strace);
+    if (pinned.setpriv !== null)
+      setpriv = boundaryVersion("setpriv", pinned.setpriv);
     switch (lane) {
       case "workspace":
       case "workspace-full":
@@ -177,7 +215,9 @@ function run(
           "strict-json:0x43c0ffee",
           "receipts:0x45c0ffee",
         );
-        workspace(step, lane === "workspace-full");
+        workspace(step, lane, (coverage) => {
+          workspaceEvidence = coverage;
+        });
         break;
       case "pack": {
         step("frozen-build", () => command("pnpm", ["build"]));
@@ -246,6 +286,8 @@ function run(
               command(process.execPath, [probe.file, ...probe.args], env),
             );
             if (versions.postgres !== undefined) postgres = versions.postgres;
+            if (versions.durableRaces !== undefined)
+              durableRaces = versions.durableRaces;
             if (versions.chromium !== undefined) {
               if (chromium !== null) assert.equal(versions.chromium, chromium);
               chromium = versions.chromium;
@@ -253,6 +295,7 @@ function run(
           });
         }
         assert(postgres !== null && chromium !== null);
+        assert(lane === "lab-smoke" || durableRaces !== null);
         break;
       }
       case "dependency-audit":
@@ -294,23 +337,24 @@ function run(
         break;
       case "performance-smoke":
         seeds.push("pml-control-1", "pml-mixed-1");
-        step("bounded-benchmark", () => {
+        performanceSmoke = step("bounded-benchmark", () => {
           using temporary = mkdtempDisposableSync(
-            join(tmpdir(), "latchmap-release-scale-"),
+            join("/benchmark-scratch", "latchmap-release-scale-"),
           );
-          const output = command("python3", [
+          const results = join(temporary.path, "run");
+          command("python3", [
             "tools/scale-benchmark.py",
-            join(temporary.path, "run"),
+            results,
             "--revision",
             revision,
             "--smoke",
+            "--require-reference",
           ]);
-          const end = output.split("\n").at(-1);
-          assert(end !== undefined);
-          assert.partialDeepStrictEqual(JSON.parse(end), {
-            status: "complete",
-            smoke: true,
-          });
+          return checkScheduledBenchmark(
+            join(results, "runs.ndjson"),
+            revision,
+            Date.now(),
+          );
         });
         break;
       case "performance": {
@@ -340,6 +384,7 @@ function run(
     startedAt,
     endedAt: timestamp(),
     counts,
+    evidence: { workspace: workspaceEvidence, durableRaces, performanceSmoke },
     status: counts.failed > 0 ? "failed" : "passed",
     seeds,
     artifacts,
@@ -350,6 +395,8 @@ function run(
       node: process.versions.node,
       postgres,
       chromium,
+      strace,
+      setpriv,
     },
   };
   const candidate = join(scratch.path, "receipt.json");
@@ -382,9 +429,11 @@ function main() {
   );
   assert((subject === "candidate") === (benchmark !== undefined));
   checkout(revision);
-  const names = readdirSync(dir).filter((name) => name.endsWith(receiptSuffix));
-  assert(names.length <= 32);
-  const rows = names.map((name) => readJson(join(dir, name)));
+  const inputs = collectReleaseReceipts(dir);
+  if (!inputs.ok) {
+    console.log(JSON.stringify(inputs));
+    return 1;
+  }
   const packageDigest = expectedDigest("LATCHMAP_PACKAGE_SHA256");
   assert.equal(packageSha256(join(dir, "release.tgz")), packageDigest);
   const expected = {
@@ -396,7 +445,7 @@ function main() {
     semanticSha256: expectedDigest("LATCHMAP_SEMANTIC_SHA256"),
   };
   const result = verifyRelease(
-    rows,
+    inputs.receipts,
     subject === "candidate"
       ? {
           ...expected,

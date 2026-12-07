@@ -9,9 +9,90 @@ export interface ReleaseLabStep {
   readonly args: readonly string[];
 }
 
+const registrationRaceRequirements = {
+  distinctFreshAccounts: 50,
+  overlappingPairs: 50,
+  registrationDenials: 50,
+  duplicateEffects: 0,
+  losingCredentialLoginDenials: 50,
+  exactProofLogins: 52,
+  startConflicts: 2,
+};
+
+const incidentFinishReasons = {
+  "incident:registration:incident-first": "denied",
+  "incident:registration:finish-first": "pending_proof",
+  "incident:proof:incident-first": "denied",
+  "incident:proof:finish-first": "proved",
+} as const;
+const incidentOrderings = Object.entries(incidentFinishReasons);
+
+type IncidentCase = keyof typeof incidentFinishReasons;
+type IncidentRaceEvidence = {
+  readonly case: IncidentCase;
+  readonly finishReason: (typeof incidentFinishReasons)[IncidentCase];
+  readonly staleSessionDenials: number;
+  readonly freshLoginDenials: number;
+  readonly staleFinishDenials: number;
+  readonly independentLogins: number;
+};
+
+export interface DurableRaceEvidence {
+  readonly registration: Readonly<typeof registrationRaceRequirements>;
+  readonly incidents: readonly IncidentRaceEvidence[];
+}
+
+function exactFields(
+  value: unknown,
+  expected: Record<string, unknown>,
+): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const fields = Object.entries(expected);
+  return (
+    Object.keys(value).length === fields.length &&
+    fields.every(
+      ([key, field]) =>
+        Object.hasOwn(value, key) && observedField(value, key) === field,
+    )
+  );
+}
+
+export function isDurableRaceEvidence(
+  value: unknown,
+): value is DurableRaceEvidence {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const registration = observedField(value, "registration");
+  const incidents = observedField(value, "incidents");
+  return (
+    Object.keys(value).length === 2 &&
+    Object.hasOwn(value, "registration") &&
+    Object.hasOwn(value, "incidents") &&
+    exactFields(registration, registrationRaceRequirements) &&
+    Array.isArray(incidents) &&
+    incidents.length === incidentOrderings.length &&
+    incidentOrderings.every(([name, finishReason]) =>
+      incidents.some((row: unknown) =>
+        exactFields(row, {
+          case: name,
+          finishReason,
+          staleSessionDenials: 2,
+          freshLoginDenials: 2,
+          staleFinishDenials: 1,
+          independentLogins: 1,
+        }),
+      ),
+    )
+  );
+}
+
 interface ReleaseLabVersions {
   readonly postgres?: string;
   readonly chromium?: string;
+  readonly durableRaces?: DurableRaceEvidence;
 }
 
 function step(id: string, file: string, ...args: string[]): ReleaseLabStep {
@@ -188,30 +269,53 @@ export function checkReleaseLabOutput(
         (row) => row.case === "claim-ack-loss",
       );
       const [lost] = lostAcknowledgments;
+      const registrationRows = records.filter(
+        (row) =>
+          row.case === "registration-races" || "registrationTrials" in row,
+      );
+      const [registration] = registrationRows;
+      const backendRows = records.filter(
+        (row) => row.case === "save-backend-termination",
+      );
+      const durableRaces = {
+        registration: {
+          distinctFreshAccounts: registration?.distinctFreshAccounts,
+          overlappingPairs: registration?.overlappingPairs,
+          registrationDenials: registration?.registrationDenials,
+          duplicateEffects: registration?.duplicateEffects,
+          losingCredentialLoginDenials:
+            registration?.losingCredentialLoginDenials,
+          exactProofLogins: registration?.exactProofLogins,
+          startConflicts: registration?.startConflicts,
+        },
+        incidents: records.flatMap((row) =>
+          typeof row.case === "string" && row.case.startsWith("incident:")
+            ? [
+                {
+                  case: row.case,
+                  finishReason: row.finishReason,
+                  staleSessionDenials: row.staleSessionDenials,
+                  freshLoginDenials: row.freshLoginDenials,
+                  staleFinishDenials: row.staleFinishDenials,
+                  independentLogins: row.independentLogins,
+                },
+              ]
+            : [],
+        ),
+      };
       if (
-        records.some(
-          (row) =>
-            row.registrationTrials === 50 &&
-            row.registrationDenials === 50 &&
-            row.duplicateEffects === 0 &&
-            row.exactProofLogins === 52 &&
-            row.startConflicts === 2,
-        ) &&
+        registrationRows.length === 1 &&
+        registration?.case === "registration-races" &&
+        registration.registrationTrials ===
+          registration.distinctFreshAccounts &&
         lostAcknowledgments.length === 1 &&
         lost?.expiredClaims === 1 &&
         lost.replayDenials === 2 &&
-        records.some(
-          (row) =>
-            row.case === "save-backend-termination" &&
-            row.backendStopConfirmed === true,
-        ) &&
-        ["registration", "proof"].every((ceremony) =>
-          ["incident", "finish"].every((first) =>
-            has("case", `incident:${ceremony}:${first}-first`),
-          ),
-        )
+        backendRows.length === 1 &&
+        backendRows[0]?.backendStopConfirmed === true &&
+        isDurableRaceEvidence(durableRaces)
       ) {
-        return {};
+        return { durableRaces };
       }
       break;
     }

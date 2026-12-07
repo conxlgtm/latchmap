@@ -491,6 +491,7 @@ function check(
 
 const faultControls = [
   {
+    fault: "distrust",
     name: "distrusted source counted as usable",
     kind: "incident",
     sourceRows: 1,
@@ -503,6 +504,7 @@ const faultControls = [
     }),
   },
   {
+    fault: "proof",
     name: "pending registration counted as proof",
     kind: "ordinary",
     sourceRows: 1,
@@ -515,6 +517,7 @@ const faultControls = [
     }),
   },
   {
+    fault: "transaction-failure",
     name: "failed write counted as persisted",
     kind: "ordinary",
     sourceRows: 1,
@@ -527,6 +530,7 @@ const faultControls = [
     }),
   },
   {
+    fault: "unknown",
     name: "unknown treated as no path",
     kind: "ordinary",
     sourceRows: 0,
@@ -539,6 +543,7 @@ const faultControls = [
     }),
   },
   {
+    fault: "deduplication",
     name: "one account counted twice",
     kind: "ordinary",
     sourceRows: 2,
@@ -550,18 +555,30 @@ const faultControls = [
   },
 ] as const;
 
-test.each(faultControls)("the simulator oracle rejects $name", (control) => {
-  const { kind, sourceRows, alternative, play, at, phase, change } = control;
-  const base = facts(sourceRows, alternative, "no");
-  check(kind, sourceRows, alternative, "no", base, play);
-  expect(() =>
-    check(kind, sourceRows, alternative, "no", base, play, undefined, (view) =>
-      view.at === at && view.phase === phase
-        ? { ...view, ...change(view) }
-        : view,
-    ),
-  ).toThrow();
-});
+test.for(faultControls)(
+  "the simulator oracle rejects $name",
+  (control, { task }) => {
+    const { kind, sourceRows, alternative, play, at, phase, change } = control;
+    const base = facts(sourceRows, alternative, "no");
+    check(kind, sourceRows, alternative, "no", base, play);
+    expect(() =>
+      check(
+        kind,
+        sourceRows,
+        alternative,
+        "no",
+        base,
+        play,
+        undefined,
+        (view) =>
+          view.at === at && view.phase === phase
+            ? { ...view, ...change(view) }
+            : view,
+      ),
+    ).toThrow();
+    task.meta.latchmapRelease = { kind: "fault", fault: control.fault };
+  },
+);
 
 function* playbacks(): Generator<Playback> {
   for (const arrival of [-4000, -2000, -1000, -1]) {

@@ -53,7 +53,7 @@ def output(*cmd):
     return subprocess.check_output(cmd, text=True).strip()
 
 
-def reference(root, smoke):
+def reference(root, required):
     affinity = sorted(os.sched_getaffinity(0))
     mounts = Path('/proc/mounts').read_text().splitlines()
     mountpoint, filesystem = max(
@@ -65,23 +65,35 @@ def reference(root, smoke):
     reserve = shutil.disk_usage(root).free
     cpuinfo = Path('/proc/cpuinfo').read_text()
     model = re.search(r'^model name\s*:\s*(.+)$', cpuinfo, re.M)
-    if not smoke:
-        assert platform.system() == 'Linux' and platform.machine() == 'x86_64'
-        assert len(affinity) == 4 and memory_max == str(8 * GIB) and swap_max == '0'
-        assert reserve >= 20 * GIB and filesystem in ('ext4', 'xfs', 'btrfs')
-        assert [row.split(':')[0].strip() for row in net] == ['lo']
+    system = platform.system()
+    cpu_max = (CGROUP / 'cpu.max').read_text().strip()
+    quota, period = cpu_max.split()
+    mount = Path(mountpoint)
+    checkout = Path(__file__).resolve().parent.parent
+    separate_volume = (mount != Path('/') and not mount.is_relative_to('/tmp')
+                       and not checkout.is_relative_to(mount) and not mount.is_relative_to(checkout))
+    interfaces = [row.split(':')[0].strip() for row in net]
+    node = output('node', '-v')
+    if required:
+        assert system == 'Linux' and platform.machine() == 'x86_64'
+        assert len(affinity) == 4 and (quota == 'max' or int(quota) >= 4 * int(period))
+        assert memory_max == str(8 * GIB) and swap_max == '0'
+        assert separate_volume and filesystem in ('ext4', 'xfs', 'btrfs') and reserve >= 20 * GIB
+        assert interfaces == ['lo']
+        assert node == 'v' + json.loads((checkout / 'package.json').read_text())['engines']['node']
     return {
-        'kernel': platform.release(), 'machine': platform.machine(),
+        'platform': system, 'kernel': platform.release(), 'machine': platform.machine(),
         'model': model.group(1) if model else None, 'cpuAffinity': affinity,
-        'cpuMax': (CGROUP / 'cpu.max').read_text().strip(),
+        'cpuMax': cpu_max,
         'cpuGovernor': [governor.read_text().strip() if governor.exists() else None
                         for governor in (Path(f'/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_governor')
                                          for cpu in affinity)],
         'memoryMax': memory_max, 'swapMax': swap_max,
         'filesystem': filesystem, 'mountpoint': mountpoint, 'initialFreeBytes': reserve,
-        'node': output('node', '-v'), 'sqlite': output('node', '-p', 'process.versions.sqlite'),
+        'separateVolume': separate_volume,
+        'node': node, 'sqlite': output('node', '-p', 'process.versions.sqlite'),
         'python': platform.python_version(), 'sampleSeconds': SAMPLE_SECONDS,
-        'interfaces': [row.split(':')[0].strip() for row in net],
+        'interfaces': interfaces,
     }
 
 
@@ -183,16 +195,23 @@ def summarize(runs):
             for field in ('wallSeconds', 'peakRssBytes', 'scratchHighWaterBytes', 'eventsPerSecond')}
 
 
+def stable_outputs(data):
+    # The receipt inside assessment.json varies by run.
+    return [item for item in data['outputs'] if item['name'] != 'assessment.json']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, help='New directory on the reference SSD')
     parser.add_argument('--revision')
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--require-reference', action='store_true')
     parser.add_argument('--low-disk', type=Path, help='Separate empty private tmpfs of 2 MiB')
     args = parser.parse_args()
-    assert args.smoke or re.fullmatch(r'[\da-f]{40}', args.revision or ''), (
+    required = args.require_reference or not args.smoke
+    assert not required or re.fullmatch(r'[0-9a-f]{40}', args.revision or ''), (
         'Supply the exact tested revision')
-    if not args.smoke:
+    if required:
         assert output('git', 'rev-parse', 'HEAD') == args.revision
         subprocess.run(['git', '--no-optional-locks', 'diff', '--quiet', 'HEAD', '--'], check=True)
     root = args.directory.resolve()
@@ -213,8 +232,10 @@ def main():
         log(result)
         return result
 
-    log({'revision': args.revision, 'reference': reference(root, args.smoke), 'smoke': args.smoke,
-         'startedAt': timestamp(), 'command': ['python3', __file__, *sys.argv[1:]]})
+    started = timestamp()
+    log({'revision': args.revision, 'reference': reference(root, required), 'smoke': args.smoke,
+         'requiredReference': required, 'clock': 'monotonic', 'processAccounting': 'wait4',
+         'startedAt': started, 'command': ['python3', __file__, *sys.argv[1:]]})
     n = 128 if args.smoke else 1_000_000
     mixed_sizes = [n] if args.smoke else [10_000, 100_000, n]
     fixtures = {}
@@ -248,10 +269,9 @@ def main():
             if key not in verified:
                 verified[key] = data
             reference_data = verified[key]
-            for field in ('forecast', 'assessment', 'events'):
+            for field in ('inputs', 'forecast', 'assessment', 'events'):
                 assert data.get(field) == reference_data.get(field), result
-            deterministic = lambda value: [item for item in value['outputs'] if item['name'] != 'assessment.json']
-            assert deterministic(data) == deterministic(reference_data), result
+            assert stable_outputs(data) == stable_outputs(reference_data), result
             trials.append(result)
         if not args.smoke:
             log({'summary': mode, 'count': size, 'timed': 3, 'metrics': summarize(trials)})
@@ -278,6 +298,7 @@ def main():
     success(restarted, 1200)
     for field in ('inputs', 'forecast', 'assessment', 'events'):
         assert restarted['data'][field] == verified['b3', mixed_sizes[0]][field]
+    assert stable_outputs(restarted['data']) == stable_outputs(verified['b3', mixed_sizes[0]])
     log({'status': 'complete', 'smoke': args.smoke, 'endedAt': timestamp(),
          'cgroupMemoryPeakBytes': int((CGROUP / 'memory.peak').read_text())})
 

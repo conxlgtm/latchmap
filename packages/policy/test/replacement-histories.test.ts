@@ -17,6 +17,7 @@ import type {
   TransitionResult,
 } from "@latchmap/core/replacement-types";
 import { expect, it } from "vitest";
+import { replacementHistorySeed as seed } from "../../../tools/release-workspace.ts";
 import { policyDigests } from "../../adapters/src/contracts/policy.ts";
 import { compilePolicy } from "../src/compile.ts";
 import { transitionReplacement } from "../src/replacement.ts";
@@ -30,7 +31,6 @@ import {
   type ReplacementFixture,
 } from "./replacement-fixture.ts";
 
-const seed = 0x912c8d1f;
 const cases =
   process.env["LATCHMAP_RELEASE_HISTORIES"] === "1" ? 10_000 : 1_024;
 const revision: PolicyRevision = {
@@ -1002,9 +1002,16 @@ function checkHistory(
 
 for (let start = 0; start < cases; start += 1024) {
   const end = Math.min(start + 1024, cases);
-  it(`preserves replacement invariants in histories ${start} through ${end - 1} of ${cases}`, () => {
-    for (let index = start; index < end; index++)
+  it(`preserves replacement invariants in histories ${start} through ${end - 1} of ${cases}`, ({
+    task,
+  }) => {
+    let index = start;
+    for (; index < end; index++)
       checkHistory(safe, history(index), `case=${index}`);
+    task.meta.latchmapRelease = {
+      kind: "histories",
+      span: { first: start, count: index - start, seed },
+    };
   });
 }
 
@@ -1057,7 +1064,9 @@ it("rejects foreign events and a stale state version before opening creation", (
   checkHistory(safe, p.steps, "scope and version");
 });
 
-it("the ownership oracle rejects a false acceptance for a foreign account", () => {
+it("the ownership oracle rejects a false acceptance for a foreign account", ({
+  task,
+}) => {
   const p = plan();
   p.add("foreign account", replacementEvents(safe).offer, "declined", [], {
     foreign: "account",
@@ -1067,6 +1076,7 @@ it("the ownership oracle rejects a false acceptance for a foreign account", () =
   expect(() =>
     run(safe, p.steps, (result) => ({ ...result, result: "applied" })),
   ).toThrow(expect.objectContaining({ check: "outcome" }));
+  task.meta.latchmapRelease = { kind: "fault", fault: "ownership" };
 });
 
 it("preserves a possible device copy after cancellation and never commits it", () => {

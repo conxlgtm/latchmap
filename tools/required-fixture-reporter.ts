@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import type { Reporter, TestModule, TestRunEndReason } from "vitest/node";
+import type { WorkspaceEvidence } from "./release-workspace.ts";
 
 const file = "fixtures/test/synthetic-input.test.ts";
 const name = "the input contains only its tag and two reserved account IDs";
@@ -19,6 +20,8 @@ export default class RequiredFixtureReporter implements Reporter {
         inconclusive: 0,
         retried: 0,
       };
+      const histories: WorkspaceEvidence["histories"][number][] = [];
+      const faults: WorkspaceEvidence["faults"][number][] = [];
       for (const module of modules) {
         for (const test of module.children.allTests()) {
           const { state } = test.result();
@@ -31,11 +34,32 @@ export default class RequiredFixtureReporter implements Reporter {
           )
             counts[state]++;
           else counts.inconclusive++;
+          if (
+            state !== "passed" ||
+            test.options.fails ||
+            test.attempts().length !== 1
+          )
+            continue;
+          const observed = test.meta().latchmapRelease;
+          if (
+            observed?.kind === "histories" &&
+            module.relativeModuleId ===
+              "packages/policy/test/replacement-histories.test.ts"
+          )
+            histories.push(observed.span);
+          else if (
+            observed?.kind === "fault" &&
+            module.relativeModuleId ===
+              (observed.fault === "ownership"
+                ? "packages/policy/test/replacement-histories.test.ts"
+                : "packages/simulator/test/finite-oracle.test.ts")
+          )
+            faults.push(observed.fault);
         }
       }
       writeFileSync(
         countsPath,
-        `${JSON.stringify({ files: modules.length, ...counts })}\n`,
+        `${JSON.stringify({ files: modules.length, ...counts, histories: histories.sort((a, b) => a.first - b.first), faults: faults.sort() } satisfies WorkspaceEvidence)}\n`,
         {
           flag: "wx",
           mode: 0o600,

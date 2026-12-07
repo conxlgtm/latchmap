@@ -61,11 +61,12 @@ const candidate = [...extended, "performance"] as const;
 const scheduled = [...extended, "performance-smoke"] as const;
 
 export const RELEASE_MATRIX = {
-  schemaVersion: "1.0",
+  schemaVersion: "1.1",
   node: workspace.engines.node,
   maxAgeMs: 24 * 60 * 60 * 1000,
   lanes,
   fullLabLanes,
+  histories: { workspace: 1_000, "workspace-full": 10_000 },
   profiles: { merge, candidate, scheduled },
 } as const;
 
@@ -77,4 +78,13 @@ export function isReleaseLane(value: unknown): value is ReleaseLane {
     value.length <= 32 &&
     Object.hasOwn(lanes, value)
   );
+}
+
+export function releaseBoundaryTools(lane: ReleaseLane) {
+  const fenced =
+    lane === "pack-strict" || fullLabLanes.some((full) => full === lane);
+  return {
+    strace: fenced || lane === "pack" || lane === "docs" ? "6.13" : null,
+    setpriv: fenced ? "2.41.5" : null,
+  };
 }

@@ -55,11 +55,14 @@ const trials = process.argv.includes("--smoke") ? 2 : 50;
 const loginIssueWindowMs = 60_000;
 let stage = "setup";
 
-async function inLab(exercise: (lab: Lab, http: Http) => Promise<void>) {
+async function inLab<T>(
+  exercise: (lab: Lab, http: Http) => Promise<T>,
+): Promise<T> {
   const lab = await startRoutineTestLab();
   try {
-    await exercise(lab, labHttp(lab.origin));
+    const result = await exercise(lab, labHttp(lab.origin));
     stage = "cleanup";
+    return result;
   } finally {
     await lab.close();
   }
@@ -114,6 +117,7 @@ async function expectEffect(
 ) {
   assert.equal(response.headers.getSetCookie().length, 0);
   assert.deepEqual(await json(response), { state });
+  return state;
 }
 
 const registration = (state: string) => ({ purpose: "registration", state });
@@ -186,7 +190,7 @@ async function enrollSource(
       ),
     ),
   );
-  return { original, sourceId: credential.id };
+  return { original, sourceId: credential.id, accountHandle: options.user.id };
 }
 
 async function sourceContext(
@@ -297,11 +301,26 @@ async function verifyPendingAfterRestart(
 
 async function ordinaryRaces() {
   stage = "ordinary:setup";
+  const completedAccounts = new Set<string>();
+  let overlappingPairs = 0;
+  let registrationDenials = 0;
+  let losingCredentialLoginDenials = 0;
+  let exactProofLogins = 0;
+  let startConflicts = 0;
+  let duplicateEffects = 0;
   await inLab(async (lab, http) => {
     stage = "ordinary:enroll-fresh-accounts";
     const fixtures = [];
-    for (let i = 0; i < trials + 4; i++)
-      fixtures.push(await enrollSource(lab, http));
+    const enrolledAccounts = new Set<string>();
+    for (let i = 0; i < trials + 4; i++) {
+      const fixture = await enrollSource(lab, http);
+      assert(
+        !enrolledAccounts.has(fixture.accountHandle),
+        "Repeated lab account",
+      );
+      enrolledAccounts.add(fixture.accountHandle);
+      fixtures.push(fixture);
+    }
     stage = "ordinary:activate-routine";
     await lab.activateRoutinePolicy();
     const pending = [];
@@ -343,6 +362,7 @@ async function ordinaryRaces() {
           );
           assert(other !== undefined);
           await expectConflict(await other);
+          startConflicts++;
         } finally {
           if (other !== undefined) await Promise.allSettled([other]);
         }
@@ -428,6 +448,7 @@ async function ordinaryRaces() {
         );
       } else {
         stage = `registration-race:${index - 3}:overlap`;
+        assert(options.user.id === fixture.accountHandle, "Wrong lab account");
         const contenderDevice = authenticator(lab.origin, "RS256");
         const contender = contenderDevice.create(options);
         assert.notEqual(contender.id, candidate.id);
@@ -442,16 +463,19 @@ async function ordinaryRaces() {
               other = submit(contender);
               void other.catch(() => {});
               await pause.waitForBlocked();
+              overlappingPairs++;
               return "commit";
             },
           );
           await expectEffect(response, "pending_proof");
           assert(other !== undefined);
           await deny(await other);
+          registrationDenials++;
         } finally {
           if (other !== undefined) await Promise.allSettled([other]);
         }
         await deny(await http.login(contenderDevice, contender.id));
+        losingCredentialLoginDenials++;
       }
       stage = `ordinary:${index + 1}:pending-state`;
       const expected = {
@@ -460,8 +484,18 @@ async function ordinaryRaces() {
         challenges: [...expired, registration("consumed")],
         credentials: [sourceKey, pendingKey],
       };
-      await snapshot(lab, operation, expected);
+      const committed = await snapshot(lab, operation, expected);
       await expectPrivateStatus(http, source, operation, "pending_proof");
+      if (index >= 4) {
+        duplicateEffects +=
+          committed.events.length -
+          expected.events.length +
+          committed.challenges.length -
+          expected.challenges.length +
+          committed.credentials.length -
+          expected.credentials.length;
+        completedAccounts.add(fixture.accountHandle);
+      }
       pending.push({
         fixture,
         destination,
@@ -484,24 +518,28 @@ async function ordinaryRaces() {
         row.operation,
         row.expected,
       );
+      exactProofLogins++;
     }
   });
   console.log(
     JSON.stringify({
+      case: "registration-races",
       cases: [
         "tab-one-start-first",
         "tab-two-start-first",
         "simultaneous-registration",
         "restart-exact-proof",
       ],
-      startConflicts: 2,
-      postgresLockWaits: trials + 2,
-      registrationTrials: trials,
-      registrationDenials: trials,
-      duplicateEffects: 0,
-      losingCredentialLoginDenials: trials,
-      pendingLoginDenials: trials + 2,
-      exactProofLogins: trials + 2,
+      startConflicts,
+      postgresLockWaits: overlappingPairs + startConflicts,
+      registrationTrials: completedAccounts.size,
+      distinctFreshAccounts: completedAccounts.size,
+      overlappingPairs,
+      registrationDenials,
+      duplicateEffects,
+      losingCredentialLoginDenials,
+      pendingLoginDenials: exactProofLogins,
+      exactProofLogins,
     }),
   );
 }
@@ -513,7 +551,7 @@ async function incidentRace(
 ) {
   const name = replayCase ?? `incident:${ceremony}:${first}-first`;
   stage = `${name}:setup`;
-  await inLab(async (lab, http) => {
+  const observation = await inLab(async (lab, http) => {
     const original = authenticator(lab.origin, "ES256");
     const independent =
       replayCase === "distrust-dependent"
@@ -584,6 +622,8 @@ async function incidentRace(
           ? "registration_claim"
           : "registration_save";
     let incident: Promise<void> | undefined;
+    let finishReason: "denied" | "pending_proof" | "proved";
+    let postgresLockWaits = 0;
     try {
       const response = await atBoundary(
         lab,
@@ -596,18 +636,24 @@ async function incidentRace(
           incident = lab.activateIncident();
           void incident.catch(() => {});
           if (incidentFirst) await incident;
-          else await pause.waitForBlocked();
+          else {
+            await pause.waitForBlocked();
+            postgresLockWaits++;
+          }
           return "commit";
         },
       );
       assert(incident !== undefined);
       await incident;
-      if (incidentFirst) await deny(response);
-      else
-        await expectEffect(
+      if (incidentFirst) {
+        await deny(response);
+        finishReason = "denied";
+      } else {
+        finishReason = await expectEffect(
           response,
           ceremony === "proof" ? "proved" : "pending_proof",
         );
+      }
     } finally {
       if (incident !== undefined) await Promise.allSettled([incident]);
     }
@@ -640,20 +686,23 @@ async function incidentRace(
     const persisted = await snapshot(lab, operation, expected);
     stage = `${name}:stale sessions and finish`;
     await deny(await http.read("/session", source));
-    if (independentSession !== undefined)
+    let staleSessionDenials = 1;
+    if (independentSession !== undefined) {
       await deny(await http.read("/session", independentSession));
+      staleSessionDenials++;
+    }
     await deny(await http.post(path, input, source));
     stage = `${name}:fresh policy denials`;
     const sourceLogin = await http.login(original, sourceId);
     await deny(sourceLogin);
     const targetLogin = await http.login(destination, candidate.id);
     await deny(targetLogin);
-    let independentAccepted = false;
+    let independentLogins = 0;
     if (independent !== undefined && independentId !== undefined) {
       stage = `${name}:fresh independent authority`;
       const fresh = await http.login(independent, independentId);
       await http.assertCredentialSession(await sessionHeaders(fresh));
-      independentAccepted = fresh.status === 200;
+      independentLogins++;
     }
     if (replayCase !== undefined) {
       stage = `${name}:replay policy and pending count`;
@@ -675,32 +724,27 @@ async function incidentRace(
         ].join("_"),
         policyDigest: policy.digest,
         facts: {
-          direct: independentAccepted ? "yes" : "no",
+          direct: independentLogins === 1 ? "yes" : "no",
           pending: persisted.credentials.filter(
             (key) => key.lifecycle === "pending",
           ).length,
         },
       });
+      return undefined;
     }
-  });
-  if (replayCase !== undefined) return;
-  console.log(
-    JSON.stringify({
+    assert.equal(independentLogins, 1);
+    return {
       case: name,
-      postgresLockWaits: first === "finish" ? 1 : 0,
-      operation: "cancelled",
-      finishReason:
-        first === "incident"
-          ? "denied"
-          : ceremony === "proof"
-            ? "proved"
-            : "pending_proof",
-      staleSessionDenials: 2,
+      postgresLockWaits,
+      operation: persisted.state,
+      finishReason,
+      staleSessionDenials,
       freshLoginDenials: 2,
       staleFinishDenials: 1,
-      independentLogins: 1,
-    }),
-  );
+      independentLogins,
+    };
+  });
+  if (observation !== undefined) console.log(JSON.stringify(observation));
 }
 
 try {

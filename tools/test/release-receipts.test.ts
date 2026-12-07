@@ -44,8 +44,80 @@ const candidateLanes = [
   "performance",
 ] as const satisfies readonly ReleaseLane[];
 
+const durableRaces = {
+  registration: {
+    distinctFreshAccounts: 50,
+    overlappingPairs: 50,
+    registrationDenials: 50,
+    duplicateEffects: 0,
+    losingCredentialLoginDenials: 50,
+    exactProofLogins: 52,
+    startConflicts: 2,
+  },
+  incidents: (
+    [
+      ["incident:registration:incident-first", "denied"],
+      ["incident:registration:finish-first", "pending_proof"],
+      ["incident:proof:incident-first", "denied"],
+      ["incident:proof:finish-first", "proved"],
+    ] as const
+  ).map(([name, finishReason]) => ({
+    case: name,
+    finishReason,
+    staleSessionDenials: 2,
+    freshLoginDenials: 2,
+    staleFinishDenials: 1,
+    independentLogins: 1,
+  })),
+};
+
+const performanceSmoke = {
+  sha256: "6".repeat(64),
+  runner: {
+    platform: "Linux",
+    kernel: "7.3.5",
+    machine: "x86_64",
+    model: "Synthetic CPU",
+    cpuAffinity: [0, 2, 4, 6],
+    cpuMax: "max 100000",
+    cpuGovernor: [null, null, null, null],
+    memoryMax: "8589934592",
+    swapMax: "0",
+    filesystem: "ext4",
+    initialFreeBytes: 20 * 1024 ** 3,
+    separateVolume: true as const,
+    node: "v26.14.0",
+    sqlite: "3.54.1",
+    python: "3.14.10",
+    sampleSeconds: 0.05,
+    interfaces: ["lo"],
+  },
+};
+
+function workspaceCoverage(count: number) {
+  return {
+    files: 20,
+    passed: 1_100,
+    failed: 0,
+    skipped: 0,
+    inconclusive: 0,
+    retried: 0,
+    histories: [{ first: 0, count, seed: 0x912c8d1f }],
+    faults: [
+      "distrust",
+      "proof",
+      "ownership",
+      "transaction-failure",
+      "unknown",
+      "deduplication",
+    ] as const,
+  };
+}
+
 function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
   const lab = lane.startsWith("lab-");
+  const fullLab = lane.startsWith("lab-full-");
+  const fenced = lane === "pack-strict" || fullLab;
   const cli = lane.startsWith("cli-");
   const darwin = lane === "cli-darwin-arm64";
   const windows = lane === "cli-win32-x64";
@@ -61,7 +133,7 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
   }
   return {
     kind: "release-receipt",
-    schemaVersion: "1.0",
+    schemaVersion: "1.1",
     lane,
     revision: merge.revision,
     lockSha256: merge.lockSha256,
@@ -69,7 +141,22 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
     startedAt: clock(index * 10_000),
     endedAt: clock(index * 10_000 + 5_000),
     status: "passed",
-    counts: { passed: 3, failed: 0, skipped: 0, inconclusive: 0 },
+    counts: {
+      passed: fullLab ? 14 : 3,
+      failed: 0,
+      skipped: 0,
+      inconclusive: 0,
+    },
+    evidence: {
+      workspace:
+        lane === "workspace"
+          ? workspaceCoverage(1_000)
+          : lane === "workspace-full"
+            ? workspaceCoverage(10_000)
+            : null,
+      durableRaces: fullLab ? durableRaces : null,
+      performanceSmoke: lane === "performance-smoke" ? performanceSmoke : null,
+    },
     seeds: lab ? ["synthetic:45"] : [],
     environment: {
       platform: darwin ? "darwin" : windows ? "win32" : "linux",
@@ -78,6 +165,8 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
       node: "26.14.0",
       postgres: lab ? "17.12" : null,
       chromium: lab ? "158.0.8127.36" : null,
+      strace: fenced || lane === "pack" || lane === "docs" ? "6.13" : null,
+      setpriv: fenced ? "2.41.5" : null,
     },
     artifacts,
   };
@@ -329,8 +418,78 @@ test("requires unique artifacts and the approved benchmark digest", () => {
     ),
   ).toEqual({ ok: false, code: "invalid_artifacts", lane });
   expect(
+    verifyRelease(
+      replaceLane(mergeReceipts, lane, {
+        artifacts: [...artifacts, { role: "semantic", sha256: "c".repeat(64) }],
+      }),
+      merge,
+    ),
+  ).toEqual({ ok: false, code: "invalid_artifacts", lane });
+  expect(
     verifyRelease(candidateReceipts, { ...candidate, benchmarkSha256: "" }),
   ).toEqual({ ok: false, code: "invalid_expectation" });
+});
+
+test("requires distinct generated histories and each fault control", () => {
+  const lane = "workspace-full";
+  const valid = workspaceCoverage(10_000);
+  const evidence = {
+    workspace: valid,
+    durableRaces: null,
+    performanceSmoke: null,
+  };
+  for (const workspace of [
+    null,
+    workspaceCoverage(9_999),
+    {
+      ...valid,
+      histories: [
+        { first: 0, count: 5_000, seed: 0x912c8d1f },
+        { first: 4_999, count: 5_001, seed: 0x912c8d1f },
+      ],
+    },
+    { ...valid, faults: ["proof", ...valid.faults.slice(1)] },
+    { ...valid, retried: 1 },
+  ]) {
+    expect(
+      verifyRelease(
+        replaceLane(candidateReceipts, lane, {
+          evidence: { ...evidence, workspace },
+        }),
+        candidate,
+      ),
+    ).toEqual({ ok: false, code: "invalid_coverage", lane });
+  }
+  const fast = "workspace";
+  expect(
+    verifyRelease(
+      replaceLane(mergeReceipts, fast, {
+        evidence: { ...evidence, workspace: workspaceCoverage(999) },
+      }),
+      merge,
+    ),
+  ).toEqual({ ok: false, code: "invalid_coverage", lane: fast });
+});
+
+test("a full lab receipt cannot omit a durable race or the write-fence tool", () => {
+  const lane = "lab-full-1";
+  const valid = receipt(lane, 8);
+  expect(
+    verifyRelease(
+      replaceLane(candidateReceipts, lane, {
+        evidence: { ...valid.evidence, durableRaces: null },
+      }),
+      candidate,
+    ),
+  ).toEqual({ ok: false, code: "invalid_coverage", lane });
+  expect(
+    verifyRelease(
+      replaceLane(candidateReceipts, lane, {
+        environment: { ...valid.environment, setpriv: "2.41.4" },
+      }),
+      candidate,
+    ),
+  ).toEqual({ ok: false, code: "invalid_environment", lane });
 });
 
 test("rejects any missing lane or single-nibble lock digest change", () => {

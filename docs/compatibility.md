@@ -28,11 +28,13 @@ The browser probe needs the Chromium build pinned by Playwright, not a personal 
 
 The maintainer owns the [verification workflow](../.github/workflows/check.yml) and its [required checks](../tools/release-matrix.ts). Proposed merges require the Linux x64 fast gate, the offline test package, and a real PostgreSQL and Chromium smoke run. The weekly job also checks native installs, the strict write fence, the failure matrix, dependencies, and a small performance run. The small run does not qualify a release.
 
-Keep receipts outside the checkout. Use one batch ID, a clean checkout at the exact tested commit, and a private directory. Each lane keeps its first receipt and refuses to replace it. Receipt counts count completed checks. The workspace job reports Vitest counts separately. A failed or skipped test, or a missing lane, blocks approval.
+Keep receipts outside the checkout. Use one batch ID, a clean checkout at the exact tested commit, and a private directory. Each lane keeps its first receipt and refuses to replace it. Keep downloaded receipts in their separate artifact directories. The verifier rejects file name collisions. Receipts retain the actual Vitest results, generated history ranges, fault controls, and observed lab race counts. A failed or skipped test, or a missing lane, blocks approval.
 
-Use the same Node and pnpm pins on each host. Use Gitleaks 8.30.1 from `tools/install-release-scanner.sh` and `strace` on the Linux host. The dependency check contacts the public npm registry. The assessments and live lab checks do not contact it.
+Use the same Node and pnpm pins on each host. Install the pinned Gitleaks and Linux `strace` with `tools/install-release-scanner.sh` and `tools/install-release-strace.sh`. The boundary receipts record the effective `strace` and `setpriv` versions. The dependency check contacts the public npm registry. The assessments and live lab checks do not contact it.
 
 Build the lab image with `tools/release-lab.Dockerfile`, passing the host UID and GID as `RUNNER_UID` and `RUNNER_GID`. Use `tools/release-lab-container.sh` for a read-only checkout, a disposable browser home, and no external network. Pass the pinned Playwright browser cache. Run `lab-full-1`, `lab-full-2`, and `lab-full-3` in order on the same revision. Stop at the first failure. Keep that receipt and investigate before starting a new batch.
+
+The maintainer sets `LATCHMAP_SCALE_RUNNER` to the approved Linux runner label and `LATCHMAP_SCALE_VOLUME` to a dedicated SSD scratch directory. The weekly check requires four CPUs, an 8 GiB cgroup with no swap, a separate scratch mount with at least 20 GiB free, and only loopback. It refuses to run if these conditions are absent. The scheduled receipt retains the observed environment, not the scratch path.
 
 For a release, use the `candidate` profile and the exact full `runs.ndjson` dossier. Take the required hashes from the approved package, Linux parity run, and benchmark dossier. Do not use an imported receipt as a source of approval. Preserve the full candidate checks and maintainer sign-off separately.
 

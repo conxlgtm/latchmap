@@ -1,5 +1,15 @@
-import { isReleaseLane, RELEASE_MATRIX } from "./release-matrix.ts";
+import { isScheduledBenchmarkEvidence } from "./release-benchmark.ts";
+import type { ScheduledBenchmarkEvidence } from "./release-benchmark.ts";
+import { isDurableRaceEvidence, releaseLabPlan } from "./release-lab.ts";
+import type { DurableRaceEvidence } from "./release-lab.ts";
+import {
+  isReleaseLane,
+  releaseBoundaryTools,
+  RELEASE_MATRIX,
+} from "./release-matrix.ts";
 import type { ReleaseLane, ReleaseProfile } from "./release-matrix.ts";
+import { isWorkspaceEvidence, workspacePassed } from "./release-workspace.ts";
+import type { WorkspaceEvidence } from "./release-workspace.ts";
 
 export interface ReleaseReceipt {
   readonly kind: "release-receipt";
@@ -17,6 +27,11 @@ export interface ReleaseReceipt {
     readonly skipped: number;
     readonly inconclusive: number;
   };
+  readonly evidence: {
+    readonly workspace: WorkspaceEvidence | null;
+    readonly durableRaces: DurableRaceEvidence | null;
+    readonly performanceSmoke: ScheduledBenchmarkEvidence | null;
+  };
   readonly seeds: readonly string[];
   readonly environment: {
     readonly platform: string;
@@ -25,6 +40,8 @@ export interface ReleaseReceipt {
     readonly node: string;
     readonly postgres: string | null;
     readonly chromium: string | null;
+    readonly strace: string | null;
+    readonly setpriv: string | null;
   };
   readonly artifacts: readonly {
     readonly role: string;
@@ -73,6 +90,7 @@ export type ReleaseIssueCode =
   | "stale_receipt"
   | "receipt_not_passed"
   | "invalid_counts"
+  | "invalid_coverage"
   | "invalid_environment"
   | "invalid_artifacts"
   | "missing_artifact"
@@ -97,11 +115,17 @@ const receiptFields = [
   "endedAt",
   "status",
   "counts",
+  "evidence",
   "seeds",
   "environment",
   "artifacts",
 ] as const;
 const countFields = ["passed", "failed", "skipped", "inconclusive"] as const;
+const evidenceFields = [
+  "workspace",
+  "durableRaces",
+  "performanceSmoke",
+] as const;
 const environmentFields = [
   "platform",
   "arch",
@@ -109,6 +133,8 @@ const environmentFields = [
   "node",
   "postgres",
   "chromium",
+  "strace",
+  "setpriv",
 ] as const;
 const artifactFields = ["role", "sha256"] as const;
 const utc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -178,12 +204,17 @@ function validSeeds(value: unknown): boolean {
   return true;
 }
 
-function passingCounts(value: unknown): boolean {
+function passingCounts(value: unknown, lane: ReleaseLane): boolean {
   return (
     hasFields(value, countFields) &&
     typeof value.passed === "number" &&
     Number.isSafeInteger(value.passed) &&
     value.passed > 0 &&
+    ((lane !== "lab-smoke" &&
+      lane !== "lab-full-1" &&
+      lane !== "lab-full-2" &&
+      lane !== "lab-full-3") ||
+      value.passed === releaseLabPlan(lane).length) &&
     value.failed === 0 &&
     value.skipped === 0 &&
     value.inconclusive === 0
@@ -192,6 +223,7 @@ function passingCounts(value: unknown): boolean {
 
 function validEnvironment(value: unknown, lane: ReleaseLane): boolean {
   const policy = RELEASE_MATRIX.lanes[lane];
+  const tools = releaseBoundaryTools(lane);
   return (
     hasFields(value, environmentFields) &&
     value.platform === policy.platform &&
@@ -199,11 +231,32 @@ function validEnvironment(value: unknown, lane: ReleaseLane): boolean {
     safeString(value.osRelease, 128, osVersion) &&
     (value.node === RELEASE_MATRIX.node ||
       value.node === `v${RELEASE_MATRIX.node}`) &&
-    ((value.postgres === null && !policy.lab) ||
-      safeString(value.postgres, 24, postgresVersion)) &&
-    ((value.chromium === null && !policy.lab) ||
-      safeString(value.chromium, 32, chromiumVersion))
+    (policy.lab
+      ? safeString(value.postgres, 24, postgresVersion)
+      : value.postgres === null) &&
+    (policy.lab
+      ? safeString(value.chromium, 32, chromiumVersion)
+      : value.chromium === null) &&
+    value.strace === tools.strace &&
+    value.setpriv === tools.setpriv
   );
+}
+
+function validCoverage(value: unknown, lane: ReleaseLane): boolean {
+  if (!hasFields(value, evidenceFields)) return false;
+  if (lane === "workspace" || lane === "workspace-full") {
+    if (
+      !isWorkspaceEvidence(value.workspace) ||
+      !workspacePassed(value.workspace, RELEASE_MATRIX.histories[lane])
+    )
+      return false;
+  } else if (value.workspace !== null) return false;
+  if (RELEASE_MATRIX.fullLabLanes.some((full) => full === lane)) {
+    if (!isDurableRaceEvidence(value.durableRaces)) return false;
+  } else if (value.durableRaces !== null) return false;
+  return lane === "performance-smoke"
+    ? isScheduledBenchmarkEvidence(value.performanceSmoke)
+    : value.performanceSmoke === null;
 }
 
 function checkArtifacts(
@@ -220,7 +273,8 @@ function checkArtifacts(
   for (const artifact of value) {
     if (
       !hasFields(artifact, artifactFields) ||
-      !safeString(artifact.role, 64, token) ||
+      typeof artifact.role !== "string" ||
+      !required.some((role) => role === artifact.role) ||
       !isSha256(artifact.sha256) ||
       artifacts.has(artifact.role)
     ) {
@@ -269,7 +323,8 @@ function checkReceipt(
   if (value.lockSha256 !== expected.lockSha256) return "lock_digest_mismatch";
   if (value.batch !== expected.batch) return "batch_mismatch";
   if (value.status !== "passed") return "receipt_not_passed";
-  if (!passingCounts(value.counts)) return "invalid_counts";
+  if (!passingCounts(value.counts, lane)) return "invalid_counts";
+  if (!validCoverage(value.evidence, lane)) return "invalid_coverage";
   if (!validEnvironment(value.environment, lane)) return "invalid_environment";
 
   const start = readClock(value.startedAt);
