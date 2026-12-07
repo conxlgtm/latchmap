@@ -16,6 +16,8 @@ The database probe needs a non-root Linux user and writable `/tmp`. Put PostgreS
 
 Run `pnpm test:lab:isolation` separately to check the [reference lab lifecycle and isolation](local-lab.md). It requires PostgreSQL 17's `postgres` and `initdb`. It does not run a browser ceremony.
 
+Run `pnpm test:lab:privacy` with `strace` and PostgreSQL 17 in an isolated Linux environment. Keep the network restricted to loopback and do not mount a host name-service socket. The runner refuses live NSS socket paths. It reports counts and deletes its private syscall capture. The trace checks attempted destinations. It does not enforce network isolation.
+
 The browser probe needs the Chromium build pinned by Playwright, not a personal profile or the system browser. On hosts with a packaged Playwright browser, set `PLAYWRIGHT_BROWSERS_PATH` to that installation. Otherwise use the [Playwright installation instructions](https://playwright.dev/docs/browsers). The [software authenticator](https://github.com/Nikkei/nid-webauthn-emulator) runs a separate protocol test. Neither lane establishes support on physical hardware.
 
 ## Pinned components

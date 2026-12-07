@@ -223,3 +223,57 @@ test("a bad UTF-8 suffix does not select the inventory budget at any byte bounda
     ).toBe("invalid");
   }
 });
+
+test("seeded byte partitions preserve declarations without relaxing depth or UTF-8 limits", async () => {
+  const seed = 0x43c0ffee;
+  let state = seed;
+  const draw = (size: number) => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return Math.floor((state / 0x1_0000_0000) * size);
+  };
+  function* partition(bytes: Uint8Array) {
+    for (let start = 0; start < bytes.length;) {
+      const end = start + 1 + draw(11);
+      yield bytes.subarray(start, end);
+      start = end;
+    }
+  }
+  const declarations = [
+    ["inventory", "inventory"],
+    ["result", "result"],
+    ["policy", "document"],
+  ] as const;
+  const invalid = [
+    Uint8Array.of(0xff),
+    Uint8Array.of(0xc0, 0xaf),
+    Uint8Array.of(0xed, 0xa0, 0x80),
+    Uint8Array.of(0xe2, 0x82),
+  ];
+  for (let i = 0; i < 96; i++) {
+    const declaration = declarations[i % declarations.length];
+    const fracture = invalid[i % invalid.length];
+    if (declaration === undefined || fracture === undefined)
+      throw new Error("Missing parser specimen");
+    const [kind, expected] = declaration;
+    const marker = `synthetic-parser-${i.toString(36)}`;
+    const note = `${marker} é 🌱 "\\\t ] }`;
+    let nested: unknown = note;
+    const depth = draw(32);
+    for (let level = 0; level < depth; level++)
+      nested = draw(2) === 0 ? { kind: "inventory", nested } : [null, nested];
+    const value = i % 2 === 0 ? { kind, nested, note } : { nested, kind, note };
+    const bytes = encode(JSON.stringify(value));
+    const id = `seed ${seed}, case ${i}`;
+    expect(parseStrictJson(bytes, { maxDepth: depth + 1 }), id).toEqual(value);
+    expect(rejection(bytes, { maxDepth: depth }).code, id).toBe("MAX_DEPTH");
+    expect(probeJsonBytes(bytes), id).toBe(expected);
+    expect(await probeJsonKind(partition(bytes)), id).toBe(expected);
+
+    const corrupt = Buffer.concat([bytes, fracture]);
+    expect(probeJsonBytes(corrupt), id).toBe("invalid");
+    expect(await probeJsonKind(partition(corrupt)), id).toBe("invalid");
+    const error = rejection(corrupt);
+    expect(error, id).toMatchObject({ code: "INVALID_UNICODE", path: "" });
+    expect(inspect(error, { showHidden: true }), id).not.toContain(marker);
+  }
+});

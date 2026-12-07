@@ -19,6 +19,8 @@ import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
 import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
+import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
+import { checkPackedPrivacy } from "./check-packed-privacy.ts";
 
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
@@ -251,13 +253,14 @@ assert.partialDeepStrictEqual(JSON.parse(scenario), {
 });
 
 const dist = dirname(installed);
-for (const doc of [
+const bundledDocs = [
   "file-contracts",
   "account-model",
   "policy",
   "capabilities",
   "organization-export",
-]) {
+] as const;
+for (const doc of bundledDocs) {
   const path = join(dist, "docs", `${doc}.md`);
   const text = readFileSync(path, "utf8");
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
@@ -717,24 +720,27 @@ assert.equal(deniedSync.stdout, "");
 assert.equal(existsSync(join(consumer, "report.json")), false);
 
 // Deny socket creation at the syscall boundary while allowing normal file sync.
+// Disable io_uring setup so async kernel submissions cannot bypass the trace.
 const trace = join(scratch.path, "network.trace");
 const traceArgs = [
   "-f",
   "-qq",
+  "-s",
+  "0",
   "-e",
   "signal=none",
   "-e",
   "trace=%network",
   "-e",
   "inject=socket:error=EACCES",
-  "-o",
-  trace,
-  process.execPath,
+  "-e",
+  "inject=io_uring_setup:error=ENOSYS",
 ];
+const traceCommand = [...traceArgs, "-o", trace, process.execPath];
 const control = spawnSync(
   "strace",
   [
-    ...traceArgs,
+    ...traceCommand,
     "--input-type=module",
     "--eval",
     "import { Socket } from 'node:net'; const s = new Socket(); s.on('error', e => { process.exitCode = e.code === 'EACCES' ? 0 : 1; }); s.connect(1, '127.0.0.1');",
@@ -750,7 +756,7 @@ assert.match(readFileSync(trace, "utf8"), /socket\(.*EACCES.*INJECTED/);
 // Regular-file streams avoid the AF_UNIX sockets that spawn uses for its pipes.
 await using traceOut = await open(join(scratch.path, "stdout"), "wx", 0o600);
 await using traceErr = await open(join(scratch.path, "stderr"), "wx", 0o600);
-const gate = spawnSync("strace", [...traceArgs, ...publish], {
+const gate = spawnSync("strace", [...traceCommand, ...publish], {
   ...cwd,
   stdio: ["ignore", traceOut.fd, traceErr.fd],
 });
@@ -834,25 +840,39 @@ writeFileSync(
     "});",
   ].join("\n"),
 );
-const interrupted = spawnSync(
-  process.execPath,
-  ["--import", "./interrupt.mjs", ...args, "--out", "interrupted.json"],
-  cwd,
-);
-assert.equal(
-  interrupted.status,
-  130,
-  "SIGINT must produce the handled interrupt exit",
-);
-assert.equal(interrupted.signal, null);
-assert.equal(interrupted.stdout, "");
-assert.equal(existsSync(join(consumer, "interrupted.json")), false);
+const workRoot = join(scratch.path, "privacy-work");
+const captureRoot = join(scratch.path, "privacy-captures");
+mkdirSync(workRoot, { mode: 0o700 });
+mkdirSync(captureRoot, { mode: 0o700 });
+const packedPrivacy = checkPackedPrivacy({
+  installed,
+  packageRoot: dirname(dist),
+  tarball,
+  workRoot,
+  captureRoot,
+  allowedMembers: new Set([
+    "package.json",
+    ...manifest.files.flatMap((path) =>
+      path === "dist/docs/*.md"
+        ? bundledDocs.map((name) => `dist/docs/${name}.md`)
+        : path === "dist/schemas/v1/*.schema.json"
+          ? Object.keys(contracts).map(
+              (name) => `dist/schemas/v1/${name}.schema.json`,
+            )
+          : [path],
+    ),
+  ]),
+  env,
+  traceArgs,
+  interrupt: join(consumer, "interrupt.mjs"),
+  policy: join(consumer, "cutoff.json"),
+});
 
 const generate = (out: string) =>
   spawnSync(
     "strace",
     [
-      ...traceArgs,
+      ...traceCommand,
       installed,
       "generate",
       "--population",
@@ -904,7 +924,7 @@ writeFileSync(
 const normalized = spawnSync(
   "strace",
   [
-    ...traceArgs,
+    ...traceCommand,
     installed,
     "normalize",
     "--input",
@@ -964,7 +984,7 @@ assert.equal(importedAssessment, compareInventory(csvInput, true));
 const fromCsv = spawnSync(
   "strace",
   [
-    ...traceArgs,
+    ...traceCommand,
     installed,
     "normalize",
     "--input",
@@ -986,6 +1006,7 @@ assert.deepEqual(
 console.log(
   JSON.stringify({
     probe: "offline-cli-install",
+    packedPrivacy,
     node: process.versions.node,
     npm: run("npm --version"),
     version,

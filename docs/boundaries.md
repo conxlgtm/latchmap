@@ -29,4 +29,17 @@ flowchart LR
 
 The [Supabase pilot](pilots/supabase.md) adds a read-only source-side helper before import. Only that process handles the approved database public key and row IDs. It keeps the alias key and connection profile private, rejects scope and size mismatches, and publishes only validated metadata. The installed CLI cannot load the helper or contact the database. Limited source visibility does not establish completeness, and the helper cannot detect an RP change the source did not record.
 
-These are required future tests, not passing results. The Phase 1 review is a tabletop exercise. [Decision owners](decisions.md) must approve production use and disclosure independently of the tool.
+## Privacy review
+
+Assume that an approved export, saved report or explicit local filename can contain hostile data. The operator controls the files and disclosure. The product does not defend against an administrator or another process with the same user ID.
+
+| Risk | Priority and control |
+| --- | --- |
+| A malformed import changes the budget, discloses a value or leaves partial output. | High impact and plausible with mixed sources. The [strict parser](../packages/adapters/src/contracts/json.ts) bounds structure and rejects invalid encoding. The [local file boundary](../packages/adapters/src/local-files.ts) checks ownership, file identity and safe publication. |
+| A saved artifact claims evidence it did not measure. | High impact. The [saved result reader](../packages/cli/src/saved-report.ts) checks the schema, digest and totals before use. A digest does not prove who supplied the artifact. Pin trusted baselines outside submitted data. |
+| A private aggregate becomes identifiable after sharing. | High impact with small populations or multiple releases. The [HTML renderer](../packages/cli/src/report-html.ts) omits private detail and withholds a breakdown if a positive cell is below the threshold. Review against prior releases. |
+| Lab or browser data reaches another process or service. | High impact. The [lab server](../apps/reference-rp/src/server.ts) checks the fixed origin. [PostgreSQL](../apps/reference-rp/src/database.ts) uses its private Unix socket. The [offline HTML shell](../packages/cli/src/report-html-markup.ts) uses a restrictive content policy. No report requires a hosted viewer. |
+
+Put private files on an approved local volume. Use encrypted storage when required. File removal does not erase backups, snapshots, swap, crash dumps or redirected output. Do not record browser traces or upload raw logs. If you use a coding agent, share only an approved summary. Local execution does not keep its transcript local.
+
+See the [phase evidence](progress.md) for tests and their limits. [Decision owners](decisions.md) approve any production use and disclosure independently of the tool.
