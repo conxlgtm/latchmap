@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { release } from "node:os";
 import { startRoutineTestLab } from "../../../apps/reference-rp/src/test-interface.ts";
 import {
   authenticator,
@@ -16,6 +17,11 @@ import {
   string,
   type Session,
 } from "./lab-software-fixture.ts";
+import type { ReplayObservation } from "./lab-replay-contract.ts";
+
+type IncidentCase = "distrust-independent" | "distrust-dependent";
+const replay = process.argv.includes("--replay");
+const replayResults: ReplayObservation[] = [];
 
 type Lab = Awaited<ReturnType<typeof startRoutineTestLab>>;
 type Http = ReturnType<typeof labHttp>;
@@ -129,6 +135,7 @@ async function snapshot(lab: Lab, operation: string, expected: Snapshot) {
     actual.credentials.map(keyOrder).sort(),
     expected.credentials.map(keyOrder).sort(),
   );
+  return actual;
 }
 
 async function expectPrivateStatus(
@@ -141,8 +148,11 @@ async function expectPrivateStatus(
   assert.deepEqual(view.replacement, { kind, operation, canAct: true });
 }
 
-async function enrollSource(lab: Lab, http: Http) {
-  const original = authenticator(lab.origin, "ES256");
+async function enrollSource(
+  lab: Lab,
+  http: Http,
+  original = authenticator(lab.origin, "ES256"),
+) {
   const bootstrap = await sessionHeaders(
     await http.post("/bootstrap/redeem", { code: await lab.issueFirstCode() }),
   );
@@ -499,17 +509,26 @@ async function ordinaryRaces() {
 async function incidentRace(
   ceremony: "registration" | "proof",
   first: "incident" | "finish",
+  replayCase?: IncidentCase,
 ) {
-  const name = `incident:${ceremony}:${first}-first`;
+  const name = replayCase ?? `incident:${ceremony}:${first}-first`;
   stage = `${name}:setup`;
   await inLab(async (lab, http) => {
     const original = authenticator(lab.origin, "ES256");
-    const independent = authenticator(lab.origin, "RS256");
+    const independent =
+      replayCase === "distrust-dependent"
+        ? undefined
+        : authenticator(lab.origin, "RS256");
     const destination = authenticator(lab.origin, "RS256");
-    const { sourceId, independentId } = await lab.prepareIndependentAccount({
-      original,
-      independent,
-    });
+    const { sourceId, independentId } =
+      independent === undefined
+        ? {
+            sourceId: (await enrollSource(lab, http, original)).sourceId,
+            independentId: undefined,
+          }
+        : await lab.prepareIndependentAccount({ original, independent });
+    const initialCredentials =
+      independentId === undefined ? [sourceKey] : [sourceKey, independentKey];
     await lab.activateRoutinePolicy();
     const { source, start, parseStart } = await sourceContext(
       lab,
@@ -519,9 +538,10 @@ async function incidentRace(
       destination,
       independentId,
     );
-    const independentSession = await sessionHeaders(
-      await http.login(independent, independentId),
-    );
+    const independentSession =
+      independent === undefined || independentId === undefined
+        ? undefined
+        : await sessionHeaders(await http.login(independent, independentId));
     const { operation, options } = await parseStart(await start(randomUUID()));
     const candidate = destination.create(options);
     const registrationInput = { operation, credential: candidate };
@@ -542,13 +562,13 @@ async function incidentRace(
             state: "pending_proof",
             events: [opened, saved],
             challenges: [registration("consumed"), proof(challengeState)],
-            credentials: [sourceKey, independentKey, pendingKey],
+            credentials: [...initialCredentials, pendingKey],
           }
         : {
             state: "open",
             events: [opened],
             challenges: [registration(challengeState)],
-            credentials: [sourceKey, independentKey],
+            credentials: initialCredentials,
           };
     await snapshot(lab, operation, before("issued"));
     const path =
@@ -592,7 +612,9 @@ async function incidentRace(
       if (incident !== undefined) await Promise.allSettled([incident]);
     }
     const events = [opened];
-    const credentials = [quarantined(sourceKey), independentKey];
+    const credentials = initialCredentials.map((key) =>
+      key === sourceKey ? quarantined(key) : key,
+    );
     if (ceremony === "proof" || !incidentFirst) {
       events.push(saved);
       credentials.push(
@@ -615,16 +637,53 @@ async function incidentRace(
     await snapshot(lab, operation, expected);
     stage = `${name}:restart-and-check-authority`;
     await lab.restart();
-    await snapshot(lab, operation, expected);
+    const persisted = await snapshot(lab, operation, expected);
+    stage = `${name}:stale sessions and finish`;
     await deny(await http.read("/session", source));
-    await deny(await http.read("/session", independentSession));
+    if (independentSession !== undefined)
+      await deny(await http.read("/session", independentSession));
     await deny(await http.post(path, input, source));
-    await deny(await http.login(original, sourceId));
-    await deny(await http.login(destination, candidate.id));
-    await http.assertCredentialSession(
-      await sessionHeaders(await http.login(independent, independentId)),
-    );
+    stage = `${name}:fresh policy denials`;
+    const sourceLogin = await http.login(original, sourceId);
+    await deny(sourceLogin);
+    const targetLogin = await http.login(destination, candidate.id);
+    await deny(targetLogin);
+    let independentAccepted = false;
+    if (independent !== undefined && independentId !== undefined) {
+      stage = `${name}:fresh independent authority`;
+      const fresh = await http.login(independent, independentId);
+      await http.assertCredentialSession(await sessionHeaders(fresh));
+      independentAccepted = fresh.status === 200;
+    }
+    if (replayCase !== undefined) {
+      stage = `${name}:replay policy and pending count`;
+      const { policy } = await lab.evidence();
+      assert.equal(policy.revision, "lab-emergency-es256-distrust");
+      assert.match(policy.digest, /^[a-f0-9]{64}$/u);
+      replayResults.push({
+        case: replayCase,
+        lane: "observed_software",
+        at: lab.observedAt(),
+        environment: [
+          "nid-webauthn-emulator-0.2.18",
+          "es256-rs256",
+          `node-${process.versions.node}`,
+          `postgres-${await lab.postgresVersion()}`,
+          process.platform,
+          process.arch,
+          release(),
+        ].join("_"),
+        policyDigest: policy.digest,
+        facts: {
+          direct: independentAccepted ? "yes" : "no",
+          pending: persisted.credentials.filter(
+            (key) => key.lifecycle === "pending",
+          ).length,
+        },
+      });
+    }
   });
+  if (replayCase !== undefined) return;
   console.log(
     JSON.stringify({
       case: name,
@@ -645,10 +704,17 @@ async function incidentRace(
 }
 
 try {
-  await ordinaryRaces();
-  for (const ceremony of ["registration", "proof"] as const) {
-    for (const first of ["incident", "finish"] as const)
-      await incidentRace(ceremony, first);
+  if (replay) {
+    await incidentRace("proof", "finish", "distrust-independent");
+    await incidentRace("proof", "finish", "distrust-dependent");
+    for (const observation of replayResults)
+      console.log(JSON.stringify({ replay: observation }));
+  } else {
+    await ordinaryRaces();
+    for (const ceremony of ["registration", "proof"] as const) {
+      for (const first of ["incident", "finish"] as const)
+        await incidentRace(ceremony, first);
+    }
   }
 } catch {
   process.stderr.write(`Local durable race check failed at ${stage}\n`);

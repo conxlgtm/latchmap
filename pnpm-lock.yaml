@@ -150,6 +150,15 @@ importers:
 
   packages/test-harness:
     devDependencies:
+      '@latchmap/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@latchmap/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@latchmap/simulator':
+        specifier: workspace:*
+        version: link:../simulator
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0

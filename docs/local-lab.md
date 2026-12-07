@@ -106,3 +106,7 @@ Run `pnpm test:lab:rotation` for the Chromium credential rotation control. Both 
 Run `pnpm test:lab:fault-races` for the PostgreSQL schedules and 50 concurrent completion trials. Each trial uses a fresh synthetic account. The runner checks post-restart state and allowed sign-in.
 
 Run `pnpm test:lab:fault-ui` for browser interruptions and saved status after restart. It distinguishes an unregistered device key, a pending row and a proved replacement. The runner does not test physical synchronization or overwrite.
+
+Run `pnpm test:lab:reconcile` to compare seven synthetic lab observations with fixed simulations. Use `--out NEW_DIRECTORY` to keep the reconciliation table, assessment bundles, HTML and check results in a new private directory. Without it, the runner checks and removes its scratch reports.
+
+The altered control changes the pending count in a copy. Its assessment must show a failed sample. A foreign environment sample must remain unmatched. The combined report uses a separate synthetic assessment to show these statuses. Neither a replay agreement nor its attached sample satisfies an observed device gate.

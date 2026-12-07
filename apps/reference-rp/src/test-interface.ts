@@ -140,6 +140,18 @@ export async function startRoutineTestLab() {
     }
     return {
       origin,
+      observedAt: () => now().toISOString(),
+      async postgresVersion(): Promise<number> {
+        const version = await access(async (client) => {
+          const { rows } = await client.query<{ version: number }>(
+            "SELECT current_setting('server_version_num')::integer AS version",
+          );
+          return rows[0]?.version;
+        });
+        if (version === undefined)
+          throw new LabFault("LAB_TEST_DATABASE_VERSION_UNAVAILABLE", 3);
+        return version;
+      },
       issueFirstCode: () => issueBootstrapGrant(access, now),
       activateRoutinePolicy: () => activateRoutineLab(directory, now),
       activateRotationPolicy: () => activateRotationLab(directory, now),

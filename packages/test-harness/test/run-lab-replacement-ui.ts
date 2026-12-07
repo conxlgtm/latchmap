@@ -13,10 +13,18 @@ import {
   startRoutineTestLab,
   type MigrationSnapshot,
 } from "../../../apps/reference-rp/src/test-interface.ts";
+import {
+  ordinaryReplayCases,
+  type ReplayObservation,
+} from "./lab-replay-contract.ts";
+
+type OrdinaryCase = (typeof ordinaryReplayCases)[number];
 
 let stage = "setup";
 const rotation = process.argv.includes("--rotation");
-const faults = process.argv.includes("--faults");
+const replay = process.argv.includes("--replay");
+const faults = process.argv.includes("--faults") || replay;
+const replayResults: ReplayObservation[] = [];
 const faultResults: object[] = [];
 const coexistenceHold =
   "The lab cannot confirm that both passkeys can work separately. Keep your original passkey.";
@@ -105,7 +113,7 @@ function listenerClosed(origin: string): Promise<void> {
   return closed.promise;
 }
 
-async function checkReplacementUi(): Promise<void> {
+async function checkReplacementUi(replayCase?: OrdinaryCase): Promise<void> {
   const lab = await startRoutineTestLab();
   let browser: Browser | undefined;
   let disposeAuthenticators: (() => Promise<void>) | undefined;
@@ -242,7 +250,7 @@ async function checkReplacementUi(): Promise<void> {
     function assertPasskey(options: object): Promise<unknown> {
       const input = JSON.stringify(options);
       return page.evaluate(
-        `navigator.credentials.get({publicKey: {...PublicKeyCredential.parseRequestOptionsFromJSON(${input}), timeout: 3000}}).then(value => value.toJSON())`,
+        `navigator.credentials.get({publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(${input}), signal: AbortSignal.timeout(3000)}).then(value => value.toJSON())`,
       );
     }
     let probe: string | undefined;
@@ -280,7 +288,7 @@ async function checkReplacementUi(): Promise<void> {
             await choose(destination);
             const input = JSON.stringify(options);
             const result: unknown = await page.evaluate(
-              `navigator.credentials.create({publicKey: {...PublicKeyCredential.parseCreationOptionsFromJSON(${input}), timeout: 3000}}).then(value => value.toJSON())`,
+              `navigator.credentials.create({publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(${input}), signal: AbortSignal.timeout(3000)}).then(value => value.toJSON())`,
             );
             probe = credentialId(result);
             return result;
@@ -308,6 +316,15 @@ async function checkReplacementUi(): Promise<void> {
       ]);
       assert.equal(result.status(), status);
       assert.equal(submittedId(result.request().postDataJSON()), id);
+      return result.status();
+    }
+
+    async function signInOriginalAgain() {
+      await button("Sign out").click();
+      await choose(original);
+      const status = await signIn(sourceId, 200);
+      await keyState("Original passkey", "Ready to sign in");
+      return status;
     }
 
     async function optionsFrom(response: Response): Promise<object> {
@@ -457,6 +474,45 @@ async function checkReplacementUi(): Promise<void> {
       ],
     };
 
+    async function recordReplay(
+      caseId: OrdinaryCase,
+      credentials: MigrationSnapshot["credentials"],
+      created: number,
+      direct: "yes" | "no",
+      sourceLosses: number,
+    ) {
+      const replacements = credentials.filter(
+        (key) => key.algorithm === targetAlgorithm,
+      );
+      replayResults.push({
+        case: caseId,
+        lane: "observed_virtual",
+        at: lab.observedAt(),
+        environment: [
+          `chromium-${browserVersion}`,
+          "playwright-1.64.1",
+          "virtual-ctap2",
+          `node-${process.versions.node}`,
+          `postgres-${await lab.postgresVersion()}`,
+          process.platform,
+          process.arch,
+          environment.release,
+        ].join("_"),
+        policyDigest: policy.digest,
+        facts: {
+          direct,
+          created,
+          persisted: replacements.length,
+          proved: replacements.filter((key) => key.proved).length,
+          pending: replacements.filter((key) => key.lifecycle === "pending")
+            .length,
+          retired: credentials.filter((key) => key.lifecycle === "retired")
+            .length,
+          sourceLosses,
+        },
+      });
+    }
+
     stage = "defer and consent";
     await page.reload();
     await button("Add a passkey").click();
@@ -480,6 +536,25 @@ async function checkReplacementUi(): Promise<void> {
     assert.equal(creationRequests, 1);
     assert.equal(creationFinishes, 0);
     await checkEvidence("active");
+    if (replayCase === "refused") {
+      stage = "replay refused: no native creation or SQL row";
+      const created: unknown = await page.evaluate(
+        "window.__latchmapCeremonyCalls.create",
+      );
+      assert(typeof created === "number");
+      assert.equal(created, 0);
+      const sourceStatus = await signInOriginalAgain();
+      const observed = await checkEvidence("active");
+      await recordReplay(
+        "refused",
+        observed.credentials,
+        created,
+        sourceStatus === 200 ? "yes" : "no",
+        0,
+      );
+      assert.equal(retirementRequests + nonLoopback + unexpectedLocal, 0);
+      return;
+    }
     if (faults) {
       await checkFaults();
       return;
@@ -703,6 +778,7 @@ async function checkReplacementUi(): Promise<void> {
           discardReply: () => Promise<number>;
           before: MigrationSnapshot;
           startedAt: string;
+          created: number;
         }) => Promise<void>,
       ) {
         const startedAt = new Date().toISOString();
@@ -729,10 +805,12 @@ async function checkReplacementUi(): Promise<void> {
           const id = submittedId(submission);
           assert.notEqual(id, sourceId);
           assert.notEqual(id, probe);
-          assert.equal(
-            await page.evaluate("window.__latchmapCeremonyCalls.create"),
-            nativeCalls + 1,
+          const callsAfter: unknown = await page.evaluate(
+            "window.__latchmapCeremonyCalls.create",
           );
+          assert(typeof callsAfter === "number");
+          const created = callsAfter - nativeCalls;
+          assert.equal(created, 1);
           const before = await lab.migrationSnapshot(operation);
           assert.equal(before.state, "open");
           assert.deepEqual(
@@ -750,6 +828,7 @@ async function checkReplacementUi(): Promise<void> {
             discardReply: held.discardReply,
             before,
             startedAt,
+            created,
           });
         } finally {
           await held.close();
@@ -816,113 +895,192 @@ async function checkReplacementUi(): Promise<void> {
         await removeDestinationKey(id);
       }
 
-      async function signInOriginalAgain() {
-        await button("Sign out").click();
-        await choose(original);
-        await signIn(sourceId, 200);
-        await keyState("Original passkey", "Ready to sign in");
+      const checkRollback = () =>
+        withCreation(
+          async ({ operation, id, send, before, startedAt, created }) => {
+            let removedSource = false;
+            const pause = lab.pauseMigration({
+              kind: "registration_save",
+              operation,
+            });
+            try {
+              const [finished] = await Promise.all([
+                finishResponse("migrations"),
+                (async () => {
+                  send();
+                  await atBarrier(pause.reached);
+                  if (replayCase === "source-loss") {
+                    stage =
+                      "replay source-loss: remove the disposable original at the rollback barrier";
+                    await cdp.send("WebAuthn.removeCredential", {
+                      authenticatorId: original,
+                      credentialId: Buffer.from(sourceId, "base64url").toString(
+                        "base64",
+                      ),
+                    });
+                    removedSource = true;
+                  }
+                  pause.resume("rollback");
+                })(),
+              ]);
+              assert.equal(finished.status(), 503);
+            } finally {
+              pause.resume();
+            }
+            const after = await lab.migrationSnapshot(operation);
+            assert.deepEqual(after, {
+              ...before,
+              challenges: [{ purpose: "registration", state: "claimed" }],
+            });
+            if (replayCase === "source-loss") {
+              stage =
+                "replay source-loss: check the original with virtual presence enabled";
+              await visible(possibleOrphan);
+              await choose(original);
+              // CDP confirmed deletion. The native check alone would not prove loss.
+              await assert.rejects(
+                assertPasskey({
+                  rpId: new URL(lab.origin).hostname,
+                  challenge: randomBytes(32).toString("base64url"),
+                  allowCredentials: [{ id: sourceId, type: "public-key" }],
+                  userVerification: "required",
+                }),
+                /NotAllowedError|TimeoutError/u,
+              );
+              stage = "replay source-loss: real RP refuses the exact orphan";
+              await button("Sign out").click();
+              await choose(destination);
+              const orphanStatus = await signIn(id, 403);
+              stage = "replay source-loss: check committed SQL state";
+              await page
+                .getByRole("heading", {
+                  name: "Sign-in did not finish",
+                  exact: true,
+                })
+                .waitFor();
+              assert.deepEqual(await lab.migrationSnapshot(operation), after);
+              assert(removedSource && orphanStatus === 403);
+              await recordReplay(
+                "source-loss",
+                after.credentials,
+                created,
+                "no",
+                Number(removedSource),
+              );
+              return;
+            }
+            await confirmOrphanAndStop(id);
+            assert.equal(
+              (await lab.migrationSnapshot(operation)).state,
+              "cancelled",
+            );
+            const sourceStatus = await signInOriginalAgain();
+            if (replayCase === "rollback") {
+              await recordReplay(
+                "rollback",
+                after.credentials,
+                created,
+                sourceStatus === 200 ? "yes" : "no",
+                Number(removedSource),
+              );
+              return;
+            }
+            report("registration_save_rollback", startedAt, {
+              before,
+              after,
+              status: 503,
+              nextSafeAction:
+                "Stop the open attempt and keep the original passkey. It signed in.",
+              device:
+                "Exact orphan answered a native assertion without lab credit. Only that disposable key was removed.",
+            });
+          },
+        );
+      if (
+        replayCase === undefined ||
+        replayCase === "rollback" ||
+        replayCase === "source-loss"
+      ) {
+        stage = "registration rollback after native creation";
+        await checkRollback();
+      }
+      if (replayCase === "source-loss" || replayCase === "rollback") {
+        assert.equal(creationRequests, 2);
+        assert.equal(creationFinishes, 1);
+        assert.equal(retirementRequests + nonLoopback + unexpectedLocal, 0);
+        return;
       }
 
-      stage = "registration rollback after native creation";
-      await withCreation(async ({ operation, id, send, before, startedAt }) => {
-        const pause = lab.pauseMigration({
-          kind: "registration_save",
-          operation,
-        });
-        try {
-          const [finished] = await Promise.all([
-            finishResponse("migrations"),
-            (async () => {
-              send();
-              await atBarrier(pause.reached);
-              pause.resume("rollback");
-            })(),
-          ]);
-          assert.equal(finished.status(), 503);
-        } finally {
-          pause.resume();
-        }
-        const after = await lab.migrationSnapshot(operation);
-        assert.deepEqual(after, {
-          ...before,
-          challenges: [{ purpose: "registration", state: "claimed" }],
-        });
-        await confirmOrphanAndStop(id);
-        assert.equal(
-          (await lab.migrationSnapshot(operation)).state,
-          "cancelled",
+      async function checkExpiry() {
+        stage = "hold native finish through challenge expiry";
+        await withCreation(
+          async ({ operation, id, request, send, before, startedAt }) => {
+            const finished = finishResponse("migrations");
+            lab.advance(challengeLifetimeMs);
+            send();
+            assert.equal((await finished).status(), 403);
+            const after = await lab.migrationSnapshot(operation);
+            assert.deepEqual(after, before);
+            await confirmOrphanAndStop(id);
+            await signInOriginalAgain();
+            report("registration_finish_expired", startedAt, {
+              before,
+              after,
+              status: 403,
+              expiry: {
+                barrier:
+                  "native creation finished before the HTTP request was sent",
+                elapsedMs: challengeLifetimeMs,
+              },
+              nextSafeAction:
+                "Stop the open attempt and sign in with the original passkey.",
+              device:
+                "Exact orphan answered a native assertion. Only that disposable key was removed. No browser timeout was inferred.",
+            });
+
+            stage = "withhold original device presence";
+            const lossStartedAt = new Date().toISOString();
+            const beforeLoss = await lab.migrationSnapshot(operation);
+            await assert.rejects(witnessCoexistence(), {
+              message: "LAB_COEXISTENCE_NOT_OBSERVED",
+            });
+            await page.reload();
+            await visible(coexistenceHold);
+            assert.equal(await button("Add a passkey").count(), 0);
+            assert.deepEqual(
+              await migrationOptionsStatus(targetAlgorithm, request),
+              [403, true],
+            );
+            const afterLoss = await lab.migrationSnapshot(operation);
+            assert.deepEqual(afterLoss, beforeLoss);
+            await checkEvidence("active");
+            report("original_device_withheld", lossStartedAt, {
+              before: beforeLoss,
+              after: afterLoss,
+              status: 403,
+              nextSafeAction:
+                "Do not create a replacement until the original and separate option can be checked.",
+              device:
+                "Virtual original presence withheld. The source row stayed active. No key was deleted.",
+            });
+            await observeCoexistence();
+            await page.reload();
+          },
         );
-        await signInOriginalAgain();
-        report("registration_save_rollback", startedAt, {
-          before,
-          after,
-          status: 503,
-          nextSafeAction:
-            "Stop the open attempt and keep the original passkey. It signed in.",
-          device:
-            "Exact orphan answered a native assertion without lab credit. Only that disposable key was removed.",
-        });
-      });
-
-      stage = "hold native finish through challenge expiry";
-      await withCreation(
-        async ({ operation, id, request, send, before, startedAt }) => {
-          const finished = finishResponse("migrations");
-          lab.advance(challengeLifetimeMs);
-          send();
-          assert.equal((await finished).status(), 403);
-          const after = await lab.migrationSnapshot(operation);
-          assert.deepEqual(after, before);
-          await confirmOrphanAndStop(id);
-          await signInOriginalAgain();
-          report("registration_finish_expired", startedAt, {
-            before,
-            after,
-            status: 403,
-            expiry: {
-              barrier:
-                "native creation finished before the HTTP request was sent",
-              elapsedMs: challengeLifetimeMs,
-            },
-            nextSafeAction:
-              "Stop the open attempt and sign in with the original passkey.",
-            device:
-              "Exact orphan answered a native assertion. Only that disposable key was removed. No browser timeout was inferred.",
-          });
-
-          stage = "withhold original device presence";
-          const lossStartedAt = new Date().toISOString();
-          const beforeLoss = await lab.migrationSnapshot(operation);
-          await assert.rejects(witnessCoexistence(), {
-            message: "LAB_COEXISTENCE_NOT_OBSERVED",
-          });
-          await page.reload();
-          await visible(coexistenceHold);
-          assert.equal(await button("Add a passkey").count(), 0);
-          assert.deepEqual(
-            await migrationOptionsStatus(targetAlgorithm, request),
-            [403, true],
-          );
-          const afterLoss = await lab.migrationSnapshot(operation);
-          assert.deepEqual(afterLoss, beforeLoss);
-          await checkEvidence("active");
-          report("original_device_withheld", lossStartedAt, {
-            before: beforeLoss,
-            after: afterLoss,
-            status: 403,
-            nextSafeAction:
-              "Do not create a replacement until the original and separate option can be checked.",
-            device:
-              "Virtual original presence withheld. The source row stayed active. No key was deleted.",
-          });
-          await observeCoexistence();
-          await page.reload();
-        },
-      );
+      }
+      if (replayCase === undefined) await checkExpiry();
 
       stage = "commit then lose native registration response";
       await withCreation(
-        async ({ operation, id, request, discardReply, before, startedAt }) => {
+        async ({
+          operation,
+          id,
+          request,
+          discardReply,
+          before,
+          startedAt,
+          created,
+        }) => {
           const reconciliation = holdRequest("/session");
           const pause = lab.pauseMigration({
             kind: "registration_save",
@@ -1000,10 +1158,20 @@ async function checkReplacementUi(): Promise<void> {
           await signIn(id, 403);
           await button("Back to sign-in").click();
           await choose(original);
-          await signIn(sourceId, 200);
+          const originalStatus = await signIn(sourceId, 200);
           await keyState("New passkey", "Needs a sign-in test");
           await button("Test the new passkey").waitFor();
           assert.deepEqual(await lab.migrationSnapshot(operation), pending);
+          if (replayCase === "pending") {
+            await recordReplay(
+              "pending",
+              pending.credentials,
+              created,
+              originalStatus === 200 ? "yes" : "no",
+              0,
+            );
+            return;
+          }
 
           stage = "fresh witness and exact native proof";
           await choose(destination);
@@ -1025,6 +1193,18 @@ async function checkReplacementUi(): Promise<void> {
           await button("Sign out").click();
           await signIn(id, 200);
           await keyState("New passkey", "Ready to sign in");
+          if (replayCase === "proved") {
+            lab.advance(60_000);
+            const sourceStatus = await signInOriginalAgain();
+            await recordReplay(
+              "proved",
+              after.credentials,
+              created,
+              sourceStatus === 200 ? "yes" : "no",
+              0,
+            );
+            return;
+          }
           report("registration_reply_lost", startedAt, {
             before,
             pendingAfterRestart: pending,
@@ -1045,8 +1225,8 @@ async function checkReplacementUi(): Promise<void> {
         },
       );
       stage = "fault lane network and teardown";
-      assert.equal(creationRequests, 6);
-      assert.equal(creationFinishes, 3);
+      assert.equal(creationRequests, replayCase === undefined ? 6 : 3);
+      assert.equal(creationFinishes, replayCase === undefined ? 3 : 1);
       assert.equal(retirementRequests, 0);
       assert.equal(nonLoopback, 0);
       assert.equal(unexpectedLocal, 0);
@@ -1172,7 +1352,13 @@ async function checkReplacementUi(): Promise<void> {
 
 try {
   assert(!(rotation && faults));
-  await checkReplacementUi();
+  if (replay) {
+    for (const caseId of ordinaryReplayCases) await checkReplacementUi(caseId);
+    for (const observation of replayResults)
+      console.log(JSON.stringify({ replay: observation }));
+  } else {
+    await checkReplacementUi();
+  }
   for (const result of faultResults) {
     console.log(
       JSON.stringify({

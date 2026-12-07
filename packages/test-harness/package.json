@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@latchmap/adapters": "workspace:*",
+    "@latchmap/policy": "workspace:*",
+    "@latchmap/simulator": "workspace:*",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
     "nid-webauthn-emulator": "0.2.18",
