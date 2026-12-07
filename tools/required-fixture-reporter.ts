@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import type { Reporter, TestModule, TestRunEndReason } from "vitest/node";
 
 const file = "fixtures/test/synthetic-input.test.ts";
@@ -9,6 +10,38 @@ export default class RequiredFixtureReporter implements Reporter {
     _errors: readonly unknown[],
     reason: TestRunEndReason,
   ): void {
+    const countsPath = process.env.LATCHMAP_TEST_COUNTS;
+    if (countsPath !== undefined) {
+      const counts = {
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        inconclusive: 0,
+        retried: 0,
+      };
+      for (const module of modules) {
+        for (const test of module.children.allTests()) {
+          const { state } = test.result();
+          if (test.attempts().length > 1) counts.retried++;
+          if (test.options.fails) counts.inconclusive++;
+          else if (
+            state === "passed" ||
+            state === "failed" ||
+            state === "skipped"
+          )
+            counts[state]++;
+          else counts.inconclusive++;
+        }
+      }
+      writeFileSync(
+        countsPath,
+        `${JSON.stringify({ files: modules.length, ...counts })}\n`,
+        {
+          flag: "wx",
+          mode: 0o600,
+        },
+      );
+    }
     if (reason !== "passed") return; // Keep Vitest's original failure.
 
     let matches = 0;

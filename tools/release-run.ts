@@ -1,0 +1,421 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { hash } from "node:crypto";
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { release, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseStrictJson } from "../packages/adapters/src/contracts/json.ts";
+import { checkReleaseBenchmark } from "./release-benchmark.ts";
+import {
+  checkReleaseLabOutput,
+  releaseLabPlan,
+  requireReleaseLabPlatform,
+} from "./release-lab.ts";
+import { isReleaseLane, RELEASE_MATRIX } from "./release-matrix.ts";
+import type { ReleaseLane } from "./release-matrix.ts";
+import {
+  packageSha256,
+  packRelease,
+  probeInstalledCli,
+} from "./release-package.ts";
+import type { ReleaseStep } from "./release-package.ts";
+import { verifyRelease } from "./release-receipts.ts";
+import type { ReleaseReceipt } from "./release-receipts.ts";
+
+const root = resolve(import.meta.dirname, "..");
+const maximumReceiptBytes = 16 * 1024;
+const receiptSuffix = ".receipt.json";
+const lockfile = join(root, "pnpm-lock.yaml");
+const lockDigest = () => hash("sha256", readFileSync(lockfile));
+const timestamp = () => new Date().toISOString();
+
+function command(file: string, args: readonly string[], env = process.env) {
+  const result = spawnSync(file, args, {
+    cwd: root,
+    env,
+    encoding: "utf8",
+    timeout: 12 * 60_000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  assert.equal(result.status, 0);
+  return result.stdout.trimEnd();
+}
+
+function checkout(revision: string) {
+  assert.equal(command("git", ["rev-parse", "HEAD"]), revision);
+  command("git", ["diff", "--quiet", "HEAD", "--"]);
+}
+
+function expectedDigest(variable: string) {
+  const value = process.env[variable];
+  assert(value !== undefined && /^[a-f0-9]{64}$/u.test(value));
+  return value;
+}
+
+function readJson(path: string) {
+  const stats = lstatSync(path);
+  assert(stats.isFile() && stats.size > 0 && stats.size <= maximumReceiptBytes);
+  return parseStrictJson(readFileSync(path), {
+    maxBytes: maximumReceiptBytes,
+    maxDepth: 16,
+  });
+}
+
+function packedProbe(tarball: string, sha256: string, fence: boolean) {
+  const raw = command(process.execPath, [
+    "tools/check-cli-install.ts",
+    ...(fence ? ["--write-boundary"] : []),
+    "--tarball",
+    tarball,
+  ]);
+  const observed: unknown = JSON.parse(raw);
+  assert.partialDeepStrictEqual(observed, {
+    probe: "offline-cli-install",
+    tarballSha256: sha256,
+    packedPrivacy: { writeBoundary: fence ? "enforced" : "not-run" },
+  });
+}
+
+function workspace(step: ReleaseStep, full: boolean) {
+  using scratch = mkdtempDisposableSync(
+    join(tmpdir(), "latchmap-release-checks-"),
+  );
+  const counts = join(scratch.path, "vitest.json");
+  step(full ? "release-generated-histories" : "fast-workspace", () => {
+    try {
+      command("pnpm", ["check"], {
+        ...process.env,
+        CI: "true",
+        LATCHMAP_TEST_COUNTS: counts,
+        LATCHMAP_RELEASE_HISTORIES: full ? "1" : "0",
+      });
+    } finally {
+      if (existsSync(counts))
+        console.log(JSON.stringify({ vitest: readJson(counts) }));
+    }
+    const result = readJson(counts);
+    assert.partialDeepStrictEqual(result, {
+      failed: 0,
+      skipped: 0,
+      inconclusive: 0,
+      retried: 0,
+    });
+    assert(
+      result !== null &&
+        typeof result === "object" &&
+        "passed" in result &&
+        typeof result.passed === "number" &&
+        result.passed > 0,
+    );
+  });
+  step("secret-scan", () => {
+    const config = join(scratch.path, "gitleaks.toml");
+    writeFileSync(config, "[extend]\nuseDefault = true\n", { mode: 0o600 });
+    assert.equal(command("gitleaks", ["version"]), "8.30.1");
+    command("gitleaks", [
+      "git",
+      "--no-banner",
+      "--redact",
+      "--log-level=error",
+      "--ignore-gitleaks-allow",
+      "--gitleaks-ignore-path",
+      scratch.path,
+      "--config",
+      config,
+      "--log-opts=--full-history -m HEAD",
+      root,
+    ]);
+  });
+}
+
+function run(
+  lane: ReleaseLane,
+  revision: string,
+  batch: string,
+  dir: string,
+  benchmark?: string,
+) {
+  mkdirSync(dir, { mode: 0o700, recursive: true });
+  const destination = join(dir, `${lane}${receiptSuffix}`);
+  assert(!existsSync(destination));
+  using scratch = mkdtempDisposableSync(join(dir, ".receipt-"));
+  const tarball = join(dir, "release.tgz");
+  const startedAt = timestamp();
+  const lockSha256 = lockDigest();
+  const counts = { passed: 0, failed: 0, skipped: 0, inconclusive: 0 };
+  const artifacts: ReleaseReceipt["artifacts"][number][] = [];
+  const seeds: string[] = [];
+  let postgres: string | null = null;
+  let chromium: string | null = null;
+  let lastStep = "platform-and-revision";
+  const step: ReleaseStep = (id, check) => {
+    lastStep = id;
+    const value = check();
+    counts.passed++;
+    return value;
+  };
+  try {
+    const platform = RELEASE_MATRIX.lanes[lane];
+    assert.equal(process.platform, platform.platform);
+    assert.equal(process.arch, platform.arch);
+    assert.equal(process.versions.node, RELEASE_MATRIX.node);
+    checkout(revision);
+    switch (lane) {
+      case "workspace":
+      case "workspace-full":
+        seeds.push(
+          "replacement:0x912c8d1f",
+          "strict-json:0x43c0ffee",
+          "receipts:0x45c0ffee",
+        );
+        workspace(step, lane === "workspace-full");
+        break;
+      case "pack": {
+        step("frozen-build", () => command("pnpm", ["build"]));
+        step("offline-adapter-compatibility", () =>
+          command(process.execPath, [
+            "packages/adapters/test/compat/offline.ts",
+          ]),
+        );
+        const sha256 = packRelease(tarball, step);
+        step("installed-package-boundary", () =>
+          packedProbe(tarball, sha256, false),
+        );
+        artifacts.push({ role: "package", sha256 });
+        break;
+      }
+      case "pack-strict": {
+        const sha256 = step("approved-package", () => {
+          const digest = packageSha256(tarball);
+          assert.equal(digest, expectedDigest("LATCHMAP_PACKAGE_SHA256"));
+          return digest;
+        });
+        step("strict-packed-privacy", () => packedProbe(tarball, sha256, true));
+        artifacts.push({ role: "package", sha256 });
+        break;
+      }
+      case "cli-linux-x64":
+      case "cli-darwin-arm64":
+      case "cli-win32-x64": {
+        const sha256 = step("approved-package", () =>
+          expectedDigest("LATCHMAP_PACKAGE_SHA256"),
+        );
+        const semantic = probeInstalledCli(tarball, sha256, step);
+        if (lane !== "cli-linux-x64") {
+          step("semantic-parity", () =>
+            assert.equal(semantic, expectedDigest("LATCHMAP_SEMANTIC_SHA256")),
+          );
+        }
+        artifacts.push(
+          { role: "package", sha256 },
+          { role: "semantic", sha256: semantic },
+        );
+        break;
+      }
+      case "lab-smoke":
+      case "lab-full-1":
+      case "lab-full-2":
+      case "lab-full-3":
+        lastStep = "lab-isolation";
+        requireReleaseLabPlatform(lane);
+        for (const probe of releaseLabPlan(lane)) {
+          step(probe.id, () => {
+            const versions = checkReleaseLabOutput(
+              probe,
+              command(process.execPath, [probe.file, ...probe.args], {
+                PATH: process.env.PATH,
+                HOME: process.env.HOME,
+                PG17_BINDIR: process.env.PG17_BINDIR,
+                PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
+              }),
+            );
+            if (versions.postgres !== undefined) postgres = versions.postgres;
+            if (versions.chromium !== undefined) {
+              if (chromium !== null) assert.equal(versions.chromium, chromium);
+              chromium = versions.chromium;
+            }
+          });
+        }
+        assert(postgres !== null && chromium !== null);
+        break;
+      case "dependency-audit":
+        step("locked-dependency-audit", () => {
+          using audit = mkdtempDisposableSync(
+            join(tmpdir(), "latchmap-dependency-audit-"),
+          );
+          const config = join(audit.path, "empty.npmrc");
+          writeFileSync(config, "", { mode: 0o600 });
+          command(
+            "pnpm",
+            [
+              "audit",
+              "--audit-level",
+              "low",
+              "--json",
+              "--registry",
+              "https://registry.npmjs.org",
+            ],
+            {
+              PATH: process.env.PATH,
+              HOME: audit.path,
+              XDG_CONFIG_HOME: audit.path,
+              npm_config_userconfig: config,
+            },
+          );
+        });
+        break;
+      case "docs":
+        step("guide-markdown", () => command("pnpm", ["lint:markdown"]));
+        step("schema-examples", () => command("pnpm", ["check:schemas"]));
+        step("installed-guide-examples", () =>
+          packedProbe(
+            tarball,
+            expectedDigest("LATCHMAP_PACKAGE_SHA256"),
+            false,
+          ),
+        );
+        break;
+      case "performance-smoke":
+        seeds.push("pml-mixed-1");
+        step("bounded-benchmark", () => {
+          using temporary = mkdtempDisposableSync(
+            join(tmpdir(), "latchmap-release-scale-"),
+          );
+          const output = command("python3", [
+            "tools/scale-benchmark.py",
+            join(temporary.path, "run"),
+            "--revision",
+            revision,
+            "--smoke",
+          ]);
+          const end = output.split("\n").at(-1);
+          assert(end !== undefined);
+          assert.partialDeepStrictEqual(JSON.parse(end), {
+            status: "complete",
+            smoke: true,
+          });
+        });
+        break;
+      case "performance": {
+        seeds.push("f2-1", "pml-mixed-1");
+        const sha256 = step("full-benchmark-dossier", () => {
+          assert(benchmark !== undefined);
+          return checkReleaseBenchmark(benchmark, revision, Date.now());
+        });
+        artifacts.push({ role: "benchmark", sha256 });
+        break;
+      }
+    }
+    lastStep = "source-unchanged";
+    checkout(revision);
+    assert.equal(lockDigest(), lockSha256);
+  } catch {
+    counts.failed++;
+    console.error(JSON.stringify({ lane, step: lastStep, status: "failed" }));
+  }
+  const receipt: ReleaseReceipt = {
+    kind: "release-receipt",
+    schemaVersion: RELEASE_MATRIX.schemaVersion,
+    lane,
+    revision,
+    batch,
+    lockSha256,
+    startedAt,
+    endedAt: timestamp(),
+    counts,
+    status: counts.failed > 0 ? "failed" : "passed",
+    seeds,
+    artifacts,
+    environment: {
+      platform: process.platform,
+      arch: process.arch,
+      osRelease: release(),
+      node: process.versions.node,
+      postgres,
+      chromium,
+    },
+  };
+  const candidate = join(scratch.path, "receipt.json");
+  writeFileSync(candidate, `${JSON.stringify(receipt)}\n`, {
+    mode: 0o600,
+    flush: true,
+    flag: "wx",
+  });
+  linkSync(candidate, destination);
+  console.log(JSON.stringify(receipt));
+  return receipt.status === "passed" ? 0 : 1;
+}
+
+function main() {
+  const [operation, subject, revision, batch, directory, benchmark, ...extra] =
+    process.argv.slice(2);
+  assert(revision && /^[0-9a-f]{40}$/u.test(revision));
+  assert(batch && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u.test(batch));
+  assert(directory && extra.length === 0);
+  const dir = resolve(directory);
+  if (operation === "run" && isReleaseLane(subject)) {
+    assert((subject === "performance") === (benchmark !== undefined));
+    return run(subject, revision, batch, dir, benchmark);
+  }
+  assert(
+    operation === "verify" &&
+      (subject === "merge" ||
+        subject === "candidate" ||
+        subject === "scheduled"),
+  );
+  assert((subject === "candidate") === (benchmark !== undefined));
+  checkout(revision);
+  const names = readdirSync(dir).filter((name) => name.endsWith(receiptSuffix));
+  assert(names.length <= 32);
+  const rows = names.map((name) => readJson(join(dir, name)));
+  const packageDigest = expectedDigest("LATCHMAP_PACKAGE_SHA256");
+  assert.equal(packageSha256(join(dir, "release.tgz")), packageDigest);
+  const expected = {
+    revision,
+    batch,
+    verifiedAt: timestamp(),
+    lockSha256: lockDigest(),
+    packageSha256: packageDigest,
+    semanticSha256: expectedDigest("LATCHMAP_SEMANTIC_SHA256"),
+  };
+  const result = verifyRelease(
+    rows,
+    subject === "candidate"
+      ? {
+          ...expected,
+          profile: subject,
+          benchmarkSha256: expectedDigest("LATCHMAP_BENCHMARK_SHA256"),
+        }
+      : { ...expected, profile: subject },
+  );
+  if (!result.ok) {
+    console.log(JSON.stringify(result));
+    return 1;
+  }
+  if (benchmark !== undefined) {
+    assert.equal(
+      checkReleaseBenchmark(benchmark, revision, Date.now()),
+      expectedDigest("LATCHMAP_BENCHMARK_SHA256"),
+    );
+  }
+  console.log(JSON.stringify(result));
+  return 0;
+}
+
+try {
+  process.exitCode = main();
+} catch {
+  console.error(
+    JSON.stringify({ status: "failed", code: "release-input-or-io" }),
+  );
+  process.exitCode = 2;
+}

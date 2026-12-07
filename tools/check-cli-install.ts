@@ -22,6 +22,17 @@ import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 import { checkPackedPrivacy } from "./check-packed-privacy.ts";
 
+const installArgs = process.argv.slice(2);
+const writeBoundary = installArgs[0] === "--write-boundary";
+if (writeBoundary) installArgs.shift();
+assert(
+  installArgs.length === 0 ||
+    (installArgs.length === 2 &&
+      installArgs[0] === "--tarball" &&
+      installArgs[1]),
+  "Usage: node tools/check-cli-install.ts [--write-boundary] [--tarball PATH]",
+);
+
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
 mkdirSync(consumer);
@@ -49,11 +60,15 @@ function run(command: string, cwd = consumer) {
   return execSync(command, { cwd, env, encoding: "utf8" }).trim();
 }
 const cli = resolve(import.meta.dirname, "../packages/cli");
-const filename = run("npm pack --offline --ignore-scripts --silent", cli);
-const packageSlug = manifest.name.replace(/^@/, "").replace("/", "-");
-assert.equal(filename, `${packageSlug}-${manifest.version}.tgz`);
 const tarball = join(scratch.path, "cli.tgz");
-renameSync(join(scratch.path, filename), tarball);
+if (installArgs[1] === undefined) {
+  const filename = run("npm pack --offline --ignore-scripts --silent", cli);
+  const packageSlug = manifest.name.replace(/^@/, "").replace("/", "-");
+  assert.equal(filename, `${packageSlug}-${manifest.version}.tgz`);
+  renameSync(join(scratch.path, filename), tarball);
+} else {
+  copyFileSync(resolve(installArgs[1]), tarball);
+}
 const hash = createHash("sha256");
 for await (const chunk of createReadStream(tarball)) {
   assert.ok(Buffer.isBuffer(chunk));
@@ -845,7 +860,7 @@ const captureRoot = join(scratch.path, "privacy-captures");
 mkdirSync(workRoot, { mode: 0o700 });
 mkdirSync(captureRoot, { mode: 0o700 });
 const packedPrivacy = checkPackedPrivacy({
-  fence: process.argv.includes("--write-boundary"),
+  fence: writeBoundary,
   installed,
   packageRoot: dirname(dist),
   tarball,

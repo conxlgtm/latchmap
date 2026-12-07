@@ -24,6 +24,26 @@ After `pnpm build`, run `node tools/check-cli-install.ts --write-boundary` in th
 
 The browser probe needs the Chromium build pinned by Playwright, not a personal profile or the system browser. On hosts with a packaged Playwright browser, set `PLAYWRIGHT_BROWSERS_PATH` to that installation. Otherwise use the [Playwright installation instructions](https://playwright.dev/docs/browsers). The [software authenticator](https://github.com/Nikkei/nid-webauthn-emulator) runs a separate protocol test. Neither lane establishes support on physical hardware.
 
+## Release verification
+
+The maintainer owns the [verification workflow](../.github/workflows/check.yml) and its [required checks](../tools/release-matrix.ts). Proposed merges require the Linux x64 fast gate, the offline test package, and a real PostgreSQL and Chromium smoke run. The weekly job also checks native installs, the strict write fence, the failure matrix, dependencies, and a small performance run. The small run does not qualify a release.
+
+Keep receipts outside the checkout. Use one batch ID, a clean checkout at the exact tested commit, and a private directory. Each lane keeps its first receipt and refuses to replace it. Receipt counts count completed checks. The workspace job reports Vitest counts separately. A failed or skipped test, or a missing lane, blocks approval.
+
+Use the same Node and pnpm pins on each host. Use Gitleaks 8.30.1 from `tools/install-release-scanner.sh` and `strace` on the Linux host. The dependency check contacts the public npm registry. The assessments and live lab checks do not contact it.
+
+Build the lab image with `tools/release-lab.Dockerfile`, passing the host UID and GID as `RUNNER_UID` and `RUNNER_GID`. Use `tools/release-lab-container.sh` to run it with a read-only checkout, private temporary mounts, and no external network. Pass the pinned Playwright browser cache. Run `lab-full-1`, `lab-full-2`, and `lab-full-3` in order on the same revision. Stop at the first failure. Keep that receipt and investigate before starting a new batch.
+
+For a release, use the `candidate` profile and the exact full `runs.ndjson` dossier. Take the required hashes from the approved package, Linux parity run, and benchmark dossier. Do not use an imported receipt as a source of approval. Preserve the full candidate checks and maintainer sign-off separately.
+
+```sh
+node tools/release-run.ts verify candidate "$REVISION" "$BATCH" "$EVIDENCE" "$BENCHMARK"
+```
+
+Set `LATCHMAP_PACKAGE_SHA256`, `LATCHMAP_SEMANTIC_SHA256`, and `LATCHMAP_BENCHMARK_SHA256` to those approved digests. The verifier rejects stale evidence, another revision, missing lanes, duplicate receipts, and changed digests. It does not establish who ran a job. Trust only a protected run or a maintainer-controlled runner. Keep failed receipts and private logs outside public artifacts.
+
+Native macOS and Windows remain required for a candidate. The current file adapter supports Linux x64. A job that installs the package or prints help without a complete assessment does not establish native support. No result here establishes physical device support.
+
 ## Scale and interruption checks
 
 Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. Use a separate empty 2 MiB `tmpfs` for the real disk exhaustion check. Give both locations to the non-root runner. The run directory must not exist.

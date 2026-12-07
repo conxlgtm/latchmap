@@ -12,6 +12,7 @@ import statistics
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -21,6 +22,10 @@ WORKER = Path(__file__).with_name('scale-run.ts')
 MAX_RSS = 2 * GIB
 MAX_SCRATCH = 8 * GIB
 SAMPLE_SECONDS = 0.05
+
+
+def timestamp():
+    return datetime.now(UTC).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
 
 
 def pairs(path):
@@ -187,6 +192,9 @@ def main():
     args = parser.parse_args()
     assert args.smoke or re.fullmatch(r'[\da-f]{40}', args.revision or ''), (
         'Supply the exact tested revision')
+    if not args.smoke:
+        assert output('git', 'rev-parse', 'HEAD') == args.revision
+        subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--'], check=True)
     root = args.directory.resolve()
     os.umask(0o077)
     root.mkdir(mode=0o700)
@@ -206,7 +214,7 @@ def main():
         return result
 
     log({'revision': args.revision, 'reference': reference(root, args.smoke), 'smoke': args.smoke,
-         'command': ['python3', __file__, *sys.argv[1:]]})
+         'startedAt': timestamp(), 'command': ['python3', __file__, *sys.argv[1:]]})
     n = 128 if args.smoke else 1_000_000
     mixed_sizes = [n] if args.smoke else [10_000, 100_000, n]
     fixtures = {}
@@ -270,7 +278,7 @@ def main():
     success(restarted, 1200)
     for field in ('inputs', 'forecast', 'assessment', 'events'):
         assert restarted['data'][field] == verified['b3', mixed_sizes[0]][field]
-    log({'status': 'complete', 'smoke': args.smoke,
+    log({'status': 'complete', 'smoke': args.smoke, 'endedAt': timestamp(),
          'cgroupMemoryPeakBytes': int((CGROUP / 'memory.peak').read_text())})
 
 
