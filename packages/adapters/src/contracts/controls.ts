@@ -1,10 +1,14 @@
 import { z } from "zod";
-import { defaultLimits } from "./budgets.ts";
+import {
+  defaultLimits,
+  maxInventoryRows,
+  maxInventoryStreamBytes,
+} from "./budgets.ts";
 import { reportGate } from "./ci-gate.ts";
 import { schemaVersion } from "./wire.ts";
 
-function budget(ceiling: number) {
-  return z.number().int().min(1).max(ceiling).default(ceiling);
+function budget(ceiling: number, defaultValue = ceiling) {
+  return z.number().int().min(1).max(ceiling).default(defaultValue);
 }
 
 export const limits = z.strictObject({
@@ -13,9 +17,9 @@ export const limits = z.strictObject({
   maxInputBytes: budget(defaultLimits.maxInputBytes),
   maxInventoryBytes: budget(defaultLimits.maxInventoryBytes),
   maxRecordBytes: budget(defaultLimits.maxRecordBytes),
-  maxStreamBytes: budget(defaultLimits.maxStreamBytes),
+  maxStreamBytes: budget(maxInventoryStreamBytes, defaultLimits.maxStreamBytes),
   maxDepth: budget(defaultLimits.maxDepth),
-  maxRows: budget(defaultLimits.maxRows),
+  maxRows: budget(maxInventoryRows, defaultLimits.maxRows),
   maxAccounts: budget(defaultLimits.maxAccounts),
   maxOutputBytes: budget(defaultLimits.maxOutputBytes),
   maxScratchBytes: budget(defaultLimits.maxScratchBytes),

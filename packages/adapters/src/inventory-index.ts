@@ -17,7 +17,6 @@ const kind = {
 } as const;
 
 const pageSize = 4096;
-const journalHeader = 65536;
 const batchRows = 256;
 const batchBytes = 1024 * 1024;
 
@@ -97,13 +96,9 @@ export function openInventoryIndex(
   maxScratchBytes: number,
   checkpoint: () => void,
 ): InventoryIndex {
-  // DELETE mode with synchronous OFF writes one sector header per transaction.
-  // Reserve one original page plus eight record bytes per database page.
-  // A killed run discards this database instead of recovering it.
-  const maxPages = Math.min(
-    0xfffffffe,
-    Math.floor((maxScratchBytes - journalHeader) / (2 * pageSize + 8)),
-  );
+  // Only the database uses scratch space. Its in-memory rollback journal is
+  // per batch. A killed run discards the private database instead of opening it.
+  const maxPages = Math.min(0xfffffffe, Math.floor(maxScratchBytes / pageSize));
   if (!Number.isSafeInteger(maxPages) || maxPages < 1) scratchLimit();
   checkpoint();
 
@@ -120,12 +115,14 @@ export function openInventoryIndex(
     db.exec(`
       PRAGMA trusted_schema = OFF;
       PRAGMA page_size = ${pageSize};
-      PRAGMA journal_mode = DELETE;
+      PRAGMA journal_mode = MEMORY;
       PRAGMA synchronous = OFF;
       PRAGMA cache_size = -4096;
       PRAGMA mmap_size = 0;
       PRAGMA temp_store = MEMORY;
     `);
+    if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "memory")
+      throw new Error("INVENTORY_SCRATCH_JOURNAL_UNAVAILABLE");
     // PRAGMA does not support parameters. Only the checked integer enters SQL.
     const cap = db.prepare(`PRAGMA max_page_count = ${maxPages}`).get();
     if (cap?.max_page_count !== maxPages) scratchLimit();

@@ -157,7 +157,7 @@ test("maps a SQLite page allocation failure to the scratch limit", () => {
   using dir = scratch();
   using index = openInventoryIndex(
     join(dir.path, "index.sqlite"),
-    128 << 10,
+    32 << 10,
     () => {},
   );
   expect(() => {

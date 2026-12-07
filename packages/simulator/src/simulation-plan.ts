@@ -285,14 +285,14 @@ export function prepareSimulation(
   checkBinding(input, population.rp, population.asOf, false);
   if (input.traceAccount !== undefined && scenario.limits.replicates !== 1)
     throw new RangeError("SIMULATION_TRACE_REPLICATE_REQUIRED");
-  const { accounts, allocationReceipt } = populationSize(population);
-  if (accounts > scenario.limits.maxAccounts)
+  const size = populationSize(population);
+  if (size.accounts > scenario.limits.maxAccounts)
     throw new RangeError("SIMULATION_ACCOUNT_LIMIT");
   checkLineageBudget(population, scenario.limits.replicates, checkpoint);
   return {
-    ...preparePlan(input, accounts, checkpoint, false),
+    ...preparePlan(input, size.accounts, checkpoint, false),
     population,
-    allocationReceipt,
+    size,
   };
 }
 

@@ -34,11 +34,19 @@ export type StreamImportLimits = Readonly<
 >;
 
 type Account = InventoryData["accounts"][number];
+type Evidence = InventoryData["evidence"][number];
 type Paths = Pick<InventoryData, "credentials" | "methods" | "sessions">;
 type PathTable = keyof Paths;
 type PathLocations = Record<PathTable, string[]>;
 type Position = (index: number) => Promise<void> | undefined;
 type Load = (sink: InventoryInputSink) => Promise<void>;
+type LoadIndexed<T> = (load: Load) => Promise<{ value: T }>;
+
+interface LineInventoryOptions {
+  /** Consume the raw bytes before the reader reuses its buffer. */
+  readonly onBytes?: (bytes: Uint8Array) => void;
+  readonly onHeader?: (header: InventoryHeader) => void;
+}
 
 const maxAccountBytes = 32 * 1024 * 1024;
 const duplicates = {
@@ -53,6 +61,7 @@ function ownedPaths(
   index: InventoryIndex,
   account: Account,
   locations?: PathLocations,
+  onEvidence?: (row: Evidence) => void,
 ) {
   const paths: Paths = { credentials: [], methods: [], sessions: [] };
   let children = 0;
@@ -76,6 +85,7 @@ function ownedPaths(
         paths.sessions.push(item.row);
         break;
       case "evidence":
+        onEvidence?.(item.row);
         continue;
     }
     locations?.[item.table].push(path);
@@ -91,12 +101,16 @@ async function verifyIndex(
   step: Position,
 ) {
   const { snapshot } = header;
+  const currentEvidence = new Map<string, Evidence>();
+  const remember = (row: Evidence) => currentEvidence.set(row.id, row);
   const relations: InventoryRelations = {
     snapshot,
     scopes: new Set(snapshot.scope),
     hasAccount: index.hasAccount,
     credential: index.credential,
-    evidence: index.evidence,
+    evidence(id) {
+      return currentEvidence.get(id) ?? index.evidence(id);
+    },
     ambiguousMethod: index.ambiguousMethod,
   };
   const counts = index.counts();
@@ -162,7 +176,8 @@ async function verifyIndex(
       methods: [],
       sessions: [],
     };
-    const owned = ownedPaths(index, row, locations);
+    currentEvidence.clear();
+    const owned = ownedPaths(index, row, locations, remember);
     let { children } = owned;
     const pathFor = (table: PathTable, index: number) =>
       locations[table][index] ?? accountPath;
@@ -249,6 +264,19 @@ function indexedView(
         yield bundle(row, ownedPaths(index, row).paths);
       }
     },
+    async *populationBundles() {
+      let position = 0;
+      for (const { row: account } of index.accounts()) {
+        const pause = step(++position);
+        if (pause !== undefined) await pause;
+        const evidence: Evidence[] = [];
+        const { paths } = ownedPaths(index, account, undefined, (row) =>
+          evidence.push(row),
+        );
+        yield { account, ...paths, evidence };
+      }
+      await setImmediate();
+    },
     async account(rp: string, alias: string) {
       let row: Account | undefined;
       let position = 0;
@@ -282,12 +310,14 @@ function loadLineInventory(
   limits: StreamImportLimits,
   signal: AbortSignal,
   sink: InventoryInputSink,
+  options: LineInventoryOptions,
 ) {
   return forEachLocalLine(
     name,
     limits,
     signal,
-    (bytes, line) => {
+    (bytes, line, rawLine) => {
+      options.onBytes?.(rawLine);
       const path = `/lines/${line}`;
       if (line !== 1) sink.reserveRow(path);
       let decoded: ReturnType<typeof decodeInventoryLine>;
@@ -304,21 +334,65 @@ function loadLineInventory(
         sink.reject(failure);
         return;
       }
-      if (decoded.header !== undefined) sink.header(decoded.header, path);
-      else sink.row(decoded.item, `${path}/row`);
+      if (decoded.header !== undefined) {
+        options.onHeader?.(decoded.header);
+        sink.header(decoded.header, path);
+      } else sink.row(decoded.item, `${path}/row`);
     },
     { ownerOnly: true },
   );
 }
 
+/** Read one normalized line inventory. The view is valid only during consume. */
+export function withIndexedLocalLineInventory<T>(
+  name: string,
+  limits: StreamImportLimits,
+  signal: AbortSignal,
+  consume: (input: IndexedInventory) => Promise<T>,
+  options: LineInventoryOptions = {},
+): Promise<{ value: T }> {
+  return withInventoryIndex(limits, signal, consume, (loadIndexed, budget) =>
+    loadIndexed((sink) =>
+      loadLineInventory(name, limits, budget, sink, options),
+    ),
+  );
+}
+
 /** The view and its cursors are valid only during consume. */
-export async function withIndexedLocalInventory<T>(
+export function withIndexedLocalInventory<T>(
   name: string,
   limits: StreamImportLimits,
   signal: AbortSignal,
   consume: (input: IndexedInventory) => Promise<T>,
   output?: string,
 ): Promise<{ value: T } | undefined> {
+  return withInventoryIndex(
+    limits,
+    signal,
+    consume,
+    async (loadIndexed, budget) => {
+      const csv = await scanCsvInventoryDirectory(
+        name,
+        limits,
+        budget,
+        loadIndexed,
+        output,
+      );
+      if (csv !== undefined) return csv;
+      if (!/\.(?:ndjson|jsonl)$/iu.test(name)) return undefined;
+      return loadIndexed((sink) =>
+        loadLineInventory(name, limits, budget, sink, {}),
+      );
+    },
+  );
+}
+
+async function withInventoryIndex<T, Result>(
+  limits: StreamImportLimits,
+  signal: AbortSignal,
+  consume: (input: IndexedInventory) => Promise<T>,
+  load: (loadIndexed: LoadIndexed<T>, budget: AbortSignal) => Promise<Result>,
+): Promise<Result> {
   const deadline = AbortSignal.timeout(limits.maxImportMs);
   const budgetSignal = AbortSignal.any([signal, deadline]);
   const endsAt = performance.now() + limits.maxImportMs;
@@ -332,7 +406,7 @@ export async function withIndexedLocalInventory<T>(
     checkpoint();
     return setImmediate().then(checkpoint);
   }
-  const loadIndexed = (load: Load) =>
+  const loadIndexed: LoadIndexed<T> = (loadRows) =>
     withLocalInventoryScratch(budgetSignal, async (path) => {
       checkpoint();
       using index = openInventoryIndex(
@@ -345,7 +419,7 @@ export async function withIndexedLocalInventory<T>(
       let headerPath = "/lines/1";
       let rows = 0;
       let accounts = 0;
-      await load({
+      await loadRows({
         header(value, path) {
           header = value;
           headerPath = path;
@@ -382,18 +456,7 @@ export async function withIndexedLocalInventory<T>(
       return { value };
     });
   try {
-    const csv = await scanCsvInventoryDirectory(
-      name,
-      limits,
-      budgetSignal,
-      loadIndexed,
-      output,
-    );
-    if (csv !== undefined) return csv;
-    if (!/\.(?:ndjson|jsonl)$/iu.test(name)) return undefined;
-    return await loadIndexed((sink) =>
-      loadLineInventory(name, limits, budgetSignal, sink),
-    );
+    return await load(loadIndexed, budgetSignal);
   } catch (error) {
     checkpoint();
     throw error;

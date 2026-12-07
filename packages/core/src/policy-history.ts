@@ -22,16 +22,74 @@ function issue(code: string, ...path: Path): PolicyIssue {
   return { code, path };
 }
 
+const monthOffsets = [
+  0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365,
+];
+
+function digit(value: string, index: number): number {
+  const code = value.charCodeAt(index) - 48;
+  return code >= 0 && code <= 9 ? code : NaN;
+}
+
+function pair(value: string, index: number): number {
+  return digit(value, index) * 10 + digit(value, index + 1);
+}
+
+function leapYearsBefore(year: number): number {
+  const previous = year - 1;
+  return (
+    Math.floor(previous / 4) -
+    Math.floor(previous / 100) +
+    Math.floor(previous / 400)
+  );
+}
+
+const epochLeapYears = leapYearsBefore(1970);
+
 /** UTC milliseconds, or NaN for an invalid or ambiguous instant. */
 export function policyInstant(value: string): number {
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)) {
+  const { length } = value;
+  if (
+    (length !== 20 && (length < 22 || length > 24 || value[19] !== ".")) ||
+    value[length - 1] !== "Z" ||
+    value[4] !== "-" ||
+    value[7] !== "-" ||
+    value[10] !== "T" ||
+    value[13] !== ":" ||
+    value[16] !== ":"
+  )
     return NaN;
-  }
-  const at = Date.parse(value);
-  const canonical = `${value.slice(0, 19)}.${value.slice(20, -1).padEnd(3, "0")}Z`;
-  return Number.isFinite(at) && new Date(at).toISOString() === canonical
-    ? at
-    : NaN;
+  const year = pair(value, 0) * 100 + pair(value, 2);
+  const month = pair(value, 5);
+  const day = pair(value, 8);
+  const hour = pair(value, 11);
+  const minute = pair(value, 14);
+  const second = pair(value, 17);
+  const first = monthOffsets[month - 1];
+  const next = monthOffsets[month];
+  if (
+    first === undefined ||
+    next === undefined ||
+    !(year >= 0 && day >= 1 && hour <= 23 && minute <= 59 && second <= 59)
+  )
+    return NaN;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  if (day > next - first + Number(leap && month === 2)) return NaN;
+  const days =
+    (year - 1970) * 365 +
+    leapYearsBefore(year) -
+    epochLeapYears +
+    first +
+    Number(leap && month > 2) +
+    day -
+    1;
+  const whole = ((days * 24 + hour) * 60 + minute) * 60 + second;
+  if (length === 20) return whole * 1000;
+  const ms =
+    digit(value, 20) * 100 +
+    (length >= 23 ? digit(value, 21) * 10 : 0) +
+    (length === 24 ? digit(value, 22) : 0);
+  return whole * 1000 + ms;
 }
 
 const alias = (s: string) => /^[A-Za-z0-9_-]{1,96}$/.test(s);

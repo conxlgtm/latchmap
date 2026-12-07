@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { InventoryData } from "@latchmap/adapters/account-model";
 import {
+  inventoryTables,
   payloadDigest,
   validatePopulationDefinition,
 } from "@latchmap/adapters/contracts";
@@ -65,14 +66,7 @@ export function materializePopulation(
     throw new TypeError("POPULATION_DIGEST_MISMATCH");
 
   requireMatch(inventory.snapshot, populationSnapshot(normalized), "snapshot");
-  const tables = [
-    "accounts",
-    "credentials",
-    "methods",
-    "evidence",
-    "sessions",
-  ] as const;
-  for (const table of tables)
+  for (const table of inventoryTables)
     requireMatch(inventory[table].length, size[table], table);
   const accountRows = indexRows(inventory.accounts, ({ account }) => account);
   const credentialRows = indexRows(
@@ -142,4 +136,96 @@ export function replayMaterializedPopulation(
   if (!bundles || materialized.populationDigest !== digest)
     throw new TypeError("MATERIALIZED_POPULATION_MISMATCH");
   return bundles;
+}
+
+type Snapshot = InventoryData["snapshot"];
+type RecordCounts = Readonly<Record<(typeof inventoryTables)[number], number>>;
+type ImportedBundle = Pick<
+  InventoryData,
+  "credentials" | "methods" | "evidence" | "sessions"
+> & {
+  readonly account: InventoryData["accounts"][number];
+};
+
+export interface IndexedSyntheticPopulation {
+  readonly facts: { readonly snapshot: Snapshot };
+  readonly counts: RecordCounts;
+  populationBundles(): AsyncIterable<ImportedBundle>;
+}
+
+export interface SyntheticStreamExpectation {
+  readonly snapshot: Snapshot;
+  readonly counts: RecordCounts;
+  readonly bundles: () => Iterable<PopulationBundle>;
+}
+
+function matchingRows<Key extends string, Row extends Record<Key, string>>(
+  actual: Record<Key, string>[],
+  expected: Row[],
+  key: Key,
+  table: string,
+): Row[] {
+  if (matching(actual, expected)) return actual;
+  requireMatch(actual.length, expected.length, table);
+  const index = indexRows(actual, (row) => row[key]);
+  return expected.map((row) => {
+    const id = row[key];
+    const match = requireMatch(index.get(id), row, table);
+    index.delete(id);
+    return match;
+  });
+}
+
+/** Compare every decoded row and pass the imported facts to the model. */
+export function verifiedIndexedBundles(
+  inventory: IndexedSyntheticPopulation,
+  expected: SyntheticStreamExpectation,
+): () => AsyncIterable<PopulationBundle> {
+  requireMatch(inventory.facts.snapshot, expected.snapshot, "snapshot");
+  for (const table of inventoryTables)
+    requireMatch(inventory.counts[table], expected.counts[table], table);
+
+  return async function* () {
+    const reference = expected.bundles()[Symbol.iterator]();
+    try {
+      for await (const actual of inventory.populationBundles()) {
+        const next = reference.next();
+        if (next.done)
+          throw new TypeError("EXPANDED_POPULATION_MISMATCH: accounts");
+        const row = next.value;
+        yield {
+          account: requireMatch(actual.account, row.account, "accounts"),
+          credentials: matchingRows(
+            actual.credentials,
+            row.credentials,
+            "credential",
+            "credentials",
+          ),
+          methods: matchingRows(
+            actual.methods,
+            row.methods,
+            "method",
+            "methods",
+          ),
+          evidence: matchingRows(
+            actual.evidence,
+            row.evidence,
+            "id",
+            "evidence",
+          ),
+          sessions: matching(actual.sessions, row.sessions)
+            ? actual.sessions
+            : requireMatch(
+                actual.sessions,
+                row.sessions.toSorted(compareSessions),
+                "sessions",
+              ),
+        };
+      }
+      if (!reference.next().done)
+        throw new TypeError("EXPANDED_POPULATION_MISMATCH: accounts");
+    } finally {
+      reference.return?.();
+    }
+  };
 }

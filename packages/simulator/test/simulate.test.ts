@@ -15,12 +15,15 @@ import cutoff from "../../../examples/cutoff.json" with { type: "json" };
 import small from "../../../examples/population-small.json" with { type: "json" };
 import scenarioSample from "../../../examples/scenario-small.json" with { type: "json" };
 import capabilitySample from "../../../examples/simulation-capabilities.json" with { type: "json" };
+import { generatePopulation } from "../src/generate.ts";
 import type { SimulationResult, SimulationView } from "../src/public-result.ts";
 import {
   checkTotalsScenario,
   materializePopulation,
   simulate,
   simulateInventory,
+  simulateMeasured,
+  simulateSyntheticStream,
   type SimulationInput,
 } from "../src/simulate.ts";
 
@@ -143,7 +146,7 @@ function view(
   return row;
 }
 
-test("the authored expanded inventory and lazy cohort have identical counts in both replicates", () => {
+test("authored inventory, lazy cohorts, and streams agree across replicates", async () => {
   const input = fixture({
     population: {
       ...small,
@@ -242,7 +245,28 @@ test("the authored expanded inventory and lazy cohort have identical counts in b
     input.populationDigest,
     decodeAccountInventory(bytes),
   );
-  const cohort = simulate(input);
+  const measured = simulateMeasured(input);
+  const cohort = measured.result;
+  const bundles = () =>
+    generatePopulation(input.population, input.populationDigest);
+  expect(await simulateSyntheticStream(input, bundles)).toEqual(measured);
+  const observations = cohort.replicates.reduce(
+    (total, replicate) => total + replicate.views.length * 2,
+    0,
+  );
+  // Each account runs six scheduled turns and ten policy transitions.
+  expect(measured.events).toBe(observations + 2 * 2 * (6 + 10));
+  const controller = new AbortController();
+  function* interrupted() {
+    let seen = 0;
+    for (const bundle of bundles()) {
+      if (++seen === 2) controller.abort(new Error("interrupted"));
+      yield bundle;
+    }
+  }
+  await expect(
+    simulateSyntheticStream(input, interrupted, controller.signal),
+  ).rejects.toThrow("interrupted");
   expect(simulate({ ...input, materializedPopulation })).toEqual(cohort);
   for (const { views } of cohort.replicates) {
     expect(view(views, start).buckets).toEqual({

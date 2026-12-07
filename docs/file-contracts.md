@@ -265,7 +265,7 @@ For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=A
 
 `generate --population PATH --out PATH` writes a bounded synthetic line inventory to a new private file. It never writes population rows to stdout.
 
-`--limits FILE` can lower the configuration, JSON inventory, record, stream, depth and output ceilings. Budgets must be positive. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per line or CSV record including its delimiter, and 4 GiB per stream or CSV bundle. The CSV record ceiling counts raw quoting, newlines and any leading BOM. Import limits include `maxRows` (10 million), `maxAccounts` (2 million), and 4,096 child records per account. A streamed account can hold at most 32 MiB of normalized child rows. No input is silently sampled.
+Set positive budgets with `--limits FILE`. The default byte ceilings are 2 MiB for configuration, 16 MiB for JSON inventories, 1 MiB per stream or CSV record including its delimiter, and 4 GiB per stream or CSV bundle. The CSV record ceiling includes raw quoting, newlines and any leading BOM. The default row limit is 10 million. A limits file can allow up to 6 GiB and 12 million rows. Other budgets can only decrease. An import allows at most two million accounts, 4,096 child records per account, and 32 MiB of normalized child rows per streamed account. No input is silently sampled.
 
 Only scenario files accept YAML (`.yaml` or `.yml`). They use the same schema and semantic fingerprint as equivalent JSON. YAML cannot contain aliases, anchors, explicit tags, or merge keys. Declare `capabilityChanges` even when there are none, and select the output `granularity`. Scenario validation checks reference syntax and declared digests; it does not open referenced files, evaluate readiness, or simulate events.
 
@@ -277,9 +277,9 @@ The file implementation supports Linux x64 with `/proc/self/fd` on ext2/3/4, XFS
 
 ### Streaming import scratch
 
-`validate`, `normalize`, `assess` and `audit` index CSV and NDJSON/JSONL on local disk. A private per-run SQLite index checks identities and joins across chunks. Rows stream in canonical order after validation. The CLI does not open a supplied database or execute SQL from inputs. A synthetic simulation override remains a single bounded file; its line reader allows at most 100,000 rows and 32 MiB of line payload.
+`validate`, `normalize`, `assess` and `audit` index CSV and NDJSON/JSONL on local disk. The private SQLite index checks identities and joins across chunks. Rows stream in canonical order after validation. The CLI does not open a supplied database or execute SQL from inputs. A synthetic population scenario can replay a verified NDJSON/JSONL expansion through the same index. The CLI refuses a change to any matched row. A frozen inventory simulation still reads a bounded JSON snapshot.
 
-The scratch allowance (`maxScratchBytes`) defaults to 8 GiB and includes space reserved for the rollback journal. SQLite uses a 4 MiB page-cache target with bounded write batches. `maxImportMs` defaults to 3,600,000 ms. Disk, time, record, and expansion limits return exit 3 instead of a partial result.
+The scratch allowance (`maxScratchBytes`) defaults to 8 GiB. SQLite uses a 4 MiB page-cache target and an in-memory rollback journal for bounded write batches. `maxImportMs` defaults to 3,600,000 ms. Disk, time, record and expansion limits return exit 3 instead of a partial result.
 
 A rejected streaming input can report `diagnostics.issues` with safe codes and locations. `count` is the number recorded, not an estimate of unseen errors. `maxImportErrors` stops the scan at 100 errors by default. A malformed CSV stream can make later records unreadable. Invalid rows or duplicate identities prevent relationship checks that need the complete input. In all three cases `diagnostics.stopped` tells the caller why the check was incomplete. No diagnosis publishes an assessment, or treats incomplete evidence as an all-clear.
 

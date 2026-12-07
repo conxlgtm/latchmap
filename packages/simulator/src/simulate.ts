@@ -2,7 +2,11 @@ import type { InventoryData } from "@latchmap/adapters/contracts";
 import { accountAccess, modeledContext } from "@latchmap/auditor/account-view";
 import { policyInstant } from "@latchmap/core/policy-history";
 import type { PolicyAssurance } from "@latchmap/core/policy-types";
-import type { CohortAllocationReceipt } from "@latchmap/core/population";
+import {
+  maxPopulationChildren,
+  maxPopulationRows,
+  type CohortAllocationReceipt,
+} from "@latchmap/core/population";
 import type {
   Candidate,
   Effect,
@@ -15,8 +19,17 @@ import { transitionReplacement } from "@latchmap/policy/replacement";
 import { independentAuthority } from "./campaign-authority.ts";
 import { decisionDraw, succeedsAt, winsDecision as win } from "./draw.ts";
 import { compareEventOrder, type EventOrder } from "./event-order.ts";
-import { generatePopulation, type PopulationBundle } from "./generate.ts";
-import { replayMaterializedPopulation } from "./population-source.ts";
+import {
+  generatePopulation,
+  populationSnapshot,
+  type PopulationBundle,
+} from "./generate.ts";
+import {
+  replayMaterializedPopulation,
+  type IndexedSyntheticPopulation,
+  type SyntheticStreamExpectation,
+  verifiedIndexedBundles,
+} from "./population-source.ts";
 import type {
   SimulationProgressCounts,
   SimulationResult,
@@ -40,6 +53,8 @@ import {
   makeAccount,
 } from "./simulation-facts.ts";
 import {
+  childBudget,
+  lineageCost,
   prepareInventorySimulation,
   prepareSimulation,
   prepareSnapshotSimulation,
@@ -136,6 +151,7 @@ function initialViews(plan: SimulationPlan): MutableView[] {
 
 type WaveCounts = { stratumAccounts: number; admittedAccounts: number };
 type SimulationTrace = SimulationResult["replicates"][number]["trace"];
+type MeasuredSimulation = { result: SimulationResult; events: number };
 type SnapshotPopulation = NonNullable<SimulationResult["population"]>;
 
 interface ReplicateTallies {
@@ -146,6 +162,18 @@ interface ReplicateTallies {
   readonly faults: FaultCounts;
   readonly workload: ReturnType<typeof createRecoveryWorkload> | undefined;
 }
+
+type ReplicateExecution = {
+  replicate: number;
+  tally: ReplicateTallies;
+  charge: () => void;
+};
+
+type SimulationExecution = Generator<
+  ReplicateExecution,
+  MeasuredSimulation,
+  SimulationTrace
+>;
 
 function waveReviews(
   plan: SimulationPlan,
@@ -1147,13 +1175,21 @@ export function simulateWithinBudget(
   signal: AbortSignal | undefined,
   experimentDeadline?: number,
 ): SimulationResult {
+  return simulateMeasured(input, signal, experimentDeadline).result;
+}
+
+export function simulateMeasured(
+  input: SimulationInput,
+  signal?: AbortSignal,
+  experimentDeadline?: number,
+): MeasuredSimulation {
   const checkExecution = executionCheckpoint(
     input.scenario.limits.maxWallSeconds,
     signal,
     experimentDeadline,
   );
   const plan = prepareSimulation(input, checkExecution);
-  const { population, allocationReceipt } = plan;
+  const { population, size } = plan;
   const expanded =
     input.materializedPopulation === undefined
       ? undefined
@@ -1161,32 +1197,150 @@ export function simulateWithinBudget(
           input.materializedPopulation,
           input.populationDigest,
         );
-  return executeSimulation(
-    plan,
-    checkExecution,
-    "synthetic",
-    population.accountTotal,
-    (replicate, tally, charge) => {
-      let trace: SimulationTrace;
+  return runSynchronous(
+    executeSimulation(
+      plan,
+      checkExecution,
+      "synthetic",
+      size.accounts,
+      undefined,
+      size.allocationReceipt,
+    ),
+    (replicate) => {
+      const runner = syntheticRunner(plan, input, replicate);
       for (const data of expanded ??
-        generatePopulation(population, input.populationDigest)) {
-        const traceEvents: SimulationTraceEvent[] | undefined =
-          data.account.account === input.traceAccount ? [] : undefined;
-        runAccount(plan, data, replicate, tally, charge, traceEvents);
-        if (traceEvents)
-          trace = {
-            rp: data.account.rp,
-            account: data.account.account,
-            events: traceEvents,
-          };
-      }
-      if (input.traceAccount !== undefined && trace === undefined)
+        generatePopulation(population, input.populationDigest))
+        runner.run(data);
+      return runner.finish();
+    },
+  );
+}
+
+function syntheticRunner(
+  plan: SimulationPlan,
+  { traceAccount }: SimulationInput,
+  { replicate, tally, charge }: ReplicateExecution,
+) {
+  let trace: SimulationTrace;
+  return {
+    run(data: PopulationBundle) {
+      const traceEvents: SimulationTraceEvent[] | undefined =
+        data.account.account === traceAccount ? [] : undefined;
+      runAccount(plan, data, replicate, tally, charge, traceEvents);
+      if (traceEvents)
+        trace = {
+          rp: data.account.rp,
+          account: data.account.account,
+          events: traceEvents,
+        };
+    },
+    finish() {
+      if (traceAccount !== undefined && trace === undefined)
         throw new TypeError("SIMULATION_TRACE_ACCOUNT_UNKNOWN");
       return trace;
     },
-    undefined,
-    allocationReceipt,
+  };
+}
+type SyntheticBundles = () =>
+  Iterable<PopulationBundle> | AsyncIterable<PopulationBundle>;
+
+/** Replay a validated synthetic roster in alias order for each replicate. */
+export function simulateSyntheticStream(
+  input: SimulationInput,
+  bundles: SyntheticBundles,
+  signal?: AbortSignal,
+): Promise<MeasuredSimulation> {
+  return runSyntheticStream(input, () => bundles, signal);
+}
+
+/** Match normalized inventory against its synthetic definition or fixed fixture. */
+export function simulateIndexedSynthetic(
+  input: SimulationInput,
+  inventory: IndexedSyntheticPopulation,
+  signal?: AbortSignal,
+  expected?: SyntheticStreamExpectation,
+): Promise<MeasuredSimulation> {
+  return runSyntheticStream(
+    input,
+    ({ population, size }) => {
+      const { snapshot } = inventory.facts;
+      if (
+        snapshot.sourceClass !== "synthetic" ||
+        snapshot.scope.length !== 1 ||
+        snapshot.scope[0] !== population.rp ||
+        snapshot.asOf !== population.asOf ||
+        snapshot.accountUniverse !== size.accounts
+      )
+        throw new TypeError("EXPANDED_POPULATION_MISMATCH: snapshot");
+      return verifiedIndexedBundles(
+        inventory,
+        expected ?? {
+          snapshot: populationSnapshot(population),
+          counts: size,
+          bundles: () => generatePopulation(population, input.populationDigest),
+        },
+      );
+    },
+    signal,
   );
+}
+
+async function runSyntheticStream(
+  input: SimulationInput,
+  source: (plan: ReturnType<typeof prepareSimulation>) => SyntheticBundles,
+  signal?: AbortSignal,
+): Promise<MeasuredSimulation> {
+  const checkExecution = executionCheckpoint(
+    input.scenario.limits.maxWallSeconds,
+    signal,
+  );
+  const plan = prepareSimulation(input, checkExecution);
+  const { population, size } = plan;
+  const bundles = source(plan);
+  const execution = executeSimulation(
+    plan,
+    checkExecution,
+    "synthetic",
+    size.accounts,
+    undefined,
+    size.allocationReceipt,
+  );
+  let step = execution.next();
+  while (!step.done) {
+    const runner = syntheticRunner(plan, input, step.value);
+    let count = 0;
+    let previous: string | undefined;
+    let remainingLineage = Math.floor(
+      maxPopulationRows / input.scenario.limits.replicates,
+    );
+    for await (const data of bundles()) {
+      const { account, rp } = data.account;
+      if (
+        ++count > size.accounts ||
+        rp !== population.rp ||
+        (previous !== undefined && account <= previous)
+      )
+        throw new TypeError("EXPANDED_POPULATION_MISMATCH: accounts");
+      checkExecution();
+      childBudget(
+        data.credentials.length +
+          data.methods.length +
+          data.evidence.length +
+          data.sessions.length,
+      );
+      remainingLineage -= lineageCost(
+        data.credentials,
+        Math.min(maxPopulationChildren, remainingLineage),
+      );
+      runner.run(data);
+      previous = account;
+    }
+    if (count !== size.accounts)
+      throw new TypeError("EXPANDED_POPULATION_MISMATCH: accounts");
+    checkExecution();
+    step = execution.next(runner.finish());
+  }
+  return step.value;
 }
 
 /** Takes ownership of a fresh decoded inventory; the source file stays unchanged. */
@@ -1202,12 +1356,20 @@ export function simulateInventory(
   const { sourceClass, coverage } = inventory.snapshot;
   const plan = prepareInventorySimulation(input, checkExecution);
   const { graph, evidence } = loadSnapshot(inventory, checkExecution);
-  return executeSimulation(
-    plan,
-    checkExecution,
-    sourceClass,
-    graph.observedAccounts,
-    (_replicate, tally, charge) => {
+  return runSynchronous(
+    executeSimulation(
+      plan,
+      checkExecution,
+      sourceClass,
+      graph.observedAccounts,
+      {
+        included: graph.observedAccounts,
+        declared: graph.declaredUniverse,
+        omitted: graph.unobservedAccounts,
+        coverage: coverage.accounts,
+      },
+    ),
+    ({ tally, charge }) => {
       for (const bundle of graph.accounts) {
         const model = snapshotAccount(bundle, evidence, plan.baseline.now);
         const timeline = beginTimelineAccount(model, plan, null);
@@ -1234,13 +1396,7 @@ export function simulateInventory(
       }
       return undefined;
     },
-    {
-      included: graph.observedAccounts,
-      declared: graph.declaredUniverse,
-      omitted: graph.unobservedAccounts,
-      coverage: coverage.accounts,
-    },
-  );
+  ).result;
 }
 
 export function checkTotalsScenario(
@@ -1280,19 +1436,23 @@ function executionCheckpoint(
   };
 }
 
-function executeSimulation(
+function runSynchronous(
+  execution: SimulationExecution,
+  runAccounts: (step: ReplicateExecution) => SimulationTrace,
+): MeasuredSimulation {
+  let step = execution.next();
+  while (!step.done) step = execution.next(runAccounts(step.value));
+  return step.value;
+}
+
+function* executeSimulation(
   plan: SimulationPlan,
   checkExecution: () => void,
   sourceClass: SimulationResult["sourceClass"],
   accounts: number,
-  runAccounts: (
-    replicate: number,
-    tally: ReplicateTallies,
-    charge: () => void,
-  ) => SimulationTrace,
   population?: SnapshotPopulation,
   allocationReceipt?: CohortAllocationReceipt,
-): SimulationResult {
+): SimulationExecution {
   const { input } = plan;
   const { scenario } = input;
   const incomplete =
@@ -1337,7 +1497,7 @@ function executeSimulation(
       faults,
       workload,
     };
-    const trace = runAccounts(replicate, tally, charge);
+    const trace = yield { replicate, tally, charge };
     const waves = waveReviews(plan, views, waveCounts, accounts);
     const failed = waves.findIndex(
       (wave) => wave.threshold.result === "not-met",
@@ -1383,7 +1543,7 @@ function executeSimulation(
     });
   }
   checkExecution();
-  return {
+  const result: SimulationResult = {
     kind: "simulation",
     schemaVersion: "1.0",
     basis: "modeled",
@@ -1416,4 +1576,5 @@ function executeSimulation(
     },
     replicates,
   };
+  return { result, events };
 }

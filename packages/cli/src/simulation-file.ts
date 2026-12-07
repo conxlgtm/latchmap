@@ -9,6 +9,7 @@ import {
   type DecodedDocument,
   type ScenarioDocument,
 } from "@latchmap/adapters/contracts";
+import { withIndexedLocalLineInventory } from "@latchmap/adapters/indexed-inventory";
 import { LocalFileFault, readLocalFile } from "@latchmap/adapters/local-files";
 import type { HistoryAnchor } from "@latchmap/core/policy-types";
 import { compilePolicy } from "@latchmap/policy/compile";
@@ -20,6 +21,7 @@ import {
   checkTotalsScenario,
   materializePopulation,
   simulate,
+  simulateIndexedSynthetic,
   simulateInventory,
   type SimulationInput,
 } from "@latchmap/simulator/simulate";
@@ -104,22 +106,26 @@ function checkedModel<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
-    if (error instanceof ScenarioGridError) {
-      const resource =
-        error.code === "SCENARIO_GRID_ACCOUNT_LIMIT" ||
-        error.code === "SCENARIO_GRID_EVENT_LIMIT";
-      throw new CliFault(resource ? 3 : 2, error.code, error.path);
-    }
-    if (error instanceof TypeError) {
-      if (modelInputErrors.has(error.message))
-        throw new CliFault(2, error.message, "/scenario");
-      if (error.message.startsWith("EXPANDED_POPULATION_MISMATCH:"))
-        throw new CliFault(2, "EXPANDED_POPULATION_MISMATCH", "/inventory");
-    }
-    if (error instanceof RangeError && modelResourceErrors.has(error.message))
-      throw new CliFault(3, error.message, "/limits");
-    throw error;
+    throw modelFault(error);
   }
+}
+
+function modelFault(error: unknown): unknown {
+  if (error instanceof ScenarioGridError) {
+    const resource =
+      error.code === "SCENARIO_GRID_ACCOUNT_LIMIT" ||
+      error.code === "SCENARIO_GRID_EVENT_LIMIT";
+    return new CliFault(resource ? 3 : 2, error.code, error.path);
+  }
+  if (error instanceof TypeError) {
+    if (modelInputErrors.has(error.message))
+      return new CliFault(2, error.message, "/scenario");
+    if (error.message.startsWith("EXPANDED_POPULATION_MISMATCH:"))
+      return new CliFault(2, "EXPANDED_POPULATION_MISMATCH", "/inventory");
+  }
+  if (error instanceof RangeError && modelResourceErrors.has(error.message))
+    return new CliFault(3, error.message, "/limits");
+  return error;
 }
 
 async function loadSimulationFile(
@@ -352,49 +358,70 @@ export async function runSimulationFile(
   const anchor = await readAnchor(source.historyAnchor);
   const kind = input.population.kind;
   if (kind === undefined) {
-    const overrides: SimulationInputArtifact[] = [];
-    let synthetic = await bindSynthetic(input, "", anchor);
-    if (source.inventory !== undefined) {
-      reserve(source.inventory);
+    const synthetic = await bindSynthetic(input, "", anchor);
+    const inventory = source.inventory;
+    let report: SimulationResult;
+    let overrides: SimulationInputArtifact[] = [];
+    if (inventory === undefined) {
+      report = checkedModel(() => simulate(synthetic, signal));
+    } else {
+      reserve(inventory);
       const digest = createHash("sha256");
+      const onBytes = (bytes: Uint8Array) => {
+        digest.update(bytes);
+      };
       try {
-        const inventory = await readInventory(
-          source.inventory,
-          limits,
-          signal,
-          {
-            onBytes: (bytes) => {
-              digest.update(bytes);
+        if (/\.(?:ndjson|jsonl)$/iu.test(inventory)) {
+          const { value } = await withIndexedLocalLineInventory(
+            inventory,
+            limits,
+            signal,
+            async (indexed) => {
+              const { result } = await simulateIndexedSynthetic(
+                synthetic,
+                indexed,
+                signal,
+              );
+              return result;
             },
-          },
-        );
-        synthetic = {
-          ...synthetic,
-          materializedPopulation: checkedModel(() =>
-            materializePopulation(
-              synthetic.population,
-              synthetic.populationDigest,
-              inventory,
-            ),
-          ),
-        };
+            {
+              onBytes,
+              onHeader({ snapshot }) {
+                if (
+                  snapshot.sourceClass !== "synthetic" ||
+                  snapshot.scope.length !== 1 ||
+                  snapshot.scope[0] !== synthetic.population.rp ||
+                  snapshot.asOf !== synthetic.population.asOf
+                )
+                  throw new TypeError("EXPANDED_POPULATION_MISMATCH: snapshot");
+              },
+            },
+          );
+          report = value;
+        } else {
+          const rows = await readInventory(inventory, limits, signal, {
+            onBytes,
+          });
+          const materializedPopulation = materializePopulation(
+            synthetic.population,
+            synthetic.populationDigest,
+            rows,
+          );
+          report = simulate({ ...synthetic, materializedPopulation }, signal);
+        }
       } catch (error) {
         if (error instanceof InventoryLimitError) throw error;
         if (error instanceof ContractError)
           throw new ContractError(error.code, `/inventory${error.path}`);
-        throw error;
+        throw modelFault(error);
       }
-      overrides.push({
-        role: "expanded-inventory",
-        sha256: digest.digest("hex"),
-      });
+      overrides = [
+        { role: "expanded-inventory", sha256: digest.digest("hex") },
+      ];
     }
-    const report = checkedModel(() => simulate(synthetic, signal));
     return describeSimulation(synthetic, report, "not-applicable", {
       population:
-        synthetic.materializedPopulation === undefined
-          ? "lazy-synthetic"
-          : "expanded-synthetic",
+        inventory === undefined ? "lazy-synthetic" : "expanded-synthetic",
       historyAnchor:
         anchor === undefined ? "not-supplied" : "verified-operator-input",
       overrides,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  existsSync,
   mkdtempDisposableSync,
   readFileSync,
   symlinkSync,
@@ -232,7 +233,10 @@ test("records an equivalent private expanded override without changing results",
     new AbortController().signal,
   );
   expect(normalized).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  writeFileSync(lines, readFileSync(lines, "utf8").replaceAll("\n", "\r\n"));
+  const [header, ...records] = readFileSync(lines, "utf8")
+    .trimEnd()
+    .split("\n");
+  writeFileSync(lines, [header, ...records.reverse(), ""].join("\r\n"));
   const expected = scenarioResult(
     (await run("--scenario", path(planned))).stdout,
   );
@@ -259,4 +263,45 @@ test("records an equivalent private expanded override without changing results",
       ],
     });
   }
+});
+
+test("rejects a late change to synthetic evidence without saving a report", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-scenario-late-"));
+  const synthetic = decodeDocument(readFileSync(path(population)));
+  if (synthetic.kind !== "population")
+    throw new Error("Missing population fixture");
+  const digest = payloadDigest("population", synthetic);
+  const rows = [...populationRecords(synthetic, digest)];
+  const evidence = rows.findLast((entry) => entry.table === "evidence");
+  if (evidence === undefined) throw new Error("Missing synthetic evidence");
+  evidence.row.rationale = "A different authored fact.";
+  const inventory = join(temp.path, "expanded.ndjson");
+  writeFileSync(
+    inventory,
+    [
+      JSON.stringify({
+        kind: "inventory",
+        schemaVersion: "1.0",
+        snapshot: populationSnapshot(synthetic),
+      }),
+      ...rows.map((entry) => JSON.stringify(entry)),
+      "",
+    ].join("\n"),
+    { mode: 0o600 },
+  );
+  const output = join(temp.path, "report.json");
+  const response = await run(
+    "--scenario",
+    path(planned),
+    "--inventory",
+    inventory,
+    "--out",
+    output,
+  );
+  expect(response).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(response.stderr)).toMatchObject({
+    code: "EXPANDED_POPULATION_MISMATCH",
+    path: "/inventory",
+  });
+  expect(existsSync(output)).toBe(false);
 });

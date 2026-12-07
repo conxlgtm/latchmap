@@ -12,6 +12,9 @@ export const defaultLimits = Object.freeze({
   maxImportErrors: 100,
 });
 
+export const maxInventoryRows = 12_000_000;
+export const maxInventoryStreamBytes = 6 * 1024 * 1024 * 1024;
+
 export const maxAccountChildren = 4096;
 
 // The in-memory line reader cannot use the full stream budget without a disk index.

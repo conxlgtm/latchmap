@@ -15,7 +15,7 @@ const coverage = {
 };
 const universe = { ...coverage, metric: "known-account-universe" };
 const required = { scope: "input-snapshot", missing: "fail" };
-const ceilings = {
+const defaults = {
   maxInputBytes: 2097152,
   maxInventoryBytes: 16777216,
   maxRecordBytes: 1048576,
@@ -41,18 +41,29 @@ function rejection(bytes: Uint8Array, path: string, code = "INVALID_DOCUMENT") {
 
 describe("limits documents", () => {
   test("fills missing budgets without replacing supplied values", () => {
-    for (const overrides of [{}, { maxDepth: 1 }, ceilings]) {
+    for (const overrides of [
+      {},
+      { maxDepth: 1 },
+      defaults,
+      { maxRows: 12_000_000, maxStreamBytes: 6_442_450_944 },
+    ]) {
       const document = { ...limits, ...overrides };
       expect(validLimits(document)).toBe(true);
       expect(decodeDocument(encode(document))).toEqual({
         ...limits,
-        ...ceilings,
+        ...defaults,
         ...overrides,
       });
     }
   });
 
-  test.each(Object.entries(ceilings))("bounds %s", (field, ceiling) => {
+  test.each(
+    Object.entries({
+      ...defaults,
+      maxRows: 12_000_000,
+      maxStreamBytes: 6_442_450_944,
+    }),
+  )("bounds %s", (field, ceiling) => {
     for (const value of [0, -1, ceiling + 1, "1", null]) {
       const document = { ...limits, [field]: value };
       expect(validLimits(document)).toBe(false);
@@ -71,7 +82,7 @@ describe("limits documents", () => {
     const raw = String.raw`{"kind":"limits","schemaVersion":"1.0","max\u0044epth":2.00e1}`;
     expect(decodeDocument(Buffer.from(raw))).toEqual({
       ...limits,
-      ...ceilings,
+      ...defaults,
       maxDepth: 20,
     });
   });
