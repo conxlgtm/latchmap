@@ -46,8 +46,25 @@ function leapYearsBefore(year: number): number {
 
 const epochLeapYears = leapYearsBefore(1970);
 
+const recentInstants = new Map<string, number>();
+const maxRecentInstants = 256;
+
 /** UTC milliseconds, or NaN for an invalid or ambiguous instant. */
 export function policyInstant(value: string): number {
+  if (value.length > 24) return NaN;
+  const stored = recentInstants.get(value);
+  if (stored !== undefined) return stored;
+
+  const instant = parsePolicyInstant(value);
+  if (Number.isFinite(instant)) {
+    if (recentInstants.size === maxRecentInstants) recentInstants.clear();
+    // The stored key must not retain a much larger input string.
+    recentInstants.set(JSON.stringify(value).slice(1, -1), instant);
+  }
+  return instant;
+}
+
+function parsePolicyInstant(value: string): number {
   const { length } = value;
   if (
     (length !== 20 && (length < 22 || length > 24 || value[19] !== ".")) ||
