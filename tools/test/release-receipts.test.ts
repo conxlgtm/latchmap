@@ -140,7 +140,7 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
     endedAt: clock(index * 10_000 + 5_000),
     status: "passed",
     counts: {
-      passed: fullLab ? 14 : darwin ? 10 : cli ? 8 : 3,
+      passed: fullLab ? 14 : darwin ? 11 : cli ? 8 : 3,
       failed: 0,
       skipped: 0,
       inconclusive: 0,
@@ -423,9 +423,9 @@ test.each(["cli-linux-x64", "cli-darwin-arm64"] as const)(
   },
 );
 
-test("rejects an Apple Silicon receipt without the full installed workflows", () => {
+test("rejects an older Apple Silicon receipt without the mount-ownership probe", () => {
   const lane = "cli-darwin-arm64";
-  const counts = { ...receipt(lane, 0).counts, passed: 7 };
+  const counts = { ...receipt(lane, 0).counts, passed: 10 };
   expect(
     verifyRelease(replaceLane(candidateReceipts, lane, { counts }), candidate),
   ).toEqual({

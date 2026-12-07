@@ -39,10 +39,20 @@ function runOffline(
     readonly timeout: number;
     readonly maxBuffer: number;
   },
+  mode?: "read-only",
 ) {
   return spawnSync(
     darwin ? "/usr/bin/sandbox-exec" : process.execPath,
-    darwin ? ["-p", darwinSandbox, process.execPath, ...args] : args,
+    darwin
+      ? [
+          "-p",
+          mode === "read-only"
+            ? `${darwinSandbox} (deny file-write*)`
+            : darwinSandbox,
+          process.execPath,
+          ...args,
+        ]
+      : args,
     { ...options, stdio: ["ignore", "pipe", "pipe"] },
   );
 }
@@ -388,7 +398,10 @@ export function probeInstalledCli(
         );
         privateFile(join(directory, "assessment.json"));
       });
-      if (darwin)
+      if (darwin) {
+        step("darwin-enforced-ownership", () =>
+          checkDarwinOwnership(directory, cli),
+        );
         step("darwin-acl-boundaries", () => {
           execFileSync(
             "/bin/chmod",
@@ -426,6 +439,7 @@ export function probeInstalledCli(
             false,
           );
         });
+      }
       step("reject-path-escape", () => {
         const child = join(directory, "child");
         mkdirSync(child, { mode: 0o700 });
@@ -473,6 +487,74 @@ function json(result: CliResult) {
   return data;
 }
 
+function checkDarwinOwnership(directory: string, cli: RunCli): void {
+  const name = "ownership-probe";
+  const mount = join(realpathSync(directory), name);
+  const image = join(directory, "ownership-probe.sparseimage");
+  mkdirSync(mount, { mode: 0o700 });
+  const diskImage = (args: readonly string[]) =>
+    execFileSync("/usr/bin/hdiutil", args, {
+      timeout: 30_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  diskImage([
+    "create",
+    "-quiet",
+    "-size",
+    "128m",
+    "-type",
+    "SPARSE",
+    "-fs",
+    "APFS",
+    image,
+  ]);
+  // This image holds only the synthetic probe input. Do not change an existing volume.
+  diskImage([
+    "attach",
+    "-quiet",
+    "-owners",
+    "off",
+    "-nobrowse",
+    "-noautoopen",
+    "-mountpoint",
+    mount,
+    image,
+  ]);
+  try {
+    const mounted = execFileSync("/sbin/mount", {
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    const separator = ` on ${mount} (`;
+    const entry = mounted.split("\n").find((line) => line.includes(separator));
+    const flags = entry
+      ?.slice(entry.indexOf(separator) + separator.length, -1)
+      .split(", ");
+    assert(
+      flags?.includes("apfs") && flags.includes("noowners"),
+      "ownership control did not mount as requested",
+    );
+    copyFileSync(
+      join(directory, "Input LF.json"),
+      join(mount, "inventory.json"),
+    );
+    for (const [args, readOnly] of [
+      [
+        ["validate", "--input", `${name}/inventory.json`, "--format", "json"],
+        true,
+      ],
+      [["examples", "--out", `${name}/unsafe-output`], false],
+    ] as const) {
+      assert.partialDeepStrictEqual(json(cli(args, 3, readOnly)), {
+        code: "unsupported-filesystem",
+      });
+    }
+    assert.equal(existsSync(join(mount, "unsafe-output")), false);
+  } finally {
+    diskImage(["detach", "-quiet", mount]);
+  }
+}
+
 function usingInstalled<result>(
   tarball: string,
   expectedPackage: string,
@@ -505,7 +587,7 @@ function usingInstalled<result>(
   });
   const dist = join(directory, "node_modules", manifest.name, "dist");
   const main = join(dist, "main.js");
-  const readOnly = ["--permission", "--allow-fs-read=*"];
+  const nodeReadOnly = ["--permission", "--allow-fs-read=*"];
   const options = {
     cwd: directory,
     env: npm.env,
@@ -513,10 +595,11 @@ function usingInstalled<result>(
     timeout: 15_000,
     maxBuffer: 1024 * 1024,
   } as const;
-  const cli: RunCli = (args, expected, restrict) => {
+  const cli: RunCli = (args, expected, readOnly) => {
     const result = runOffline(
-      [...(restrict && !darwin ? readOnly : []), main, ...args],
+      [...(readOnly && !darwin ? nodeReadOnly : []), main, ...args],
       options,
+      readOnly ? "read-only" : undefined,
     );
     assert.equal(result.status, expected);
     if (expected >= 2) assert.equal(result.stdout, "");
@@ -543,9 +626,25 @@ function usingInstalled<result>(
         options,
       );
       assert.equal(network.status, 0, "native offline fence missing");
+      const writeProbe = "write-fence-control";
+      const deniedWrite = runOffline(
+        [
+          "--input-type=module",
+          "--eval",
+          "import { writeFileSync } from 'node:fs'; " +
+            "try { writeFileSync(process.argv[1], '', { mode: 0o600, flag: 'wx' }); process.exitCode = 1; } " +
+            "catch (e) { if (e?.code !== 'EPERM' && e?.code !== 'EACCES') process.exitCode = 1; }",
+          writeProbe,
+        ],
+        options,
+        "read-only",
+      );
+      assert.equal(deniedWrite.status, 0, "native write fence missing");
+      assert.equal(existsSync(join(directory, writeProbe)), false);
       const permission = runOffline(
         [
-          ...readOnly,
+          ...nodeReadOnly,
+          "--allow-fs-write=*",
           "--disable-warning=SecurityWarning",
           "--allow-addons",
           main,
@@ -565,7 +664,7 @@ function usingInstalled<result>(
     execFileSync(
       process.execPath,
       [
-        ...readOnly,
+        ...nodeReadOnly,
         "--eval",
         "if (process.permission.has('net')) process.exit(1)",
       ],

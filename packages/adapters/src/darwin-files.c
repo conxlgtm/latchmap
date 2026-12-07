@@ -43,6 +43,7 @@ static int local_apfs(int fd) {
   if (fstatfs(fd, &info) < 0)
     return -errno;
   return (info.f_flags & MNT_LOCAL) != 0 &&
+         (info.f_flags & MNT_IGNORE_OWNERSHIP) == 0 &&
          strcmp(info.f_fstypename, "apfs") == 0;
 }
 

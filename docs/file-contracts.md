@@ -331,7 +331,7 @@ Only scenarios accept YAML (`.yaml` or `.yml`). Equivalent JSON and YAML use the
 
 Use explicit local paths, not URLs, implicit environment substitutions, or paths through symlinks. NDJSON and CSV readers process local files incrementally. No command accepts inventory on stdin, through a pipe, or through a FIFO. Keep inventories owner-only, for example `0600` for a file and `0700` for a CSV directory. Public configuration does not need inventory permissions. Permission failures include `non-private-input` and `non-private-input-directory`.
 
-Use Linux x64 with `/proc/self/fd`, the verified environment for local file handling. Linux accepts ext2/3/4, XFS, Btrfs, tmpfs, and overlayfs with trusted local backing. The Apple Silicon adapter requires local APFS and rejects ACLs that grant access beyond POSIX permissions at private boundaries. Native verification is pending. Native Windows is unsupported. Unsupported filesystems fail closed.
+Use Linux x64 with `/proc/self/fd`, the verified environment for local file handling. Linux accepts ext2/3/4, XFS, Btrfs, tmpfs, and overlayfs with trusted local backing. The Apple Silicon adapter requires local APFS that enforces file ownership. It rejects ACL grants at private boundaries. Native verification is pending. Native Windows is unsupported. Unsupported filesystems fail closed.
 
 Use a finished export and an output directory you own that others cannot write. The CLI stages output privately beside the destination and publishes without replacement. These protections do not cover shell redirects, privileged users, backups, or snapshots. Cleanup is not secure erasure.
 
