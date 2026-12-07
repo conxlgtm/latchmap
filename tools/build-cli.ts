@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { findPackageJSON } from "node:module";
+import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
@@ -9,6 +9,7 @@ import {
   exampleIndex,
   examplePaths,
 } from "../packages/cli/src/example-catalog.ts";
+import { writeCliBundleNotices } from "./cli-bundle-notices.ts";
 
 const root = resolve(import.meta.dirname, "../packages/cli");
 const out = join(root, "dist");
@@ -27,10 +28,17 @@ const bundle = await rolldown({
         if (entry?.type !== "chunk" || !entry.code.includes(buildMarker))
           throw new Error("CLI build fingerprint marker is missing");
         const hash = createHash("sha256");
+        const allowed = (name: string) =>
+          isBuiltin(name) || Object.hasOwn(output, name.replace(/^\.\//u, ""));
         for (const name of Object.keys(output).sort()) {
           const artifact = output[name];
-          if (artifact?.type === "chunk")
-            hash.update(name).update("\0").update(artifact.code).update("\0");
+          if (artifact?.type !== "chunk") continue;
+          if (
+            !artifact.imports.every(allowed) ||
+            !artifact.dynamicImports.every(allowed)
+          )
+            throw new Error("CLI bundle has an external npm dependency");
+          hash.update(name).update("\0").update(artifact.code).update("\0");
         }
         entry.code = entry.code.replace(buildMarker, hash.digest("hex"));
       },
@@ -38,7 +46,7 @@ const bundle = await rolldown({
   ],
 });
 try {
-  await bundle.write({
+  const { output } = await bundle.write({
     dir: out,
     entryFileNames: "main.js",
     chunkFileNames: "parser-[name].js",
@@ -47,6 +55,10 @@ try {
       chunk.isEntry ? `const __LATCHMAP_BUILD_ID__ = "${buildMarker}";` : "",
     minify: false,
   });
+  function* includedModules() {
+    for (const file of output) if (file.type === "chunk") yield* file.moduleIds;
+  }
+  writeCliBundleNotices(out, includedModules());
 } finally {
   await bundle.close();
 }
@@ -97,26 +109,4 @@ for (const path of examplePaths) {
 writeFileSync(
   join(out, "examples", exampleIndex),
   exampleChecksums(exampleData),
-);
-
-// Keep the upstream copyright and permission notices with the bundled code.
-const adapters = new URL("../packages/adapters/package.json", import.meta.url);
-const notices = [
-  ["canonicalize", "LICENSE"],
-  ["csv-parse", "LICENSE"],
-  ["zod", "LICENSE"],
-  ["jsonc-parser", "LICENSE.md"],
-  ["yaml", "LICENSE"],
-  ["typescript", "LICENSE.txt"],
-  ["typescript", "ThirdPartyNoticeText.txt"],
-] as const;
-writeFileSync(
-  join(out, "THIRD-PARTY-NOTICES.txt"),
-  notices
-    .map(([pkg, file]) => {
-      const manifest = findPackageJSON(pkg, adapters);
-      if (!manifest) throw new Error(`Missing bundled package: ${pkg}`);
-      return `${pkg}\n${readFileSync(join(dirname(manifest), file), "utf8").trimEnd()}\n`;
-    })
-    .join("\n"),
 );

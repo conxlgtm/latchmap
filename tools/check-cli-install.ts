@@ -16,6 +16,8 @@ import {
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import workspace from "../package.json" with { type: "json" };
+import adapters from "../packages/adapters/package.json" with { type: "json" };
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
@@ -79,6 +81,61 @@ for await (const chunk of createReadStream(tarball)) {
 run(
   "npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund ../cli.tgz",
 );
+const packageRoot = join(consumer, "node_modules", manifest.name);
+const readJson = (path: string): unknown =>
+  JSON.parse(readFileSync(path, "utf8"));
+assert.deepEqual(readJson(join(packageRoot, "package.json")), manifest);
+assert.equal("scripts" in manifest, false);
+assert.equal("dependencies" in manifest, false);
+assert.equal("optionalDependencies" in manifest, false);
+assert.equal("peerDependencies" in manifest, false);
+const lock = readJson(join(consumer, "package-lock.json"));
+assert(
+  lock !== null &&
+    typeof lock === "object" &&
+    "packages" in lock &&
+    lock.packages !== null &&
+    typeof lock.packages === "object",
+);
+assert.deepEqual(Object.keys(lock.packages).sort(), [
+  "",
+  `node_modules/${manifest.name}`,
+]);
+
+const bom = readJson(join(packageRoot, "dist", "bom.cdx.json"));
+assert(bom !== null && typeof bom === "object" && "components" in bom);
+const pins = adapters.dependencies;
+const reviewed = [
+  ["canonicalize", pins.canonicalize, "Apache-2.0"],
+  ["csv-parse", pins["csv-parse"], "MIT"],
+  ["jsonc-parser", pins["jsonc-parser"], "MIT"],
+  ["typescript", workspace.devDependencies.typescript, "Apache-2.0"],
+  ["yaml", pins.yaml, "ISC"],
+  ["zod", pins.zod, "MIT"],
+] as const;
+assert.deepEqual(
+  bom.components,
+  reviewed.map(([name, version, id]) => ({
+    type: "library",
+    name,
+    version,
+    "bom-ref": `pkg:npm/${name}@${version}`,
+    purl: `pkg:npm/${name}@${version}`,
+    licenses: [{ license: { id } }],
+  })),
+);
+assert.partialDeepStrictEqual(bom, {
+  bomFormat: "CycloneDX",
+  specVersion: "1.6",
+  metadata: {
+    component: { version: manifest.version },
+    tools: {
+      components: [
+        { name: "rolldown", version: workspace.devDependencies.rolldown },
+      ],
+    },
+  },
+});
 const version = run(
   process.platform === "win32"
     ? "node_modules\\.bin\\latchmap.cmd --version"
@@ -95,13 +152,7 @@ copyFileSync(
   join(consumer, "manifest.json"),
 );
 const restricted = ["--permission", "--allow-fs-read=*"];
-const installed = join(
-  consumer,
-  "node_modules",
-  manifest.name,
-  "dist",
-  "main.js",
-);
+const installed = join(packageRoot, "dist", "main.js");
 const cwd = { cwd: consumer, env, encoding: "utf8" } as const;
 
 const copiedName = "copied examples";

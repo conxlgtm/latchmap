@@ -1,11 +1,17 @@
 {
   "name": "@latchmap/cli",
   "version": "0.0.0",
+  "description": "Offline passkey algorithm retirement assessment and simulation",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
   "engines": {
     "node": "26.14.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/conxlgtm/latchmap.git",
+    "directory": "packages/cli"
   },
   "bin": {
     "latchmap": "./dist/main.js"
@@ -23,6 +29,7 @@
     "dist/parser-scan.js",
     "dist/registry.json",
     "dist/THIRD-PARTY-NOTICES.txt",
+    "dist/bom.cdx.json",
     "dist/docs/*.md",
     "dist/schemas/v1/*.schema.json",
     "dist/schemas/v1/inventory-csv.layout.json",

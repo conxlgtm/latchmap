@@ -84,6 +84,27 @@ Set `LATCHMAP_PACKAGE_SHA256`, `LATCHMAP_SEMANTIC_SHA256`, and `LATCHMAP_BENCHMA
 
 Native macOS and Windows remain required for a candidate. The current file adapter supports Linux x64. A job that installs the package or prints help without a complete assessment does not establish native support. No result here establishes physical device support.
 
+### Keep the exact CLI build
+
+Run the `pack` lane from a clean checkout after `pnpm install --frozen-lockfile --ignore-scripts`. Keep the `release.tgz` and `pack.receipt.json` in the private evidence directory. The receipt links the tested source revision and lockfile to the tarball digest. It is an unsigned build record, not a registry attestation.
+
+After the pack check passes, extract the bill of materials and record the exact bytes:
+
+```sh
+(
+  cd "$EVIDENCE" || exit
+  umask 077
+  set -C
+  tar -xOf release.tgz package/dist/bom.cdx.json > bom.cdx.json &&
+    sha256sum release.tgz bom.cdx.json pack.receipt.json > SHA256SUMS &&
+    sha256sum -c SHA256SUMS
+)
+```
+
+Use a second clean build to compare the tarballs and the listed members. Keep the first tarball for release; do not substitute the rebuild. The CycloneDX record lists npm components observed in the bundle. The Node runtime, tools used only for development, and source-only lab are not product components. The pack check verifies the installed dependency tree and runs npm offline with lifecycle scripts disabled.
+
+Before publishing, confirm the name, rights, license, maintainer MFA, and repository settings. Bind [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) to the exact repository, workflow, and protected release environment. Only the publishing job needs OIDC write permission. Recheck [npm provenance](https://docs.npmjs.com/generating-provenance-statements/) before release. Keep rehearsal artifacts local: [staging a new npm name](https://docs.npmjs.com/staged-publishing/) can create a public placeholder. No registry action belongs in a rehearsal.
+
 ## Scale and interruption checks
 
 Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. For the full run, give the non-root runner a separate, empty, owner-only 2 MiB `tmpfs`. Install pinned `strace` to observe the physical disk-full error. The run directory must not exist.
@@ -116,7 +137,7 @@ Each full workload has one warmup and three timed runs. Compare forecast digests
 | [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) | server 14.1.0, browser 14.0.0 | MIT. WebAuthn options, ceremonies and verification. |
 | [NID WebAuthn Emulator](https://registry.npmjs.org/nid-webauthn-emulator/0.2.18) | 0.2.18 | MIT. Software authenticator only. |
 
-The lockfile pins the JavaScript dependency tree. The CLI package includes `THIRD-PARTY-NOTICES.txt` for bundled dependencies. These notices do not grant LatchMap publication rights. See the [maintainer decisions](decisions.md#project-decisions) and [contribution rules](../CONTRIBUTING.md).
+The lockfile pins the JavaScript dependency tree. The CLI includes `dist/bom.cdx.json` and `dist/THIRD-PARTY-NOTICES.txt` for bundled code. These notices do not grant LatchMap publication rights. See the [maintainer decisions](decisions.md#project-decisions) and [contribution rules](../CONTRIBUTING.md).
 
 ## Phase 3 observations
 
