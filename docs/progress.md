@@ -46,7 +46,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 38 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `02e8bbf9d26b14ca37382cdb686765919be4da43` | [Emergency distrust](#phase-38-emergency-distrust) |
 | 39 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `ee27bc05d4d617f8648a913a343dbddf10fc8be8` | [Browser rotation control](#phase-39-browser-rotation-control) |
 | 40 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6f2a718c4df504904692b5af3594b23756f12e32` | [Browser algorithm change](#phase-40-browser-algorithm-change) |
-| 41 | | | | |
+| 41 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3207b8559891342d10fc11bc29ff901cd01b209d` | [Durable fault boundaries](#phase-41-durable-fault-boundaries) |
 | 42 | | | | |
 | 43 | | | | |
 | 44 | | | | |
@@ -780,3 +780,17 @@ The Chromium virtual lane observed one algorithm change on one synthetic account
 The ordinary seal was `lab-ordinary-replacement` (epoch 2, digest `cfcff1ec3f290272e4a6f5a4d2e72e55427b241c8f216342774e11e671f71d96`). See the [capability matrix](capabilities.md#local-replacement-observation) for exact builds and untested environments. This is a process test, not an algorithm cutoff or a security recommendation.
 
 The fresh Sol Max reviewer approved `6f2a718c4df504904692b5af3594b23756f12e32` with no material findings. `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:replacement-ui`, `pnpm test:lab:rotation` and `pnpm test:lab:replacement` passed on the same revision.
+
+## Phase 41 durable fault boundaries
+
+| Check | Observed result |
+| --- | --- |
+| PostgreSQL overlap | Both start orders gave one conflict. Fifty fresh accounts each ran two overlapping registration completions. All 50 losing submissions and keys were refused. Zero duplicate effects. The 52 pending targets checked after restart needed their own proof before sign-in. |
+| Interrupted claim or save | A lost claim acknowledgment and a confirmed PostgreSQL backend stop each left one claimed challenge and no replacement row. Both required challenge expiry and a fresh request. The old challenge and unregistered device key earned no access. |
+| Incident order | For registration and proof, incident-first refused the claimed request. Finish-first reached the write before distrust. Both orders cancelled the migration and refused the stale sessions. After restart only the independently enrolled RS256 path worked. |
+| Chromium virtual | A rolled-back save left an exact device-only key and intact original sign-in. A delayed submission reached the two-minute expiry and earned no credit. Withholding the original blocked new options without changing its row. A dropped HTTP `200` left one pending row after restart. The retry added none. |
+| Limits, flags and cleanup | Signed HTTP accepted 4,096-byte options and a 24,576-byte finish. One additional byte returned `413`. A 65,536-byte inert datum round-tripped and used 764 stored datum bytes. The index was eligible for a scoped 1,023-byte credential lookup. Signed backup state changes persisted, but changed eligibility did not. A killed lab server restarted, and failed browser startup left no listener or lab directory. |
+
+The first Sol Max review held `51c7fbe0a9d0da0e94533bb5304a6bc446cf9c05`. A generic HTTP failure could not prove backend termination. The harness now requires PostgreSQL's positive stop receipt before it accepts the separate request failure. A fresh Sol Max reviewer approved the repair. The injected error does not prove a driver-level `COMMIT` failure.
+
+On `3207b8559891342d10fc11bc29ff901cd01b209d`, `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:fault-races`, `pnpm test:lab:fault-ui`, `pnpm test:lab:replacement` and `pnpm test:lab:replacement-ui` passed. Rotation, incident, WebAuthn, authority, storage, isolation and offline compatibility passed on the initial revision. The built CLI differed from Phase 39 only in the shipped capability document. Actual overwrite and delayed synchronization remain model-only. No physical devices were tested.
