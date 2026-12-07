@@ -101,7 +101,7 @@ After the pack check passes, extract the bill of materials and record the exact 
 )
 ```
 
-Use a second clean build to compare the tarballs and the listed members. Keep the first tarball for release; do not substitute the rebuild. The CycloneDX record lists npm components observed in the bundle. The Node runtime, tools used only for development, and source-only lab are not product components. The pack check verifies the installed dependency tree and runs npm offline with lifecycle scripts disabled.
+Use a second clean build to compare the tarballs and the listed members. Match the producer's build umask because file modes affect the archive hash. Keep the first tarball for release. The CycloneDX record lists npm components observed in the bundle. The Node runtime, tools used only for development, and source-only lab are not product components. The pack check verifies the installed dependency tree and runs npm offline with lifecycle scripts disabled.
 
 Before publishing, confirm the name, rights, license, maintainer MFA, and repository settings. Bind [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) to the exact repository, workflow, and protected release environment. Only the publishing job needs OIDC write permission. Recheck [npm provenance](https://docs.npmjs.com/generating-provenance-statements/) before release. Keep rehearsal artifacts local: [staging a new npm name](https://docs.npmjs.com/staged-publishing/) can create a public placeholder. No registry action belongs in a rehearsal.
 

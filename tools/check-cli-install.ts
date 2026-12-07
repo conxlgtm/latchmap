@@ -423,8 +423,10 @@ const bundledDocs = [
   "capabilities",
   "organization-export",
 ] as const;
-for (const doc of bundledDocs) {
-  const path = join(dist, "docs", `${doc}.md`);
+for (const path of [
+  join(packageRoot, "README.md"),
+  ...bundledDocs.map((name) => join(dist, "docs", `${name}.md`)),
+]) {
   const text = readFileSync(path, "utf8");
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
     if (link?.startsWith(".") || link?.endsWith(".md")) {

@@ -24,6 +24,7 @@
     "@latchmap/simulator": "workspace:*"
   },
   "files": [
+    "README.md",
     "dist/main.js",
     "dist/parser-typescript.js",
     "dist/parser-scan.js",
