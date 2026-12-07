@@ -183,10 +183,23 @@ export function checkReleaseLabOutput(
     case "rotation":
       if (has("lane", "credential_rotation")) return {};
       break;
-    case "fault-races":
+    case "fault-races": {
+      const lostAcknowledgments = records.filter(
+        (row) => row.case === "claim-ack-loss",
+      );
+      const [lost] = lostAcknowledgments;
       if (
-        has("registrationTrials", 50) &&
-        records.filter((row) => row.case === "claim-ack-loss").length === 3 &&
+        records.some(
+          (row) =>
+            row.registrationTrials === 50 &&
+            row.registrationDenials === 50 &&
+            row.duplicateEffects === 0 &&
+            row.exactProofLogins === 52 &&
+            row.startConflicts === 2,
+        ) &&
+        lostAcknowledgments.length === 1 &&
+        lost?.expiredClaims === 1 &&
+        lost.replayDenials === 2 &&
         records.some(
           (row) =>
             row.case === "save-backend-termination" &&
@@ -201,6 +214,7 @@ export function checkReleaseLabOutput(
         return {};
       }
       break;
+    }
     case "fault-ui":
       if (
         [
