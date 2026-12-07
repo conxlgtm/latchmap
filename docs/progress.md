@@ -47,7 +47,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 39 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `ee27bc05d4d617f8648a913a343dbddf10fc8be8` | [Browser rotation control](#phase-39-browser-rotation-control) |
 | 40 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `6f2a718c4df504904692b5af3594b23756f12e32` | [Browser algorithm change](#phase-40-browser-algorithm-change) |
 | 41 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3207b8559891342d10fc11bc29ff901cd01b209d` | [Durable fault boundaries](#phase-41-durable-fault-boundaries) |
-| 42 | | | | |
+| 42 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` | [Lab reconciliation](#phase-42-lab-reconciliation) |
 | 43 | | | | |
 | 44 | | | | |
 | 45 | | | | |
@@ -794,3 +794,20 @@ The fresh Sol Max reviewer approved `6f2a718c4df504904692b5af3594b23756f12e32` w
 The first Sol Max review held `51c7fbe0a9d0da0e94533bb5304a6bc446cf9c05`. A generic HTTP failure could not prove backend termination. The harness now requires PostgreSQL's positive stop receipt before it accepts the separate request failure. A fresh Sol Max reviewer approved the repair. The injected error does not prove a driver-level `COMMIT` failure.
 
 On `3207b8559891342d10fc11bc29ff901cd01b209d`, `pnpm check` passed 1,316 tests in 86 files. `pnpm test:lab:fault-races`, `pnpm test:lab:fault-ui`, `pnpm test:lab:replacement` and `pnpm test:lab:replacement-ui` passed. Rotation, incident, WebAuthn, authority, storage, isolation and offline compatibility passed on the initial revision. The built CLI differed from Phase 39 only in the shipped capability document. Actual overwrite and delayed synchronization remain model-only. No physical devices were tested.
+
+## Phase 42 lab reconciliation
+
+`pnpm test:lab:reconcile` matched all compared fields across seven synthetic histories. Each case used one account and a fresh PostgreSQL 17.12 run.
+
+| Lane | Observed agreement |
+| --- | --- |
+| Chromium virtual, proved and pending | A proved replacement persisted and the original remained active. The incomplete case kept one pending replacement without proof. |
+| Chromium virtual, refused and rolled back | A refused offer created no replacement. A failed save left one device-only key and no stored replacement. The original still signed in. |
+| Chromium virtual, device loss | Controlled source removal and a rolled-back save left no direct path on the tested devices. This does not establish a physical overwrite. |
+| Signed software, emergency | An independently enrolled key still signed in after restart. The account with only dependent authority could not sign in. |
+
+The first Astra Max reviewer held `7177e5dc12d6231e33fd190d4e4b3d5c66f59405`. Matching source-loss counts did not establish a replay of the save. Replays also appeared as verifier samples for a different assessment. The repair labels refusal and source loss as outcome-only. It keeps the observed and modeled policy digests, times and environment separate from the companion assessment. A fresh Astra Max reviewer approved `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` and closed both findings.
+
+On the approved revision, `pnpm check` passed 1,318 tests in 87 files. The live command saved its table, companion assessment, gate and combined HTML in a `0700` scratch directory with `0600` files. Chromium 158.0.8127.36 rendered both letters at 390 px without page requests or page overflow. The altered row showed pending `0` observed versus `1` modeled. The companion rejected the foreign environment sample. Its required-observation gate failed with `TEST_OBSERVATION_MISSING`. No replay supplied a verifier sample or physical observation.
+
+The ordinary table SHA-256 was `b5ed0f32b26e2787c56874816486b3c5ab5f74d53ecbe4d02940a98cff8b8ea6`. The altered table SHA-256 was `046738b8797ec38eab7ceb9adc39405a9460f0758640ba4c745f26fa90889436`. The tables and letters remain outside the checkout. CI runs the fixed comparison and report controls through `pnpm check`. Live Chromium and signed software verification ran locally.
