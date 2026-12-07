@@ -4,7 +4,7 @@ LatchMap uses local records to estimate how a proposed passkey policy affects di
 
 ## Run a synthetic assessment
 
-Use Linux x64, the currently verified CLI platform. Native macOS and Windows verification is required and still pending. Run these commands from the directory where you installed the approved local tarball. The `examples` directory must not exist.
+Use Linux x64, the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported. Run these commands from the directory where you installed the approved local `@latchmap/cli` tarball. The `examples` directory must not exist.
 Run the assessment only after the copy succeeds.
 
 ```sh

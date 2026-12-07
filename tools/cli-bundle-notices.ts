@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import manifest from "../packages/cli/package.json" with { type: "json" };
+import zig from "./zig-release.json" with { type: "json" };
 
 const adapters = new URL("../packages/adapters/package.json", import.meta.url);
 const libraries = [
@@ -102,7 +103,12 @@ export function writeCliBundleNotices(
     version: 1,
     metadata: {
       lifecycles: [{ phase: "post-build" }],
-      tools: { components: [rolldown] },
+      tools: {
+        components: [
+          rolldown,
+          { type: "application", name: "zig", version: zig.version },
+        ],
+      },
       component: {
         type: "application",
         ...(separator < 0 ? {} : { group: manifest.name.slice(0, separator) }),

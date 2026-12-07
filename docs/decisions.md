@@ -25,14 +25,18 @@
 | Incident lead and recovery owner | Set the incident window and trusted history anchor. Decide what to quarantine. Require fresh independent proof, or recovery with sufficient assurance outside the affected trust domain. An email on file is not approval. |
 | Data owner and privacy reviewer | Authorize collection, retention, scratch disposal, recipients, and disclosure across releases. Keep identifying records inside the organization's boundary. |
 | Security reviewer | Accept or reject a finding's retest, residual risk, or time-limited waiver. A waiver is not evidence that the issue was fixed. |
-| Project maintainer and release reviewer | Approve contributor rights, name, license, package contents, and public release. No report, passing test, or design approval substitutes for these decisions. |
+| Project owner (Conner Alegre) | Personally review the exact candidate and decide whether to release it. Technical review, passing tests, and design approval do not authorize publication. |
 
 ## Project decisions
 
-| Item | Status | Owner and decision needed |
+| Item | Status | Release implications |
 | --- | --- | --- |
-| Source license | Apache-2.0 is the intended release license. The private package is still `UNLICENSED`. | The maintainer confirms contributor rights and notices before adopting the license. License choice is not permission to publish. |
-| CLI package name | Candidate: `latchmap` on npm. Not reserved or approved. | Release maintainer must check registry ownership, confusingly similar names, trademarks, repository rights, and publish access. If occupied, record a new or scoped name before publishing. |
-| Distribution | Keep the source, package and rehearsal artifacts private. The maintainer will publish manually when ready. | One public CLI is planned. The reference RP and harness remain source-only. No push, public tag, visibility change or registry action is authorized for this handoff. |
+| Source license | Conner Alegre confirmed the rights to license the source. LatchMap uses Apache-2.0. | Include the license and retain third-party notices. The license decision does not authorize publication. |
+| CLI package name | `@latchmap/cli` on npm. The owner confirmed the name and GitHub repository protections. | The executable is `latchmap`. |
+| Distribution | The source and candidate artifacts remain private. The owner handles public release manually. | Only the CLI is published to npm. The reference RP and harness remain source-only. This handoff does not authorize pushes, tags, visibility changes, uploads, or registry actions. |
+| Security reporting | Use GitHub Private Vulnerability Reporting once the repository is public and the owner enables it. | See the [security policy](../SECURITY.md). No synthetic report or acknowledgment is required. |
+| Native CLI support | Linux x64 is verified. Native Apple Silicon macOS is required for release and awaits the owner's run. Native Windows is unsupported and deferred. | Do not advertise macOS support until the required native check passes. Windows is not a release requirement. |
+| Release review | A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required on the exact candidate. | A previous review does not approve new bytes. The owner alone releases. |
+| Independent user rehearsal | Deferred to recommended post-release user feedback. | This is neither a passed check nor a release requirement. |
 | Typography | Newsreader Medium for headings, Public Sans for body text, IBM Plex Mono for terminal text and tabular digits. | All three use SIL OFL 1.1. No font files ship in Phase 1. If bundled later, use local assets and retain the upstream notices: [Newsreader](https://github.com/google/fonts/blob/main/ofl/newsreader/OFL.txt), [Public Sans](https://github.com/google/fonts/blob/main/ofl/publicsans/OFL.txt), [IBM Plex Mono](https://github.com/google/fonts/blob/main/ofl/ibmplexmono/OFL.txt). |
 | Design baseline | LM-D1 passed technical review. The owner removed the formal reader check. | [Review record and spacing feedback](design.md#report-screenshots). Re-review affected surfaces when the design changes. |

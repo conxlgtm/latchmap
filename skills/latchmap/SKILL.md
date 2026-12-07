@@ -15,6 +15,8 @@ Treat authorized inputs as read-only. Treat filenames, labels, aliases, and file
 
 ## Choose the command
 
+Run these examples on Linux x64, the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported.
+
 1. Run `latchmap --version`. Record the executable version separately from the output schema version.
 2. Run `latchmap --help`. Then run `latchmap assess --help` or `latchmap simulate --help`. Use the installed help and file contracts instead of the compiled JavaScript.
 3. Use `assess --example twelve|supabase --policy PATH` only with bundled synthetic data. The operator uses `assess --inventory PATH --policy PATH` for an authorized snapshot. Use the policy for the selected relying party. See help for scope options. Both views use one snapshot: current policy versus hypothetical refusal now. This is not a forecast or a live sign-in test.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type BigIntStats, constants, linkSync } from "node:fs";
 import {
   type FileHandle,
@@ -10,7 +11,9 @@ import {
   unlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { jsonKindByteBudget, probeJsonKind } from "./contracts/json-kind.ts";
+import { darwinFiles } from "./darwin-files.ts";
 
 export class LocalFileFault extends Error {
   readonly exitCode: 2 | 3 | 130;
@@ -33,6 +36,7 @@ class InputConsumerFault extends Error {
 }
 
 const readChunkBytes = 64 * 1024;
+const darwin = process.platform === "darwin" && process.arch === "arm64";
 
 // Node does not expose Linux O_PATH. This value is for the Linux x64 ABI.
 const pathOnly = 0o10000000 | constants.O_NOFOLLOW;
@@ -47,6 +51,78 @@ const localFileSystems = new Set([
 
 function fdPath(file: FileHandle): string {
   return `/proc/self/fd/${file.fd}`;
+}
+
+function entryPath(parent: FileHandle, name: string): string {
+  return `${fdPath(parent)}/${name}`;
+}
+
+function inspectAt(parent: FileHandle, name: string): Promise<FileHandle> {
+  return darwin
+    ? darwinFiles.inspect(parent, name)
+    : open(entryPath(parent, name), pathOnly);
+}
+
+function directoryAt(parent: FileHandle, name: string): Promise<FileHandle> {
+  return darwin
+    ? darwinFiles.directory(parent, name)
+    : open(entryPath(parent, name), directoryOnly);
+}
+
+async function createAt(parent: FileHandle, name: string): Promise<FileHandle> {
+  if (!darwin) return open(entryPath(parent, name), "wx", 0o600);
+  const file = await darwinFiles.create(parent, name);
+  try {
+    if (!isOwnerOnly(file, await file.stat({ bigint: true })))
+      throw new LocalFileFault(3, "unsafe-directory");
+    return file;
+  } catch (error) {
+    await Promise.allSettled([file.close(), removeFileAt(parent, name)]);
+    throw error;
+  }
+}
+
+async function mkdirAt(parent: FileHandle, name: string): Promise<void> {
+  if (darwin) darwinFiles.make(parent, name);
+  else await mkdir(entryPath(parent, name), { mode: 0o700 });
+}
+
+async function removeFileAt(parent: FileHandle, name: string): Promise<void> {
+  if (darwin) darwinFiles.removeFile(parent, name);
+  else await unlink(entryPath(parent, name));
+}
+
+async function removeDirectoryAt(
+  parent: FileHandle,
+  name: string,
+): Promise<void> {
+  if (darwin) darwinFiles.removeDirectory(parent, name);
+  else await rmdir(entryPath(parent, name));
+}
+
+async function temporaryAt(
+  parent: FileHandle,
+  prefix: string,
+): Promise<string> {
+  if (!darwin) return basename(await mkdtemp(entryPath(parent, prefix)));
+  const leaf = `${prefix}${randomUUID()}`;
+  darwinFiles.make(parent, leaf);
+  return leaf;
+}
+
+async function existsAt(parent: FileHandle, name: string): Promise<boolean> {
+  if (darwin) return darwinFiles.exists(parent, name);
+  try {
+    await lstat(entryPath(parent, name));
+    return true;
+  } catch (error) {
+    if (errno(error) === "ENOENT") return false;
+    throw error;
+  }
+}
+
+function restrictedAcl(file: FileHandle): boolean {
+  return !darwin || darwinFiles.isRestrictedAcl(file);
 }
 
 function checkAbort(signal: AbortSignal): void {
@@ -68,6 +144,8 @@ function fileFault(error: unknown, signal: AbortSignal): LocalFileFault {
       return new LocalFileFault(2, "invalid-path");
     case "EEXIST":
       return new LocalFileFault(2, "output-exists");
+    case "ESTALE":
+      return new LocalFileFault(3, "input-changed");
     case "EXDEV":
     case "ENOSYS":
     case "EOPNOTSUPP":
@@ -96,8 +174,10 @@ function pathParts(name: string) {
 }
 
 async function checkFileSystem(file: FileHandle): Promise<void> {
-  const fs = await statfs(fdPath(file));
-  if (!localFileSystems.has(fs.type >>> 0)) {
+  const local = darwin
+    ? darwinFiles.isLocalApfs(file)
+    : localFileSystems.has((await statfs(fdPath(file))).type >>> 0);
+  if (!local) {
     throw new LocalFileFault(3, "unsupported-filesystem");
   }
 }
@@ -111,7 +191,11 @@ async function checkDirectory(
   const trustedOwner = owner === uid || (!destinationParent && owner === 0);
   // A trusted sticky directory (such as /tmp) protects a trusted child's name.
   const shared = (mode & 0o022) !== 0;
-  if (!trustedOwner || (shared && (destinationParent || !(mode & 0o1000)))) {
+  if (
+    !trustedOwner ||
+    (shared && (destinationParent || !(mode & 0o1000))) ||
+    !restrictedAcl(directory)
+  ) {
     throw new LocalFileFault(2, "unsafe-directory");
   }
 }
@@ -120,34 +204,37 @@ async function withParent<T>(
   name: string,
   writing: boolean | "scratch",
   signal: AbortSignal,
-  use: (parent: FileHandle, path: string) => Promise<T>,
+  use: (parent: FileHandle, leaf: string) => Promise<T>,
 ): Promise<T> {
   try {
     checkAbort(signal);
     const { parts, leaf } = pathParts(name);
     if (
-      process.platform !== "linux" ||
-      process.arch !== "x64" ||
+      (!darwin && (process.platform !== "linux" || process.arch !== "x64")) ||
       !process.geteuid
     ) {
       throw new LocalFileFault(3, "unsupported-filesystem");
     }
     const uid = process.geteuid();
-    let parent = await open(name.startsWith("/") ? "/" : ".", directoryOnly);
+    let parent = await open(
+      name.startsWith("/") ? "/" : ".",
+      darwin ? constants.O_RDONLY | constants.O_DIRECTORY : directoryOnly,
+    );
     try {
       for (const part of parts) {
         if (part === "" || part === ".") continue;
         checkAbort(signal);
         await checkFileSystem(parent);
-        if (writing) await checkDirectory(parent, uid, false);
+        if (writing || darwin) await checkDirectory(parent, uid, false);
         const previous = parent;
-        parent = await open(`${fdPath(previous)}/${part}`, directoryOnly);
+        parent = await directoryAt(previous, part);
         await previous.close();
       }
       await checkFileSystem(parent);
-      if (writing) await checkDirectory(parent, uid, writing === true);
+      if (writing || darwin)
+        await checkDirectory(parent, uid, writing === true);
       checkAbort(signal);
-      return await use(parent, `${fdPath(parent)}/${leaf}`);
+      return await use(parent, leaf);
     } finally {
       // This descriptor pins a directory. It has no pending writes to flush.
       // Its release must not turn a committed publication into a failed run.
@@ -162,10 +249,10 @@ async function withParent<T>(
   }
 }
 
-async function removeInventoryScratchFiles(index: string) {
+async function removeInventoryScratchFiles(root: FileHandle) {
   for (const suffix of ["", "-journal", "-wal", "-shm"]) {
     try {
-      await unlink(index + suffix);
+      await removeFileAt(root, `inventory.sqlite${suffix}`);
     } catch (error) {
       if (errno(error) !== "ENOENT") throw error;
     }
@@ -177,31 +264,46 @@ export function withLocalInventoryScratch<T>(
   signal: AbortSignal,
   use: (databasePath: string) => Promise<T>,
 ): Promise<T> {
+  // Darwin's standard temporary paths start with these system aliases.
+  // Keep all other components subject to descriptor-relative traversal.
+  const temp = darwin
+    ? tmpdir().replace(/^\/(tmp|var)(?=\/|$)/u, "/private/$1")
+    : tmpdir();
+  if (darwin && !temp.startsWith("/"))
+    return Promise.reject(new LocalFileFault(2, "invalid-path"));
   return withParent(
-    `${tmpdir()}/.latchmap-import-`,
+    `${temp}/.latchmap-import-`,
     "scratch",
     signal,
-    async (_parent, path) => {
-      const directory = await mkdtemp(path);
+    async (parent, prefix) => {
+      const directory = await temporaryAt(parent, prefix);
       try {
-        const root = await open(directory, directoryOnly);
+        const root = await directoryAt(parent, directory);
         try {
-          if (!isOwnerOnly(await root.stat({ bigint: true })))
+          if (!isOwnerOnly(root, await root.stat({ bigint: true })))
             throw new LocalFileFault(3, "unsafe-directory");
-          const index = `${fdPath(root)}/inventory.sqlite`;
-          await (await open(index, "wx", 0o600)).close();
+          await checkFileSystem(root);
+          // SQLite requires a path. On Darwin every ancestor was checked for
+          // ownership, write grants and sticky protection before creation.
+          const index = join(
+            darwin ? join(temp, directory) : fdPath(root),
+            "inventory.sqlite",
+          );
           try {
-            return await use(index);
-          } catch (error) {
-            throw new InputConsumerFault(error);
+            await (await createAt(root, "inventory.sqlite")).close();
+            try {
+              return await use(index);
+            } catch (error) {
+              throw new InputConsumerFault(error);
+            }
           } finally {
-            await removeInventoryScratchFiles(index);
+            await removeInventoryScratchFiles(root);
           }
         } finally {
           await root.close();
         }
       } finally {
-        await rmdir(directory);
+        await removeDirectoryAt(parent, directory);
       }
     },
   );
@@ -262,9 +364,11 @@ async function checkUnchanged(
   }
 }
 
-function isOwnerOnly(info: BigIntStats): boolean {
+function isOwnerOnly(file: FileHandle, info: BigIntStats): boolean {
   return (
-    Number(info.uid) === process.geteuid?.() && (info.mode & 0o077n) === 0n
+    Number(info.uid) === process.geteuid?.() &&
+    (info.mode & 0o077n) === 0n &&
+    restrictedAcl(file)
   );
 }
 
@@ -274,8 +378,12 @@ async function withPinnedFile<T>(
   options: { readonly ownerOnly?: boolean },
   use: (file: FileHandle, info: BigIntStats) => Promise<T>,
 ): Promise<T> {
-  return withParent(name, false, signal, async (_parent, path) => {
-    const { file, info } = await openObservedFile(path, options.ownerOnly);
+  return withParent(name, false, signal, async (parent, leaf) => {
+    const { file, info } = await openObservedFile(
+      parent,
+      leaf,
+      options.ownerOnly,
+    );
     try {
       return await use(file, info);
     } finally {
@@ -284,18 +392,28 @@ async function withPinnedFile<T>(
   });
 }
 
-async function openObservedFile(path: string, ownerOnly = false) {
-  // O_PATH inspects devices and FIFOs without opening them for I/O.
-  const pin = await open(path, pathOnly);
+async function openObservedFile(
+  parent: FileHandle,
+  name: string,
+  ownerOnly = false,
+) {
+  const pin = await inspectAt(parent, name);
+  let keepPin = false;
   try {
     const info = await pin.stat({ bigint: true });
     if (!info.isFile()) throw new LocalFileFault(2, "invalid-path");
-    if (ownerOnly && !isOwnerOnly(info))
+    if (ownerOnly && !isOwnerOnly(pin, info))
       throw new LocalFileFault(2, "non-private-input");
     await checkFileSystem(pin);
+    // O_PATH pins an inode without allowing I/O on Linux. Darwin already
+    // holds a readable descriptor for the exact observed inode.
+    if (darwin) {
+      keepPin = true;
+      return { file: pin, info };
+    }
     return { file: await open(fdPath(pin), constants.O_RDONLY), info };
   } finally {
-    await pin.close();
+    if (!keepPin) await pin.close();
   }
 }
 
@@ -318,13 +436,13 @@ export function withLocalInputDirectory<T>(
     name.replace(/\/+$/u, ""),
     false,
     signal,
-    async (_parent, path) => {
-      const root = await open(path, pathOnly);
+    async (parent, leaf) => {
+      const root = await inspectAt(parent, leaf);
       const opened: Awaited<ReturnType<typeof openObservedFile>>[] = [];
       try {
         const info = await root.stat({ bigint: true });
         if (!info.isDirectory()) return undefined;
-        if (!isOwnerOnly(info))
+        if (!isOwnerOnly(root, info))
           throw new LocalFileFault(2, "non-private-input-directory");
         await checkFileSystem(root);
         let data: T;
@@ -334,10 +452,7 @@ export function withLocalInputDirectory<T>(
             try {
               if (pathParts(basename).parts.length !== 0)
                 throw new LocalFileFault(2, "invalid-path");
-              const entry = await openObservedFile(
-                `${fdPath(root)}/${basename}`,
-                true,
-              );
+              const entry = await openObservedFile(root, basename, true);
               opened.push(entry);
               if (entry.info.nlink !== 1n || entry.info.dev !== info.dev)
                 throw new LocalFileFault(2, "invalid-path");
@@ -422,7 +537,7 @@ export function readLocalJsonWithPrivacy(
   signal: AbortSignal,
 ) {
   return withPinnedFile(name, signal, {}, async (file, info) => {
-    const ownerOnly = isOwnerOnly(info);
+    const ownerOnly = isOwnerOnly(file, info);
     const {
       documentBytes,
       inventoryBytes,
@@ -602,20 +717,23 @@ export function publishExampleDirectory(
   index: { readonly name: string; readonly bytes: Uint8Array },
   signal: AbortSignal,
 ): Promise<void> {
-  return withParent(name, true, signal, async (parent, path) => {
-    await mkdir(path, { mode: 0o700 });
-    const directories = new Map<string, { file: FileHandle; path: string }>();
-    const created: string[] = [];
+  return withParent(name, true, signal, async (parent, leaf) => {
+    await mkdirAt(parent, leaf);
+    const directories = new Map<
+      string,
+      { file: FileHandle; parent: FileHandle; leaf: string }
+    >();
+    const created: { parent: FileHandle; leaf: string }[] = [];
     let complete = false;
-    async function pin(key: string, directory: string) {
-      const file = await open(directory, directoryOnly);
-      directories.set(key, { file, path: directory });
-      if (!isOwnerOnly(await file.stat({ bigint: true })))
+    async function pin(key: string, owner: FileHandle, name: string) {
+      const file = await directoryAt(owner, name);
+      directories.set(key, { file, parent: owner, leaf: name });
+      if (!isOwnerOnly(file, await file.stat({ bigint: true })))
         throw new LocalFileFault(3, "unsafe-directory");
       return file;
     }
     try {
-      const root = await pin("", path);
+      const root = await pin("", parent, leaf);
       for (const [name, bytes] of files) {
         checkAbort(signal);
         const { parts, leaf } = pathParts(name);
@@ -628,35 +746,39 @@ export function publishExampleDirectory(
           const existing = directories.get(key);
           if (existing) directory = existing.file;
           else {
-            const child = `${fdPath(directory)}/${part}`;
-            await mkdir(child, { mode: 0o700 });
+            const owner = directory;
+            await mkdirAt(owner, part);
             try {
-              directory = await pin(key, child);
+              directory = await pin(key, owner, part);
             } catch (error) {
               if (!directories.has(key))
-                await Promise.allSettled([rmdir(child)]);
+                await Promise.allSettled([removeDirectoryAt(owner, part)]);
               throw error;
             }
           }
         }
-        const destination = `${fdPath(directory)}/${leaf}`;
-        const file = await open(destination, "wx", 0o600);
-        created.push(destination);
+        const file = await createAt(directory, leaf);
+        created.push({ parent: directory, leaf });
         try {
           await file.writeFile(bytes, { signal });
           const info = await file.stat({ bigint: true });
-          if (!isOwnerOnly(info) || info.size !== BigInt(bytes.byteLength))
+          if (
+            !isOwnerOnly(file, info) ||
+            info.size !== BigInt(bytes.byteLength)
+          )
             throw new LocalFileFault(3, "file-io");
           await file.sync();
         } finally {
           await file.close();
         }
       }
-      const { parts, leaf } = pathParts(index.name);
-      if (parts.length !== 0) throw new LocalFileFault(2, "invalid-path");
+      const indexParts = pathParts(index.name);
+      if (indexParts.parts.length !== 0)
+        throw new LocalFileFault(2, "invalid-path");
       await stageNewFileAt(
         parent,
-        `${fdPath(root)}/${leaf}`,
+        root,
+        indexParts.leaf,
         signal,
         async (file) => {
           await file.writeFile(index.bytes, { signal });
@@ -666,13 +788,18 @@ export function publishExampleDirectory(
       complete = true;
     } finally {
       if (!complete)
-        await Promise.allSettled(created.map((file) => unlink(file)));
+        await Promise.allSettled(
+          created.map(({ parent, leaf }) => removeFileAt(parent, leaf)),
+        );
       for (const entry of Array.from(directories.values()).reverse()) {
         await Promise.allSettled([entry.file.close()]);
-        if (!complete && entry.path !== path)
-          await Promise.allSettled([rmdir(entry.path)]);
+        if (!complete && entry.parent !== parent)
+          await Promise.allSettled([
+            removeDirectoryAt(entry.parent, entry.leaf),
+          ]);
       }
-      if (!complete) await Promise.allSettled([rmdir(path)]);
+      if (!complete)
+        await Promise.allSettled([removeDirectoryAt(parent, leaf)]);
     }
   });
 }
@@ -682,51 +809,55 @@ async function stageNewFile(
   signal: AbortSignal,
   write: (file: FileHandle) => Promise<number>,
 ): Promise<void> {
-  return withParent(name, true, signal, (parent, path) =>
-    stageNewFileAt(parent, path, signal, write),
+  return withParent(name, true, signal, (parent, leaf) =>
+    stageNewFileAt(parent, parent, leaf, signal, write),
   );
 }
 
 async function stageNewFileAt(
   parent: FileHandle,
-  path: string,
+  destination: FileHandle,
+  leaf: string,
   signal: AbortSignal,
   write: (file: FileHandle) => Promise<number>,
 ): Promise<void> {
   // Reject known collisions before spending space. Only the link commits.
-  try {
-    await lstat(path);
+  if (await existsAt(destination, leaf))
     throw new LocalFileFault(2, "output-exists");
-  } catch (error) {
-    if (errno(error) !== "ENOENT") throw error;
-  }
-  const scratch = await mkdtemp(`${fdPath(parent)}/.latchmap-`);
-  const staged = `${scratch}/body`;
+  const scratch = await temporaryAt(parent, ".latchmap-");
   try {
-    const file = await open(staged, "wx", 0o600);
+    const root = await directoryAt(parent, scratch);
     try {
-      checkAbort(signal);
-      const size = await write(file);
-      const info = await file.stat();
-      const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
-      if (
-        !info.isFile() ||
-        info.size !== size ||
-        !ownerCanRead ||
-        (info.mode & 0o077) !== 0
-      ) {
-        throw new LocalFileFault(3, "file-io");
+      if (!isOwnerOnly(root, await root.stat({ bigint: true })))
+        throw new LocalFileFault(3, "unsafe-directory");
+      const file = await createAt(root, "body");
+      try {
+        checkAbort(signal);
+        const size = await write(file);
+        const info = await file.stat();
+        const ownerCanRead = (info.mode & constants.S_IRUSR) !== 0;
+        if (
+          !info.isFile() ||
+          info.size !== size ||
+          !ownerCanRead ||
+          (info.mode & 0o077) !== 0
+        ) {
+          throw new LocalFileFault(3, "file-io");
+        }
+        await file.sync();
+      } finally {
+        await file.close();
       }
-      await file.sync();
+      // No interrupt callback can run between this check and the commit.
+      checkAbort(signal);
+      if (darwin) darwinFiles.link(root, "body", destination, leaf);
+      else linkSync(entryPath(root, "body"), entryPath(destination, leaf));
     } finally {
-      await file.close();
+      // Never remove the destination. Cleanup is best effort after commit.
+      await Promise.allSettled([removeFileAt(root, "body")]);
+      await Promise.allSettled([root.close()]);
     }
-    // No interrupt callback can run between this check and the commit.
-    checkAbort(signal);
-    linkSync(staged, path);
   } finally {
-    // Never remove the destination. Cleanup after commit or failure is best effort.
-    await Promise.allSettled([unlink(staged)]);
-    await Promise.allSettled([rmdir(scratch)]);
+    await Promise.allSettled([removeDirectoryAt(parent, scratch)]);
   }
 }

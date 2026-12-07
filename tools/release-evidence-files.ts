@@ -12,7 +12,6 @@ type Group = ReleaseLane | "linux";
 const groups = new Map<string, Group>([
   ["latchmap-linux-receipts", "linux"],
   ["latchmap-cli-darwin-arm64-receipts", "cli-darwin-arm64"],
-  ["latchmap-cli-win32-x64-receipts", "cli-win32-x64"],
   ["latchmap-scale-receipts", "performance-smoke"],
 ]);
 

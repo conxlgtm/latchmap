@@ -14,7 +14,7 @@ direct losses, distinguish recovery from direct access, and name one
 evidence check. Do not contact Supabase or use real account data.
 ```
 
-Use Linux x64, the currently verified CLI platform. Native macOS and Windows verification is required and still pending.
+Use Linux x64, the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported.
 
 - With an approved tarball, [install it offline](#quickstart) and [copy the synthetic files](#run-the-supabase-example) into the agent's workspace. Use `./node_modules/.bin/latchmap`. The installed skill is `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`.
 - With a source checkout, [build the CLI](#development). Tell the agent to use `pnpm --silent latchmap` in place of `latchmap` and use the checkout's `examples/cutoff.json`.
@@ -23,7 +23,7 @@ The agent's shell must not have read access to private inputs, full reports, acc
 
 ## Quickstart
 
-Install from an approved local CLI tarball. There is no registry install. Use the Node.js version in [`.node-version`](.node-version) and the npm bundled with it. In a new private directory outside the checkout, replace the tarball path and run:
+Install `@latchmap/cli` from an approved local tarball. It is not available from the registry yet. Use the Node.js version in [`.node-version`](.node-version) and its bundled npm. In a new private directory outside the checkout, replace the tarball path and run:
 
 ```sh
 umask 077
@@ -51,7 +51,7 @@ The [Supabase guide](docs/pilots/supabase.md) explains the result, including wha
 
 ## Development
 
-Use the Node.js version in [`.node-version`](.node-version) and the pnpm version in [`package.json`](package.json). From the checkout root, build the CLI:
+Use the pinned Node.js and pnpm versions in [`package.json`](package.json). Set up the [pinned build tools](docs/compatibility.md#setup-downloads), then build the CLI from the checkout root:
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -65,8 +65,12 @@ pnpm build
 pnpm check
 ```
 
-For CLI package changes, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md) and [the code of conduct](CODE_OF_CONDUCT.md). The [security policy](SECURITY.md) explains what to do until a private intake channel is verified.
+For CLI package changes, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md) and [the code of conduct](CODE_OF_CONDUCT.md). The [security policy](SECURITY.md) explains when private reporting is available.
 
 ## Scope
 
 The CLI reads local files. It does not contact providers, send telemetry, or change accounts. An example algorithm is not a claim that it is broken. An assessment does not authorize a cutoff.
+
+## License
+
+Copyright Conner Alegre. LatchMap uses [Apache-2.0](LICENSE). The CLI also includes notices for bundled third-party code.

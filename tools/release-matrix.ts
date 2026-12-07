@@ -16,12 +16,6 @@ const lanes = {
     lab: false,
     artifacts: installArtifacts,
   },
-  "cli-win32-x64": {
-    platform: "win32",
-    arch: "x64",
-    lab: false,
-    artifacts: installArtifacts,
-  },
   "lab-smoke": lab,
   "lab-full-1": lab,
   "lab-full-2": lab,
@@ -50,7 +44,6 @@ const fullLabLanes = [
 const extended = [
   ...merge,
   "cli-darwin-arm64",
-  "cli-win32-x64",
   "workspace-full",
   "pack-strict",
   ...fullLabLanes,

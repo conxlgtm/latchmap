@@ -4,7 +4,7 @@ Which accounts lose direct sign-in if the policy stops accepting ES256? Compare 
 
 ## Run the example
 
-Use an approved local installation on Linux x64. Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
+Use an approved local installation on Linux x64, the only verified CLI platform. Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
 The `examples` directory must not exist. Run the assessment only after the copy succeeds.
 
 ```sh

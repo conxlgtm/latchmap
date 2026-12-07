@@ -210,6 +210,8 @@ function passingCounts(value: unknown, lane: ReleaseLane): boolean {
     typeof value.passed === "number" &&
     Number.isSafeInteger(value.passed) &&
     value.passed > 0 &&
+    (lane !== "cli-linux-x64" || value.passed === 8) &&
+    (lane !== "cli-darwin-arm64" || value.passed === 10) &&
     ((lane !== "lab-smoke" &&
       lane !== "lab-full-1" &&
       lane !== "lab-full-2" &&

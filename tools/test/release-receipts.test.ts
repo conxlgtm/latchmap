@@ -33,7 +33,6 @@ const mergeLanes = [
 const candidateLanes = [
   ...mergeLanes,
   "cli-darwin-arm64",
-  "cli-win32-x64",
   "workspace-full",
   "pack-strict",
   "lab-full-1",
@@ -120,7 +119,6 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
   const fenced = lane === "pack-strict" || fullLab;
   const cli = lane.startsWith("cli-");
   const darwin = lane === "cli-darwin-arm64";
-  const windows = lane === "cli-win32-x64";
   const artifacts = [];
   if (lane === "pack" || lane === "pack-strict" || cli) {
     artifacts.push({ role: "package", sha256: merge.packageSha256 });
@@ -142,7 +140,7 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
     endedAt: clock(index * 10_000 + 5_000),
     status: "passed",
     counts: {
-      passed: fullLab ? 14 : 3,
+      passed: fullLab ? 14 : darwin ? 10 : cli ? 8 : 3,
       failed: 0,
       skipped: 0,
       inconclusive: 0,
@@ -159,9 +157,9 @@ function receipt(lane: ReleaseLane, index: number): ReleaseReceipt {
     },
     seeds: lab ? ["synthetic:45"] : [],
     environment: {
-      platform: darwin ? "darwin" : windows ? "win32" : "linux",
+      platform: darwin ? "darwin" : "linux",
       arch: darwin ? "arm64" : "x64",
-      osRelease: darwin ? "24.6.0" : windows ? "10.0.26100" : "7.3.5-lab+1",
+      osRelease: darwin ? "24.6.0" : "7.3.5-lab+1",
       node: "26.14.0",
       postgres: lab ? "17.12" : null,
       chromium: lab ? "158.0.8127.36" : null,
@@ -193,6 +191,16 @@ test("approves complete merge, candidate, and scheduled evidence", () => {
   );
   expect(verifyRelease(scheduled, { ...merge, profile: "scheduled" })).toEqual({
     ok: true,
+  });
+  expect(
+    verifyRelease(
+      scheduled.filter((row) => row.lane !== "cli-darwin-arm64"),
+      { ...merge, profile: "scheduled" },
+    ),
+  ).toEqual({
+    ok: false,
+    code: "missing_receipt",
+    lane: "cli-darwin-arm64",
   });
   expect(verifyRelease(scheduled, candidate)).toEqual({
     ok: false,
@@ -321,6 +329,18 @@ test("rejects unknown lanes without echoing receipt data", () => {
   });
 });
 
+test("rejects candidate evidence that includes a retired Windows lane", () => {
+  expect(
+    verifyRelease(
+      [
+        ...candidateReceipts,
+        { ...receipt("cli-darwin-arm64", 4), lane: "cli-win32-x64" },
+      ],
+      candidate,
+    ),
+  ).toEqual({ ok: false, code: "unknown_lane" });
+});
+
 test("rejects an oversized receipt list before evaluating entries", () => {
   expect(verifyRelease(Array<null>(33).fill(null), merge)).toEqual({
     ok: false,
@@ -331,7 +351,7 @@ test("rejects an oversized receipt list before evaluating entries", () => {
 test.each([
   ["cli-darwin-arm64", { platform: "linux" }],
   ["cli-darwin-arm64", { arch: "x64" }],
-  ["cli-win32-x64", { osRelease: "/private/secret" }],
+  ["cli-darwin-arm64", { osRelease: "/private/secret" }],
   ["workspace", { node: "26.14.1" }],
   ["lab-smoke", { postgres: null }],
   ["lab-smoke", { postgres: "16.12" }],
@@ -348,9 +368,9 @@ test.each([
 });
 
 test.each([
-  { startedAt: clock(84_999) },
+  { startedAt: clock(74_999) },
   { startedAt: clock(50_000), endedAt: clock(55_000) },
-  { startedAt: clock(90_000), endedAt: clock(90_000) },
+  { startedAt: clock(80_000), endedAt: clock(80_000) },
 ])("rejects a full lab run out of sequence: %j", (patch) => {
   const lane = "lab-full-2";
   expect(
@@ -381,7 +401,7 @@ test.each([
   },
 );
 
-test.each(["cli-linux-x64", "cli-darwin-arm64", "cli-win32-x64"] as const)(
+test.each(["cli-linux-x64", "cli-darwin-arm64"] as const)(
   "binds the package and semantic digests in %s",
   (lane) => {
     for (const [role, code] of [
@@ -402,6 +422,18 @@ test.each(["cli-linux-x64", "cli-darwin-arm64", "cli-win32-x64"] as const)(
     }
   },
 );
+
+test("rejects an Apple Silicon receipt without the full installed workflows", () => {
+  const lane = "cli-darwin-arm64";
+  const counts = { ...receipt(lane, 0).counts, passed: 7 };
+  expect(
+    verifyRelease(replaceLane(candidateReceipts, lane, { counts }), candidate),
+  ).toEqual({
+    ok: false,
+    code: "invalid_counts",
+    lane,
+  });
+});
 
 test("requires unique artifacts and the approved benchmark digest", () => {
   const lane = "pack";

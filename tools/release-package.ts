@@ -27,15 +27,30 @@ import manifest from "../packages/cli/package.json" with { type: "json" };
 export type ReleaseStep = <result>(id: string, check: () => result) => result;
 const maximumPackBytes = 32 * 1024 * 1024;
 const npmVersion = "11.21.3";
+const darwin = process.platform === "darwin";
+const darwinSandbox = "(version 1) (allow default) (deny network*)";
+
+function runOffline(
+  args: readonly string[],
+  options: {
+    readonly cwd: string;
+    readonly env: NodeJS.ProcessEnv;
+    readonly encoding: "utf8";
+    readonly timeout: number;
+    readonly maxBuffer: number;
+  },
+) {
+  return spawnSync(
+    darwin ? "/usr/bin/sandbox-exec" : process.execPath,
+    darwin ? ["-p", darwinSandbox, process.execPath, ...args] : args,
+    { ...options, stdio: ["ignore", "pipe", "pipe"] },
+  );
+}
 const packageDirectory = resolve(import.meta.dirname, "../packages/cli");
 
 function npmEntry() {
   const bin = dirname(process.execPath);
-  const bundled = resolve(
-    bin,
-    process.platform === "win32" ? "node_modules" : "../lib/node_modules",
-    "npm/bin/npm-cli.js",
-  );
+  const bundled = resolve(bin, "../lib/node_modules", "npm/bin/npm-cli.js");
   if (existsSync(bundled)) return bundled;
   for (const directory of (process.env.PATH ?? "").split(delimiter)) {
     if (directory === "") continue;
@@ -52,11 +67,7 @@ function isolatedNpm(scratch: string) {
   writeFileSync(config, "", { mode: 0o600 });
   const env = {
     PATH: process.env.PATH,
-    SystemRoot: process.env.SystemRoot,
-    ComSpec: process.env.ComSpec,
-    PATHEXT: process.env.PATHEXT,
     HOME: scratch,
-    USERPROFILE: scratch,
     TMPDIR: scratch,
     TMP: scratch,
     TEMP: scratch,
@@ -69,14 +80,15 @@ function isolatedNpm(scratch: string) {
   };
   const npm = npmEntry();
   function run(cwd: string, ...args: string[]) {
-    return execFileSync(process.execPath, [npm, ...args], {
+    const result = runOffline([npm, ...args], {
       cwd,
       env,
       encoding: "utf8",
       timeout: 90_000,
       maxBuffer: 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+    });
+    assert.equal(result.status, 0, "offline npm command failed");
+    return result.stdout.trim();
   }
   return { env, run };
 }
@@ -239,6 +251,181 @@ export function probeInstalledCli(
         assert.equal(readFileSync(path, "utf8"), bytes);
         return bytes;
       });
+      step("offline-report-workflows", () => {
+        cli(["examples", "--out", "examples"], 0, false);
+        assert.partialDeepStrictEqual(
+          json(cli([...args, "--inventory", "New file.ndjson"], 0, false)),
+          { population: { included: 2, declared: 2 } },
+        );
+        assert.partialDeepStrictEqual(
+          json(
+            cli(
+              [
+                "validate",
+                "--input",
+                "examples/inventory-csv",
+                "--format",
+                "json",
+              ],
+              0,
+              false,
+            ),
+          ),
+          { disposition: { execution: "complete" } },
+        );
+        assert.partialDeepStrictEqual(
+          json(
+            cli(
+              [
+                "audit",
+                "--environment",
+                "examples/audit-environment.json",
+                "--format",
+                "json",
+              ],
+              0,
+              true,
+            ),
+          ),
+          { command: "audit" },
+        );
+        for (const [example, at] of [
+          ["deadline", "2027-01-03T00:00:00.000Z"],
+          ["emergency", "2027-01-01T00:00:00.000Z"],
+        ] as const) {
+          assert.partialDeepStrictEqual(
+            json(
+              cli(
+                ["simulate", "--example", example, "--format", "json"],
+                0,
+                true,
+              ),
+            ),
+            { basis: "modeled", accounts: 8, boundary: { at } },
+          );
+        }
+        cli(
+          [
+            ...args,
+            "--example",
+            "twelve",
+            "--bundle",
+            "--out",
+            "assessment.json",
+          ],
+          0,
+          false,
+        );
+        cli(
+          [
+            "compare",
+            "--before",
+            "assessment.json",
+            "--after",
+            "assessment.json",
+            "--out",
+            "comparison.json",
+          ],
+          0,
+          false,
+        );
+        const gatePath = "examples/release-gate.json";
+        const check = [
+          "check",
+          "--input",
+          "comparison.json",
+          "--format",
+          "json",
+          "--gate",
+        ];
+        assert.partialDeepStrictEqual(
+          json(cli([...check, gatePath], 0, true)),
+          {
+            disposition: { execution: "complete", gate: "pass" },
+          },
+        );
+        const gate: unknown = JSON.parse(
+          readFileSync(join(directory, gatePath), "utf8"),
+        );
+        assert(
+          gate &&
+            typeof gate === "object" &&
+            "conditions" in gate &&
+            Array.isArray(gate.conditions),
+        );
+        writeFileSync(
+          join(directory, "strict-gate.json"),
+          JSON.stringify({
+            ...gate,
+            conditions: gate.conditions.map((condition: unknown) => {
+              assert(condition && typeof condition === "object");
+              return { ...condition, expected: 4 };
+            }),
+          }),
+          { mode: 0o600, flag: "wx" },
+        );
+        assert.partialDeepStrictEqual(
+          json(cli([...check, "strict-gate.json"], 1, true)),
+          {
+            disposition: { execution: "complete", gate: "fail" },
+            payload: { conditions: [{ reason: "THRESHOLD_NOT_MET" }] },
+          },
+        );
+        const argsHtml = [
+          "report",
+          "--input",
+          "assessment.json",
+          "--format",
+          "html",
+        ];
+        assert.match(
+          cli(argsHtml, 0, true).stdout,
+          /<strong>6<\/strong><span>of 12 included accounts/u,
+        );
+        assert.doesNotMatch(
+          cli([...argsHtml, "--share"], 0, true).stdout,
+          /<script|<table|<svg|<pre|2027-/u,
+        );
+        privateFile(join(directory, "assessment.json"));
+      });
+      if (darwin)
+        step("darwin-acl-boundaries", () => {
+          execFileSync(
+            "/bin/chmod",
+            ["+a", "everyone allow read", "Input LF.json"],
+            { cwd: directory },
+          );
+          assert.partialDeepStrictEqual(
+            json(cli([...args, "--inventory", "Input LF.json"], 2, true)),
+            { code: "non-private-input" },
+          );
+          mkdirSync(join(directory, "acl-output"), { mode: 0o700 });
+          execFileSync(
+            "/bin/chmod",
+            ["+a", "everyone allow add_file", "acl-output"],
+            { cwd: directory },
+          );
+          assert.partialDeepStrictEqual(
+            json(
+              cli(
+                [
+                  ...args,
+                  "--example",
+                  "twelve",
+                  "--out",
+                  "acl-output/result.json",
+                ],
+                2,
+                false,
+              ),
+            ),
+            { code: "unsafe-directory" },
+          );
+          assert.equal(
+            existsSync(join(directory, "acl-output/result.json")),
+            false,
+          );
+        });
       step("reject-path-escape", () => {
         const child = join(directory, "child");
         mkdirSync(child, { mode: 0o700 });
@@ -254,7 +441,7 @@ export function probeInstalledCli(
           join(directory, "Input LF.json"),
           join(child, "input.json"),
         );
-        symlinkSync(child, join(directory, "linked"), "junction");
+        symlinkSync(child, join(directory, "linked"), "dir");
         validate("linked/input.json");
       });
       return hash("sha256", canonicalJson({ builtIn, aliases, normalized }));
@@ -263,31 +450,7 @@ export function probeInstalledCli(
 }
 
 function privateFile(path: string) {
-  if (process.platform === "win32") {
-    // Mode bits do not establish a Windows ACL.
-    execFileSync(
-      "pwsh",
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "$ErrorActionPreference = 'Stop'; $file = Get-Acl -LiteralPath $env:LATCHMAP_PROBE_FILE; " +
-          "$sid = [System.Security.Principal.SecurityIdentifier]; " +
-          "$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; " +
-          "$rules = $file.GetAccessRules($true, $true, $sid); " +
-          "if (!$file.AreAccessRulesProtected -or $file.GetOwner($sid).Value -ne $owner -or !$rules -or " +
-          "($rules | Where-Object { $_.IdentityReference.Value -ne $owner -or $_.AccessControlType -ne 'Allow' })) { exit 1 }",
-      ],
-      {
-        env: { ...process.env, LATCHMAP_PROBE_FILE: path },
-        stdio: "ignore",
-        timeout: 15_000,
-      },
-    );
-    return;
-  }
-  if (process.platform === "darwin") {
+  if (darwin) {
     assert.doesNotMatch(
       execFileSync("/bin/ls", ["-le", path], { encoding: "utf8" }),
       /^\s+\d+:/mu,
@@ -304,7 +467,7 @@ type RunCli = (
 ) => CliResult;
 function json(result: CliResult) {
   const data: unknown = JSON.parse(
-    result.status === 0 ? result.stdout : result.stderr,
+    result.status < 2 ? result.stdout : result.stderr,
   );
   assert(data !== null && typeof data === "object" && !Array.isArray(data));
   return data;
@@ -327,6 +490,7 @@ function usingInstalled<result>(
   const npm = isolatedNpm(scratch.path);
   step("install-exact-package", () => {
     assert.equal(packageSha256(tarball), expectedPackage);
+    assert.equal(npm.run(scratch.path, "--version"), npmVersion);
     npm.run(
       directory,
       "install",
@@ -350,13 +514,12 @@ function usingInstalled<result>(
     maxBuffer: 1024 * 1024,
   } as const;
   const cli: RunCli = (args, expected, restrict) => {
-    const result = spawnSync(
-      process.execPath,
-      [...(restrict ? readOnly : []), main, ...args],
+    const result = runOffline(
+      [...(restrict && !darwin ? readOnly : []), main, ...args],
       options,
     );
     assert.equal(result.status, expected);
-    if (result.status !== 0) assert.equal(result.stdout, "");
+    if (expected >= 2) assert.equal(result.stdout, "");
     return {
       status: result.status,
       stdout: result.stdout,
@@ -367,6 +530,38 @@ function usingInstalled<result>(
     assert.equal(cli(["--version"], 0, true).stdout.trim(), manifest.version);
     assert.match(cli(["--help"], 0, true).stdout, /assess/u);
     assert.match(cli(["--help"], 0, true).stdout, /simulate/u);
+    if (darwin) {
+      const network = runOffline(
+        [
+          "--input-type=module",
+          "--eval",
+          "import { createServer } from 'node:net'; " +
+            "const server = createServer(); " +
+            "server.on('error', ({code}) => { if (code !== 'EPERM' && code !== 'EACCES') process.exitCode = 1; }); " +
+            "server.listen(0, '127.0.0.1', () => { server.close(); process.exitCode = 1; });",
+        ],
+        options,
+      );
+      assert.equal(network.status, 0, "native offline fence missing");
+      const permission = runOffline(
+        [
+          ...readOnly,
+          "--disable-warning=SecurityWarning",
+          "--allow-addons",
+          main,
+          "examples",
+          "--out",
+          "unsafe-examples",
+        ],
+        options,
+      );
+      assert.equal(permission.status, 3);
+      assert.partialDeepStrictEqual(JSON.parse(permission.stderr), {
+        code: "unsupported-filesystem",
+      });
+      assert.equal(existsSync(join(directory, "unsafe-examples")), false);
+      return;
+    }
     execFileSync(
       process.execPath,
       [

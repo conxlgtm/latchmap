@@ -44,6 +44,25 @@ test("a receipt cannot claim another job's lane even with a unique name", () => 
   });
 });
 
+test("rejects a retired Windows receipt at the top level or in an artifact", () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-receipts-"));
+  const lane = "cli-win32-x64";
+  const filename = `${lane}.receipt.json`;
+  const bytes = `${JSON.stringify({ lane })}\n`;
+  const windows = artifact(scratch.path, lane);
+  writeFileSync(join(windows, filename), bytes);
+  expect(collectReleaseReceipts(scratch.path)).toEqual({
+    ok: false,
+    code: "invalid_receipt",
+  });
+  using direct = mkdtempDisposableSync(join(tmpdir(), "latchmap-receipts-"));
+  writeFileSync(join(direct.path, filename), bytes);
+  expect(collectReleaseReceipts(direct.path)).toEqual({
+    ok: false,
+    code: "unknown_lane",
+  });
+});
+
 test("the sorted receipt index binds exact bytes, not parsed values", () => {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-receipts-"));
   const linux = artifact(scratch.path, "linux");

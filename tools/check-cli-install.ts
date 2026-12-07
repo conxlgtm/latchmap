@@ -26,6 +26,7 @@ import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 import { assessApprovedFiles } from "./approved-assessment.ts";
 import { checkPackedPrivacy } from "./check-packed-privacy.ts";
+import zig from "./zig-release.json" with { type: "json" };
 
 const installArgs = process.argv.slice(2);
 const writeBoundary = installArgs[0] === "--write-boundary";
@@ -87,6 +88,20 @@ const packageRoot = join(consumer, "node_modules", manifest.name);
 const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(path, "utf8"));
 assert.deepEqual(readJson(join(packageRoot, "package.json")), manifest);
+assert.equal(manifest.license, "Apache-2.0");
+assert.equal("private" in manifest, false);
+const ownNotice = readFileSync(new URL("../NOTICE", import.meta.url));
+assert.match(ownNotice.toString("utf8"), /Copyright 2026 Conner Alegre/u);
+assert.deepEqual(readFileSync(join(packageRoot, "dist/NOTICE")), ownNotice);
+assert.equal(
+  createHash("sha256")
+    .update(readFileSync(join(packageRoot, "dist/LICENSE")))
+    .digest("hex"),
+  "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+);
+const macho = readFileSync(join(packageRoot, "dist/darwin-files.node"));
+assert.equal(macho.readUInt32LE(0), 0xfeedfacf);
+assert.equal(macho.readUInt32LE(4), 0x0100000c);
 assert.equal("scripts" in manifest, false);
 assert.equal("dependencies" in manifest, false);
 assert.equal("optionalDependencies" in manifest, false);
@@ -134,6 +149,7 @@ assert.partialDeepStrictEqual(bom, {
     tools: {
       components: [
         { name: "rolldown", version: workspace.devDependencies.rolldown },
+        { name: "zig", version: zig.version },
       ],
     },
   },

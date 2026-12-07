@@ -1,6 +1,6 @@
 # Compatibility probes
 
-Linux x64 is the verified CLI platform. Use an approved local tarball or a source checkout. No registry install is available.
+Linux x64 is the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported. Use an approved local tarball or a source checkout. No registry install is available.
 
 ## Setup downloads
 
@@ -9,15 +9,22 @@ Use the Node and pnpm pins in the root `package.json`. Use the npm bundled with 
 | Task | Stage before going offline |
 | --- | --- |
 | Approved local CLI install | The pinned Node runtime with its bundled npm and the approved local tarball. The package bundles its runtime code and examples. No provider, browser, or PostgreSQL download is needed. |
-| Source checkout | The checkout, pinned Node and pnpm, and the frozen workspace dependencies. `pnpm install --frozen-lockfile` can download packages unless they are cached. |
+| Source checkout | The checkout, pinned Node and pnpm, Zig 0.15.2, and the frozen workspace dependencies. `pnpm install --frozen-lockfile` can download packages unless they are cached. |
 | Database and browser probes | Install PostgreSQL 17 for storage and lab probes. Stage the pinned browser and its system libraries for browser probes. The software authenticator comes from the workspace install. |
 | Release verification | Stage the lane tools and inputs as described below. The dependency check contacts the public npm registry. |
 
-## Windows shell
+Zig builds the packaged Apple Silicon module. The installed CLI does not need Zig. To stage the compiler from the checkout root:
 
-To try the Linux x64 CLI from Windows, use an x64 Linux distribution in WSL. Run the Linux commands in that distribution's shell, not PowerShell or `cmd.exe`. WSL is unverified and does not establish native Windows support.
+```sh
+sh tools/install-release-zig.sh "$HOME/.local/opt/latchmap-zig"
+export PATH="$HOME/.local/opt/latchmap-zig:$PATH"
+```
 
-Install the pinned Linux tools in WSL. Keep the checkout, tarball, and private outputs on the Linux filesystem under your Linux home, not `/mnt/c`. Press Ctrl-C in that shell to stop a foreground command. If report publication fails, use a verified Linux x64 environment. Do not bypass ownership, permission, or durability checks.
+Use a new directory with an existing parent. Start with an official Node distribution that includes its C headers.
+
+## Other platforms
+
+Linux x64 in WSL is unverified. If you try it, use the distribution's own filesystem and shell, not `/mnt/c`, PowerShell, or `cmd.exe`. Do not bypass a filesystem safety check.
 
 ## Read results without color or a hosted viewer
 
@@ -44,6 +51,8 @@ pnpm test:browser
 
 The offline check builds and packs the private CLI. It installs the tarball in a fresh directory with an empty npm cache, scripts disabled, and the registry offline. It validates a synthetic manifest and runs both assessments without Node network access. The Linux artifact check uses `strace` to deny socket creation while allowing file sync. Node's [permission model](https://nodejs.org/api/permissions.html#file-system-permissions) disables `fsync`, so the CLI refuses to write reports under that model instead of skipping the flush.
 
+The native macOS probe uses an OS network fence. The native module refuses file operations under Node's permission mode rather than bypassing its file rules.
+
 The database probe needs a non-root Linux user and writable `/tmp`. Place PostgreSQL 17's `initdb` and `pg_ctl` on `PATH`, or set `PG17_BINDIR` to their directory. The probe starts its own cluster and private Unix socket. It does not connect to an existing server.
 
 Run `pnpm test:lab:isolation` separately to check the [reference lab lifecycle and isolation](local-lab.md). It requires PostgreSQL 17's `postgres` and `initdb`. It does not run a browser ceremony.
@@ -60,7 +69,7 @@ Use the pinned Chromium build, not the system browser. If you staged it elsewher
 
 ## Release verification
 
-Use the [verification workflow](../.github/workflows/check.yml) and [required lane matrix](../tools/release-matrix.ts). The merge profile requires the Linux x64 workspace, pack, CLI install, and live PostgreSQL and Chromium smoke lanes. The scheduled profile also checks native installs, strict write fences, the full lab, dependencies, docs, and a small performance run. That run does not qualify a release.
+Use the [verification workflow](../.github/workflows/check.yml) and [required lane matrix](../tools/release-matrix.ts). The merge profile requires the Linux x64 workspace, pack, CLI install, and live PostgreSQL and Chromium smoke lanes. The scheduled profile also requires the native Apple Silicon macOS lane, strict write fences, the full lab, dependencies, docs, and a small performance run. That small run does not qualify a release.
 
 Keep receipts outside the checkout. Use one batch ID, a clean checkout at the exact tested commit, and a private directory. Each lane keeps its first receipt and refuses to replace it. Keep downloaded receipts in their separate artifact directories. The verifier rejects file name collisions. Receipts retain the actual Vitest results, generated history ranges, fault controls, and observed lab race counts. A failed or skipped test, or a missing lane, blocks approval.
 
@@ -93,7 +102,7 @@ node tools/release-run.ts verify candidate "$REVISION" "$BATCH" "$EVIDENCE" "$BE
 
 The verifier rejects altered receipts, stale evidence, a different revision, missing lanes, duplicate receipts, and changed artifact digests. Use only protected runs or maintainer-controlled runners. The protected scheduled workflow checks downloaded artifact hashes. Preserve candidate checks and maintainer sign-off. Keep failed receipts and private logs outside public artifacts.
 
-The candidate still requires native macOS arm64 and native Windows x64 proof. Linux x64 is the only verified CLI platform. A native install or help command without a complete assessment does not count. No result here establishes physical device support. Only the project owner can authorize release after the required checks and review.
+The owner must run the native Apple Silicon macOS check for the exact candidate. It remains pending. A native install or help command without a complete assessment does not count. Native Windows is not a release requirement. No result here establishes physical device support. A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required before the owner releases.
 
 ### Keep the exact CLI build
 
@@ -114,7 +123,7 @@ After the pack check passes, extract the bill of materials and record the exact 
 
 Use a second clean build to compare the tarballs and the listed members. Match the producer's build umask because file modes affect the archive hash. Keep the first tarball for release. The CycloneDX record lists npm components observed in the bundle. The Node runtime, tools used only for development, and source-only lab are not product components. The pack check verifies the installed dependency tree and runs npm offline with lifecycle scripts disabled.
 
-Before release, confirm the name, rights, license, maintainer MFA, and repository settings. Bind [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) to the exact repository, workflow, and protected release environment. Only the publishing job needs OIDC write permission. Recheck [npm provenance](https://docs.npmjs.com/generating-provenance-statements/). Keep rehearsals local. Even [staging a new npm name](https://docs.npmjs.com/staged-publishing/) can create a public placeholder.
+The npm package is `@latchmap/cli`. The owner handles registry access and publication separately. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and [provenance](https://docs.npmjs.com/generating-provenance-statements/). Keep candidate artifacts private. Even [staging a new npm name](https://docs.npmjs.com/staged-publishing/) can expose it.
 
 ## Scale and interruption checks
 
@@ -148,4 +157,4 @@ Each full workload has one warmup and three timed runs. Compare forecast digests
 | [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) | server 14.1.0, browser 14.0.0 | MIT. WebAuthn options, ceremonies and verification. |
 | [NID WebAuthn Emulator](https://registry.npmjs.org/nid-webauthn-emulator/0.2.18) | 0.2.18 | MIT. Software authenticator only. |
 
-The lockfile pins the JavaScript dependency tree. The CLI includes `dist/bom.cdx.json` and `dist/THIRD-PARTY-NOTICES.txt` for bundled code. These notices do not grant LatchMap publication rights. See the [maintainer decisions](decisions.md#project-decisions) and [contribution rules](../CONTRIBUTING.md).
+The lockfile pins the JavaScript dependency tree. The CLI includes the Apache-2.0 license for LatchMap, plus `dist/bom.cdx.json` and `dist/THIRD-PARTY-NOTICES.txt` for bundled code. See the [maintainer decisions](decisions.md#project-decisions) and [contribution rules](../CONTRIBUTING.md).

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -10,10 +11,40 @@ import {
   examplePaths,
 } from "../packages/cli/src/example-catalog.ts";
 import { writeCliBundleNotices } from "./cli-bundle-notices.ts";
+import zig from "./zig-release.json" with { type: "json" };
 
 const root = resolve(import.meta.dirname, "../packages/cli");
 const out = join(root, "dist");
 mkdirSync(out, { recursive: true });
+const compilerVersion = execFileSync("zig", ["version"], {
+  encoding: "utf8",
+}).trim();
+if (compilerVersion !== zig.version)
+  throw new Error(`Build the macOS CLI bridge with Zig ${zig.version}`);
+const native = join(out, "darwin-files.node");
+execFileSync(
+  "zig",
+  [
+    "cc",
+    "-target",
+    "aarch64-macos.13.0",
+    "-std=c11",
+    "-O2",
+    "-g0",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-shared",
+    "-Wl,-undefined,dynamic_lookup",
+    "-Wl,-install_name,@rpath/darwin-files.node",
+    "-I",
+    resolve(dirname(process.execPath), "../include/node"),
+    resolve(import.meta.dirname, "../packages/adapters/src/darwin-files.c"),
+    "-o",
+    native,
+  ],
+  { stdio: "inherit" },
+);
 const buildMarker = "latchmap-entry-content-digest";
 const bundle = await rolldown({
   input: join(root, "src/main.ts"),
@@ -28,6 +59,11 @@ const bundle = await rolldown({
         if (entry?.type !== "chunk" || !entry.code.includes(buildMarker))
           throw new Error("CLI build fingerprint marker is missing");
         const hash = createHash("sha256");
+        hash
+          .update("darwin-files.node")
+          .update("\0")
+          .update(readFileSync(native))
+          .update("\0");
         const allowed = (name: string) =>
           isBuiltin(name) || Object.hasOwn(output, name.replace(/^\.\//u, ""));
         for (const name of Object.keys(output).sort()) {
@@ -66,6 +102,9 @@ copyFileSync(
   new URL("../data/registry/initial.json", import.meta.url),
   join(out, "registry.json"),
 );
+for (const name of ["LICENSE", "NOTICE"]) {
+  copyFileSync(new URL(`../${name}`, import.meta.url), join(out, name));
+}
 const docs = [
   "file-contracts.md",
   "first-assessment.md",

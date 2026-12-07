@@ -244,8 +244,7 @@ function run(
         break;
       }
       case "cli-linux-x64":
-      case "cli-darwin-arm64":
-      case "cli-win32-x64": {
+      case "cli-darwin-arm64": {
         const sha256 = step("approved-package", () =>
           expectedDigest("LATCHMAP_PACKAGE_SHA256"),
         );
