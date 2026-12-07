@@ -52,7 +52,7 @@ function command(file: string, args: readonly string[], env = process.env) {
 
 function checkout(revision: string) {
   assert.equal(command("git", ["rev-parse", "HEAD"]), revision);
-  command("git", ["diff", "--quiet", "HEAD", "--"]);
+  command("git", ["--no-optional-locks", "diff", "--quiet", "HEAD", "--"]);
 }
 
 function expectedDigest(variable: string) {
@@ -285,7 +285,7 @@ function run(
         );
         break;
       case "performance-smoke":
-        seeds.push("pml-mixed-1");
+        seeds.push("pml-control-1", "pml-mixed-1");
         step("bounded-benchmark", () => {
           using temporary = mkdtempDisposableSync(
             join(tmpdir(), "latchmap-release-scale-"),
@@ -306,7 +306,7 @@ function run(
         });
         break;
       case "performance": {
-        seeds.push("f2-1", "pml-mixed-1");
+        seeds.push("pml-control-1", "pml-mixed-1");
         const sha256 = step("full-benchmark-dossier", () => {
           assert(benchmark !== undefined);
           return checkReleaseBenchmark(benchmark, revision, Date.now());

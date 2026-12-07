@@ -274,6 +274,10 @@ function facts(sourceRows: number, alternative: Truth, recovery: Recovery) {
   };
 }
 
+type ObservedView = ReturnType<
+  typeof simulate
+>["replicates"][number]["views"][number];
+
 function check(
   kind: Policy,
   sourceRows: number,
@@ -282,6 +286,7 @@ function check(
   base: Pick<SimulationInput, "population" | "populationDigest">,
   play: Playback,
   campaign: Campaign = kind === "incident" ? "opportunistic" : "deadline",
+  observe?: (view: ObservedView) => ObservedView,
 ) {
   const expected = reference(kind, sourceRows, play, campaign);
   const policy = policies[kind];
@@ -438,7 +443,8 @@ function check(
     `${label}; trace ${run.trace.events.map(({ reason }) => reason).join(", ")}`,
   );
   const effects = Object.entries(expected.effects);
-  run.views.forEach((view, index) => {
+  run.views.forEach((reported, index) => {
+    const view = observe?.(reported) ?? reported;
     const point = expectedViews[index];
     ok(point, label);
     const { time, phase } = point;
@@ -482,6 +488,80 @@ function check(
       `${label} ${effect}`,
     );
 }
+
+const faultControls = [
+  {
+    name: "distrusted source counted as usable",
+    kind: "incident",
+    sourceRows: 1,
+    alternative: "no",
+    play: { arrival: -1 },
+    at: date(0),
+    phase: "after-boundary",
+    change: (view: ObservedView) => ({
+      buckets: { ...view.buckets, O: 1, N: 0 },
+    }),
+  },
+  {
+    name: "pending registration counted as proof",
+    kind: "ordinary",
+    sourceRows: 1,
+    alternative: "no",
+    play: { arrival: -1 },
+    at: date(0),
+    phase: "after-boundary",
+    change: (view: ObservedView) => ({
+      buckets: { ...view.buckets, T: 1, N: 0 },
+    }),
+  },
+  {
+    name: "failed write counted as persisted",
+    kind: "ordinary",
+    sourceRows: 1,
+    alternative: "no",
+    play: { arrival: -4000, commit: "fail" },
+    at: date(-4000),
+    phase: "observation",
+    change: (view: ObservedView) => ({
+      progress: { ...view.progress, persisted: view.progress.persisted + 1 },
+    }),
+  },
+  {
+    name: "unknown treated as no path",
+    kind: "ordinary",
+    sourceRows: 0,
+    alternative: "unknown",
+    play: { arrival: -1 },
+    at: date(0),
+    phase: "after-boundary",
+    change: (view: ObservedView) => ({
+      buckets: { ...view.buckets, N: 1, U: 0 },
+    }),
+  },
+  {
+    name: "one account counted twice",
+    kind: "ordinary",
+    sourceRows: 2,
+    alternative: "no",
+    play: { arrival: -1, consent: false },
+    at: date(0),
+    phase: "before-boundary",
+    change: (view: ObservedView) => ({ buckets: { ...view.buckets, O: 2 } }),
+  },
+] as const;
+
+test.each(faultControls)("the simulator oracle rejects $name", (control) => {
+  const { kind, sourceRows, alternative, play, at, phase, change } = control;
+  const base = facts(sourceRows, alternative, "no");
+  check(kind, sourceRows, alternative, "no", base, play);
+  expect(() =>
+    check(kind, sourceRows, alternative, "no", base, play, undefined, (view) =>
+      view.at === at && view.phase === phase
+        ? { ...view, ...change(view) }
+        : view,
+    ),
+  ).toThrow();
+});
 
 function* playbacks(): Generator<Playback> {
   for (const arrival of [-4000, -2000, -1000, -1]) {

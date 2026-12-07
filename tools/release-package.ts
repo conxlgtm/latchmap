@@ -61,7 +61,7 @@ function isolatedNpm(scratch: string) {
     TMP: scratch,
     TEMP: scratch,
     npm_config_userconfig: config,
-    npm_config_globalconfig: config,
+    npm_config_globalconfig: join(scratch, "global.npmrc"),
     npm_config_update_notifier: "false",
     npm_config_engine_strict: "true",
     npm_config_cache: join(scratch, "cache"),

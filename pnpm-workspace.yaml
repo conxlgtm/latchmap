@@ -6,3 +6,7 @@ packages:
 engineStrict: true
 saveExact: true
 strictPeerDependencies: true
+
+overrides:
+  # Remove GHSA-238p-pmpm-9mq7 from the documentation linter.
+  micromark-extension-math@3.1.0>katex: 0.18.2

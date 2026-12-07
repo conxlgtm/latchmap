@@ -98,7 +98,12 @@ test.each([
         "--reporter=default",
         `--reporter=${reporter}`,
       ],
-      { cwd: root, encoding: "utf8", timeout: 10_000 },
+      {
+        cwd: root,
+        env: { ...process.env, LATCHMAP_TEST_COUNTS: undefined },
+        encoding: "utf8",
+        timeout: 10_000,
+      },
     );
     if (run.error) throw run.error;
     const output = run.stdout + run.stderr;

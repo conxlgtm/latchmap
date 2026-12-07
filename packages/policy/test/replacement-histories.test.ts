@@ -788,7 +788,11 @@ class Mismatch extends Error {
   }
 }
 
-function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
+function run(
+  fixture: ReplacementFixture,
+  steps: readonly Step[],
+  observe?: (result: TransitionResult) => TransitionResult,
+): void {
   let state = fixture.state;
   let version = 0;
   let asOf = state.asOf;
@@ -822,11 +826,12 @@ function run(fixture: ReplacementFixture, steps: readonly Step[]): void {
         if (step.foreign) event = { ...event, [step.foreign]: "foreign" };
         originals.set(step.ms, event);
       }
-      const actual = transitionReplacement(
+      const transition = transitionReplacement(
         state,
         event,
         step.context ?? fixture.context,
       );
+      const actual = observe?.(transition) ?? transition;
       check = "outcome";
       expect(actual.result).toBe(step.expected);
       check = "decision reason";
@@ -1050,6 +1055,18 @@ it("rejects foreign events and a stale state version before opening creation", (
     { reason: "CREATION_ISSUED", change: stage(op, "create-issued") },
   );
   checkHistory(safe, p.steps, "scope and version");
+});
+
+it("the ownership oracle rejects a false acceptance for a foreign account", () => {
+  const p = plan();
+  p.add("foreign account", replacementEvents(safe).offer, "declined", [], {
+    foreign: "account",
+    reason: "EVENT_OWNER_MISMATCH",
+  });
+  run(safe, p.steps);
+  expect(() =>
+    run(safe, p.steps, (result) => ({ ...result, result: "applied" })),
+  ).toThrow(expect.objectContaining({ check: "outcome" }));
 });
 
 it("preserves a possible device copy after cancellation and never commits it", () => {

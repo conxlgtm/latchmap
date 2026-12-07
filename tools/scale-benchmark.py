@@ -194,7 +194,7 @@ def main():
         'Supply the exact tested revision')
     if not args.smoke:
         assert output('git', 'rev-parse', 'HEAD') == args.revision
-        subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--'], check=True)
+        subprocess.run(['git', '--no-optional-locks', 'diff', '--quiet', 'HEAD', '--'], check=True)
     root = args.directory.resolve()
     os.umask(0o077)
     root.mkdir(mode=0o700)
