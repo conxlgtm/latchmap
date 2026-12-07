@@ -46,8 +46,8 @@ run_container() {
     --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 \
     --tmpfs /dev/shm:rw,nosuid,nodev,mode=1777 \
     --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,nodev,mode=0700 \
-    --mount "type=bind,src=$workspace,dst=/workspace,readonly,bind-recursive=readonly" \
-    --mount "type=bind,src=$browsers,dst=/browsers,readonly,bind-recursive=readonly" \
+    --mount "type=bind,src=$workspace,dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly" \
+    --mount "type=bind,src=$browsers,dst=/browsers,readonly,bind-propagation=rprivate,bind-recursive=readonly" \
     --mount "type=bind,src=$evidence,dst=/evidence" \
     --env LATCHMAP_PACKAGE_SHA256 \
     "$@"
