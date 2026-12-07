@@ -5,7 +5,7 @@ LatchMap is private. Get the project owner's approval before sharing code, artif
 ## Prepare a change
 
 1. Read the [development rules](AGENTS.md). Agree on expected behavior with the maintainer before changing scope, policy, or evidence.
-2. Use synthetic fixtures only. Do not include real account records, credentials, raw logs, or browser traces. Use [private security reporting](SECURITY.md) for vulnerabilities.
+2. Use synthetic fixtures only. Do not include real account records, credentials, raw logs, or browser traces. Follow the [security policy](SECURITY.md) before sharing vulnerability details.
 3. Keep the change focused. Update the guide, example, and contract when public behavior changes.
 4. Record the tested revision, exact checks, results, and omitted checks. Separate observations from models and assumptions.
 

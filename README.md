@@ -65,7 +65,7 @@ pnpm build
 pnpm check
 ```
 
-For changes to the packaged CLI, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md), and [private security reporting](SECURITY.md).
+For CLI package changes, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md) and [the code of conduct](CODE_OF_CONDUCT.md). The [security policy](SECURITY.md) explains what to do until a private intake channel is verified.
 
 ## Scope
 

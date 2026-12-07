@@ -4,7 +4,7 @@ about: Report a problem using synthetic data only
 title: ""
 ---
 
-For a security or privacy problem, use [private security reporting](https://github.com/conxlgtm/latchmap/security/policy), not this form. Do not attach inventories, credentials, reports, or browser traces.
+Do not report security or privacy problems here. Read the [security policy](https://github.com/conxlgtm/latchmap/security/policy) before sharing details. Do not attach inventories, credentials, reports, or browser traces.
 
 ## What went wrong?
 
