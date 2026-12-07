@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { hash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parseStrictJsonText } from "../packages/adapters/src/contracts/json.ts";
+import phase44 from "./release-benchmark-phase44.json" with { type: "json" };
 import { RELEASE_MATRIX } from "./release-matrix.ts";
 
 type Row = Record<string, unknown>;
 const gib = 1024 ** 3;
 const million = 1_000_000;
+// The Phase 44 scenario digests bind the seed. Output file hashes may vary by release.
+const reviewedCases = new Map(Object.entries(phase44));
 const metrics = [
   "wallSeconds",
   "peakRssBytes",
@@ -248,6 +252,17 @@ function sameTrial(actual: Trial, expected: Trial): void {
   assert.deepEqual(stable(actual), stable(expected));
 }
 
+function checkReviewedCase(actual: Trial, mode: string, count: number): void {
+  const expected = reviewedCases.get(`${mode}-${count}`);
+  assert(expected);
+  for (const [key, value] of Object.entries(expected)) {
+    assert(
+      isDeepStrictEqual(actual.data[key], value, { skipPrototype: true }),
+      `${mode}-${count} ${key} differs from Phase 44`,
+    );
+  }
+}
+
 function summarize(
   row: Row,
   workload: string,
@@ -345,6 +360,7 @@ function checkBenchmark(
     if (source) expected.push(`${directory}/${source}`);
     if (override) expected.push(override);
     assert.deepEqual(argv, expected);
+    if (name !== "physical-enospc") assert(!Object.hasOwn(row, "physicalDisk"));
     seconds += number(row.wallSeconds, 0.001, limit);
     integer(row.peakRssBytes, 1, 2 * gib);
     integer(row.scratchHighWaterBytes, 0, 8 * gib);
@@ -396,6 +412,7 @@ function checkBenchmark(
       published: false,
       data: { status: "failed", code },
     });
+    return row;
   }
   const n = smoke ? 128 : million;
   const small = smoke ? n : 10_000;
@@ -426,6 +443,7 @@ function checkBenchmark(
       );
     const warmup = attempt(0);
     if (!smoke) {
+      checkReviewedCase(warmup, mode, count);
       const timed = [attempt(1), attempt(2), attempt(3)];
       for (const run of timed) sameTrial(run, warmup);
       summarize(next(), mode, count, timed);
@@ -438,7 +456,24 @@ function checkBenchmark(
   assert.equal(stream.forecast.decisionDigest, planned.forecast.decisionDigest);
   assert.deepEqual(cohort.outputs, stream.outputs);
   if (!smoke) {
-    refusal("physical-enospc", small, 3, "INVENTORY_SCRATCH_LIMIT");
+    const physical = refusal(
+      "physical-enospc",
+      small,
+      3,
+      "INVENTORY_SCRATCH_LIMIT",
+    );
+    const disk = record(physical.physicalDisk);
+    const capacityBytes = 2 * 1024 ** 2;
+    assert.deepEqual(
+      { ...disk },
+      {
+        filesystem: "tmpfs",
+        capacityBytes,
+        initialFreeBytes: integer(disk.initialFreeBytes, 1, capacityBytes),
+        strace: "6.13",
+        enospcCalls: integer(disk.enospcCalls, 1),
+      },
+    );
     refusal("interrupted", small, 130, "interrupted");
   }
   const fixture = b3[0];

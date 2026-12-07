@@ -34,21 +34,27 @@ Use the same Node and pnpm pins on each host. Install the pinned Gitleaks and Li
 
 Build the lab image with `tools/release-lab.Dockerfile`, passing the host UID and GID as `RUNNER_UID` and `RUNNER_GID`. Use `tools/release-lab-container.sh` for a read-only checkout, a disposable browser home, and no external network. Pass the pinned Playwright browser cache. Run `lab-full-1`, `lab-full-2`, and `lab-full-3` in order on the same revision. Stop at the first failure. Keep that receipt and investigate before starting a new batch.
 
-The maintainer sets `LATCHMAP_SCALE_RUNNER` to the approved Linux runner label and `LATCHMAP_SCALE_VOLUME` to a dedicated SSD scratch directory. The weekly check requires four CPUs, an 8 GiB cgroup with no swap, a separate scratch mount with at least 20 GiB free, and only loopback. It refuses to run if these conditions are absent. The scheduled receipt retains the observed environment, not the scratch path.
+The maintainer sets `LATCHMAP_SCALE_RUNNER` to the approved Linux runner label and `LATCHMAP_SCALE_VOLUME` to a dedicated SSD scratch directory. Use the protected scheduled workflow. Its launcher requires four CPUs, an 8 GiB cgroup with no swap, a separate SSD scratch mount with at least 20 GiB free, and only loopback. The receipt records the observed environment, not the scratch path. Receipt fields alone do not prove which runner produced them.
 
-For a release, use the `candidate` profile and the exact full `runs.ndjson` dossier. Take the required hashes from the approved package, Linux parity run, and benchmark dossier. Do not use an imported receipt as a source of approval. Preserve the full candidate checks and maintainer sign-off separately.
+For a release, use the `candidate` profile and the exact full `runs.ndjson` dossier. Take the digests from the approved package, Linux parity run, benchmark dossier, and receipt index. To inspect the index for review, run:
+
+```sh
+node tools/release-run.ts index receipts "$REVISION" "$BATCH" "$EVIDENCE"
+```
+
+This command prints a filename-sorted map of receipt hashes and a final newline. Record the SHA-256 of the complete output from the approved snapshot. Set `LATCHMAP_RECEIPT_INDEX_SHA256` to that independently approved digest, not a value from an untrusted download.
 
 ```sh
 node tools/release-run.ts verify candidate "$REVISION" "$BATCH" "$EVIDENCE" "$BENCHMARK"
 ```
 
-Set `LATCHMAP_PACKAGE_SHA256`, `LATCHMAP_SEMANTIC_SHA256`, and `LATCHMAP_BENCHMARK_SHA256` to those approved digests. The verifier rejects stale evidence, another revision, missing lanes, duplicate receipts, and changed digests. It does not establish who ran a job. Trust only a protected run or a maintainer-controlled runner. Keep failed receipts and private logs outside public artifacts.
+Set `LATCHMAP_PACKAGE_SHA256`, `LATCHMAP_SEMANTIC_SHA256`, and `LATCHMAP_BENCHMARK_SHA256` to the other approved digests. The candidate verifier rejects receipt byte changes, stale evidence, another revision, missing lanes, duplicate receipts, and changed artifact digests. The protected scheduled workflow checks downloaded artifact hashes. Use only protected runs or maintainer-controlled runners. Preserve candidate checks and maintainer sign-off. Keep failed receipts and private logs outside public artifacts.
 
 Native macOS and Windows remain required for a candidate. The current file adapter supports Linux x64. A job that installs the package or prints help without a complete assessment does not establish native support. No result here establishes physical device support.
 
 ## Scale and interruption checks
 
-Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. Use a separate empty 2 MiB `tmpfs` for the real disk exhaustion check. Give both locations to the non-root runner. The run directory must not exist.
+Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. For the full run, give the non-root runner a separate, empty, owner-only 2 MiB `tmpfs`. Install pinned `strace` to observe the physical disk-full error. The run directory must not exist.
 
 ```sh
 python3 tools/scale-benchmark.py /approved-ssd/new-run \

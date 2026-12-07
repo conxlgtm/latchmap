@@ -11,6 +11,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,12 +54,19 @@ def output(*cmd):
     return subprocess.check_output(cmd, text=True).strip()
 
 
+def mount_for(root):
+    matches = []
+    for row in Path('/proc/mounts').read_text().splitlines():
+        _, target, filesystem, *_ = row.split()
+        mount = Path(re.sub(r'\\([0-7]{3})', lambda escape: chr(int(escape[1], 8)), target))
+        if root.is_relative_to(mount):
+            matches.append((mount, filesystem))
+    return max(matches, key=lambda entry: len(entry[0].parts))
+
+
 def reference(root, required):
     affinity = sorted(os.sched_getaffinity(0))
-    mounts = Path('/proc/mounts').read_text().splitlines()
-    mountpoint, filesystem = max(
-        ((fields[1], fields[2]) for fields in (line.split() for line in mounts)
-         if root.is_relative_to(fields[1])), key=lambda entry: len(entry[0]))
+    mount, filesystem = mount_for(root)
     memory_max = (CGROUP / 'memory.max').read_text().strip()
     swap_max = (CGROUP / 'memory.swap.max').read_text().strip()
     net = Path('/proc/net/dev').read_text().splitlines()[2:]
@@ -68,7 +76,6 @@ def reference(root, required):
     system = platform.system()
     cpu_max = (CGROUP / 'cpu.max').read_text().strip()
     quota, period = cpu_max.split()
-    mount = Path(mountpoint)
     checkout = Path(__file__).resolve().parent.parent
     separate_volume = (mount != Path('/') and not mount.is_relative_to('/tmp')
                        and not checkout.is_relative_to(mount) and not mount.is_relative_to(checkout))
@@ -89,7 +96,7 @@ def reference(root, required):
                         for governor in (Path(f'/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_governor')
                                          for cpu in affinity)],
         'memoryMax': memory_max, 'swapMax': swap_max,
-        'filesystem': filesystem, 'mountpoint': mountpoint, 'initialFreeBytes': reserve,
+        'filesystem': filesystem, 'mountpoint': str(mount), 'initialFreeBytes': reserve,
         'separateVolume': separate_volume,
         'node': node, 'sqlite': output('node', '-p', 'process.versions.sqlite'),
         'python': platform.python_version(), 'sampleSeconds': SAMPLE_SECONDS,
@@ -98,7 +105,7 @@ def reference(root, required):
 
 
 def run(root, mode, count, name, limit, source=None, override=None,
-        watched_scratch=None, preload=None):
+        watched_scratch=None, preload=None, trace=None):
     dest = root / name
     dest.mkdir(mode=0o700)
     scratch = watched_scratch or (dest / 'scratch')
@@ -111,6 +118,11 @@ def run(root, mode, count, name, limit, source=None, override=None,
         argv.append(str(source))
     if override:
         argv.append(override)
+    launched = argv if trace is None else [
+        'strace', '-Dffyqq', '-s', '0', '-e', 'status=failed',
+        '-e', 'trace=write,writev,pwrite64,pwritev,pwritev2,fallocate,ftruncate',
+        '-o', str(trace), *argv,
+    ]
     before_cpu = pairs(CGROUP / 'cpu.stat')
     high = 0
     peak_cache = 0
@@ -119,7 +131,7 @@ def run(root, mode, count, name, limit, source=None, override=None,
     start = time.monotonic()
     exceeded = False
     with (dest / 'stdout').open('wb') as stdout, (dest / 'stderr').open('wb') as stderr:
-        process = subprocess.Popen(argv, env={**os.environ, 'TMPDIR': str(scratch)},
+        process = subprocess.Popen(launched, env={**os.environ, 'TMPDIR': str(scratch)},
                                    stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                    start_new_session=True)
         try:
@@ -129,7 +141,9 @@ def run(root, mode, count, name, limit, source=None, override=None,
                 peak_cache = max(peak_cache, pairs(CGROUP / 'memory.stat')['file'])
                 for path in Path(f'/proc/{process.pid}/task').glob('*/children'):
                     try:
-                        children.update(path.read_text().split())
+                        for child in path.read_text().split():
+                            if trace is None or Path(f'/proc/{child}/comm').read_text().strip() != 'strace':
+                                children.add(child)
                     except FileNotFoundError:
                         pass
                 waited, status, usage = os.wait4(process.pid, os.WNOHANG)
@@ -175,6 +189,32 @@ def run(root, mode, count, name, limit, source=None, override=None,
     return result
 
 
+def physical_disk(root, disk, count, source):
+    disk = disk.resolve()
+    mount, filesystem = mount_for(disk)
+    info = disk.stat()
+    usage = shutil.disk_usage(disk)
+    assert mount == disk and filesystem == 'tmpfs' and disk.is_dir()
+    assert info.st_uid == os.geteuid() and info.st_mode & 0o077 == 0
+    assert not disk.is_relative_to(root) and not root.is_relative_to(disk)
+    assert not any(disk.iterdir()) and usage.total == 2 * 1024**2 and usage.free > 0
+    version = output('strace', '--version').splitlines()[0]
+    assert version == 'strace -- version 6.13'
+    # Keep trace bytes private. Retain only errors on the approved mount.
+    with tempfile.TemporaryDirectory(prefix='.disk-trace-', dir=root) as directory:
+        result = run(root, 'b3', count, 'physical-enospc', 15, source=source,
+                     watched_scratch=disk, trace=Path(directory) / 'calls')
+        no_space = 0
+        for trace_file in Path(directory).glob('calls.*'):
+            with trace_file.open(encoding='utf-8', errors='replace') as trace_log:
+                no_space += sum(f'<{disk}/' in line and ' = -1 ENOSPC ' in line
+                                for line in trace_log)
+    result['physicalDisk'] = {'filesystem': filesystem, 'capacityBytes': usage.total,
+                              'initialFreeBytes': usage.free, 'strace': version.rsplit(' ', 1)[1],
+                              'enospcCalls': no_space}
+    return result
+
+
 def success(result, limit):
     assert result['status'] == 0 and result['data']['status'] == 'complete', result
     assert result['published'] and not result['exceededTime'], result
@@ -213,7 +253,7 @@ def main():
         'Supply the exact tested revision')
     if required:
         assert output('git', 'rev-parse', 'HEAD') == args.revision
-        subprocess.run(['git', '--no-optional-locks', 'diff', '--quiet', 'HEAD', '--'], check=True)
+        assert not output('git', '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=normal')
     root = args.directory.resolve()
     os.umask(0o077)
     root.mkdir(mode=0o700)
@@ -281,11 +321,11 @@ def main():
     assert verified['b2-cohort', n]['outputs'] == verified['b2-stream', n]['outputs']
     if not args.smoke:
         small, _ = fixtures['b3', mixed_sizes[0]]
-        disk = args.low_disk
-        assert disk and disk.resolve().is_dir() and not any(disk.iterdir())
-        assert 0 < shutil.disk_usage(disk).free <= 2 * 1024**2
-        failure(sample('b3', mixed_sizes[0], 'physical-enospc', 15, source=small,
-                       watched_scratch=disk), 'INVENTORY_SCRATCH_LIMIT', 3)
+        assert args.low_disk
+        physical = physical_disk(root, args.low_disk, mixed_sizes[0], small)
+        log(physical)
+        failure(physical, 'INVENTORY_SCRATCH_LIMIT', 3)
+        assert physical['physicalDisk']['enospcCalls'] > 0
         hook = root / 'interrupt.mjs'
         hook.write_text("import { subscribe } from 'node:diagnostics_channel';\n"
                         "let inserted = 0;\n"

@@ -421,6 +421,16 @@ function main() {
     assert((subject === "performance") === (benchmark !== undefined));
     return run(subject, revision, batch, dir, benchmark);
   }
+  if (operation === "index" && subject === "receipts") {
+    assert(benchmark === undefined);
+    const inputs = collectReleaseReceipts(dir, { revision, batch });
+    if (!inputs.ok) {
+      console.log(JSON.stringify(inputs));
+      return 1;
+    }
+    process.stdout.write(inputs.index);
+    return 0;
+  }
   assert(
     operation === "verify" &&
       (subject === "merge" ||
@@ -432,6 +442,16 @@ function main() {
   const inputs = collectReleaseReceipts(dir);
   if (!inputs.ok) {
     console.log(JSON.stringify(inputs));
+    return 1;
+  }
+  if (
+    subject === "candidate" &&
+    hash("sha256", inputs.index) !==
+      expectedDigest("LATCHMAP_RECEIPT_INDEX_SHA256")
+  ) {
+    console.log(
+      JSON.stringify({ ok: false, code: "receipt_index_digest_mismatch" }),
+    );
     return 1;
   }
   const packageDigest = expectedDigest("LATCHMAP_PACKAGE_SHA256");

@@ -1,3 +1,4 @@
+import { hash } from "node:crypto";
 import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,4 +42,30 @@ test("a receipt cannot claim another job's lane even with a unique name", () => 
     code: "invalid_receipt",
     lane: "pack",
   });
+});
+
+test("the sorted receipt index binds exact bytes, not parsed values", () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-receipts-"));
+  const linux = artifact(scratch.path, "linux");
+  const full = '{"lane":"workspace-full"}\n';
+  const original = '{"lane":"workspace"}\n';
+  const replacement = '{ "lane": "workspace" }\r\n';
+  const file = join(linux, "workspace.receipt.json");
+  writeFileSync(join(scratch.path, "workspace-full.receipt.json"), full);
+  writeFileSync(file, original);
+
+  const before = collectReleaseReceipts(scratch.path);
+  writeFileSync(file, replacement);
+  const after = collectReleaseReceipts(scratch.path);
+  if (!before.ok || !after.ok) throw new Error("Receipt collection failed");
+
+  const prefix = `{"workspace-full.receipt.json":"${hash("sha256", full)}",`;
+  expect(before.index).toBe(
+    `${prefix}"workspace.receipt.json":"${hash("sha256", original)}"}\n`,
+  );
+  expect(after.index).toBe(
+    `${prefix}"workspace.receipt.json":"${hash("sha256", replacement)}"}\n`,
+  );
+  expect(after.receipts).toEqual(before.receipts);
+  expect(hash("sha256", after.index)).not.toBe(hash("sha256", before.index));
 });

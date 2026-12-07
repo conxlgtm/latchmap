@@ -1,0 +1,434 @@
+{
+  "b1-planned-1000000": {
+    "events": 48479845,
+    "inputs": {
+      "policy": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c",
+      "scenario": "8a233dafe5b9fb2fdfac101b7f5eda08061e0bb3a9711af5ea20db66b2733297",
+      "population": "226435856a97423fdaf12d3c1f4fa84aedb60ba62ad6a36529d79f34f2156d2e"
+    },
+    "forecast": {
+      "views": 38,
+      "buckets": {
+        "N": 158181,
+        "O": 236672,
+        "R": 0,
+        "T": 605147,
+        "U": 0
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 636746,
+        "created": 605147,
+        "offers": 636746,
+        "persisted": 605147,
+        "proved": 605147,
+        "retired": 0,
+        "returns": 849792
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 31599,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 0,
+        "registrationCommitFailures": 0,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {},
+        "uncommittedDeviceCreations": 0,
+        "visibilityWaits": 0
+      },
+      "decisionDigest": "483160da59c208bbdcc537bff97e0091b5f691c0c42745892714d93162984d10"
+    }
+  },
+  "b1-emergency-1000000": {
+    "events": 37000000,
+    "inputs": {
+      "policy": "9e076c215af8ce891b2360ca06e000881f3b2ec7a1c29fbc5cf002a9b00c3bc9",
+      "scenario": "fa1bb2f5619574b7c2b5b2bcd79d1f4cbddb9b0142194ace92fdc8ac5fc53881",
+      "population": "226435856a97423fdaf12d3c1f4fa84aedb60ba62ad6a36529d79f34f2156d2e"
+    },
+    "forecast": {
+      "views": 36,
+      "buckets": {
+        "N": 400785,
+        "O": 599215,
+        "R": 0,
+        "T": 0,
+        "U": 0
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 0,
+        "created": 0,
+        "offers": 0,
+        "persisted": 0,
+        "proved": 0,
+        "retired": 0,
+        "returns": 849792
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 0,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 0,
+        "registrationCommitFailures": 0,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {},
+        "uncommittedDeviceCreations": 0,
+        "visibilityWaits": 0
+      },
+      "decisionDigest": "7ac6ac4eb408da444543735454c7e6f895ae79408c304d24624ef8bc2e11300d"
+    }
+  },
+  "b1-constructed-1000000": {
+    "events": 48488125,
+    "inputs": {
+      "policy": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c",
+      "scenario": "50375b3341b4fdac174f52df4d9da5d5785673cc39b9f7d7b66ca707a08310f3",
+      "population": "226435856a97423fdaf12d3c1f4fa84aedb60ba62ad6a36529d79f34f2156d2e"
+    },
+    "forecast": {
+      "views": 38,
+      "buckets": {
+        "N": 157750,
+        "O": 236625,
+        "R": 0,
+        "T": 605625,
+        "U": 0
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 637500,
+        "created": 605625,
+        "offers": 637500,
+        "persisted": 605625,
+        "proved": 605625,
+        "retired": 0,
+        "returns": 850000
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 31875,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 0,
+        "registrationCommitFailures": 0,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {},
+        "uncommittedDeviceCreations": 0,
+        "visibilityWaits": 0
+      },
+      "decisionDigest": "0227d037747a08cf4424cf62ad933607c5e11ddb7956ecdcac239a5a3e988410"
+    }
+  },
+  "b2-cohort-1000000": {
+    "events": 48479845,
+    "inputs": {
+      "policy": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c",
+      "scenario": "e1fbdc84f71b7d94f825464dd4ac14715262b5be52d3bd33c6422fb90b87aecf",
+      "population": "226435856a97423fdaf12d3c1f4fa84aedb60ba62ad6a36529d79f34f2156d2e"
+    },
+    "forecast": {
+      "views": 38,
+      "buckets": {
+        "N": 158181,
+        "O": 236672,
+        "R": 0,
+        "T": 605147,
+        "U": 0
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 636746,
+        "created": 605147,
+        "offers": 636746,
+        "persisted": 605147,
+        "proved": 605147,
+        "retired": 0,
+        "returns": 849792
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 31599,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 0,
+        "registrationCommitFailures": 0,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {},
+        "uncommittedDeviceCreations": 0,
+        "visibilityWaits": 0
+      },
+      "decisionDigest": "483160da59c208bbdcc537bff97e0091b5f691c0c42745892714d93162984d10"
+    }
+  },
+  "b2-stream-1000000": {
+    "events": 48479845,
+    "inputs": {
+      "policy": "cc4040dbdeeea3fb655ec38ef9932ee4d028b7060d8496a0a5d10498bdd0027c",
+      "scenario": "e1fbdc84f71b7d94f825464dd4ac14715262b5be52d3bd33c6422fb90b87aecf",
+      "population": "226435856a97423fdaf12d3c1f4fa84aedb60ba62ad6a36529d79f34f2156d2e",
+      "stream": {
+        "bytes": 4894242093,
+        "rows": {
+          "accounts": 1000000,
+          "credentials": 1000000,
+          "evidence": 8595290,
+          "methods": 599215,
+          "sessions": 0
+        },
+        "sha256": "a27b1925d4ab7011f3271f02f7cd6e3eb3c6921bdc161f417d1a42859657aa70"
+      }
+    },
+    "forecast": {
+      "views": 38,
+      "buckets": {
+        "N": 158181,
+        "O": 236672,
+        "R": 0,
+        "T": 605147,
+        "U": 0
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 636746,
+        "created": 605147,
+        "offers": 636746,
+        "persisted": 605147,
+        "proved": 605147,
+        "retired": 0,
+        "returns": 849792
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 31599,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 0,
+        "registrationCommitFailures": 0,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {},
+        "uncommittedDeviceCreations": 0,
+        "visibilityWaits": 0
+      },
+      "decisionDigest": "483160da59c208bbdcc537bff97e0091b5f691c0c42745892714d93162984d10"
+    }
+  },
+  "b3-10000": {
+    "events": 1106042,
+    "inputs": {
+      "policy": "af37b8a9f62431be9ce58df10e70fcda1ce7dd37bd40b0432eddfb5bc0f6b7aa",
+      "scenario": "34faeb890f8bf71648df92fe9c3a5e246c56de2a39a49b6b8db3889d3f92b836",
+      "population": "8fcade566a6c9dd23ee2149a4b7c63e641aa8894e1b81c7debf7bf5da33e7577",
+      "stream": {
+        "bytes": 44516136,
+        "rows": {
+          "accounts": 10000,
+          "credentials": 13000,
+          "evidence": 79034,
+          "methods": 2339,
+          "sessions": 0
+        },
+        "sha256": "e4f847ef7035ee9bb545ba2ecf63f769636adbb3dd0462de296d32ba10da9a13"
+      }
+    },
+    "forecast": {
+      "views": 97,
+      "buckets": {
+        "N": 3144,
+        "O": 615,
+        "R": 358,
+        "T": 5626,
+        "U": 257
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 9970,
+        "created": 9481,
+        "offers": 9970,
+        "persisted": 4710,
+        "proved": 4626,
+        "retired": 0,
+        "returns": 15000
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 489,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 84,
+        "registrationCommitFailures": 4771,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {
+          "commit": 4734
+        },
+        "uncommittedDeviceCreations": 4771,
+        "visibilityWaits": 0
+      },
+      "recoveryNeeds": 3759,
+      "decisionDigest": "6979429c006d296cae7eb260fa4ddbd631d5473aae68eda3e457723c0cb1b36b"
+    },
+    "assessment": {
+      "payloadDigest": "9de3e87860d3fe9d8df33ed584978152f11bc858031dafbead1ef3959bce9c5f",
+      "current": {
+        "N": 0,
+        "O": 9000,
+        "R": 0,
+        "T": 1000,
+        "U": 0
+      },
+      "retireNow": {
+        "N": 6472,
+        "O": 1286,
+        "R": 702,
+        "T": 1000,
+        "U": 540
+      }
+    }
+  },
+  "b3-100000": {
+    "events": 11045202,
+    "inputs": {
+      "policy": "af37b8a9f62431be9ce58df10e70fcda1ce7dd37bd40b0432eddfb5bc0f6b7aa",
+      "scenario": "02712b421b43c1da329be203f7520bef51283c2de5d8d63fb4eac8450fc0a41d",
+      "population": "4289863741e85c80ec4fb0c6dc8f36905fcb224a23219776bd93b0c3739c7524",
+      "stream": {
+        "bytes": 448685292,
+        "rows": {
+          "accounts": 100000,
+          "credentials": 130000,
+          "evidence": 790262,
+          "methods": 23377,
+          "sessions": 0
+        },
+        "sha256": "946b68b893c22bb046bb547c081174ba077000c1fe22a8b414505b4e2404dbfd"
+      }
+    },
+    "forecast": {
+      "views": 97,
+      "buckets": {
+        "N": 32011,
+        "O": 6314,
+        "R": 3523,
+        "T": 55436,
+        "U": 2716
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 98582,
+        "created": 93678,
+        "offers": 98582,
+        "persisted": 46345,
+        "proved": 45436,
+        "retired": 0,
+        "returns": 150000
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 4904,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 909,
+        "registrationCommitFailures": 47333,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {
+          "commit": 46856
+        },
+        "uncommittedDeviceCreations": 47333,
+        "visibilityWaits": 0
+      },
+      "recoveryNeeds": 38250,
+      "decisionDigest": "4021a78732d2a8359a0c2228807e8d7908a6e21e73b4060123552a71533895e6"
+    },
+    "assessment": {
+      "payloadDigest": "c81727c77ff2d1338e59788b024b52714f77b0b5b2be84eda1e6ce8ee5f5a9e8",
+      "current": {
+        "N": 0,
+        "O": 90000,
+        "R": 0,
+        "T": 10000,
+        "U": 0
+      },
+      "retireNow": {
+        "N": 64737,
+        "O": 12857,
+        "R": 7012,
+        "T": 10000,
+        "U": 5394
+      }
+    }
+  },
+  "b3-1000000": {
+    "events": 110480894,
+    "inputs": {
+      "policy": "af37b8a9f62431be9ce58df10e70fcda1ce7dd37bd40b0432eddfb5bc0f6b7aa",
+      "scenario": "3e41e0f98f832a304cef5df9b439e3b2d12797ed522eff127a59b208cddceaea",
+      "population": "7bcc3d2e5b443c54876744c000abf2f947c2c5ae90ff298373f2e96798931a8f",
+      "stream": {
+        "bytes": 4522522014,
+        "rows": {
+          "accounts": 1000000,
+          "credentials": 1300000,
+          "evidence": 7902608,
+          "methods": 233768,
+          "sessions": 0
+        },
+        "sha256": "35ed0f9f6f5d4db0d9900cdba06a34700aa6a410af2a8cf9ac01b1208f065049"
+      }
+    },
+    "forecast": {
+      "views": 97,
+      "buckets": {
+        "N": 319541,
+        "O": 63503,
+        "R": 34677,
+        "T": 555516,
+        "U": 26763
+      },
+      "counts": {
+        "censored": 0,
+        "consented": 988290,
+        "created": 938777,
+        "offers": 988290,
+        "persisted": 464749,
+        "proved": 455516,
+        "retired": 0,
+        "returns": 1500000
+      },
+      "faults": {
+        "abandonedPrompts": 0,
+        "creationFailures": 49513,
+        "enrollmentRefusals": 0,
+        "localSourceLosses": 0,
+        "proofFailures": 9233,
+        "registrationCommitFailures": 474028,
+        "secondaryDeviceUnavailable": 0,
+        "stageOutages": {
+          "commit": 469289
+        },
+        "uncommittedDeviceCreations": 474028,
+        "visibilityWaits": 0
+      },
+      "recoveryNeeds": 380981,
+      "decisionDigest": "3469748bb1e3bb388b0563f1a572dc2120779e23907baae6140037ca12f60475"
+    },
+    "assessment": {
+      "payloadDigest": "9bb7a67dac85284502680e79938b64c3faa3dcf12363525ebb08e6361fbec451",
+      "current": {
+        "N": 0,
+        "O": 900000,
+        "R": 0,
+        "T": 100000,
+        "U": 0
+      },
+      "retireNow": {
+        "N": 647352,
+        "O": 128572,
+        "R": 70130,
+        "T": 100000,
+        "U": 53946
+      }
+    }
+  }
+}

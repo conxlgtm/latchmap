@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { hash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseStrictJson } from "../packages/adapters/src/contracts/json.ts";
@@ -15,24 +16,39 @@ const groups = new Map<string, Group>([
   ["latchmap-scale-receipts", "performance-smoke"],
 ]);
 
-export function readReleaseJson(path: string): unknown {
+function readReleaseBytes(path: string): Buffer {
   const stats = lstatSync(path);
   assert(stats.isFile() && stats.size > 0 && stats.size <= maximumReceiptBytes);
-  return parseStrictJson(readFileSync(path), {
+  return readFileSync(path);
+}
+
+function parseReleaseBytes(bytes: Buffer): unknown {
+  return parseStrictJson(bytes, {
     maxBytes: maximumReceiptBytes,
     maxDepth: 16,
   });
 }
 
+export function readReleaseJson(path: string): unknown {
+  return parseReleaseBytes(readReleaseBytes(path));
+}
+
 type Collection =
-  | { readonly ok: true; readonly receipts: readonly unknown[] }
+  | {
+      readonly ok: true;
+      readonly receipts: readonly unknown[];
+      readonly index: string;
+    }
   | {
       readonly ok: false;
       readonly code: "invalid_receipt" | "unknown_lane" | "duplicate_receipt";
       readonly lane?: ReleaseLane;
     };
 
-export function collectReleaseReceipts(directory: string): Collection {
+export function collectReleaseReceipts(
+  directory: string,
+  scope?: { readonly revision: string; readonly batch: string },
+): Collection {
   if (!lstatSync(directory).isDirectory())
     return { ok: false, code: "invalid_receipt" };
   const selected = new Map<ReleaseLane, { path: string; group?: Group }>();
@@ -74,6 +90,7 @@ export function collectReleaseReceipts(directory: string): Collection {
     }
   }
   const receipts: unknown[] = [];
+  const digests: [string, string][] = [];
   for (const [lane, item] of selected) {
     if (
       item.group === "linux"
@@ -83,8 +100,10 @@ export function collectReleaseReceipts(directory: string): Collection {
     )
       return { ok: false, code: "invalid_receipt", lane };
     let value: unknown;
+    let bytes: Buffer;
     try {
-      value = readReleaseJson(item.path);
+      bytes = readReleaseBytes(item.path);
+      value = parseReleaseBytes(bytes);
     } catch {
       return { ok: false, code: "invalid_receipt", lane };
     }
@@ -96,7 +115,18 @@ export function collectReleaseReceipts(directory: string): Collection {
       value.lane !== lane
     )
       return { ok: false, code: "invalid_receipt", lane };
+    if (
+      scope !== undefined &&
+      (!("revision" in value) ||
+        value.revision !== scope.revision ||
+        !("batch" in value) ||
+        value.batch !== scope.batch)
+    )
+      return { ok: false, code: "invalid_receipt", lane };
     receipts.push(value);
+    digests.push([`${lane}${receiptSuffix}`, hash("sha256", bytes)]);
   }
-  return { ok: true, receipts };
+  digests.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const index = Object.fromEntries(digests);
+  return { ok: true, receipts, index: `${JSON.stringify(index)}\n` };
 }

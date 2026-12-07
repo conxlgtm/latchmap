@@ -9,6 +9,7 @@ import {
   checkScheduledBenchmark,
   isScheduledBenchmarkEvidence,
 } from "../release-benchmark.ts";
+import phase44 from "../release-benchmark-phase44.json" with { type: "json" };
 import { RELEASE_MATRIX } from "../release-matrix.ts";
 
 const revision = "1".repeat(40);
@@ -19,6 +20,7 @@ const gib = 1024 ** 3;
 const same = "a".repeat(64);
 const different = "b".repeat(64);
 type Row = Record<string, unknown>;
+const reviewedCases = new Map(Object.entries(phase44));
 
 function object(value: unknown): Row {
   assert(value && typeof value === "object" && !Array.isArray(value));
@@ -109,13 +111,20 @@ function fixture(smoke: boolean) {
         sessions: 0,
       },
     };
+    const reviewed = reviewedCases.get(
+      `${kind === "b2" ? "b2-stream" : "b3"}-${count}`,
+    );
+    const stream =
+      !smoke && reviewed && "stream" in reviewed.inputs
+        ? structuredClone(reviewed.inputs.stream)
+        : input;
     rows.push({
       ...execution(`fixture-${kind}-${count}`, `prepare-${kind}`, count),
       status: 0,
       published: false,
-      data: { status: "complete", accounts: count, ...input },
+      data: { status: "complete", accounts: count, ...stream },
     });
-    return input;
+    return stream;
   }
   function refusal(run: string, count: number, status: number, code: string) {
     rows.push({
@@ -123,6 +132,15 @@ function fixture(smoke: boolean) {
       status,
       published: false,
       data: { status: "failed", code },
+      ...(run === "physical-enospc" && {
+        physicalDisk: {
+          filesystem: "tmpfs",
+          capacityBytes: 2_097_152,
+          initialFreeBytes: 2_097_152,
+          strace: "6.13",
+          enospcCalls: 1,
+        },
+      }),
     });
   }
   const b2 = preparation("b2", n);
@@ -143,6 +161,9 @@ function fixture(smoke: boolean) {
     count: number,
     input?: typeof b2,
   ) {
+    const reviewed = smoke ? undefined : reviewedCases.get(`${mode}-${count}`);
+    assert(smoke || reviewed);
+    const events = reviewed?.events ?? count * 4;
     const buckets = { N: count, O: 0, R: 0, T: 0, U: 0 };
     const forecast = {
       decisionDigest: same,
@@ -177,22 +198,30 @@ function fixture(smoke: boolean) {
       ...execution(run, mode, count),
       status: 0,
       published: true,
-      eventsPerSecond: count * 4,
+      eventsPerSecond: events,
       data: {
         status: "complete",
         accounts: count,
-        events: count * 4,
-        forecast,
-        inputs,
+        events,
+        forecast: structuredClone(reviewed?.forecast ?? forecast),
+        inputs: structuredClone(reviewed?.inputs ?? inputs),
+        ...(mode === "b3" && {
+          assessment: structuredClone(
+            reviewed && "assessment" in reviewed
+              ? reviewed.assessment
+              : assessment,
+          ),
+        }),
         outputs,
-        ...(mode === "b3" && { assessment }),
       },
     });
+    return events;
   }
   refusal("forced-row-limit", n, 3, "MAX_ROWS");
   refusal("forced-scratch-limit", n, 3, "INVENTORY_SCRATCH_LIMIT");
   for (const [mode, count, input] of plans) {
-    for (let i = 0; i < (smoke ? 1 : 4); i++) {
+    const events = success(`${mode}-${count}-0`, mode, count, input);
+    for (let i = 1; i < (smoke ? 1 : 4); i++) {
       success(`${mode}-${count}-${i}`, mode, count, input);
     }
     if (!smoke) {
@@ -204,7 +233,7 @@ function fixture(smoke: boolean) {
           wallSeconds: { median: 1, max: 1 },
           peakRssBytes: { median: 5_000, max: 5_000 },
           scratchHighWaterBytes: { median: 100, max: 100 },
-          eventsPerSecond: { median: count * 4, max: count * 4 },
+          eventsPerSecond: { median: events, max: events },
         },
       });
     }
@@ -332,6 +361,89 @@ const mutations: [string, (rows: Row[]) => void][] = [
       }
     },
   ],
+  ...["policy", "population", "scenario"].map(
+    (key): [string, (rows: Row[]) => void] => [
+      `coherent replacement of the ${key} digest`,
+      (rows) => {
+        for (const row of rows.filter(
+          ({ eventsPerSecond }) => eventsPerSecond,
+        )) {
+          object(object(row.data).inputs)[key] = different;
+        }
+      },
+    ],
+  ),
+  [
+    "coherent replacement of the stream input",
+    (rows) => {
+      object(run(rows, "fixture-b2-1000000").data).sha256 = different;
+      for (const row of rows.filter(
+        ({ workload }) => workload === "b2-stream",
+      )) {
+        object(object(object(row.data).inputs).stream).sha256 = different;
+      }
+    },
+  ],
+  [
+    "coherent shift of the seeded F2 outcome",
+    (rows) => {
+      for (const row of rows.filter(
+        ({ workload }) =>
+          workload === "b1-planned" ||
+          workload === "b2-cohort" ||
+          workload === "b2-stream",
+      )) {
+        const forecast = object(object(row.data).forecast);
+        Object.assign(object(forecast.buckets), { T: 605_146, N: 158_182 });
+      }
+    },
+  ],
+  [
+    "coherent replacement of the shared decision digest",
+    (rows) => {
+      for (const row of rows.filter(
+        ({ workload }) =>
+          workload === "b1-planned" ||
+          workload === "b2-cohort" ||
+          workload === "b2-stream",
+      )) {
+        object(object(row.data).forecast).decisionDigest = different;
+      }
+    },
+  ],
+  [
+    "coherent shift of the assessment result",
+    (rows) => {
+      for (const row of rows.filter(
+        ({ workload, count, status }) =>
+          workload === "b3" && count === 10_000 && status === 0,
+      )) {
+        const assessment = object(object(row.data).assessment);
+        Object.assign(object(assessment.retireNow), { O: 1285, N: 6473 });
+        assessment.payloadDigest = different;
+      }
+    },
+  ],
+  [
+    "missing physical disk evidence",
+    (rows) => {
+      delete run(rows, "physical-enospc").physicalDisk;
+    },
+  ],
+  ...[
+    { enospcCalls: 0 },
+    { enospcCalls: 1.5 },
+    { filesystem: "ext4" },
+    { capacityBytes: 2_097_153 },
+    { initialFreeBytes: 0 },
+    { initialFreeBytes: 2_097_153 },
+    { strace: "6.12" },
+    { unexpected: true },
+  ].map((fields): [string, (rows: Row[]) => void] => [
+    `wrong physical disk evidence (${JSON.stringify(fields)})`,
+    (rows) =>
+      Object.assign(object(run(rows, "physical-enospc").physicalDisk), fields),
+  ]),
 ];
 
 test.each(mutations)("the candidate dossier rejects a %s", (_, mutate) => {
