@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { release } from "node:os";
 import { chromium, type Browser, type Response } from "playwright";
 import { startRoutineTestLab } from "../../../apps/reference-rp/src/test-interface.ts";
 
 let stage = "setup";
 const rotation = process.argv.includes("--rotation");
 const es256 = -7;
+const targetAlgorithm = rotation ? es256 : -257;
 const authenticatorOptions = {
   protocol: "ctap2",
   ctap2Version: "ctap2_0",
@@ -176,14 +178,81 @@ async function checkReplacementUi(): Promise<void> {
     async function selectTarget() {
       await button("Add a passkey").click();
       const target = page.getByRole("radio");
-      if (rotation) {
-        assert.equal(await target.getAttribute("value"), String(es256));
-      }
+      assert.equal(await target.getAttribute("value"), String(targetAlgorithm));
       await target.check();
     }
 
     const finishResponse = (path: string) =>
       page.waitForResponse(`${lab.origin}/${path}/finish`);
+
+    async function signIn(id: string, status: 200 | 403) {
+      const [result] = await Promise.all([
+        finishResponse("authentication"),
+        button("Sign in with a passkey").click(),
+      ]);
+      assert.equal(result.status(), status);
+      assert.equal(submittedId(result.request().postDataJSON()), id);
+    }
+
+    async function optionsFrom(response: Response): Promise<object> {
+      assert.equal(response.status(), 200);
+      const body: unknown = await response.json();
+      assert(typeof body === "object" && body !== null && "options" in body);
+      assert(typeof body.options === "object" && body.options !== null);
+      return body.options;
+    }
+
+    async function checkCreationOptions(response: Response) {
+      const options = await optionsFrom(response);
+      assert("pubKeyCredParams" in options);
+      assert.deepEqual(options.pubKeyCredParams, [
+        { type: "public-key", alg: targetAlgorithm },
+      ]);
+      assert(
+        "excludeCredentials" in options &&
+          Array.isArray(options.excludeCredentials),
+      );
+      assert.deepEqual(options.excludeCredentials.map(credentialId), [
+        sourceId,
+      ]);
+    }
+
+    async function createReplacement(): Promise<string> {
+      await selectTarget();
+      await choose(destination);
+      const [options, created] = await Promise.all([
+        page.waitForResponse(`${lab.origin}/migrations/options`),
+        finishResponse("migrations"),
+        button("Continue to browser").click(),
+      ]);
+      await checkCreationOptions(options);
+      assert.equal(created.status(), 200);
+      const id = submittedId(created.request().postDataJSON());
+      assert.notEqual(id, sourceId);
+      assert.notEqual(id, probe);
+      await keyState("New passkey", "Needs a sign-in test");
+      assert.equal(await button("Review the old passkey").count(), 0);
+      return id;
+    }
+
+    async function proveReplacement(id: string) {
+      await button("Test the new passkey").click();
+      const [proof] = await Promise.all([
+        finishResponse("migrations/proof"),
+        button("Continue to browser").click(),
+      ]);
+      assert.equal(proof.status(), 200);
+      assert.equal(submittedId(proof.request().postDataJSON()), id);
+      await page
+        .getByRole("heading", {
+          name: "Your new passkey is ready",
+          exact: true,
+        })
+        .waitFor();
+      await button("Back to passkeys").click();
+      await keyState("Original passkey", "Ready to sign in");
+      assert.equal(await button("Review the old passkey").count(), 0);
+    }
 
     async function retireOriginal() {
       await button("Review the old passkey").click();
@@ -195,6 +264,75 @@ async function checkReplacementUi(): Promise<void> {
       await visible("Original passkey retired");
       await button("Back to sign-in").click();
     }
+
+    async function signInAfterRestart(targetId: string) {
+      await lab.restart();
+      await context.clearCookies();
+      await page.goto(lab.origin);
+      await choose(original);
+      await signIn(sourceId, 403);
+      await page
+        .getByRole("heading", { name: "Sign-in did not finish", exact: true })
+        .waitFor();
+      await button("Back to sign-in").click();
+      await choose(destination);
+      await signIn(targetId, 200);
+      await keyState("Original passkey", "Retired");
+      await keyState("New passkey", "Ready to sign in");
+    }
+
+    const { policy } = await lab.evidence();
+    assert.partialDeepStrictEqual(
+      policy,
+      rotation
+        ? { epoch: 4, revision: "lab-credential-rotation" }
+        : { epoch: 2, revision: "lab-ordinary-replacement" },
+    );
+    assert.match(policy.digest, /^[a-f0-9]{64}$/u);
+
+    async function checkEvidence(
+      source: "active" | "retired",
+      target?: "pending" | "active",
+    ) {
+      const observed = await lab.evidence();
+      const sourceKey = { algorithm: es256, lifecycle: source, proved: true };
+      assert.deepEqual(observed, {
+        policy,
+        credentials:
+          target === undefined
+            ? [sourceKey]
+            : [
+                sourceKey,
+                {
+                  algorithm: targetAlgorithm,
+                  lifecycle: target,
+                  proved: target === "active",
+                },
+              ],
+      });
+      return observed;
+    }
+
+    const environment = {
+      platform: process.platform,
+      release: release(),
+      architecture: process.arch,
+      node: process.versions.node,
+      browser: browserVersion,
+      viewport: 390,
+      authenticators: [
+        {
+          ...authenticatorOptions,
+          transport: "internal",
+          automaticPresenceSimulation: true,
+        },
+        {
+          ...authenticatorOptions,
+          transport: "usb",
+          automaticPresenceSimulation: false,
+        },
+      ],
+    };
 
     stage = "defer and consent";
     await page.reload();
@@ -211,23 +349,34 @@ async function checkReplacementUi(): Promise<void> {
       await checkRotation();
       return;
     }
-    await selectTarget();
-    await choose(destination);
-    await button("Continue to browser").click();
-    await keyState("New passkey", "Needs a sign-in test");
+    stage = "registration choice disabled by policy";
+    await checkEvidence("active");
+    const rejected: unknown = await page.evaluate(`(async () => {
+      const prefix = "__Host-latchmap_csrf=";
+      const csrf = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+      if (!csrf) throw new Error("Expected the synthetic session to be active");
+      const response = await fetch("/migrations/options", {
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        headers: { "content-type": "application/json", "x-latchmap-csrf": csrf.slice(prefix.length) },
+        body: JSON.stringify({ consent: true, target: ${es256}, request: crypto.randomUUID() }),
+      });
+      return response.status === 403 && (await response.json()).error === "denied";
+    })()`);
+    assert.equal(rejected, true);
     assert.equal(creationRequests, 1);
-    assert.equal(await button("Review the old passkey").count(), 0);
+    assert.equal(creationFinishes, 0);
+    await checkEvidence("active");
+
+    stage = "persist the different algorithm";
+    const targetId = await createReplacement();
+    await checkEvidence("active", "pending");
 
     stage = "separate proof";
     lab.advance(1);
-    await button("Test the new passkey").click();
-    await button("Continue to browser").click();
-    await page
-      .getByRole("heading", { name: "Your new passkey is ready", exact: true })
-      .waitFor();
-    await button("Back to passkeys").click();
-    await keyState("Original passkey", "Ready to sign in");
-    assert.equal(await button("Review the old passkey").count(), 0);
+    await proveReplacement(targetId);
+    await checkEvidence("active", "active");
 
     stage = "canceled retest";
     await choose();
@@ -324,16 +473,30 @@ async function checkReplacementUi(): Promise<void> {
     await button("Sign out").click();
 
     stage = "fresh sign-in and explicit retirement";
-    await button("Sign in with a passkey").click();
+    await signIn(targetId, 200);
     await retireOriginal();
-    await button("Sign in with a passkey").click();
-    await keyState("Original passkey", "Retired");
-    await keyState("New passkey", "Ready to sign in");
+    await checkEvidence("retired", "active");
+
+    stage = "migration app and database restart";
+    await signInAfterRestart(targetId);
+    const evidence = await checkEvidence("retired", "active");
+    assert.equal(creationRequests, 2);
+    assert.equal(creationFinishes, 1);
+    assert.equal(retirementRequests, 1);
     assert.equal(nonLoopback, 0);
     console.log(
       JSON.stringify({
-        browser: browserVersion,
-        viewport: 390,
+        lane: "algorithm_migration",
+        category: "observed_virtual",
+        environment,
+        evidence,
+        outcomes: {
+          algorithmMigrations: 1,
+          disabledRegistrationChoice: { algorithm: es256, status: 403 },
+          retired: retirementRequests,
+          sourceLoginAfterRestart: 403,
+          targetLoginAfterRestart: 200,
+        },
         canceledRetest: "no new proof shown",
         lostReply: "reconciled from saved proof",
         staleView: "no credit from another test",
@@ -343,43 +506,6 @@ async function checkReplacementUi(): Promise<void> {
     );
 
     async function checkRotation() {
-      const { policy } = await lab.evidence();
-      assert.partialDeepStrictEqual(policy, {
-        epoch: 4,
-        revision: "lab-credential-rotation",
-      });
-      assert.match(policy.digest, /^[a-f0-9]{64}$/u);
-      const active = {
-        algorithm: es256,
-        lifecycle: "active",
-        proved: true,
-      } as const;
-      const pending = {
-        algorithm: es256,
-        lifecycle: "pending",
-        proved: false,
-      } as const;
-      const retired = {
-        algorithm: es256,
-        lifecycle: "retired",
-        proved: true,
-      } as const;
-      async function checkEvidence(
-        ...credentials: (typeof active | typeof pending | typeof retired)[]
-      ) {
-        const observed = await lab.evidence();
-        assert.deepEqual(observed, { policy, credentials });
-        return observed;
-      }
-
-      async function optionsFrom(response: Response): Promise<object> {
-        assert.equal(response.status(), 200);
-        const body: unknown = await response.json();
-        assert(typeof body === "object" && body !== null && "options" in body);
-        assert(typeof body.options === "object" && body.options !== null);
-        return body.options;
-      }
-
       async function cancelPrompt(path: string, method: "create" | "get") {
         await page.waitForFunction(
           `window.__latchmapCeremonyCalls.${method} === 1`,
@@ -393,17 +519,8 @@ async function checkReplacementUi(): Promise<void> {
         assert.equal(canceled.status(), 204);
       }
 
-      async function signIn(id: string, status: 200 | 403) {
-        const [result] = await Promise.all([
-          finishResponse("authentication"),
-          button("Sign in with a passkey").click(),
-        ]);
-        assert.equal(submittedId(result.request().postDataJSON()), id);
-        assert.equal(result.status(), status);
-      }
-
       stage = "rotation evidence at offer";
-      await checkEvidence(active);
+      await checkEvidence("active");
 
       stage = "rotation with destination withheld";
       await choose();
@@ -412,18 +529,7 @@ async function checkReplacementUi(): Promise<void> {
         page.waitForResponse(`${lab.origin}/migrations/options`),
         button("Continue to browser").click(),
       ]);
-      const publicKey = await optionsFrom(options);
-      assert("pubKeyCredParams" in publicKey);
-      assert.deepEqual(publicKey.pubKeyCredParams, [
-        { type: "public-key", alg: es256 },
-      ]);
-      assert(
-        "excludeCredentials" in publicKey &&
-          Array.isArray(publicKey.excludeCredentials),
-      );
-      assert.deepEqual(publicKey.excludeCredentials.map(credentialId), [
-        sourceId,
-      ]);
+      await checkCreationOptions(options);
       await cancelPrompt("migrations", "create");
       await visible(
         "Your browser or device may have saved a passkey even if the lab does not list it.",
@@ -432,22 +538,11 @@ async function checkReplacementUi(): Promise<void> {
       assert.equal(creationRequests, 1);
       assert.equal(creationFinishes, 0);
       assert.equal(retirementRequests, 0);
-      await checkEvidence(active);
+      await checkEvidence("active");
 
       stage = "rotation to a separate pending key";
-      await selectTarget();
-      await choose(destination);
-      const [created] = await Promise.all([
-        finishResponse("migrations"),
-        button("Continue to browser").click(),
-      ]);
-      assert.equal(created.status(), 200);
-      const targetId = submittedId(created.request().postDataJSON());
-      assert.notEqual(targetId, sourceId);
-      assert.notEqual(targetId, probe);
-      await keyState("New passkey", "Needs a sign-in test");
-      assert.equal(await button("Review the old passkey").count(), 0);
-      await checkEvidence(active, pending);
+      const targetId = await createReplacement();
+      await checkEvidence("active", "pending");
 
       stage = "rotation proof options";
       await choose();
@@ -471,51 +566,24 @@ async function checkReplacementUi(): Promise<void> {
       await keyState("New passkey", "Needs a sign-in test");
       await keyState("Original passkey", "Ready to sign in");
       assert.equal(await button("Review the old passkey").count(), 0);
-      await checkEvidence(active, pending);
+      await checkEvidence("active", "pending");
 
       stage = "rotation exact-key proof";
       lab.advance(60_000);
       await choose(destination);
-      await button("Test the new passkey").click();
-      const [proof] = await Promise.all([
-        finishResponse("migrations/proof"),
-        button("Continue to browser").click(),
-      ]);
-      assert.equal(proof.status(), 200);
-      assert.equal(submittedId(proof.request().postDataJSON()), targetId);
-      await page
-        .getByRole("heading", {
-          name: "Your new passkey is ready",
-          exact: true,
-        })
-        .waitFor();
-      await button("Back to passkeys").click();
-      await keyState("Original passkey", "Ready to sign in");
-      assert.equal(await button("Review the old passkey").count(), 0);
-      await checkEvidence(active, active);
+      await proveReplacement(targetId);
+      await checkEvidence("active", "active");
 
       stage = "rotation fresh sign-in and retirement";
       await button("Sign out").click();
       lab.advance(1);
       await signIn(targetId, 200);
       await retireOriginal();
-      await checkEvidence(retired, active);
+      await checkEvidence("retired", "active");
 
       stage = "rotation app and database restart";
-      await lab.restart();
-      await context.clearCookies();
-      await page.goto(lab.origin);
-      await choose(original);
-      await signIn(sourceId, 403);
-      await page
-        .getByRole("heading", { name: "Sign-in did not finish", exact: true })
-        .waitFor();
-      await button("Back to sign-in").click();
-      await choose(destination);
-      await signIn(targetId, 200);
-      await keyState("Original passkey", "Retired");
-      await keyState("New passkey", "Ready to sign in");
-      const evidence = await checkEvidence(retired, active);
+      await signInAfterRestart(targetId);
+      const evidence = await checkEvidence("retired", "active");
       assert.equal(creationRequests, 2);
       assert.equal(creationFinishes, 1);
       assert.equal(retirementRequests, 1);
@@ -524,20 +592,7 @@ async function checkReplacementUi(): Promise<void> {
         JSON.stringify({
           lane: "credential_rotation",
           category: "observed_virtual",
-          browser: browserVersion,
-          viewport: 390,
-          authenticators: [
-            {
-              ...authenticatorOptions,
-              transport: "internal",
-              automaticPresenceSimulation: true,
-            },
-            {
-              ...authenticatorOptions,
-              transport: "usb",
-              automaticPresenceSimulation: false,
-            },
-          ],
+          environment,
           evidence,
           outcomes: {
             algorithmMigrations: 0,

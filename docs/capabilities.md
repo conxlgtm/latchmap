@@ -20,6 +20,21 @@ A fresh, definitive rejection counts as unsupported for the exact parameters tes
 
 The [capability](../schemas/v1/capabilities.schema.json) and [registry](../schemas/v1/registry.schema.json) schemas define the file shapes. The initial registry is `data/registry/initial.json` in the source checkout or `dist/registry.json` in the CLI package. `latchmap validate --input PATH` checks the file without testing a device.
 
+## Local replacement observation
+
+`pnpm test:lab:replacement-ui` ran on Linux 7.3.5 x64 with Chromium 158.0.8127.36, Playwright 1.64.1, Node 26.14.0, SimpleWebAuthn server 14.1.0 and PostgreSQL 17.12. The browser lane required discoverable keys and user verification. DevTools supplied two CTAP2 virtual authenticators with separately controlled presence. Registration used attestation `none`.
+
+| Lane | Result | Scope limit |
+| --- | --- | --- |
+| Chromium virtual, internal ES256 (`-7`, EC2 P-256) to USB RS256 (`-257`, RSA 2048, exponent 65537) | The verifier stored two distinct algorithms. The target needed its own signed test. After explicit retirement and an HTTP and database restart, the source assertion received `403` and the target received `200`. | Only the selected source credential was retired. The lab did not disable all ES256 sign-in. |
+| Ordinary lab policy | The registration options endpoint refused ES256 with `403` and saved no replacement. The only offered target was RS256. | Policy refusal is not a browser or device capability result. |
+| Chromium virtual, ES256 to ES256 | A separate rotation test refused the old key and accepted the new key after restart. | Zero algorithm migrations. |
+| NID 0.2.18 software protocol | A separate signed test exercised ES256 to RS256 with the same relying party. | No browser or hardware evidence. |
+| Physical devices, provider synchronization, other browser and OS combinations | Not tested in this replacement run. | Unknown. Do not infer scope from the virtual result. |
+| ML-DSA-44, ESP256 and other proposed targets | The replacement policy did not offer them. | No new support observation. |
+
+ES256 and RS256 test the replacement process. This pair is not a security upgrade recommendation. The observed result does not authorize a production change.
+
 ## Decision cases
 
 These cases use an exact algorithm, operation, environment, policy requirements and evaluation time unless the row says otherwise.
