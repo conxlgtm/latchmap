@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
+import { parseStrictJson } from "@latchmap/adapters/contracts";
 import {
   verifyWriteBoundary,
   writeBoundary,
@@ -258,8 +259,11 @@ async function runLane(scratch: string, seed: string) {
       }
       for (const cookie of response.headers.getSetCookie())
         scrubbed(cookie.slice(cookie.indexOf(";")));
-      const body = object(await response.json());
-      assert.equal(body.csrf, tokens.get(csrfCookie));
+      const raw = await response.text();
+      const body = object(parseStrictJson(Buffer.from(raw)));
+      const csrf = session["x-latchmap-csrf"];
+      assert.equal(body.csrf, csrf);
+      scrubbed(raw.replace(JSON.stringify(csrf), "null"));
       scrubbed(JSON.stringify({ ...body, csrf: null }));
       return session;
     };

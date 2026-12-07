@@ -344,10 +344,23 @@ subscribe('sqlite.db.query', ({sql}) => {
       const [entry] = staged;
       assert(staged.length === 1 && entry !== undefined);
       const stagedDirectory = join(outputDirectory, entry);
-      assert.equal(lstatSync(stagedDirectory).mode & 0o777, 0o700);
-      assert.equal(
-        lstatSync(join(stagedDirectory, "body")).mode & 0o777,
-        0o600,
+      const stageFiles = readdirSync(stagedDirectory);
+      assert.ok(
+        stageFiles.length === 1 && stageFiles[0] === "body",
+        "Unexpected output staging residue",
+      );
+      const stagedStat = lstatSync(stagedDirectory);
+      assert.ok(
+        stagedStat.isDirectory() &&
+          (stagedStat.mode & 0o777) === 0o700 &&
+          stagedStat.uid === process.getuid?.(),
+      );
+      const body = lstatSync(join(stagedDirectory, "body"));
+      assert.ok(
+        body.isFile() &&
+          (body.mode & 0o777) === 0o600 &&
+          body.uid === stagedStat.uid &&
+          body.size === 0,
       );
       assert.ok(
         snapshot(install.workRoot, ["tmp", join("input", "out", entry)]) ===
@@ -365,9 +378,30 @@ subscribe('sqlite.db.query', ({sql}) => {
         typeof scratch === "string" && scratch.startsWith(".latchmap-import-"),
       );
       const directory = join(temp, scratch);
-      const db = join(directory, "inventory.sqlite");
-      assert.equal(lstatSync(directory).mode & 0o777, 0o700);
-      assert.equal(lstatSync(db).mode & 0o777, 0o600);
+      const importStat = lstatSync(directory);
+      assert.ok(
+        importStat.isDirectory() &&
+          (importStat.mode & 0o777) === 0o700 &&
+          importStat.uid === process.getuid?.(),
+      );
+      const importFiles = readdirSync(directory);
+      assert.ok(
+        importFiles.includes("inventory.sqlite") &&
+          importFiles.every(
+            (name) =>
+              name === "inventory.sqlite" ||
+              name === "inventory.sqlite-journal",
+          ),
+        "Unexpected SQLite scratch residue",
+      );
+      for (const name of importFiles) {
+        const file = lstatSync(join(directory, name));
+        assert.ok(
+          file.isFile() &&
+            (file.mode & 0o777) === 0o600 &&
+            file.uid === importStat.uid,
+        );
+      }
       crashed++;
       return diagnostic;
     }
