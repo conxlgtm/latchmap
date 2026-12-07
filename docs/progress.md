@@ -49,9 +49,9 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 41 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3207b8559891342d10fc11bc29ff901cd01b209d` | [Durable fault boundaries](#phase-41-durable-fault-boundaries) |
 | 42 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `d55e18588acd0a4b94b2fbb1c3c095f3b325c58e` | [Lab reconciliation](#phase-42-lab-reconciliation) |
 | 43 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `3e43edcb88118d3dc11a8d23ceef2f9798097306` | [Privacy checks](#phase-43-privacy-and-untrusted-inputs) |
-| 44 | | | | |
+| 44 | Complete | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `7fb1092441aac76ae4d7d66ea48bcac0907577a7` | [Scale evidence](#phase-44-scale-and-interruption) · [Run procedure](compatibility.md#scale-and-interruption-checks) |
 | 45 | | | | |
-| 46 | | | | |
+| 46 | Planned | Implementing assistant; independent review pending | | Supabase-first quickstart, task-based guides and references, installed example-copy, and clean checkout and package checks. |
 | 47 | | | | |
 | 48 | | | | |
 | 49 | | | | |
@@ -827,3 +827,117 @@ On `3e43edcb88118d3dc11a8d23ceef2f9798097306`, `pnpm check` passed 1,319 tests i
 The first Sol Max review held `b45553ec740055b446ccae368a059be14fb579ca` on crash evidence, transient writes and missing scans of issuing responses. The second closed the write finding. It required an exact residue check and rejected the use of reserialized JSON as evidence about an original response. The final independent Sol Max review closed both on the tested revision. The native host refused the strict lab run because it had live NSS sockets. The isolated run mounted no host NSS endpoint.
 
 The private aggregate receipt SHA-256 was `a5954ccdd04174e3d11f2224a41656b640ef4e273cc1e2ead02568f1d54c52da`. The installed tarball matched Phase 42. The default CI check has no upload step and reports the write fence as not run. No raw network trace or report was retained in the repo. See [privacy limits](boundaries.md#privacy-review).
+
+## Phase 44 scale and interruption
+
+The clean checkout at `0f2db14e1a43e37bab2df813bf452eba6266c145` passed `pnpm check` (1,338 tests in 89 files) and `pnpm test:compat:offline`. The packed CLI SHA-256 was `658b76f16351b9a2a3f24dea8a948770fe16b5766e260faa7aed117494f90a60`. The 128-account smoke matched generated and indexed results. The mixed 1,024-account test independently checked all five outcome counts. The UTC parser property used seed `0x44da7e` with 1,024 generated times and explicit calendar boundaries.
+
+The reference runner used Linux 7.3.5 x64 on an Intel Core Ultra 9 275HX. It used CPUs `0,2,4,6`, the `powersave` governor, 8 GiB RAM with no swap, and an ext4 volume on local NVMe. The run started with 182,647,459,840 bytes free. Only loopback was present. Runtime: Node 26.14.0, SQLite 3.54.1 and Python 3.14.10. The [run procedure](compatibility.md#scale-and-interruption-checks) records the timing and memory methods.
+
+Fixture preparation and dependency installation were outside the timed work. All 32 scheduled runs met their limits. No worker child process or CPU quota throttling was observed. The cgroup peaked at 8,589,934,592 bytes including file cache. The largest sampled file cache was 8,305,782,784 bytes. The table reports the operating system's peak Node RSS separately.
+
+| Workload | Trial | Wall seconds | Peak RSS bytes | Scratch bytes | Events per second |
+| --- | --- | --- | --- | --- | --- |
+| B1 planned | Warmup | 398.269 | 238,682,112 | 0 | 121,726 |
+| B1 planned | Timed 1 | 406.261 | 237,391,872 | 0 | 119,332 |
+| B1 planned | Timed 2 | 408.005 | 239,566,848 | 0 | 118,822 |
+| B1 planned | Timed 3 | 409.364 | 239,206,400 | 0 | 118,427 |
+| B1 immediate refusal | Warmup | 158.968 | 234,995,712 | 0 | 232,751 |
+| B1 immediate refusal | Timed 1 | 158.616 | 231,972,864 | 139,532 | 233,268 |
+| B1 immediate refusal | Timed 2 | 160.394 | 233,750,528 | 0 | 230,682 |
+| B1 immediate refusal | Timed 3 | 158.027 | 234,909,696 | 0 | 234,137 |
+| B1 fixed groups | Warmup | 335.270 | 290,803,712 | 147,217 | 144,624 |
+| B1 fixed groups | Timed 1 | 336.189 | 292,208,640 | 0 | 144,229 |
+| B1 fixed groups | Timed 2 | 342.600 | 290,689,024 | 147,217 | 141,530 |
+| B1 fixed groups | Timed 3 | 327.605 | 295,190,528 | 147,217 | 148,008 |
+| B2 resolved cohort | Warmup | 402.067 | 229,183,488 | 0 | 120,576 |
+| B2 resolved cohort | Timed 1 | 416.704 | 227,287,040 | 0 | 116,341 |
+| B2 resolved cohort | Timed 2 | 417.831 | 227,332,096 | 0 | 116,028 |
+| B2 resolved cohort | Timed 3 | 403.945 | 227,733,504 | 0 | 120,016 |
+| B2 indexed stream | Warmup | 800.889 | 223,023,104 | 6,361,042,944 | 60,533 |
+| B2 indexed stream | Timed 1 | 764.766 | 239,009,792 | 6,361,042,944 | 63,392 |
+| B2 indexed stream | Timed 2 | 705.922 | 275,361,792 | 6,361,042,944 | 68,676 |
+| B2 indexed stream | Timed 3 | 712.538 | 244,662,272 | 6,361,042,944 | 68,038 |
+| B3 mixed 10,000 | Warmup | 11.361 | 239,181,824 | 57,683,968 | 97,355 |
+| B3 mixed 10,000 | Timed 1 | 11.365 | 215,838,720 | 57,683,968 | 97,319 |
+| B3 mixed 10,000 | Timed 2 | 11.628 | 215,584,768 | 57,683,968 | 95,117 |
+| B3 mixed 10,000 | Timed 3 | 11.563 | 246,149,120 | 57,683,968 | 95,651 |
+| B3 mixed 100,000 | Warmup | 108.804 | 225,931,264 | 580,513,792 | 101,515 |
+| B3 mixed 100,000 | Timed 1 | 118.618 | 230,019,072 | 580,513,792 | 93,116 |
+| B3 mixed 100,000 | Timed 2 | 118.718 | 225,153,024 | 580,513,792 | 93,038 |
+| B3 mixed 100,000 | Timed 3 | 120.543 | 225,226,752 | 580,513,792 | 91,629 |
+| B3 mixed 1,000,000 | Warmup | 1178.559 | 240,574,464 | 5,846,003,712 | 93,742 |
+| B3 mixed 1,000,000 | Timed 1 | 1134.340 | 237,891,584 | 5,846,003,712 | 97,397 |
+| B3 mixed 1,000,000 | Timed 2 | 1121.142 | 236,515,328 | 5,846,003,712 | 98,543 |
+| B3 mixed 1,000,000 | Timed 3 | 1194.920 | 235,601,920 | 5,846,003,712 | 92,459 |
+
+Median / maximum of the three timed runs:
+
+| Workload | Wall seconds | Peak RSS bytes | Scratch bytes | Events per second |
+| --- | --- | --- | --- | --- |
+| B1 planned | 408.005 / 409.364 | 239,206,400 / 239,566,848 | 0 / 0 | 118,822 / 119,332 |
+| B1 immediate refusal | 158.616 / 160.394 | 233,750,528 / 234,909,696 | 0 / 139,532 | 233,268 / 234,137 |
+| B1 fixed groups | 336.189 / 342.600 | 292,208,640 / 295,190,528 | 147,217 / 147,217 | 144,229 / 148,008 |
+| B2 resolved cohort | 416.704 / 417.831 | 227,332,096 / 227,733,504 | 0 / 0 | 116,341 / 120,016 |
+| B2 indexed stream | 712.538 / 764.766 | 244,662,272 / 275,361,792 | 6,361,042,944 / 6,361,042,944 | 68,038 / 68,676 |
+| B3 mixed 10,000 | 11.563 / 11.628 | 215,838,720 / 246,149,120 | 57,683,968 / 57,683,968 | 95,651 / 97,319 |
+| B3 mixed 100,000 | 118.718 / 120.543 | 225,226,752 / 230,019,072 | 580,513,792 / 580,513,792 | 93,038 / 93,116 |
+| B3 mixed 1,000,000 | 1134.340 / 1194.920 | 236,515,328 / 237,891,584 | 5,846,003,712 / 5,846,003,712 | 97,397 / 98,543 |
+
+B1 planned charged 48,479,845 events per trial. Each forecast had 605,147 target accounts, 236,672 other direct accounts and 158,181 with no eligible path. Recovery-only and unresolved counts were zero. Each 147,296-byte forecast had SHA-256 `caf1ae0743d34bb5509bb5e16ba4ffaa362ee56e090ee5f8067867a085027561`.
+
+B1 immediate refusal charged 37,000,000 events per trial. It disabled alternative-led migration and produced no new targets. All 599,215 accounts with an independent direct path kept it. The other 400,785 accounts had no eligible path, 242,604 more than under planned retirement. Each 139,532-byte forecast had SHA-256 `87587d1a35df974a69946abf0a9f51be90f51a57399fa50477e5c297c6d1109d`. The scratch sample caught output staging in one trial. This workload does not use a disk index.
+
+The fixed groups produced 850,000 returns, 637,500 offers and 605,625 proved replacements. The final buckets were 605,625 target, 236,625 other direct and 157,750 with no eligible path. The fixed allocations check exact aggregation. The seeded runs check reproducible draws. The fixed control charged 48,488,125 events per trial. Each 147,217-byte forecast had SHA-256 `c1a7559114bb461ecd8fb3dea7236287ea4a89d6f1a67b1cc8914d892f83ddf4`.
+
+B2 resolved cohort matched the seeded B1 decisions, daily series and event counts. Each 147,228-byte forecast had SHA-256 `5e199ffddbd4ba5ad82140ffcb0bdb07f30aaf2d5cacc7486da46bfcb70b99cc`. The normalized stream contains the same million identities and resolved facts in 11,194,505 rows. Preparing the 4,894,242,093-byte input took 77.158 seconds. Its SHA-256 was `a27b1925d4ab7011f3271f02f7cd6e3eb3c6921bdc161f417d1a42859657aa70`.
+
+B2 indexed stream read the same input digest on every run. Output bytes and event counts matched the resolved cohort. Verified import took 246.768 to 283.620 seconds across the four runs. Sampled scratch stayed below the 8 GiB limit and was empty after each run.
+
+The mixed input included every account. Events grew from 1,106,042 at 10,000 accounts to 11,045,202 at 100,000 and 110,480,894 at one million. Scratch grew with input size. Peak RSS stayed below 247,000,000 bytes at all three sizes. The slowest million-account run had only 5.080 seconds left under the 1,200-second limit. Repeat this gate on the exact release candidate. Do not infer performance on another runner.
+
+| Mixed accounts | Input rows | Input bytes | Prep seconds | Input SHA-256 |
+| --- | --- | --- | --- | --- |
+| 10,000 | 104,373 | 44,516,136 | 1.011 | `e4f847ef7035ee9bb545ba2ecf63f769636adbb3dd0462de296d32ba10da9a13` |
+| 100,000 | 1,043,639 | 448,685,292 | 7.173 | `946b68b893c22bb046bb547c081174ba077000c1fe22a8b414505b4e2404dbfd` |
+| 1,000,000 | 10,436,376 | 4,522,522,014 | 67.681 | `35ed0f9f6f5d4db0d9900cdba06a34700aa6a410af2a8cf9ac01b1208f065049` |
+
+| One-million-account view | Target | Other direct | Recovery only | No eligible path | Unresolved |
+| --- | --- | --- | --- | --- | --- |
+| Snapshot, current policy | 100,000 | 900,000 | 0 | 0 | 0 |
+| Snapshot, refuse now | 100,000 | 128,572 | 70,130 | 647,352 | 53,946 |
+| Forecast, after day 61 cutoff | 555,516 | 63,503 | 34,677 | 319,541 | 26,763 |
+
+The snapshot compares policies on the same records. The forecast uses the 90-day synthetic history. It recorded 380,981 recovery needs and no completions. The day-10 outage prevents a commit. There is no return after day 40. The fixture does not exercise a pending-proof retry at the next opportunity.
+
+Forecast hashes, assessment payload digests and HTML hashes matched within each size. The assessment envelope's runtime receipt varies.
+
+| Mixed accounts | Artifact | Bytes in warmup | SHA-256 |
+| --- | --- | --- | --- |
+| 10,000 | Forecast | 406,035 | `cabd8426ff704247fb6427415a33a2e215953bfc3086c3d939a8d7943f7dff9c` |
+| 10,000 | Assessment payload | 5,413 with receipt | `9de3e87860d3fe9d8df33ed584978152f11bc858031dafbead1ef3959bce9c5f` |
+| 10,000 | HTML | 13,982 | `7209254cf0ec53fc354a94099f3f36d40f16d6b4b844b911f6a99b77dbfcd016` |
+| 100,000 | Forecast | 414,695 | `4478c5f3e70943933ee1183a36c945ca80714dfa05cede943104c391ac3a99e6` |
+| 100,000 | Assessment payload | 5,464 with receipt | `c81727c77ff2d1338e59788b024b52714f77b0b5b2be84eda1e6ce8ee5f5a9e8` |
+| 100,000 | HTML | 14,016 | `f5b53c0b1bf416fa9395f45d6157f4f72904c21bdb18edbdea227e87fe2105b9` |
+| 1,000,000 | Forecast | 423,355 | `82f6baaea70da1847af4f806ca3ddafa0910bdb13d2c05185062619a5c2bec9a` |
+| 1,000,000 | Assessment payload | 5,515 with receipt | `9bb7a67dac85284502680e79938b64c3faa3dcf12363525ebb08e6361fbec451` |
+| 1,000,000 | HTML | 14,050 | `34449a494965f9840a5e7ce87b8171d367faf76275318f6f77e2cb89bfaa39ea` |
+
+| Control | Result | Wall seconds | Peak RSS bytes | Scratch bytes |
+| --- | --- | --- | --- | --- |
+| Forced row cap, 1,000,000 input | Exit 3, `MAX_ROWS` | 0.304 | 120,582,144 | 0 |
+| Forced scratch cap, 1,000,000 input | Exit 3, `INVENTORY_SCRATCH_LIMIT` | 0.304 | 127,586,304 | 0 |
+| Real disk exhaustion, 2 MiB tmpfs | Exit 3, `INVENTORY_SCRATCH_LIMIT` | 0.405 | 139,976,704 | 1,896,448 |
+| `SIGINT` at SQLite insert 330 | Exit 130, `interrupted` | 0.303 | 129,544,192 | 0 |
+| Restart with the same 10,000 input | Exit 0, same input and semantic output | 12.422 | 233,066,496 | 57,683,968 |
+
+None of the failed attempts published a result or left scratch files. The exact-revision fast tests also accepted 4,096 account children and refused 4,097. A separate `SIGKILL` test checked source preservation and no final output, with private residue allowed.
+
+The private reference receipt SHA-256 was `5293781c3804b077ad8da19985fa3e7c18eac12f51cf2ecaeb55d5254c13e083`. It includes the commands, setup measurements, stage times, file-cache samples and output hashes. Chromium 158.0.8127.36 displayed the denominator and unresolved count at 390 pixels. The page had four tables, no horizontal document overflow and no non-file requests.
+
+The first Sol Max review held the gate on parent directory sync failure and the missing first emergency observation check. The repaired runner withdraws its new directory when that sync fails. An injected `EIO` after rename left no output, preserved an unrelated file and allowed a clean restart. A failed run must not count as a valid result even if an abrupt stop or a storage fault prevents cleanup.
+
+The emergency control now rejects an incorrect first boundary even when the horizon matches. All four saved million-account results showed immediate refusal at Jan 1 00:00 UTC. All 36 observations recorded 599,215 direct paths and 400,785 with no eligible path. The restart check now binds the input digests too.
+
+The first repair did not pass strict TypeScript. The final repair at `7fb1092441aac76ae4d7d66ea48bcac0907577a7` passed `pnpm check` (1,340 tests in 90 files) and the isolated 128-account smoke. The smoke retained all stable digests, decisions and event counts. The [mixed scale reference](../fixtures/benchmarks/mixed-90-day.json) matched all four measured runs. The repair changed benchmark tools, not the scheduler or offline product. The million-account timings remain observations of `0f2db14e1a43e37bab2df813bf452eba6266c145`. The fresh Sol Max review approved the repaired revision. Phase 49 must remeasure its own build.

@@ -24,6 +24,23 @@ After `pnpm build`, run `node tools/check-cli-install.ts --write-boundary` in th
 
 The browser probe needs the Chromium build pinned by Playwright, not a personal profile or the system browser. On hosts with a packaged Playwright browser, set `PLAYWRIGHT_BROWSERS_PATH` to that installation. Otherwise use the [Playwright installation instructions](https://playwright.dev/docs/browsers). The [software authenticator](https://github.com/Nikkei/nid-webauthn-emulator) runs a separate protocol test. Neither lane establishes support on physical hardware.
 
+## Scale and interruption checks
+
+Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. Use a separate empty 2 MiB `tmpfs` for the real disk exhaustion check. Give both locations to the non-root runner. The run directory must not exist.
+
+```sh
+python3 tools/scale-benchmark.py /approved-ssd/new-run \
+  --revision TESTED_COMMIT --low-disk /private-small-tmpfs
+```
+
+Use `--smoke` in the same cgroup namespace for the 128-account check. It does not need the small `tmpfs` and makes no scale claim.
+
+The runner creates synthetic fixtures before timing. It runs generated, resolved cohort, and indexed stream simulations through the same scheduler. The mixed workload also evaluates the original snapshot and publishes JSON and HTML. The report separates the modeled timeline from the assessment. The resolved cohort and stream reuse the same baseline traits. Only the verifier derives the expected rows again.
+
+`runs.ndjson` records each attempt, including refusals. Timing starts before Node starts and ends after file and directory sync. The runner uses the operating system's peak RSS for Node, including native allocations. It samples the cgroup file cache and the logical size of scratch files every 50 ms. It checks for child processes. An event is a charged scheduler observation, turn, or transition, not necessarily a user action.
+
+Each full workload has one warmup and three timed runs. Compare forecast digests, assessment payload digests and HTML bytes. The saved assessment's runtime receipt can vary. Use a result only after a successful exit and verified output digests. A refused limit, handled interrupt before publication or failed parent directory sync leaves no published result. After an abrupt stop, do not count files without a successful receipt. Retry in a new directory. Keep receipts and the first failure outside the checkout.
+
 ## Pinned components
 
 | Component | Version | License and scope |
