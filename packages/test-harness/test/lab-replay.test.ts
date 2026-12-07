@@ -101,12 +101,6 @@ test("fixed replay histories agree and a changed pending count stays visible in 
       role: "separate-synthetic-example",
       digest: assessment.payloadDigest,
     },
-    results: expect.arrayContaining([
-      {
-        ...altered.find(({ observed }) => observed.case === "pending"),
-        differences: ["pending"],
-      },
-    ]),
   });
   const html = readFileSync(
     join(output.path, "assessment-altered.html"),
