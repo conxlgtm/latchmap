@@ -31,8 +31,8 @@
 
 | Item | Status | Owner and decision needed |
 | --- | --- | --- |
-| Source license | Proposed: Apache-2.0. Not adopted. | Maintainer must confirm contributor rights and dependency and asset notices before adding a license or issuing a release. |
+| Source license | Apache-2.0 is the intended release license. The private package is still `UNLICENSED`. | The maintainer confirms contributor rights and notices before adopting the license. License choice is not permission to publish. |
 | CLI package name | Candidate: `latchmap` on npm. Not reserved or approved. | Release maintainer must check registry ownership, confusingly similar names, trademarks, repository rights, and publish access. If occupied, record a new or scoped name before publishing. |
-| Distribution | One public CLI package is intended. The reference RP and harness are source-only. | Release maintainer approves the actual allowlist and verified bytes. Configuring a Git remote grants no publication authority. |
+| Distribution | Keep the source, package and rehearsal artifacts private. The maintainer will publish manually when ready. | One public CLI is planned. The reference RP and harness remain source-only. No push, public tag, visibility change or registry action is authorized for this handoff. |
 | Typography | Newsreader Medium for headings, Public Sans for body text, IBM Plex Mono for terminal text and tabular digits. | All three use SIL OFL 1.1. No font files ship in Phase 1. If bundled later, use local assets and retain the upstream notices: [Newsreader](https://github.com/google/fonts/blob/main/ofl/newsreader/OFL.txt), [Public Sans](https://github.com/google/fonts/blob/main/ofl/publicsans/OFL.txt), [IBM Plex Mono](https://github.com/google/fonts/blob/main/ofl/ibmplexmono/OFL.txt). |
 | Design baseline | LM-D1 passed technical review. The owner removed the formal reader check. | [Review record and spacing feedback](design.md#report-screenshots). Re-review affected surfaces when the design changes. |

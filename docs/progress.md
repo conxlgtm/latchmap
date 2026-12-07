@@ -54,10 +54,10 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete locally | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `a9361e1aca7c728391310c2819b3f9898953c1dd` | [Operator guides](#phase-46-operator-and-contributor-guides) · Human reader check pending. |
 | 47 | Held | Implementing assistant; independent reviewer: GPT-6.2 Sol Max | `648811c57d60163b2a9c4c8457cc9ceb79b20ddd` | [Private CLI distribution](#phase-47-private-cli-distribution) · Local package passed. Consumer privacy and release approvals remain open. |
 | 48 | Prepared only | | | Private synthetic rehearsal kit checked locally. No participant invited or observed. |
-| 49 | | | | |
-| 50 | | | | |
-| 51 | | | | |
-| 52 | | | | |
+| 49 | Pending | | | The exact 1.0.0 candidate is not frozen. |
+| 50 | Maintainer only | | | No push, public tag or package publication. |
+| 51 | Maintainer only | | | Public installation and promotion have not run. |
+| 52 | Maintainer only | | | Launch checks have not started. |
 
 ## Phase 11A Supabase Auth pilot
 
@@ -1045,3 +1045,9 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 **Review and release hold:** The first independent review transport timed out without a verdict. A fresh Sol Max then approved the exact local package engineering, with no material build defect, and held Phase 47 acceptance. The corrected summary control addresses the reproduction gap in that supported path only. Release still needs clean direct-file privacy trials, confirmed source rights and license, an owned package name and MFA, protected publication and disclosure configuration, native checks, and the remaining candidate reviews. The proposed unscoped registry name returned 404; that is not proof of ownership. Nothing was pushed, staged on the registry, or published.
 
 **Rehearsal preparation:** A private kit with the verified tarball, checksums, and synthetic prompts passed an offline install smoke. The source lab stays separate. No participant, provider, or public service was given the kit. Independent human use and the remaining release gates are still open.
+
+## Private handoff
+
+The maintainer will handle publication manually. Keep the source, package, and rehearsal kit private. Apache-2.0 is the intended release license. License adoption and publication remain separate decisions.
+
+Resume from the [verified private package](#phase-47-private-cli-distribution). The open checks include the two consumer privacy failures, native macOS and Windows, the independent human rehearsal, and the exact candidate dossier. No phase was marked passed on the strength of a private install or a model review alone.
