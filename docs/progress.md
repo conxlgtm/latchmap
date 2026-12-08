@@ -54,7 +54,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
 | 47 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Exact Linux x64 and Apple Silicon installs passed. |
 | 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
-| 49 | Corrected launch candidate held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `7fc5dc3fed83bc97039efc175d4e705f0f04d7e9` | [Corrected archive](#corrected-launch-candidate) · Review and package checks passed. Lab, scale and native verification remain open. |
+| 49 | Corrected launch candidate held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `7fc5dc3fed83bc97039efc175d4e705f0f04d7e9` | [Corrected archive](#corrected-launch-candidate) · All 11 Linux lanes and independent review complete. Scale and Apple Silicon pending. |
 | 50 | Maintainer only | | | No public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1053,8 +1053,8 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 `@latchmap/cli@1.0.0`, source `7fc5dc3fed83bc97039efc175d4e705f0f04d7e9`, archive SHA-256 `5b2e52e8fe9574d757e024feca819d728e57ca723d93bc77e68021a2898a7d02`. Two clean offline builds matched. All 78 members are allowlisted. The package includes the Supabase mapping and evidence guide. The entry bundle changed only the embedded manifest and build ID. The native module, license, notices, BOM and lockfile are unchanged.
 
 - The replaced recipes resolve the new private directory to a physical path. The installed recipes ran with networking denied and an aliased shell temporary path on Linux. The streaming run used a physical runtime temp root. An uncorrected output path still exited `2` without a file. All 118 installed relative links resolved.
-- The initial workspace runs stopped before any tests because Vitest needed a temporary cache in the checkout. The first failure is retained. In a separate batch, the workspace and full workspace lanes, offline pack, strict privacy, Linux install, docs and locked audit passed. The workspace checks used the existing disposable checkout setup.
-- A private cross-version fixture passed using the three original saved B3 assessment files. It does not supply new timing evidence. Fresh Astra Max found no material issue in the correction and supplied evidence. It did not rerun the checks. The exact lab, scale and Apple Silicon evidence and owner decision remain open. Nothing was pushed or published.
+- The initial workspace runs stopped before any tests because Vitest needed a temporary cache in the checkout. The first failure is retained. In a separate batch, all 11 exact Linux lanes passed. These include strict package privacy, the lab smoke, and three consecutive 14/14 lab runs. Merge verification passed.
+- A private cross-version fixture passed using the three original saved B3 assessment files. It does not supply new timing evidence. Fresh Astra Max found no material issue in the correction and supplied evidence. It did not rerun the checks. Scale, Apple Silicon and owner approval remain open. Nothing was pushed or published.
 
 The native receipt below applies to the earlier archive only. Keep it for that revision.
 
