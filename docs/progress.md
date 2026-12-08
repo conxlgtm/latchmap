@@ -54,7 +54,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
 | 47 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Exact Linux x64 and Apple Silicon installs passed. |
 | 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
-| 49 | Technical checks complete; owner decision pending | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · All 13 candidate lanes passed. Not authorized for release. |
+| 49 | Launch candidate held | Implementing assistant; fresh Astra Max review in progress | `96b1bdcdc55d636c319a6e2e73128b89315298dd` | [Launch candidate](#launch-candidate) · Linux checks passed. Full benchmark and exact Apple Silicon receipt pending. |
 | 50 | Maintainer only | | | No public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1048,9 +1048,17 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 
 ## Private handoff
 
+### Launch candidate
+
+`@latchmap/cli@1.0.0`, source `96b1bdcdc55d636c319a6e2e73128b89315298dd`, archive SHA-256 `309aab7bae03d7c5d4537e125ba3e8fdd809772d18b6a791d686a4e53a410c84`. The packaged guides and manifest changed. The 77 member names, executable chunks, native module, license, notices and BOM matched the previous archive. The lockfile is unchanged. Two isolated builds matched the new bytes. The first two environment failures are retained.
+
+- All 11 exact Linux lanes passed: 1,453 fast tests, 1,462 full tests, 10,000 generated histories, offline install and parity, strict privacy, locked audit, installed docs, and the isolated lab smoke and three 14/14 runs.
+- The standalone demo matched the independent seven-account oracle in all three views. Chromium exercised keyboard controls and 320 px and 1,280 px widths with no network requests. The cold offline package prompt produced fresh JSON and HTML. An invalid policy exited 2 without a report or guessed counts. The registry install was not attempted.
+- The full B1–B4 run is in progress on the new source. The prior Mac receipt does not cover the new bytes. A replacement kit is ready. The fresh Astra Max review and owner decision remain open. No push, tag, upload, publication, setting change, outreach, or launch schedule occurred.
+
 ### Current licensed candidate
 
-`@latchmap/cli@1.0.0`, tested source `32f346ebb91c2874a3cebadfb490583714711320`, exact archive SHA-256 `a1c2b0223ccd9376fe30e8abaa7f2d6bd5952db9a6d103304d6e4d9aaa287463`. The owner has not authorized release.
+`@latchmap/cli@1.0.0`, tested source `32f346ebb91c2874a3cebadfb490583714711320`, exact archive SHA-256 `a1c2b0223ccd9376fe30e8abaa7f2d6bd5952db9a6d103304d6e4d9aaa287463`. This was the verified engineering candidate before the launch docs and metadata changed. Its evidence does not qualify the launch archive.
 
 - **45–47:** The same 77-member archive rebuilt byte for byte from two clean, locked checkouts. The Apache-2.0 and required third-party notices passed inspection. The official CycloneDX schema validation applies to identical BOM bytes. `pnpm check` passed 1,452 fast tests and 1,461 full tests in 95 files, including 10,000 generated histories and the six fault controls. All 11 exact Linux receipts passed, including strict package privacy, install, pinned docs and three consecutive 14/14 PostgreSQL and Chromium runs. All 145 source and 100 installed local links resolved. Merge verification passed. Missing evidence, a changed semantic digest and changed archive bytes were rejected.
 - **Consumer trials:** Five fresh Sol Max sessions used the exact installed package. The partial case held, the enriched case got all loss and recovery counts right, the model comparison matched 50 vs. 29 of 64 at the shared horizon, invalid input did not reuse stale output, and new proof reduced definite losses to three. A separate recipe-assisted enriched case also gave the right denominator and unknown-recovery caveat. The enriched answers did not explicitly describe the pending proof. Private inputs stayed outside the agent shell.
