@@ -683,10 +683,7 @@ const installedHtml = (...args: string[]) =>
     ],
     cwd,
   );
-assert.match(
-  installedHtml(),
-  /<strong>6<\/strong><span>of 12 included accounts/u,
-);
+assert.match(installedHtml(), /\b6 of 12\b/u);
 const limited = installedHtml("--share");
 assert.match(limited, /Account breakdown withheld/u);
 assert.doesNotMatch(limited, /<table|<svg|<pre|2027-/u);

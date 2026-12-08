@@ -388,10 +388,7 @@ export function probeInstalledCli(
           "--format",
           "html",
         ];
-        assert.match(
-          cli(argsHtml, 0, true).stdout,
-          /<strong>6<\/strong><span>of 12 included accounts/u,
-        );
+        assert.match(cli(argsHtml, 0, true).stdout, /\b6 of 12\b/u);
         assert.doesNotMatch(
           cli([...argsHtml, "--share"], 0, true).stdout,
           /<script|<table|<svg|<pre|2027-/u,

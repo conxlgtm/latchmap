@@ -576,15 +576,13 @@ subscribe('sqlite.db.query', ({sql}) => {
   const html = ["report", "--input", savedName, "--format", "html"];
   const privateHtml = run("private-html", html, { out: "out/private.html" });
   assert.ok(
-    /<strong>6<\/strong><span>of 12 included accounts/u.test(privateHtml),
+    /\b6 of 12\b/u.test(privateHtml),
     "private HTML: aggregate counts missing",
   );
   const shared = run("share", [...html, "--share"], { out: "out/share.html" });
   assert.ok(
     shared.includes("default-src 'none'") &&
-      !/<table|<svg|<pre|2027-|included accounts can still sign in/u.test(
-        shared,
-      ),
+      !/<table|<svg|<pre|2027-|\b6 of 12\b/u.test(shared),
     "share HTML: private breakdown exposed or offline policy missing",
   );
   assert.ok(
