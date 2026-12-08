@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { hash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
-import { posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { parseStrictJsonText } from "../packages/adapters/src/contracts/json.ts";
+import {
+  resultPayloadDigest,
+  validateResultEnvelope,
+} from "../packages/adapters/src/contracts/index.ts";
+import {
+  parseStrictJson,
+  parseStrictJsonText,
+} from "../packages/adapters/src/contracts/json.ts";
 import phase44 from "./release-benchmark-phase44.json" with { type: "json" };
 import { RELEASE_MATRIX } from "./release-matrix.ts";
 
@@ -12,6 +19,11 @@ const gib = 1024 ** 3;
 const million = 1_000_000;
 // The Phase 44 scenario digests bind the seed. Output file hashes may vary by release.
 const reviewedCases = new Map(Object.entries(phase44));
+const reviewedAssessmentVersion = "0.0.0";
+const maxAssessmentProofBytes = 16 * 1024;
+type BenchmarkProfile =
+  | { readonly kind: "candidate"; readonly packageVersion: string }
+  | { readonly kind: "smoke" };
 const metrics = [
   "wallSeconds",
   "peakRssBytes",
@@ -252,12 +264,62 @@ function sameTrial(actual: Trial, expected: Trial): void {
   assert.deepEqual(stable(actual), stable(expected));
 }
 
-function checkReviewedCase(actual: Trial, mode: string, count: number): void {
+function historicalAssessmentDigest(
+  actual: Trial,
+  count: number,
+  outputDir: string,
+  packageVersion: string,
+): string {
+  const output = actual.outputs[0];
+  assert(output?.name === "assessment.json");
+  const path = join(outputDir, `b3-${count}-0`, "published", output.name);
+  const stats = lstatSync(path);
+  assert(
+    stats.isFile() &&
+      stats.size > 0 &&
+      stats.size <= maxAssessmentProofBytes &&
+      stats.size === output.bytes,
+  );
+  const bytes = readFileSync(path);
+  assert.equal(bytes.byteLength, stats.size);
+  assert.equal(hash("sha256", bytes), output.sha256);
+  const result = validateResultEnvelope(
+    parseStrictJson(bytes, { maxBytes: maxAssessmentProofBytes, maxDepth: 24 }),
+  );
+  const { disposition, payload, payloadDigest } = result;
+  assert.equal(payloadDigest, record(actual.data.assessment).payloadDigest);
+  assert.equal(payload.provenance.version, packageVersion);
+  return resultPayloadDigest(disposition, {
+    ...payload,
+    provenance: { ...payload.provenance, version: reviewedAssessmentVersion },
+  });
+}
+
+function checkReviewedCase(
+  actual: Trial,
+  mode: string,
+  count: number,
+  outputDir: string,
+  packageVersion: string,
+): void {
   const expected = reviewedCases.get(`${mode}-${count}`);
   assert(expected);
   for (const [key, value] of Object.entries(expected)) {
+    const observed = actual.data[key];
+    const comparable =
+      key === "assessment" && packageVersion !== reviewedAssessmentVersion
+        ? {
+            ...record(observed),
+            payloadDigest: historicalAssessmentDigest(
+              actual,
+              count,
+              outputDir,
+              packageVersion,
+            ),
+          }
+        : observed;
     assert(
-      isDeepStrictEqual(actual.data[key], value, { skipPrototype: true }),
+      isDeepStrictEqual(comparable, value, { skipPrototype: true }),
       `${mode}-${count} ${key} differs from Phase 44`,
     );
   }
@@ -288,8 +350,9 @@ function checkBenchmark(
   path: string,
   revision: string,
   evaluatedAt: number,
-  smoke: boolean,
+  profile: BenchmarkProfile,
 ): ScheduledBenchmarkEvidence {
+  const smoke = profile.kind === "smoke";
   text(revision, /^[0-9a-f]{40}$/);
   const stats = lstatSync(path);
   assert(stats.isFile() && stats.size > 0 && stats.size <= 2 * 1024 ** 2);
@@ -442,8 +505,14 @@ function checkBenchmark(
         fixture,
       );
     const warmup = attempt(0);
-    if (!smoke) {
-      checkReviewedCase(warmup, mode, count);
+    if (profile.kind === "candidate") {
+      checkReviewedCase(
+        warmup,
+        mode,
+        count,
+        dirname(path),
+        profile.packageVersion,
+      );
       const timed = [attempt(1), attempt(2), attempt(3)];
       for (const run of timed) sameTrial(run, warmup);
       summarize(next(), mode, count, timed);
@@ -503,8 +572,12 @@ export function checkReleaseBenchmark(
   path: string,
   revision: string,
   evaluatedAt: number,
+  packageVersion: string,
 ): string {
-  return checkBenchmark(path, revision, evaluatedAt, false).sha256;
+  return checkBenchmark(path, revision, evaluatedAt, {
+    kind: "candidate",
+    packageVersion,
+  }).sha256;
 }
 
 export function checkScheduledBenchmark(
@@ -512,5 +585,5 @@ export function checkScheduledBenchmark(
   revision: string,
   evaluatedAt: number,
 ): ScheduledBenchmarkEvidence {
-  return checkBenchmark(path, revision, evaluatedAt, true);
+  return checkBenchmark(path, revision, evaluatedAt, { kind: "smoke" });
 }

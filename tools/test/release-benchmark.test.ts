@@ -13,6 +13,7 @@ import phase44 from "../release-benchmark-phase44.json" with { type: "json" };
 import { RELEASE_MATRIX } from "../release-matrix.ts";
 
 const revision = "1".repeat(40);
+const reviewedVersion = "0.0.0";
 const startedAt = "2026-01-01T00:00:00.000Z";
 const endedAt = "2026-01-01T00:02:00.000Z";
 const evaluatedAt = Date.parse(endedAt) + 1;
@@ -280,7 +281,17 @@ function changeOutput(row: Row, name: string) {
 
 test("the candidate dossier accepts bounded runs with distinct assessment receipts", () => {
   withDossier(fixture(false).rows, (path, sha256) => {
-    expect(checkReleaseBenchmark(path, revision, evaluatedAt)).toBe(sha256);
+    expect(
+      checkReleaseBenchmark(path, revision, evaluatedAt, reviewedVersion),
+    ).toBe(sha256);
+  });
+});
+
+test("a different package version requires the original assessment artifacts", () => {
+  withDossier(fixture(false).rows, (path) => {
+    expect(() =>
+      checkReleaseBenchmark(path, revision, evaluatedAt, "1.0.0"),
+    ).toThrow();
   });
 });
 
@@ -450,23 +461,31 @@ test.each(mutations)("the candidate dossier rejects a %s", (_, mutate) => {
   const { rows } = fixture(false);
   mutate(rows);
   withDossier(rows, (path) => {
-    expect(() => checkReleaseBenchmark(path, revision, evaluatedAt)).toThrow();
+    expect(() =>
+      checkReleaseBenchmark(path, revision, evaluatedAt, reviewedVersion),
+    ).toThrow();
   });
 });
 
 test("the dossier must match the revision and finish before evaluation", () => {
   withDossier(fixture(false).rows, (path) => {
     expect(() =>
-      checkReleaseBenchmark(path, "2".repeat(40), evaluatedAt),
+      checkReleaseBenchmark(path, "2".repeat(40), evaluatedAt, reviewedVersion),
     ).toThrow();
     expect(() =>
-      checkReleaseBenchmark(path, revision, Date.parse(startedAt) + 1),
+      checkReleaseBenchmark(
+        path,
+        revision,
+        Date.parse(startedAt) + 1,
+        reviewedVersion,
+      ),
     ).toThrow();
     expect(() =>
       checkReleaseBenchmark(
         path,
         revision,
         evaluatedAt + RELEASE_MATRIX.maxAgeMs,
+        reviewedVersion,
       ),
     ).toThrow();
   });
@@ -485,7 +504,9 @@ test("scheduled smoke records observed resources without a scale claim or privat
         runner: { ...publicRunner, mountpoint },
       }),
     ).toBe(false);
-    expect(() => checkReleaseBenchmark(path, revision, evaluatedAt)).toThrow();
+    expect(() =>
+      checkReleaseBenchmark(path, revision, evaluatedAt, reviewedVersion),
+    ).toThrow();
   });
 });
 

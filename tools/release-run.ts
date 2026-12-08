@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempDisposableSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { release, tmpdir } from "node:os";
@@ -43,8 +44,8 @@ import { isWorkspaceEvidence, workspacePassed } from "./release-workspace.ts";
 import type { WorkspaceEvidence } from "./release-workspace.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const lockfile = join(root, "pnpm-lock.yaml");
-const lockDigest = () => hash("sha256", readFileSync(lockfile));
+const lockDigest = (source = root) =>
+  hash("sha256", readFileSync(join(source, "pnpm-lock.yaml")));
 const timestamp = () => new Date().toISOString();
 
 function command(file: string, args: readonly string[], env = process.env) {
@@ -59,10 +60,13 @@ function command(file: string, args: readonly string[], env = process.env) {
   return result.stdout.trimEnd();
 }
 
-function checkout(revision: string) {
-  assert.equal(command("git", ["rev-parse", "HEAD"]), revision);
+function checkout(revision: string, source = root) {
+  const git = (args: readonly string[]) =>
+    command("git", ["-C", source, ...args]);
+  assert.equal(git(["rev-parse", "--show-toplevel"]), source);
+  assert.equal(git(["rev-parse", "HEAD"]), revision);
   assert.equal(
-    command("git", [
+    git([
       "--no-optional-locks",
       "status",
       "--porcelain=v1",
@@ -70,6 +74,24 @@ function checkout(revision: string) {
     ]),
     "",
   );
+}
+
+function evidenceSource() {
+  const path = process.env.LATCHMAP_EVIDENCE_SOURCE;
+  if (path === undefined) return root;
+  assert(isAbsolute(path));
+  return realpathSync(path);
+}
+
+function cliVersion(source: string): string {
+  const manifest = readReleaseJson(join(source, "packages/cli/package.json"));
+  assert(
+    manifest !== null &&
+      typeof manifest === "object" &&
+      "version" in manifest &&
+      typeof manifest.version === "string",
+  );
+  return manifest.version;
 }
 
 function expectedDigest(variable: string) {
@@ -177,7 +199,8 @@ function run(
   using scratch = mkdtempDisposableSync(join(dir, ".receipt-"));
   const tarball = join(dir, "release.tgz");
   const startedAt = timestamp();
-  const lockSha256 = lockDigest();
+  const source = lane === "performance" ? evidenceSource() : root;
+  const lockSha256 = lockDigest(source);
   const counts = { passed: 0, failed: 0, skipped: 0, inconclusive: 0 };
   const artifacts: ReleaseReceipt["artifacts"][number][] = [];
   const seeds: string[] = [];
@@ -200,7 +223,7 @@ function run(
     assert.equal(process.platform, platform.platform);
     assert.equal(process.arch, platform.arch);
     assert.equal(process.versions.node, RELEASE_MATRIX.node);
-    checkout(revision);
+    checkout(revision, source);
     lastStep = "boundary-toolchain";
     const pinned = releaseBoundaryTools(lane);
     if (pinned.strace !== null)
@@ -360,15 +383,20 @@ function run(
         seeds.push("pml-control-1", "pml-mixed-1");
         const sha256 = step("full-benchmark-dossier", () => {
           assert(benchmark !== undefined);
-          return checkReleaseBenchmark(benchmark, revision, Date.now());
+          return checkReleaseBenchmark(
+            benchmark,
+            revision,
+            Date.now(),
+            cliVersion(source),
+          );
         });
         artifacts.push({ role: "benchmark", sha256 });
         break;
       }
     }
     lastStep = "source-unchanged";
-    checkout(revision);
-    assert.equal(lockDigest(), lockSha256);
+    checkout(revision, source);
+    assert.equal(lockDigest(source), lockSha256);
   } catch {
     counts.failed++;
     console.error(JSON.stringify({ lane, step: lastStep, status: "failed" }));
@@ -437,7 +465,8 @@ function main() {
         subject === "scheduled"),
   );
   assert((subject === "candidate") === (benchmark !== undefined));
-  checkout(revision);
+  const source = subject === "candidate" ? evidenceSource() : root;
+  checkout(revision, source);
   const inputs = collectReleaseReceipts(dir);
   if (!inputs.ok) {
     console.log(JSON.stringify(inputs));
@@ -459,7 +488,7 @@ function main() {
     revision,
     batch,
     verifiedAt: timestamp(),
-    lockSha256: lockDigest(),
+    lockSha256: lockDigest(source),
     packageSha256: packageDigest,
     semanticSha256: expectedDigest("LATCHMAP_SEMANTIC_SHA256"),
   };
@@ -479,7 +508,12 @@ function main() {
   }
   if (benchmark !== undefined) {
     assert.equal(
-      checkReleaseBenchmark(benchmark, revision, Date.now()),
+      checkReleaseBenchmark(
+        benchmark,
+        revision,
+        Date.now(),
+        cliVersion(source),
+      ),
       expectedDigest("LATCHMAP_BENCHMARK_SHA256"),
     );
   }

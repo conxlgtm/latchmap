@@ -108,6 +108,8 @@ Before running the verifier, export these independently approved digests. Do not
 node tools/release-run.ts verify candidate "$REVISION" "$BATCH" "$EVIDENCE" "$BENCHMARK"
 ```
 
+If an approved verifier comes from a different checkout, set `LATCHMAP_EVIDENCE_SOURCE` to the absolute path of the clean checkout at `REVISION`. Only `run performance` and `verify candidate` use this setting. Record the verifier revision separately. Keep any first failure and the original measurements.
+
 The verifier rejects altered receipts, stale evidence, a different revision, missing lanes, duplicate receipts, and changed artifact digests. Use only protected runs or maintainer-controlled runners. The protected scheduled workflow checks downloaded artifact hashes. Preserve candidate checks and maintainer sign-off. Keep failed receipts and private logs outside public artifacts.
 
 A release requires the exact candidate to pass on native Apple Silicon. An install or help command alone does not count. Native Windows and physical authenticator support are outside this check. A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required before release.
@@ -149,6 +151,8 @@ The runner creates synthetic fixtures before timing. It runs generated, resolved
 `runs.ndjson` records each attempt, including refusals. Timing starts before Node starts and ends after file and directory sync. The runner uses the operating system's peak RSS for Node, including native allocations. It samples the cgroup file cache and the logical size of scratch files every 50 ms. It checks for child processes. An event is a charged scheduler observation, turn, or transition, not necessarily a user action.
 
 Each full workload has one warmup and three timed runs. Compare forecast digests, assessment payload digests and HTML bytes. The saved assessment's runtime receipt can vary. Use a result only after a successful exit and verified output digests. A refused limit, handled interrupt before publication or failed parent directory sync leaves no published result. After an abrupt stop, do not count files without a successful receipt. Retry in a new directory. Keep receipts and the first failure outside the checkout.
+
+Keep each B3 warmup's `published/assessment.json` in its original run directory next to `runs.ndjson`. When the package version differs from the reference, the verifier checks the saved file against its recorded hash and the tested version. It substitutes only the reference version when comparing historical payload digests. It does not change the saved report.
 
 ## Pinned components
 
