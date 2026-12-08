@@ -26,7 +26,9 @@
 
 Use the versions and commands in the [development instructions](README.md#development). Run `pnpm check` before submitting. It must fail on format drift, lint errors, type errors, forbidden imports, or failed fast tests. Add a new check only when it exercises working code.
 
-Build test fixtures from synthetic values. Keep the fixture workspace private and out of product imports. Only the future CLI distribution may become public. The workspace root and every other workspace remain private.
+The source can be public. Keep real inventories, unpublished candidate archives, and raw release evidence outside the checkout and out of public logs and artifacts.
+
+Build test fixtures from synthetic values. Keep the fixture workspace out of product imports. Only `@latchmap/cli` may be published to npm. Keep `"private": true` on the workspace root and every other workspace package. This setting prevents npm publication. It does not restrict access to source.
 
 Policy source can import only policy and core. Reference RP source may use core, policy, and its own lab dependencies. Only tests may import fixtures.
 

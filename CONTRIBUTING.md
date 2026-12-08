@@ -1,6 +1,6 @@
 # Contributing to LatchMap
 
-The LatchMap repository is private. Get the project owner's approval before sharing private code, artifacts, or branches outside the approved workspace. Submit only work you have permission to share.
+Contribute source changes through pull requests. Submit only work you have permission to share publicly.
 
 ## Prepare a change
 
@@ -22,7 +22,7 @@ For a full workspace check, use Linux x64. Run `pnpm build` and `pnpm check` bef
 
 On Apple Silicon, use focused tests for local development and the [native install check](docs/compatibility.md#run-the-probes) for an approved tarball. Use a Linux x64 runner or CI for the full workspace check. The generic install checker does not replace either platform's release check.
 
-Keep private evidence outside the checkout. Follow the [code of conduct](CODE_OF_CONDUCT.md).
+Keep real inventories, raw exports, unpublished candidate archives, and private release evidence outside the checkout. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Review and decision authority
 
