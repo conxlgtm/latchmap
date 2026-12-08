@@ -58,6 +58,7 @@ For a source-to-evidence example, see the [Supabase mapping](pilots/supabase.md#
 | Generated activity, device, and environment | Keep the activity state, device profile alias, and environment even for accounts without paths. A device profile is a synthetic label, not a device identifier. A known synthetic `lastActivity` cannot precede a successful assertion. Unknown time is `null`. |
 
 A successful assertion must follow evidence of persistence. `user-verification` and `phishing-resistance` must cite the same verification record: RP, account, subject, scope, source, instant, and artifact digest. The RP checks signatures and flags in [WebAuthn assertion verification](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion). LatchMap uses the recorded facts.
+For a cited verification record, link any current, contradictory assurance observations about that same record. Observations from another verification do not cancel the proof.
 
 If validation fails, use the diagnostic location to correct a private copy. Read [`diagnostics.stopped`](#streaming-import-scratch) before assuming later rows passed. Do not include raw keys, tokens, or user handles.
 

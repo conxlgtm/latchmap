@@ -159,82 +159,134 @@ test("CSV, JSON and NDJSON preserve all tables and the scored cutoff decisions",
   expect(result.stdout).not.toContain("SYNTHETIC(");
 });
 
-test("unlinked adverse evidence blocks each input format until the path cites it", async () => {
-  using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-csv-"));
-  const bundle = join(tmp.path, "bundle");
-  mkdirSync(bundle, { mode: 0o700 });
-  const document = join(tmp.path, "source.json");
-  const lines = join(tmp.path, "source.ndjson");
-  const witness = twelve.evidence.find(
-    (row) => row.id === "A-target-reachable-credential",
-  );
-  if (witness === undefined) throw new Error("Missing synthetic witness.");
-  const adverse = {
-    ...witness,
-    id: "later-unreachable",
-    at: twelve.snapshot.asOf,
-    outcome: "negative",
-  };
-  const { kind, schemaVersion } = twelve;
-  const snapshot = { ...twelve.snapshot, accountUniverse: 1 };
-  const inputHeader = { kind, schemaVersion, snapshot };
-  const credentials = twelve.credentials.filter((row) => row.account === "A");
-  const source = {
-    ...inputHeader,
-    accounts: twelve.accounts.filter((row) => row.account === "A"),
-    credentials,
-    methods: [],
-    evidence: [
-      ...twelve.evidence.filter((row) => row.account === "A"),
-      adverse,
-    ],
-    sessions: [],
-  };
-  function save(linked: boolean) {
-    const input = {
-      ...source,
-      credentials: credentials.map((row) =>
-        linked && row.credential === adverse.subject
-          ? { ...row, evidence: [...row.evidence, adverse.id] }
-          : row,
-      ),
-    };
-    write(document, JSON.stringify(input));
-    writeBundle(bundle, input);
-    const records = tables.flatMap((table) =>
-      input[table].map((row) => JSON.stringify({ table, row })),
+test.each([
+  ["credentials", "A", "A-target", "reachable-credential", "negative"],
+  ["credentials", "A", "A-target", "user-verification", "negative"],
+  ["credentials", "A", "A-target", "phishing-resistance", "inconclusive"],
+  ["methods", "D", "D-direct", "user-verification", "negative"],
+  ["methods", "D", "D-direct", "phishing-resistance", "inconclusive"],
+] as const)(
+  "%s %s/%s rejects unlinked %s (%s) in all formats",
+  async (table, account, subject, claim, outcome) => {
+    using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-csv-"));
+    const bundle = join(tmp.path, "bundle");
+    mkdirSync(bundle, { mode: 0o700 });
+    const document = join(tmp.path, "source.json");
+    const lines = join(tmp.path, "source.ndjson");
+    const witness = twelve.evidence.find(
+      (row) => row.subject === subject && row.claim === claim,
     );
-    write(lines, `${[JSON.stringify(inputHeader), ...records].join("\n")}\n`);
-  }
-  const assess = (path: string) =>
-    run("assess", "--inventory", path, "--policy", "examples/cutoff.json");
+    if (witness === undefined) throw new Error("Missing synthetic witness.");
+    const assurance = claim !== "reachable-credential";
+    const adverse = {
+      ...witness,
+      id: "contradictory-observation",
+      at: assurance ? witness.at : twelve.snapshot.asOf,
+      outcome,
+    };
+    const { kind, schemaVersion } = twelve;
+    const snapshot = { ...twelve.snapshot, accountUniverse: 1 };
+    const inputHeader = { kind, schemaVersion, snapshot };
+    const credentials = twelve.credentials.filter(
+      (row) => row.account === account,
+    );
+    const methods = twelve.methods.filter((row) => row.account === account);
+    const source = {
+      ...inputHeader,
+      accounts: twelve.accounts.filter((row) => row.account === account),
+      credentials,
+      methods,
+      evidence: twelve.evidence.filter((row) => row.account === account),
+      sessions: [],
+    };
+    function save(mode: "unlinked" | "linked" | "unrelated") {
+      const cites = (row: { evidence: string[] }) =>
+        mode === "linked" ? [...row.evidence, adverse.id] : row.evidence;
+      const observations =
+        mode === "unrelated"
+          ? [
+              { ...adverse, id: "other-source", source: "another-observer" },
+              {
+                ...adverse,
+                id: "other-artifact",
+                artifactDigest: "a".repeat(64),
+              },
+              { ...adverse, id: "other-instant", at: twelve.snapshot.asOf },
+              {
+                ...adverse,
+                id: "expired-observation",
+                expiresAt: twelve.snapshot.asOf,
+              },
+            ]
+          : [adverse];
+      const input = {
+        ...source,
+        credentials: credentials.map((row) =>
+          table === "credentials" && row.credential === subject
+            ? { ...row, evidence: cites(row) }
+            : row,
+        ),
+        methods: methods.map((row) =>
+          table === "methods" && row.method === subject
+            ? { ...row, evidence: cites(row) }
+            : row,
+        ),
+        evidence: [...source.evidence, ...observations],
+      };
+      write(document, JSON.stringify(input));
+      writeBundle(bundle, input);
+      const records = tables.flatMap((table) =>
+        input[table].map((row) => JSON.stringify({ table, row })),
+      );
+      write(lines, `${[JSON.stringify(inputHeader), ...records].join("\n")}\n`);
+    }
+    const assess = (path: string) =>
+      run("assess", "--inventory", path, "--policy", "examples/cutoff.json");
 
-  save(false);
-  for (const [input, path] of [
-    [document, "/credentials/1/evidence"],
-    [lines, "/lines/4/row/evidence"],
-    [bundle, "/tables/credentials/records/2/evidence"],
-  ] as const) {
-    const blocked = await assess(input);
-    expect(blocked).toMatchObject({ exitCode: 2, stdout: "" });
-    expect(json(blocked.stderr)).toMatchObject({
-      code: "UNLINKED_ADVERSE_EVIDENCE",
-      path,
-    });
-    expect(blocked.stderr).not.toContain(adverse.id);
-  }
+    save("unlinked");
+    for (const [input, path] of [
+      [
+        document,
+        table === "credentials"
+          ? "/credentials/1/evidence"
+          : "/methods/0/evidence",
+      ],
+      [lines, "/lines/4/row/evidence"],
+      [bundle, `/tables/${table}/records/2/evidence`],
+    ] as const) {
+      const blocked = await assess(input);
+      expect(blocked).toMatchObject({ exitCode: 2, stdout: "" });
+      expect(json(blocked.stderr)).toMatchObject({
+        code: "UNLINKED_ADVERSE_EVIDENCE",
+        path,
+      });
+      expect(blocked.stderr).not.toContain(adverse.id);
+    }
 
-  save(true);
-  for (const input of [document, lines, bundle]) {
-    const assessed = await assess(input);
-    expect(assessed).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(json(assessed.stdout)).toMatchObject({
-      current: { direct: { yes: 1 } },
-      retireNow: { direct: { yes: 0 } },
-      loss: { certain: 1 },
-    });
-  }
-});
+    save("linked");
+    for (const input of [document, lines, bundle]) {
+      const assessed = await assess(input);
+      expect(assessed).toMatchObject({ exitCode: 0, stderr: "" });
+      expect(json(assessed.stdout)).toMatchObject({
+        current: { direct: { yes: 1 } },
+        retireNow: { direct: { yes: 0, unknown: assurance ? 1 : 0 } },
+        loss: { certain: assurance ? 0 : 1, possible: assurance ? 1 : 0 },
+      });
+    }
+
+    if (assurance) {
+      save("unrelated");
+      for (const input of [document, lines, bundle]) {
+        const assessed = await assess(input);
+        expect(assessed).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(json(assessed.stdout)).toMatchObject({
+          retireNow: { direct: { yes: 1, unknown: 0 } },
+          loss: { certain: 0, possible: 0 },
+        });
+      }
+    }
+  },
+);
 
 const accountRow =
   'demo,0007,standard,"""inherit""",\\N,,,\\N,\\N,\\N,complete,\\N';

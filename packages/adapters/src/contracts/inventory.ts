@@ -22,6 +22,7 @@ import { jsonLimit, parseStrictJsonText } from "./json.ts";
 import {
   adverseSubject,
   hasUnlinkedAdverseEvidence,
+  isAssuranceClaim,
   isCredentialClaim,
   isMethodClaim,
   localRecord,
@@ -491,6 +492,7 @@ export function checkInventoryPaths(
           typeof record.scope.environment === "string" &&
           matchesCredential(record, row) &&
           ((record.claim === "assert" && lastAssertion !== null) ||
+            (isAssuranceClaim(record.claim) && record.at === lastAssertion) ||
             (record.claim === "persist-credential" && row.persisted === true) ||
             (record.claim === "reachable-credential" && row.usable === "yes")),
         earliest,
@@ -617,6 +619,7 @@ export function checkInventoryPaths(
           record.scope.alg !== null &&
           typeof record.scope.alg === "object" &&
           ((record.claim === "verify-method" && lastVerified != null) ||
+            (isAssuranceClaim(record.claim) && record.at === lastVerified) ||
             (record.claim === "approve-method" && row.status === "approved") ||
             (record.claim === "independent-method" &&
               row.independent === "yes") ||
