@@ -1,62 +1,73 @@
 # LatchMap
 
-**Which accounts would lose access if you retired a passkey algorithm today?**
+**Rehearse a passkey migration without changing production.**
 
-LatchMap compares two sign-in policies against a local inventory. It shows which accounts would need help, which have a recovery option, and what you still need to verify. You do not need a retirement date to start.
+Adding a new passkey algorithm does not move existing users to it. If you stop accepting the old one too soon, some users could lose access.
 
-In the synthetic Supabase example, counting accounts with only ES256 passkeys gets the number right but sends the team to the wrong person.
+LatchMap is an open-source CLI. Give it a local account inventory, sign-in evidence, and a proposed policy. Its HTML and JSON reports show how many users can still sign in, how many need recovery, and what the records leave unknown. The CLI runs offline. It does not change accounts, contact providers, or send telemetry.
 
-## Try it with your coding agent
+**[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
-[See the result without installing anything](#worked-example).
+![Synthetic cutoff report: two of seven accounts can still sign in, and two have an eligible recovery route but no direct sign-in.](demo/cutoff-report.png)
 
-Use Node.js **26.14.0** on [Linux x64 or native Apple Silicon macOS](docs/compatibility.md). On macOS, use local APFS with ownership enabled. Windows is unsupported.
+*HTML report generated from the bundled Supabase sample.*
 
-In a clean sample workspace, [build from a Linux checkout](#development) or [install an approved tarball](#quickstart). Give your agent the [LatchMap skill](skills/latchmap/SKILL.md) and this request:
+## What you can check
+
+- **[Assess your cutoff](docs/organization-export.md).** Compare policies against today's records. Separate confirmed losses from possible losses and find gaps in sign-in or recovery evidence.
+- **[Simulate a rollout](docs/file-contracts.md#strategy-simulation).** Compare a planned deadline with an emergency refusal on the same synthetic population. See how the assumptions affect the outcome.
+- **[Check results in CI](docs/file-contracts.md#compare-results-and-check-ci-thresholds).** Compare saved reports and fail CI if your explicit limits for losses or evidence coverage are not met.
+
+## Use with your coding agent
+
+Once version 1.0.0 is on npm, paste this into Codex, Claude Code, Cursor, or another agent. Use the [tested setup](#quickstart) and start in an empty folder.
 
 ```text
-Read the LatchMap skill. Run the bundled Supabase demo with sample data
-only and save the HTML report.
+Install @latchmap/cli@1.0.0 locally with npm and --ignore-scripts.
+Read node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md and run
+the Supabase demo with bundled sample data only.
 
-If we retired ES256, how many accounts would lose direct sign-in?
-How many have a recovery option? What should we check before rollout?
-Show the command and report path. If the run fails, say where it stopped.
+How many accounts would lose direct sign-in? How many could recover,
+and what should we verify before rollout? Give me the command and the
+path to the HTML report. If a step fails, stop and say where.
 ```
 
-## Worked example
-
-| How the team builds its list | Accounts |
-| --- | --- |
-| Find accounts with only ES256 passkeys | B, C, E, G |
-| Check who would lose direct sign-in | B, C, E, F |
-| Verify F’s replacement and check again | B, C, E |
-
-G has another way to sign in. F has a replacement on file but no qualifying sign-in with it. A successful sign-in changes the list without adding a passkey. The second row uses evidence beyond the original export. ES256 is hypothetical.
-
-The enriched sample has seven accounts. Confirmed direct sign-in drops from six to two. Of the four who lose it, two have a recovery route, one has no qualifying path, and one still needs more recovery evidence. A different account already lacked access.
-
-Download [the standalone demo](demo/index.html) and open it in your browser to compare all three cases. It uses no scripts, accounts, or network requests while you explore.
+See the [LatchMap skill](skills/latchmap/SKILL.md). For real data, run LatchMap outside the agent's access and share only a summary you've reviewed.
 
 ## Quickstart
 
-Use Node.js 26.14.0 and its bundled npm. From a new directory outside the checkout, install the approved tarball:
+Use Node.js 26.14.0 on [Linux x64 or native Apple Silicon macOS](docs/compatibility.md). On macOS, use local APFS with ownership enabled. Windows is unsupported.
+
+After publication, install into an empty directory:
 
 ```sh
-umask 077
-npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund /path/to/approved-cli.tgz
+npm install --ignore-scripts @latchmap/cli@1.0.0 &&
+  ./node_modules/.bin/latchmap --version
 ```
 
-### Run the Supabase example
+Follow the [terminal recipe](skills/latchmap/SKILL.md#run-the-supabase-demo) to generate the sample report without an agent. For a local build, see [Development](#development).
 
-From the install directory, follow the recipe in `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`. It writes the JSON and HTML reports to a new private directory. To run from a build instead, use the [source example](docs/pilots/supabase.md#read-the-example-first).
+## Worked example
 
-## Could we answer this for our own users?
+In the synthetic Supabase inventory, four of seven accounts lose direct sign-in if the policy refuses ES256. Counting accounts with only ES256 passkeys also gives four, but puts the wrong people on the list.
 
-Start with the [minimum inventory fields](docs/organization-export.md#map-what-you-can-support), the [example mapping](docs/organization-export.md#validate-a-private-copy), and the [partial export guide](docs/organization-export.md#map-a-partial-provider-export). The [source-only Supabase helper](docs/pilots/supabase.md#export-from-an-authorized-copy) reads an approved local copy at one pinned Auth version. It is not part of the installed CLI.
+<!-- The native disclosure keeps the account details optional without JavaScript. -->
+<!-- markdownlint-disable MD033 -->
 
-Keep private inputs, reports, traces, and diagnostics outside the agent’s access. Run the analysis separately and share only a reviewed aggregate.
+<details>
+<summary>What changes when one user verifies their replacement?</summary>
 
-See the [CLI and data reference](docs/file-contracts.md#start-here) for strategy comparisons, CI checks, and offline reports.
+G has another way to sign in. F has a replacement on file but no qualifying sign-in with it. When F signs in with that passkey and the team adds the evidence, three accounts lose direct access instead of four. The stored passkey rows do not change.
+
+See the [records behind the example](docs/pilots/supabase.md#read-the-example-first). ES256 retirement is hypothetical.
+
+</details>
+
+<!-- markdownlint-enable MD033 -->
+
+## Documentation
+
+Start with [your own export](docs/organization-export.md) and a [proposed policy](docs/policy.md). Use the [CLI and result reference](docs/file-contracts.md#start-here) to read the report. An assessment informs a decision; it does not approve a cutoff.
 
 ## Development
 
@@ -68,10 +79,6 @@ pnpm build:cli
 ```
 
 Setup can download development dependencies. Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
-
-## Scope
-
-The CLI reads local files. It does not contact providers, send telemetry, or change accounts. An example algorithm is not a claim that it is broken. An assessment does not authorize a cutoff.
 
 ## License
 
