@@ -1067,8 +1067,8 @@ The native receipt below applies to the earlier archive only. Keep it for that r
 
 - All 11 exact Linux lanes passed: 1,453 fast tests, 1,462 full tests, 10,000 generated histories, offline install and parity, strict privacy, locked audit, installed docs, and the isolated lab smoke and three 14/14 runs.
 - The standalone demo matched the independent seven-account oracle in all three views. Chromium exercised keyboard controls and 320 px and 1,280 px widths with no network requests. The cold offline package prompt produced fresh JSON and HTML. An invalid policy exited 2 without a report or guessed counts. The registry install was not attempted.
-- Fresh Astra Max review found no material defects in the supplied diff and evidence. The reviewer did not rerun tests. Full B1–B4 is in progress.
-- The returned Apple Silicon receipt passed 11/11 on Darwin 27.2.0 with Node 26.14.0 and local APFS. It matched the exact archive, source, batch, lockfile and Linux semantic result. The candidate verifier accepted those 12 lanes and stopped at the missing performance receipt.
+- Fresh Astra Max review found no material defects in the supplied diff and evidence. The reviewer did not rerun tests.
+- This archive passed all 13 exact candidate lanes, including the owner’s 11/11 native Apple Silicon checks and the completed B1–B4 benchmark. The benchmark produced 51 records. The million-account B3 timed runs had a 1,007.615-second median and a 1,048.782-second maximum, below the 1,200-second limit. These receipts do not qualify the corrected archive.
 - The same Mac handoff found `invalid-path` when a documented command used the default temporary directory through a symlink. A physical path worked. Correcting the bundled recipes and adding the offline Supabase guide changes the archive. The native result is retained for `309aab7…`; it does not qualify the replacement. No release action occurred.
 
 ### Current licensed candidate
