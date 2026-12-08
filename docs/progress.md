@@ -54,7 +54,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
 | 47 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Exact Linux x64 and Apple Silicon installs passed. |
 | 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
-| 49 | Corrected launch candidate held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `7fc5dc3fed83bc97039efc175d4e705f0f04d7e9` | [Corrected archive](#corrected-launch-candidate) · Linux, Apple Silicon and independent review complete. Full benchmark pending. |
+| 49 | Owner decision pending | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `7fc5dc3fed83bc97039efc175d4e705f0f04d7e9` | [Corrected archive](#corrected-launch-candidate) · 12 exact checks passed. Full benchmark reuse reviewed separately. |
 | 50 | Maintainer only | | | No public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1057,7 +1057,8 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 - A private cross-version fixture passed using the three original saved B3 assessment files. It does not supply new timing evidence. Fresh Astra Max found no material issue in the correction and supplied evidence. It did not rerun the checks.
 - The owner ran the default-temp saved-report smoke and passed all 11 native checks on Apple Silicon on local APFS with Node 26.14.0. The supplied receipt matches this archive, source, batch, lockfile and Linux result. The real verifier accepted 12 lanes and stopped at the missing performance receipt. The owner also reported an offline Supabase report, unchanged assessment digests, and 88 working installed links.
 - On the older `cc5d75b0…` checkout, the owner reported 20 focused failures with the default Mac temp path and 112 passing tests after resolving it. Source-only commit `404cad9de7c9520531ee96839b1369d32da1e3f3` resolves the Vitest temp root. `pnpm check` passed 1,453 tests in 95 files with a symlinked `TMPDIR` on Linux. This follow-up is not part of the frozen release source or archive.
-- The full benchmark and owner approval remain open. The homepage and support links must work from a signed-out browser before npm publication. Nothing was pushed or published.
+- The corrected full run was stopped after the Git tree comparison showed only Markdown, one added guide in the package list, and packaging-tool changes. The runner, measured sources and fixtures, toolchain pins and lockfile match. The duplicate's 11 completed attempts matched the earlier stable results. The earlier full benchmark passed under `96b1bdc…` and remains bound to that source. No performance receipt was created for the stopped run.
+- The exact-revision verifier still rejects a receipt from the earlier source. Fresh Astra Max found the evidence reuse defensible for owner review. It is not an exact `13/13` pass. The owner decides whether to accept it. The homepage and support links must work from a signed-out browser before npm publication. Nothing was pushed or published.
 
 The native receipt below applies to the earlier archive only. Keep it for that revision.
 
