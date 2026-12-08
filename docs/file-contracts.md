@@ -43,7 +43,7 @@ Neither a manifest nor a receipt authorizes an operation.
 
 The [inventory schema](../schemas/v1/inventory.schema.json) defines row fields. The reader also checks scoped ownership, evidence references, chronology, backup flags, and enrollment lineage. With complete account coverage and a known universe, the roster must match the declared count.
 
-Cite current, relevant adverse facts as well as positive facts. For example, cite a later negative `reachable-credential` fact on the same credential without removing its earlier assertion. `UNLINKED_ADVERSE_EVIDENCE` points to a path's evidence list. Review the fact and link it or correct its scope in your mapping. LatchMap does not attach evidence automatically.
+Cite later adverse facts that can supersede positive proof, even if the later fact has expired. For example, cite a negative `reachable-credential` fact on the same credential without removing its earlier assertion. `UNLINKED_ADVERSE_EVIDENCE` points to a path's evidence list. Review the fact and link it or correct its scope in your mapping. LatchMap does not attach evidence automatically.
 
 For a source-to-evidence example, see the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
 
@@ -325,7 +325,7 @@ An observed `round-trip-observation` records before and after lengths, byte iden
 | --- | --- |
 | `validate --input PATH` | Checks one local document or [CSV directory](#csv-inventory-bundles). A standalone `manifest.json` gets declaration checks only. JSON inventories, NDJSON/JSONL, and CSV bundles get row and join checks. The summary records observed counts, coverage, snapshot, and semantic digest. `--gate FILE` can require complete coverage or a known universe. Missing or inapplicable evidence fails a required condition. A valid partial inventory is not a failed import. |
 | `normalize --input PATH --out NEW_PATH` | Writes a private inventory as a new canonical line file within line-reader limits. Does not write rows to stdout, overwrite input, or evaluate access. Both `validate` and `normalize` accept multiple RP scopes. |
-| `assess --inventory PATH --policy PATH` | Reads the same inventory formats, but requires one declared RP matching the policy. `ASSESSMENT_SINGLE_RP` rejects multiple RPs. `ASSESSMENT_SCOPE_MISMATCH` rejects a mismatch. `--rp` checks scope, not a subset. A private account trace requires `--rp` and `--out`. `--reference-time` measures age at a UTC instant without moving the comparison. |
+| `assess --inventory PATH --policy PATH` | Reads the same inventory formats, but requires one declared RP matching the policy. `ASSESSMENT_SINGLE_RP` rejects multiple RPs. `ASSESSMENT_SCOPE_MISMATCH` rejects a mismatch. `--rp` checks scope, not a subset. A private account trace requires `--rp` and `--out`. Use `--reference-time` on aggregate assessments only. It measures age at a UTC instant without moving the comparison. |
 | `generate --population PATH --out PATH` | Writes a bounded synthetic line inventory to a new private file. Does not write population rows to stdout. |
 | `examples --out NEW_DIRECTORY` | Copies the version-matched local examples offline into a new private directory. Does not overwrite or write success output to stdout. The CLI writes `SHA256SUMS` last. Do not use an interrupted copy missing that file. |
 

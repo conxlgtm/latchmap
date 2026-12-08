@@ -706,7 +706,7 @@ test("persistence and reachability each need their own scoped positive witness",
   ).toMatchObject({ persisted: null, usable: "unknown" });
 });
 
-test("requires current contradictory credential facts to be cited in their own scope", () => {
+test("requires adverse facts that supersede a cited credential fact in the same scope", () => {
   const reachable = {
     ...proof,
     claim: "reachable-credential",
@@ -722,6 +722,7 @@ test("requires current contradictory credential facts to be cited in their own s
   for (const record of [
     adverse,
     { ...adverse, account, at: later, outcome: "inconclusive" } as const,
+    { ...adverse, at: "2024-02-29T01:00:00.002Z", expiresAt: asOf },
   ]) {
     rejects(
       { credentials: [row], evidence: [reachable, record] },
@@ -734,7 +735,7 @@ test("requires current contradictory credential facts to be cited in their own s
 
   const irrelevant = [
     { ...adverse, id: "older", at: first },
-    { ...adverse, id: "expired", at: later, expiresAt: asOf },
+    { ...adverse, id: "expired-tie", at: later, expiresAt: asOf },
     { ...adverse, id: "other-path", subject: "another" },
     {
       ...adverse,

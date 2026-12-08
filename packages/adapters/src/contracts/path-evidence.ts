@@ -28,8 +28,7 @@ export function pathSubject(table: PathTable, subject: string): string {
 export function adverseSubject(record: Evidence): string | undefined {
   if (
     record.outcome === "positive" ||
-    !localRecord(record) ||
-    storageOrServerOnly(record) ||
+    !canWitness(record) ||
     typeof record.scope.rp !== "string"
   )
     return undefined;
@@ -111,8 +110,7 @@ export function hasUnlinkedAdverseEvidence(
   let cited: Set<string> | undefined;
   let latest: Map<string, Evidence> | undefined;
   for (const candidate of candidates) {
-    if (!current(candidate) || !inTime(candidate) || !inScope(candidate))
-      continue;
+    if (!inTime(candidate) || !inScope(candidate)) continue;
     cited ??= new Set(ids);
     if (cited.has(candidate.id)) continue;
     if (latest === undefined) {
@@ -128,14 +126,14 @@ export function hasUnlinkedAdverseEvidence(
           continue;
         const key = claimScope(record);
         const prior = latest.get(key);
-        // A newer citation supersedes the witness. At equal times, a cited
-        // adverse fact already cancels a positive witness.
+        // A later citation takes precedence even after it expires.
+        // At the same instant, only current evidence can supersede a live fact.
         if (
           prior === undefined ||
           record.at > prior.at ||
           (record.at === prior.at &&
-            (record.outcome !== "positive" ||
-              (prior.outcome === "positive" && current(record))))
+            current(record) &&
+            (!current(prior) || record.outcome !== "positive"))
         )
           latest.set(key, record);
       }
@@ -145,7 +143,8 @@ export function hasUnlinkedAdverseEvidence(
       witness !== undefined &&
       witness.outcome === "positive" &&
       current(witness) &&
-      candidate.at >= witness.at
+      (candidate.at > witness.at ||
+        (candidate.at === witness.at && current(candidate)))
     )
       return true;
   }

@@ -69,6 +69,7 @@ Unmatched evidence is listed separately. Neither samples nor forecasts are obser
 Options: --format json|terminal, --out NEW_PATH, --limits PATH, --no-color,
          --rp RP, --reference-time UTC
 With --explain-account ALIAS, supply --rp and --out for private JSON only.
+Do not combine a private trace with --reference-time or --bundle.
 For an alias that starts with a hyphen, use --rp=ALIAS or --explain-account=ALIAS.
 Use --reference-time to measure snapshot age and check evidence freshness.
 It does not change the account snapshot or the policy evaluation time.

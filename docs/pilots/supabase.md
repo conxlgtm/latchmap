@@ -63,8 +63,8 @@ To inspect the known synthetic alias `F`, run this inside the same demo subshell
 
 ```sh
 run_latchmap assess --inventory "$scratch/examples/supabase-verified-f.json" \
-  --policy "$scratch/examples/cutoff.json" --reference-time 2027-02-01T23:59:59Z \
-  --explain-account F --rp demo --format json --out "$scratch/f-trace.json"
+  --policy "$scratch/examples/cutoff.json" --explain-account F --rp demo \
+  --format json --out "$scratch/f-trace.json"
 ```
 
 For real data, inspect only an alias you already know and have permission to use. Keep the trace and the alias-to-user mapping private. Aggregate reports omit aliases and cannot tell you whom to contact.
