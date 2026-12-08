@@ -16,11 +16,11 @@ The synthetic Supabase sample has seven accounts and nine stored passkeys. ES256
 
 Only B, C, E, and G have ES256 passkeys and no passkeys of another algorithm. That storage query misses F and includes G. G has an independent direct method. F has a replacement on file without a qualifying sign-in.
 
-Of the four confirmed new losses, B and F have eligible recovery. C newly has no eligible path. E's recovery status is unknown. D already had no eligible path and is not a new loss. The aggregate has no account aliases. These aliases come from the [documented synthetic example](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#read-the-example-first).
+Of the four confirmed new losses, B and F have eligible recovery. C newly has no eligible path. E's recovery status is unknown. D already had no eligible path and is not a new loss. The aggregate has no account aliases. These aliases come from the [documented synthetic example](pilots/supabase.md#read-the-example-first).
 
 ## Could we answer this for our own users?
 
-Check the [minimum inventory fields](organization-export.md#map-what-you-can-support), the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](organization-export.md#map-a-partial-provider-export). For missing facts, ask for roster coverage, dated sign-in proof, and evidence for alternative methods and recovery. The operator runs private assessments where the agent cannot read the inputs or outputs.
+Check the [minimum inventory fields](organization-export.md#map-what-you-can-support), the [Supabase example mapping](pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](organization-export.md#map-a-partial-provider-export). For missing facts, ask for roster coverage, dated sign-in proof, and evidence for alternative methods and recovery. The operator runs private assessments where the agent cannot read the inputs or outputs.
 
 ## The twelve-account cutoff assessment
 

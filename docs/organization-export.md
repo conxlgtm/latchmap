@@ -57,7 +57,7 @@ Do not use an unsalted hash of an enumerable ID. Record namespace rotations. Rec
 
 See the [inventory schema](../schemas/v1/inventory.schema.json) and [row and evidence rules](file-contracts.md#inventory-rows-and-evidence).
 
-See the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy) for a provider-specific example. The source-only helper reads an approved local PostgreSQL copy for one pinned Supabase Auth version. It maps roster and stored passkey metadata. It does not establish who can sign in or recover.
+See the [Supabase example mapping](pilots/supabase.md#export-from-an-authorized-copy) for a provider-specific example. The source-only helper reads an approved local PostgreSQL copy for one pinned Supabase Auth version. It maps roster and stored passkey metadata. It does not establish who can sign in or recover.
 
 ## Map a partial provider export
 

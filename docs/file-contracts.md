@@ -43,7 +43,7 @@ Neither a manifest nor a receipt authorizes an operation.
 
 The [inventory schema](../schemas/v1/inventory.schema.json) defines row fields. The reader also checks scoped ownership, evidence references, chronology, backup flags, and enrollment lineage. With complete account coverage and a known universe, the roster must match the declared count.
 
-For source-to-evidence mapping, see `docs/pilots/supabase.md` in a source checkout.
+For a source-to-evidence example, see the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
 
 | Field or claim | Rule |
 | --- | --- |
@@ -134,6 +134,7 @@ For one scenario, this example writes a private report and checks its header bef
   set -eu
   umask 077
   run=$(mktemp -d)
+  run=$(cd -P "$run" && pwd -P)
   trap 'rm -f -- "$run/result.json"; rmdir -- "$run"' EXIT
   latchmap simulate --scenario "$SCENARIO" --format json --out "$run/result.json"
   jq -es '
@@ -282,8 +283,13 @@ The manifest declares source aliases and languages. Each `--source ALIAS=PATH` s
 The [inert TypeScript](../examples/audit-source.ts.txt) and [PostgreSQL](../examples/audit-source.sql) inputs match the bundled manifest:
 
 ```sh
-run=$(mktemp -d)
-(umask 077; cp "$EXAMPLES/audit-source.ts.txt" "$run/source.ts"; cp "$EXAMPLES/audit-source.sql" "$run/schema.sql")
+run=$(mktemp -d) &&
+run=$(cd -P "$run" && pwd -P) &&
+(
+  umask 077
+  cp "$EXAMPLES/audit-source.ts.txt" "$run/source.ts" &&
+    cp "$EXAMPLES/audit-source.sql" "$run/schema.sql"
+) &&
 latchmap audit --environment "$EXAMPLES/audit-environment.json" \
   --source "example-code=$run/source.ts" --source "example-ddl=$run/schema.sql" \
   --format json
@@ -330,6 +336,7 @@ Only scenarios accept YAML (`.yaml` or `.yml`). Equivalent JSON and YAML use the
 `validate --input` can check a saved [validation summary](../schemas/v1/validation.schema.json), including count, gate, and evidence consistency. This does not reopen the original input or make the summary independent evidence. Validation does not establish sign-in access.
 
 Use explicit local paths, not URLs, implicit environment substitutions, or paths through symlinks. NDJSON and CSV readers process local files incrementally. No command accepts inventory on stdin, through a pipe, or through a FIFO. Keep inventories owner-only, for example `0600` for a file and `0700` for a CSV directory. Public configuration does not need inventory permissions. Permission failures include `non-private-input` and `non-private-input-directory`.
+On macOS, `mktemp` can return a path through a system symlink. Use `cd -P` and `pwd -P` on the private directory you just created, as shown below.
 
 Use Node.js 26.14.0, the exact tested runtime. Use Linux x64 with `/proc/self/fd` or native Apple Silicon macOS. Linux accepts ext2/3/4, XFS, Btrfs, tmpfs, and overlayfs with trusted local backing. On macOS, use local APFS with ownership enforced. The CLI rejects ACL grants at private boundaries. Native Windows is unsupported. Unsupported filesystems fail closed.
 
@@ -442,15 +449,16 @@ Keep the snapshot time, verification age, policy history, and evidence gaps with
 Copy the [synthetic lab sample](../examples/assessment-lab-sample.json) and its inputs to a private directory. Set `EXAMPLES` as for the [audit](#environment-audit).
 
 ```sh
-run=$(mktemp -d)
+run=$(mktemp -d) &&
+run=$(cd -P "$run" && pwd -P) &&
 (
   umask 077
   for file in provider-inventory.json cutoff.json audit-environment.json \
       retirement-control-capabilities.json provider-inventory-scenario.yaml assessment-lab-sample.json
   do
-    cp "$EXAMPLES/$file" "$run/$file"
+    cp "$EXAMPLES/$file" "$run/$file" || exit 1
   done
-)
+) &&
 latchmap assess --inventory "$run/provider-inventory.json" --policy "$run/cutoff.json" \
   --environment "$run/audit-environment.json" --capabilities "$run/retirement-control-capabilities.json" \
   --variant "$run/provider-inventory-scenario.yaml" --test-evidence "$run/assessment-lab-sample.json" \
@@ -471,9 +479,10 @@ The capacity check passes for the inert specimen. The changed environment digest
 Use `--bundle` with aggregate `assess`, `audit`, or `simulate` to save a [versioned result](../schemas/v1/result.schema.json). Without it, JSON uses the direct command format. Private per-account explanations cannot be bundled.
 
 ```sh
-run=$(mktemp -d)
-latchmap assess --example twelve --policy "$EXAMPLES/cutoff.json" --bundle --out "$run/cutoff.json"
-latchmap validate --input "$run/cutoff.json"
+run=$(mktemp -d) &&
+run=$(cd -P "$run" && pwd -P) &&
+latchmap assess --example twelve --policy "$EXAMPLES/cutoff.json" --bundle --out "$run/cutoff.json" &&
+latchmap validate --input "$run/cutoff.json" &&
 latchmap report --input "$run/cutoff.json" --format terminal --no-color --detail
 ```
 
@@ -509,8 +518,9 @@ Open HTML from disk. It contains no scripts or external resources. The full repo
 Compare two owner-only bundles. `compare` lists input roles and digest changes, including raw digests for selected audit source files, before count differences. It does not reopen source files.
 
 ```sh
-run=$(mktemp -d)
-latchmap compare --before "$BASELINE" --after "$CANDIDATE" --format json --out "$run/comparison.json"
+run=$(mktemp -d) &&
+run=$(cd -P "$run" && pwd -P) &&
+latchmap compare --before "$BASELINE" --after "$CANDIDATE" --format json --out "$run/comparison.json" &&
 latchmap check --input "$run/comparison.json" --gate "$GATE" --format json --out "$run/check.json"
 ```
 

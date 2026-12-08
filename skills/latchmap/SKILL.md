@@ -52,11 +52,11 @@ Read `.disposition` at the top level and `.payload.report` for the counts. The e
 
 In `.transitions`, sum the `T` and `O` origins for each destination: `R` has two new recovery-only accounts, `N` has one new account with no eligible path, and `U` has one with confirmed direct loss and unknown recovery. Exclude the account that already lacked direct access (`.loss.alreadyWithoutDirect` is `1`). Eligible recovery is not completed recovery.
 
-The aggregate omits aliases. Use the [documented synthetic example](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#read-the-example-first) to explain F and G. G retains independent direct sign-in. F loses direct sign-in because its stored replacement lacks qualifying proof. With that proof, F keeps direct access without a new passkey row. ES256 retirement is hypothetical.
+The aggregate omits aliases. Use the [documented synthetic example](../../docs/pilots/supabase.md#read-the-example-first) to explain F and G. G retains independent direct sign-in. F loses direct sign-in because its stored replacement lacks qualifying proof. With that proof, F keeps direct access without a new passkey row. ES256 retirement is hypothetical.
 
 ### Could we answer this for our own users?
 
-Check the [minimum fields](https://github.com/conxlgtm/latchmap/blob/main/docs/organization-export.md#map-what-you-can-support), [Supabase mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy), and [partial export guide](https://github.com/conxlgtm/latchmap/blob/main/docs/organization-export.md#map-a-partial-provider-export). The source-only Supabase helper maps metadata for one pinned Auth version from an approved local copy. It does not ship with the CLI.
+Check the [minimum fields](../../docs/organization-export.md#map-what-you-can-support), [Supabase mapping](../../docs/pilots/supabase.md#export-from-an-authorized-copy), and [partial export guide](../../docs/organization-export.md#map-a-partial-provider-export). The source-only Supabase helper maps metadata for one pinned Auth version from an approved local copy. It does not ship with the CLI.
 
 Before rollout, check roster coverage, qualifying sign-ins with replacements, and dated evidence for independent direct or recovery methods. The operator runs any private assessment separately.
 
@@ -86,6 +86,7 @@ For sensitive records, the operator runs this recipe in a private shell with `jq
   set -eu
   umask 077
   scratch=$(mktemp -d)
+  scratch=$(cd -P "$scratch" && pwd -P)
   report="$scratch/assessment.json"
   trap 'rm -f -- "$report"; rmdir -- "$scratch"' EXIT
   test ! -e "$report"

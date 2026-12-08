@@ -512,6 +512,8 @@ const bundledDocs = [
 for (const path of [
   join(packageRoot, "README.md"),
   ...bundledDocs.map((name) => join(dist, "docs", `${name}.md`)),
+  join(dist, "docs/pilots/supabase.md"),
+  join(dist, "skills/latchmap/SKILL.md"),
 ]) {
   const text = readFileSync(path, "utf8");
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
@@ -525,7 +527,6 @@ for (const path of [
     }
   }
 }
-assert.ok(existsSync(join(dist, "skills/latchmap/SKILL.md")));
 
 for (const file of [
   "assessment-lab-sample.json",

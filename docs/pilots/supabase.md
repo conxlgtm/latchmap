@@ -1,17 +1,10 @@
-# Supabase Auth pilot
+# Supabase Auth exports
 
 Four of the seven accounts have only ES256 passkeys on file: B, C, E and G. G can still sign in through an independent method. F has an RS256 replacement on file but no qualifying assertion with it. Follow up with F.
 
 ## Read the example first
 
-Use the pinned Node.js and pnpm versions from the [development instructions](../../README.md#development). Run this synthetic example from the checkout on Linux x64. Do not connect to Supabase or supply account data.
-
-```sh
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm build:cli
-pnpm --silent latchmap assess --example supabase --policy examples/cutoff.json \
-  --reference-time 2027-02-01T23:59:59Z --format json
-```
+Run the [Supabase demo](../../skills/latchmap/SKILL.md#run-the-supabase-demo) from an approved install or a built Linux checkout. Use the bundled sample. Do not connect to Supabase or supply account data.
 
 The report covers seven of seven accounts. `loss.certain` is `4`, and `loss.possible` is `0`. Use `--format terminal` for a short text summary.
 
@@ -32,7 +25,7 @@ All three variants use the same seven accounts and nine stored passkeys. Seven p
 | Evidence | Result |
 | --- | --- |
 | Original export only | Direct access and recovery are unknown for all seven accounts in both views. No confirmed direct losses. Six accounts with stored ES256 are possible losses. D's complete empty credential list rules out ES256 exposure, not access or recovery. |
-| Enriched records (the command above) | Confirmed direct access drops from six to two. Independent evidence confirms four direct losses and G's continued access. F still lacks qualifying proof. |
+| Enriched records (the bundled demo) | Confirmed direct access drops from six to two. Independent evidence confirms four direct losses and G's continued access. F still lacks qualifying proof. |
 | Enriched records plus qualifying proof for F | F keeps direct access. The refusal view has three confirmed direct losses: B, C and E. No stored row changes. |
 
 ## Export from an authorized copy

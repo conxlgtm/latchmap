@@ -116,6 +116,7 @@ const docs = [
 const schemas = Object.keys(contracts).map((name) => `${name}.schema.json`);
 for (const [directory, files] of [
   ["docs", docs],
+  ["docs/pilots", ["supabase.md"]],
   ["schemas/v1", [...schemas, "inventory-csv.layout.json"]],
   ["skills/latchmap", ["SKILL.md"]],
 ] as const) {

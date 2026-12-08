@@ -16,7 +16,7 @@ Set `TARBALL` to the absolute path of your approved 1.0.0 tarball. Run this in a
 TARBALL='/path/to/approved-cli.tgz'
 umask 077
 install_dir=$(mktemp -d) &&
-  cd "$install_dir" &&
+  cd -P "$install_dir" &&
   npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund "$TARBALL" &&
   ./node_modules/.bin/latchmap --version
 ```
@@ -59,8 +59,12 @@ With the enriched records, confirmed direct sign-in drops from six accounts to t
 
 ## Could we answer this for our own users?
 
-Start with the [minimum inventory fields](./dist/docs/organization-export.md#map-what-you-can-support), the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](./dist/docs/organization-export.md#map-a-partial-provider-export). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
+Start with the [minimum inventory fields](./dist/docs/organization-export.md#map-what-you-can-support), the [Supabase example mapping](./dist/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](./dist/docs/organization-export.md#map-a-partial-provider-export). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
 
 LatchMap reads local metadata. It does not contact providers or change account access. Keep real exports, full reports, traces, and diagnostics in an operator environment the agent's shell cannot read. Share only an approved aggregate. Running the CLI offline does not keep the agent's transcript local.
 
 See the [file and result reference](./dist/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
+
+## Get help
+
+The guides above ship with the CLI. When the repository is public, use [GitHub Issues](https://github.com/conxlgtm/latchmap/issues) for questions with synthetic examples. Use [private vulnerability reporting](https://github.com/conxlgtm/latchmap/security/advisories/new) once it is enabled. Do not post private records or vulnerability details in an issue.

@@ -54,7 +54,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
 | 47 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Exact Linux x64 and Apple Silicon installs passed. |
 | 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
-| 49 | Launch candidate held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `96b1bdcdc55d636c319a6e2e73128b89315298dd` | [Launch candidate](#launch-candidate) · Linux checks and review complete. Full benchmark and exact Apple Silicon receipt pending. |
+| 49 | Launch candidate held | Implementing assistant; independent reviewer: GPT-6.2 Astra Max | `96b1bdcdc55d636c319a6e2e73128b89315298dd` | [Launch candidate](#launch-candidate) · Native and Linux checks passed. The Mac handoff found a recipe defect. |
 | 50 | Maintainer only | | | No public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1054,7 +1054,9 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 
 - All 11 exact Linux lanes passed: 1,453 fast tests, 1,462 full tests, 10,000 generated histories, offline install and parity, strict privacy, locked audit, installed docs, and the isolated lab smoke and three 14/14 runs.
 - The standalone demo matched the independent seven-account oracle in all three views. Chromium exercised keyboard controls and 320 px and 1,280 px widths with no network requests. The cold offline package prompt produced fresh JSON and HTML. An invalid policy exited 2 without a report or guessed counts. The registry install was not attempted.
-- Fresh Astra Max review found no material defects in the exact source diff and supplied evidence. The reviewer did not rerun tests. Full B1–B4 is in progress. The prior Mac receipt does not cover the new bytes; the replacement kit is ready. Owner approval remains open. No push, tag, upload, publication, setting change, outreach, or launch schedule occurred.
+- Fresh Astra Max review found no material defects in the supplied diff and evidence. The reviewer did not rerun tests. Full B1–B4 is in progress.
+- The returned Apple Silicon receipt passed 11/11 on Darwin 27.2.0 with Node 26.14.0 and local APFS. It matched the exact archive, source, batch, lockfile and Linux semantic result. The candidate verifier accepted those 12 lanes and stopped at the missing performance receipt.
+- The same Mac handoff found `invalid-path` when a documented command used the default temporary directory through a symlink. A physical path worked. Correcting the bundled recipes and adding the offline Supabase guide changes the archive. The native result is retained for `309aab7…`; it does not qualify the replacement. No release action occurred.
 
 ### Current licensed candidate
 

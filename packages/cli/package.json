@@ -50,6 +50,7 @@
     "dist/THIRD-PARTY-NOTICES.txt",
     "dist/bom.cdx.json",
     "dist/docs/*.md",
+    "dist/docs/pilots/supabase.md",
     "dist/schemas/v1/*.schema.json",
     "dist/schemas/v1/inventory-csv.layout.json",
     "dist/skills/latchmap/SKILL.md",
