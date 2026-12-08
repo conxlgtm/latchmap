@@ -4,33 +4,26 @@
 
 LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
-## Try it with your coding agent
+## Quickstart
 
-Use the exact tested runtime, Node.js 26.14.0, with its bundled npm. The CLI targets Linux x64 and native Apple Silicon macOS. On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported.
+Use Node.js 26.14.0 on Linux x64 or native Apple Silicon macOS. On macOS, use local APFS with ownership enabled. Windows is unsupported.
 
-### Install from an approved local tarball
-
-Set `TARBALL` to the absolute path of your approved 1.0.0 tarball. Run this in a POSIX shell with a supported local filesystem:
+In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
-TARBALL='/path/to/approved-cli.tgz'
-umask 077
-install_dir=$(mktemp -d) &&
-  cd -P "$install_dir" &&
-  npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund "$TARBALL" &&
-  ./node_modules/.bin/latchmap --version
+npm install --ignore-scripts @latchmap/cli@1.0.0 &&
+  ./node_modules/.bin/latchmap assess --example supabase \
+    --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
+    --format terminal
 ```
 
-No clone, global install, database, or provider credentials are needed. Use the registry instead only if you confirm that `@latchmap/cli@1.0.0` is available there. In that case, run these commands in a fresh empty directory:
+The sample reports four confirmed direct sign-in losses out of seven synthetic accounts. Two of those four have an eligible recovery method.
 
-```sh
-npm install --omit=dev --ignore-scripts --no-audit --no-fund @latchmap/cli@1.0.0 &&
-  ./node_modules/.bin/latchmap --version
-```
+**No bulk contact list.** LatchMap reports counts and can [inspect one known account alias privately](./dist/docs/first-assessment.md#inspect-one-synthetic-account). The names in the demo are synthetic. The CLI does not export a list of affected accounts.
 
-### Run the synthetic example
+## Use with your coding agent
 
-Start the agent in the install directory. Give it this prompt:
+Start the agent in the install directory and give it this prompt:
 
 ```text
 Read node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md.
@@ -41,7 +34,7 @@ How many of those could recover? What should we check before rollout?
 Show the command and report path. If the run fails, tell me where it stopped.
 ```
 
-Without an agent, run the exact commands in the [bundled skill](./dist/skills/latchmap/SKILL.md#run-the-supabase-demo).
+To save HTML without an agent, follow the [bundled skill](./dist/skills/latchmap/SKILL.md#run-the-supabase-demo).
 
 Open the HTML to review the assessment. See the [print options](./dist/docs/file-contracts.md#view-or-share-the-html-report) for a short PDF or the full technical report. Keep both private.
 
@@ -71,4 +64,4 @@ See the [file and result reference](./dist/docs/file-contracts.md). Do not use a
 
 ## Get help
 
-The guides above ship with the CLI. When the repository is public, use [GitHub Issues](https://github.com/conxlgtm/latchmap/issues) for questions with synthetic examples. Use [private vulnerability reporting](https://github.com/conxlgtm/latchmap/security/advisories/new) once it is enabled. Do not post private records or vulnerability details in an issue.
+Use [GitHub Issues](https://github.com/conxlgtm/latchmap/issues) for questions with synthetic examples. Use [private vulnerability reporting](https://github.com/conxlgtm/latchmap/security/advisories/new) for vulnerabilities. Do not post private records or vulnerability details in an issue.

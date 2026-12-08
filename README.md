@@ -8,9 +8,13 @@ LatchMap is an open-source CLI. Give it a local account inventory, sign-in evide
 
 **[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
+In the synthetic demo, counting accounts with only ES256 passkeys flags four. LatchMap finds four confirmed direct sign-in losses, but not the same four accounts.
+
 ![LatchMap cutoff report: four of seven synthetic accounts would lose direct sign-in. The report separates recovery-only cases, loss of all eligible methods, and unknown recovery.](demo/cutoff-report.png)
 
 *HTML report generated from the bundled Supabase sample.*
+
+**Who should we contact?** LatchMap reports counts and can [inspect one known account alias privately](docs/first-assessment.md#inspect-one-synthetic-account). The demo names synthetic accounts, but the CLI does not export an affected-account list.
 
 ## What you can check
 
@@ -20,7 +24,7 @@ LatchMap is an open-source CLI. Give it a local account inventory, sign-in evide
 
 ## Use with your coding agent
 
-Once version 1.0.0 is on npm, paste this into Codex, Claude Code, Cursor, or another agent. Use the [tested setup](#quickstart) and start in an empty folder.
+Start in an empty folder on a [supported system](#quickstart). Paste this into Codex, Claude Code, Cursor, or another coding agent:
 
 ```text
 Install @latchmap/cli@1.0.0 locally with npm and --ignore-scripts.
@@ -38,18 +42,20 @@ See the [LatchMap skill](skills/latchmap/SKILL.md). For real data, run LatchMap 
 
 Use Node.js 26.14.0 on [Linux x64 or native Apple Silicon macOS](docs/compatibility.md). On macOS, use local APFS with ownership enabled. Windows is unsupported.
 
-After publication, install into an empty directory:
+In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
 npm install --ignore-scripts @latchmap/cli@1.0.0 &&
-  ./node_modules/.bin/latchmap --version
+  ./node_modules/.bin/latchmap assess --example supabase \
+    --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
+    --format terminal
 ```
 
-Follow the [terminal recipe](skills/latchmap/SKILL.md#run-the-supabase-demo) to generate the sample report without an agent. For a local build, see [Development](#development).
+The sample reports four confirmed direct sign-in losses out of seven synthetic accounts. Two of those four have an eligible recovery method.
+
+Use the [terminal recipe](skills/latchmap/SKILL.md#run-the-supabase-demo) to save the sample as HTML. For a local build, see [Development](#development).
 
 ## Worked example
-
-In the synthetic Supabase inventory, four of seven accounts lose direct sign-in if the policy refuses ES256. Counting accounts with only ES256 passkeys also gives four, but puts the wrong people on the list.
 
 <!-- The native disclosure keeps the account details optional without JavaScript. -->
 <!-- markdownlint-disable MD033 -->
@@ -65,7 +71,7 @@ G has another way to sign in. F has a replacement on file but no qualifying sign
 
 <!-- markdownlint-enable MD033 -->
 
-A SQL query is enough to count old passkeys. LatchMap helps when you also need to check whether replacements have worked, whether recovery is available, and how missing records affect the estimate. [When is SQL enough?](docs/organization-export.md#when-is-sql-enough)
+[When is a SQL count enough?](docs/organization-export.md#when-is-sql-enough)
 
 ## Documentation
 
