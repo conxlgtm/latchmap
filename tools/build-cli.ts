@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
+import { supabaseExample } from "../examples/supabase-example.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 import {
   exampleChecksums,
@@ -137,10 +138,24 @@ for (const [directory, files] of [
   }
 }
 
+const supabaseInventories: Record<
+  string,
+  NonNullable<Parameters<typeof supabaseExample>[0]>
+> = {
+  "supabase-export-only.json": "export-only",
+  "supabase-enriched.json": "enriched",
+  "supabase-verified-f.json": "verified-f",
+};
 const exampleData = new Map<string, Buffer>();
 for (const path of examplePaths) {
   const input = path === "twelve.json" ? "twelve-inventory.json" : path;
-  const bytes = readFileSync(new URL(`../examples/${input}`, import.meta.url));
+  const stage = Object.hasOwn(supabaseInventories, path)
+    ? supabaseInventories[path]
+    : undefined;
+  const bytes =
+    stage === undefined
+      ? readFileSync(new URL(`../examples/${input}`, import.meta.url))
+      : Buffer.from(`${JSON.stringify(supabaseExample(stage), null, 2)}\n`);
   exampleData.set(path, bytes);
   const destination = join(out, "examples", path);
   mkdirSync(dirname(destination), { recursive: true });

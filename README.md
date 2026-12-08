@@ -8,7 +8,7 @@ LatchMap is an open-source CLI. Give it a local account inventory, sign-in evide
 
 **[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
-![Synthetic cutoff report: two of seven accounts can still sign in, and two have an eligible recovery route but no direct sign-in.](demo/cutoff-report.png)
+![LatchMap cutoff report: four of seven synthetic accounts would lose direct sign-in. The report separates recovery-only cases, loss of all eligible methods, and unknown recovery.](demo/cutoff-report.png)
 
 *HTML report generated from the bundled Supabase sample.*
 
@@ -57,13 +57,15 @@ In the synthetic Supabase inventory, four of seven accounts lose direct sign-in 
 <details>
 <summary>What changes when one user verifies their replacement?</summary>
 
-G has another way to sign in. F has a replacement on file but no qualifying sign-in with it. When F signs in with that passkey and the team adds the evidence, three accounts lose direct access instead of four. The stored passkey rows do not change.
+G has another way to sign in. F has a replacement on file but no qualifying sign-in with it. When the example adds qualifying evidence for F's replacement, three accounts lose direct access instead of four. The stored passkey rows do not change.
 
-See the [records behind the example](docs/pilots/supabase.md#read-the-example-first). ES256 retirement is hypothetical.
+[See how one sign-in maps to evidence](docs/pilots/supabase.md#map-one-successful-sign-in-for-f) or [run all three evidence stages](docs/pilots/supabase.md#read-the-example-first). ES256 retirement is hypothetical. See [how to set a hypothetical cutoff](docs/policy.md#choose-a-hypothetical-cutoff).
 
 </details>
 
 <!-- markdownlint-enable MD033 -->
+
+A SQL query is enough to count old passkeys. LatchMap helps when you also need to check whether replacements have worked, whether recovery is available, and how missing records affect the estimate. [When is SQL enough?](docs/organization-export.md#when-is-sql-enough)
 
 ## Documentation
 

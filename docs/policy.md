@@ -33,6 +33,14 @@ Check the authorizer separately from the registration preference. Each preferenc
 
 An alternate history needs a verified policy and history prefix at its declared fork. Only the model can use it. The model can describe unknown COSE IDs, but local execution is limited to the verifier and key parameters in the [capability observations](capabilities.md).
 
+## Choose a hypothetical cutoff
+
+For a planned assessment, put a dated refusal revision immediately after the revision active at your snapshot. Use a hypothetical UTC `effective` time if you have not chosen a rollout date. Remove only the selected source algorithms from sign-in. Keep other sign-in and recovery rules the same.
+
+The assessment applies that refusal to the snapshot, not to accounts at the future cutoff. It rejects a revision whose other changes would affect the comparison. Isolate the refusal in an analysis policy or use a [supported simulation](file-contracts.md#strategy-simulation) for behavior over time.
+
+[COSE IDs](capabilities.md#registry-labels-and-key-parameters) are not curves. Refusing ES256 (`-7`) while allowing ESP256 (`-9`) still permits P-256. Use the separate incident model to assess distrust of a key family.
+
 ## Assumption worksheet
 
 For each claim, record the RP, cohort or account, operation, time and source. Mark it verified, assumed, unknown or conflicting. Use assumptions only in forecasts.

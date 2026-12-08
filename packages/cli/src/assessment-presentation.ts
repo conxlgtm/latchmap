@@ -8,12 +8,14 @@ import type {
   ExactRate,
 } from "@latchmap/auditor/public-result";
 
+import { assessmentLeadLines } from "./assessment-summary.ts";
 import { assessmentProviderGaps } from "./provider-workflow.ts";
 import type {
   AssessmentIntegration,
   AssessmentNextAction,
   AssessmentReport,
 } from "./public-result.ts";
+import { accountCount, reportDuration } from "./report-labels.ts";
 
 const outcomes = [
   ["T", "Verified target"],
@@ -99,27 +101,12 @@ function rate({ numerator, denominator, reason }: ExactRate): string {
     : `${numerator}/${denominator}`;
 }
 
-function duration(ms: number): string {
-  const parts: string[] = [];
-  const units = [
-    [86_400_000, "d"],
-    [3_600_000, "h"],
-    [60_000, "m"],
-    [1_000, "s"],
-    [1, "ms"],
-  ] as const;
-  for (const [size, unit] of units) {
-    const count = Math.floor(ms / size);
-    if (count > 0) parts.push(`${count}${unit}`);
-    ms %= size;
-  }
-  return parts.length === 0 ? "0s" : parts.join(" ");
-}
-
 function age({ newestMs, oldestMs }: AssessmentResult["verificationAge"]) {
   if (newestMs === null || oldestMs === null) return "no dated records";
-  const newest = duration(newestMs);
-  return newestMs === oldestMs ? newest : `${newest} to ${duration(oldestMs)}`;
+  const newest = reportDuration(newestMs);
+  return newestMs === oldestMs
+    ? newest
+    : `${newest} to ${reportDuration(oldestMs)}`;
 }
 
 function appendRefusals(lines: string[], refused: readonly number[]) {
@@ -180,16 +167,8 @@ function appendIntegration(
     );
   }
   if (highestPriorityBlocker) {
-    const blocker = highestPriorityBlocker;
-    const label =
-      blocker.kind === "audit-finding"
-        ? `${blocker.rule} / ${blocker.condition}`
-        : blocker.kind === "direct-access-loss"
-          ? "confirmed direct-access loss"
-          : "missing evidence";
     lines.push(
-      `Highest-priority blocker: ${label}.`,
-      `Next verification: ${blocker.next}`,
+      `Highest-priority blocker (ID): ${highestPriorityBlocker.kind}.`,
     );
   }
 }
@@ -204,29 +183,24 @@ function terminal(report: AssessmentReport, color: boolean) {
     migration,
     credentials,
   } = report;
-  const title = "Cutoff assessment";
-  const lines = [
-    color ? `\x1b[1m${title}\x1b[0m` : title,
-    `Snapshot as of: ${report.asOf}`,
-    `Snapshot age: ${report.snapshotAgeMs === null ? "not measured (set --reference-time)" : duration(report.snapshotAgeMs)}`,
-    `Inventory: ${report.inventorySource === "synthetic" ? "synthetic" : "authorized export"}.`,
-    `Relying party: ${report.scope.rp} (${report.scope.mappingRevision}).`,
+  const lines = assessmentLeadLines(report, color);
+  const { execution, evidence, decision, gate } = report.disposition;
+  lines.push(
+    `Run: ${execution}; evidence: ${evidence}; decision: ${decision}; gate: ${gate}.`,
+    "This result does not establish live readiness or authorize a cutoff.",
+    "Counts do not identify accounts. For a known alias, use a private --explain-account trace.",
+    "",
+    "Snapshot and policy",
+    `Snapshot as of (ISO): ${report.asOf}`,
+    `Snapshot age: ${report.snapshotAgeMs === null ? "not measured (set --reference-time)" : `${reportDuration(report.snapshotAgeMs)} (${report.snapshotAgeMs} ms)`}`,
+    `Mapping revision: ${report.scope.mappingRevision}.`,
     `Policy revision at snapshot: ${report.policy.current.revision ?? "none"}; history ${report.policy.current.history}.`,
+    `Refusal policy revision: ${report.policy.retireNow.revision ?? "none"}; history ${report.policy.retireNow.history}.`,
     `Recorded verification age: ${age(report.verificationAge)}`,
-    `Proposed cutoff: ${cutoff.at ?? "no date specified"}`,
-  ];
+    `Proposed cutoff (ISO): ${cutoff.at ?? "no date specified"}`,
+  );
   appendRefusals(lines, cutoff.refused);
   lines.push(
-    "Both views use the same snapshot. This model does not authorize a cutoff.",
-    "Sign-in refusal is not the same as stopping new registrations.",
-    "Recorded evidence does not establish live readiness.",
-    "Recovery eligibility does not mean recovery is complete.",
-    report.disposition.evidence === "partial"
-      ? "Evidence: partial. Missing evidence does not mean loss of access."
-      : "Evidence: complete for this model.",
-    population.declared === null
-      ? `Accounts included: ${population.included} observed (roster size unknown).`
-      : `Accounts included: ${population.included} of ${population.declared} on the roster.`,
     `Roster coverage: ${population.coverage}. Other observed RP records excluded: ${population.excludedObserved}.`,
   );
   if (population.omitted)
@@ -269,7 +243,6 @@ function terminal(report: AssessmentReport, color: boolean) {
   const retireTarget = rate(retireNow.targetCoverage);
   lines.push(
     "",
-    `Direct losses: ${loss.certain} definite, ${loss.possible} additional possible.`,
     `Already without direct access: ${loss.alreadyWithoutDirect}`,
     `Without direct access if retired now: ${min === max ? min : `${min} to ${max}`}`,
     currentTarget === retireTarget
@@ -277,14 +250,6 @@ function terminal(report: AssessmentReport, color: boolean) {
       : `Verified target coverage:\n  Current: ${currentTarget}\n  Retire now: ${retireTarget}`,
     `Observed campaign success: ${rate(migration.campaignSuccess)}`,
   );
-  if (loss.possible > 0 || report.scopeBounds !== undefined)
-    lines.push("The actual number of direct losses is unknown.");
-  if (report.scopeBounds) {
-    const { min, max } = report.scopeBounds.newDirectLoss;
-    lines.push(
-      `Whole scope, new direct losses: at least ${min}; upper bound ${max ?? "unknown"}.`,
-    );
-  }
   if (migration.campaignSuccess.denominator !== null)
     lines.push(
       "Campaign counts known source accounts without a verified target at baseline.",
@@ -293,11 +258,9 @@ function terminal(report: AssessmentReport, color: boolean) {
     lines.push(`Campaign eligibility unknown: ${migration.unknownEligibility}`);
 
   if (report.nextActions.length > 0) {
-    lines.push("", "Next steps if retired now:");
+    lines.push("", "Evidence and access follow-up (groups can overlap):");
     for (const { accounts, action } of report.nextActions)
-      lines.push(
-        `  ${accounts} ${accounts === 1 ? "account" : "accounts"}: ${action}`,
-      );
+      lines.push(`  ${accountCount(accounts)}: ${action}`);
   }
   if (report.providerRequests) {
     lines.push("", "Questions for the provider:");

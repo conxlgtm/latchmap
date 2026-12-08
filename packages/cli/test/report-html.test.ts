@@ -56,7 +56,8 @@ test("the private letter renders saved counts without reopening evidence and nev
   const letter = readFileSync(out, "utf8");
   expect(statSync(out).mode & 0o777).toBe(0o600);
   expect(letter).toContain("Confidential · Local report");
-  expect(letter).toContain("<strong>6</strong><span>of 12 included accounts");
+  expect(letter).toContain("<h1>4 accounts would lose direct sign-in</h1>");
+  expect(letter).toMatch(/Up to 1 more account .* may lose direct sign-in/u);
   expect(letter).toContain(
     '<th scope="row">Can sign in directly</th><td class="number">10</td><td class="number">6</td>',
   );
@@ -74,6 +75,45 @@ test("the private letter renders saved counts without reopening evidence and nev
   );
   expect(duplicate).toMatchObject({ exitCode: 2, stdout: "" });
   expect(readFileSync(out, "utf8")).toBe(letter);
+});
+
+test("the print summary preserves cutoff facts without the technical appendix", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-html-"));
+  const file = join(temp.path, "supabase.json");
+  const saved = await bundle(
+    file,
+    "assess",
+    "--example",
+    "supabase",
+    "--policy",
+    policy,
+  );
+  const short = await html(file, "--summary");
+  const full = await html(file);
+  expect(short).toContain("<h1>4 accounts would lose direct sign-in</h1>");
+  expect(short).toMatch(
+    /<strong>6 of 7<\/strong>[\s\S]*<strong>2 of 7<\/strong>/u,
+  );
+  expect(short).toMatch(/<strong>1 account<\/strong><span>No eligible method/u);
+  expect(short).toMatch(
+    /<strong>1 account<\/strong><span>Recovery eligibility is unknown/u,
+  );
+  expect(short).toMatch(/<strong>2 accounts<\/strong><span>Only recovery/u);
+  expect(short).toContain("Synthetic sample");
+  expect(short).not.toMatch(/id="evidence"|id="reproduce"|<(?:pre|script)\b/u);
+  expect(short).not.toContain(saved.payloadDigest);
+  expect(full).toContain(saved.payloadDigest);
+  const share = await html(file, "--share");
+  expect(share).not.toMatch(/<table|<svg|6 of 7|2027-|demo/u);
+  for (const flags of [
+    ["--format", "terminal", "--summary"],
+    ["--format", "html", "--summary", "--share"],
+    ["--format", "html", "--summary", "--detail"],
+  ]) {
+    const invalid = await run("report", "--input", file, ...flags);
+    expect(invalid).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(JSON.parse(invalid.stderr)).toMatchObject({ path: "/summary" });
+  }
 });
 
 test("audit text that resembles markup is displayed as inert text", async () => {
@@ -127,15 +167,25 @@ test("provider totals render credential counts but no account outcome table", as
   expect(letter).toContain("<dt>Recorded credential rows</dt><dd>18</dd>");
   expect(letter).toContain("<dt>Included accounts</dt><dd>Unknown</dd>");
   expect(letter).not.toContain("Sign-in outcomes for the same snapshot");
+  const short = await run(
+    "report",
+    "--input",
+    file,
+    "--format",
+    "html",
+    "--summary",
+  );
+  expect(short).toMatchObject({ exitCode: 2, stdout: "" });
+  expect(JSON.parse(short.stderr)).toMatchObject({ path: "/input" });
 });
 
-test("a forecast chart has exact observations on both sides of the boundary", async () => {
+test("a forecast labels exact observations on both sides of the boundary", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-html-"));
   const file = join(temp.path, "deadline.json");
   await bundle(file, "simulate", "--example", "deadline");
   const letter = await html(file);
-  expect(letter).toContain(
-    'role="img" aria-label="Direct sign-in at saved observations"',
+  expect(letter).toMatch(
+    /Modeled direct sign-in falls from 8 to 6 of 8 included accounts at the planned cutoff \(3 January 2027/u,
   );
   expect(letter).toContain(
     "<caption>Modeled access counts by observation</caption>",
@@ -186,6 +236,9 @@ test("earlier unknown access does not become a confirmed loss in HTML", async ()
     loss: { certain: 0, possible: 1 },
   });
   const letter = await html(saved);
+  expect(letter).toContain("<h1>No confirmed direct sign-in losses</h1>");
+  expect(letter).toMatch(/Up to 1 more account .* may lose direct sign-in/u);
+  expect(letter).not.toContain('<ul class="actions"');
   expect(letter).toContain(
     "<dt>Previously had an eligible method</dt><dd>0</dd>",
   );

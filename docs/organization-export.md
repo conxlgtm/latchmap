@@ -23,6 +23,14 @@ Validation checks the rows and coverage. Normalization writes a canonical copy w
 The report has `population.included: 1` and `population.declared: 1`. The only account loses its confirmed direct path under refusal (`loss.certain: 1`). Complete records show no eligible recovery (`retireNow.buckets.N: 1`).
 See [assessment fields and denominators](file-contracts.md#assessment-json). The result does not authorize a cutoff.
 
+## When is SQL enough?
+
+Use SQL to count stored passkeys by algorithm. A query can also answer the access question if your records and query account for qualifying alternatives, evidence age, and missing facts.
+
+Testing a policy against logs shows which observed attempts it would reject. Those users may have other ways to sign in, and dormant users may not appear in the logs. Start with the account roster to include them.
+
+If your provider's policy tools answer the rollout question, use them. An offline LatchMap assessment is useful when you need to combine provider records with your application's sign-in and recovery evidence. The [Supabase example](pilots/supabase.md#map-one-successful-sign-in-for-f) shows how to map one sign-in. With only credential rows, report stored exposure and leave unsupported access and recovery facts unknown.
+
 ## Declare the snapshot
 
 Get approval before exporting. Keep inputs, full reports, raw provider payloads, alias mappings and keys private.
@@ -71,7 +79,7 @@ Keep the source, scope, snapshot, exclusions and mapping worksheet private. Ask 
 | Sign-in proof or path facts | Keep unsupported facts unknown. Storage and last-use dates do not prove sign-in. | Dated evidence of successful assertions, reachability, assurance and enrollment lineage. |
 | Direct alternatives or recovery methods | Leave coverage partial or unknown. An unlisted method is not absent. | The method list with approval, availability, independence and dated verification. |
 
-Add evidence to a copy. Keep earlier records and match the same RP, account, path and alias namespace. Cite the witness at its recorded time and scope. For a new roster or namespace, obtain a new export or reconcile locally.
+Add evidence to a copy. Preserve earlier records and match the same RP, account, path and alias namespace. Add each evidence ID to the credential or method it supports, including any relevant contradictory observations. Cite the witness at its recorded time and scope. For a new roster or namespace, obtain a new export or reconcile locally.
 
 For totals only, use the [provider totals schema](../schemas/v1/provider-totals.schema.json). `algorithms` counts credential rows. Keep a reported `0`, omit an unreported algorithm and use `alg: null` for a reported group with an unresolved algorithm. An account total cannot supply missing ownership or access facts.
 

@@ -20,9 +20,12 @@ import {
 } from "./inventory-rows.ts";
 import { jsonLimit, parseStrictJsonText } from "./json.ts";
 import {
+  adverseSubject,
+  hasUnlinkedAdverseEvidence,
   isCredentialClaim,
   isMethodClaim,
   localRecord,
+  pathSubject,
   supports,
 } from "./path-evidence.ts";
 
@@ -52,13 +55,20 @@ export type InventoryIssue = (
 
 type Snapshot = InventoryData["snapshot"];
 type Session = InventoryData["sessions"][number];
+type AccessTable = Exclude<Table, "sessions">;
 
 export interface InventoryRelations {
   readonly snapshot: Snapshot;
   readonly scopes: ReadonlySet<string>;
   hasAccount(rp: string, account: string): boolean;
   credential(rp: string, credential: string): Credential | undefined;
-  evidence(id: string): Evidence | undefined;
+  evidence(this: void, id: string): Evidence | undefined;
+  adverseEvidence(
+    table: AccessTable,
+    rp: string,
+    account: string,
+    subject: string,
+  ): Iterable<Evidence>;
   ambiguousMethod(rp: string, method: string): boolean;
 }
 
@@ -198,6 +208,7 @@ export function checkInventory(
   const methods = new Set<string>();
   const methodOwnerCounts = new Map<string, number>();
   const evidence = new Map<string, Evidence>();
+  const adverse = new Map<string, Evidence[]>();
   const children = countedChildren ?? new Map<string, number>();
   const relations: InventoryRelations = {
     snapshot,
@@ -205,6 +216,23 @@ export function checkInventory(
     hasAccount: (rp, account) => accounts.has(scoped(rp, account)),
     credential: (rp, id) => credentials.get(scoped(rp, id)),
     evidence: (id) => evidence.get(id),
+    *adverseEvidence(table, rp, account, subject) {
+      if (adverse.size === 0) return;
+      const key = scoped(rp, pathSubject(table, subject));
+      // Each bucket refers to at most one valid path. Do not rescan for duplicates.
+      const take = (owner: string) => {
+        const bucket = scoped(key, owner);
+        const records = adverse.get(bucket);
+        adverse.delete(bucket);
+        return records;
+      };
+      const owned = take(account);
+      if (owned !== undefined) yield* owned;
+      if (table === "credentials") {
+        const unowned = take("");
+        if (unowned !== undefined) yield* unowned;
+      }
+    },
     ambiguousMethod: (rp, id) =>
       (methodOwnerCounts.get(scoped(rp, id)) ?? 0) > 1,
   };
@@ -263,7 +291,16 @@ export function checkInventory(
       checkChild(rp, record.account, "evidence", i);
     if (evidence.has(record.id))
       issue("DUPLICATE_EVIDENCE", "evidence", i, "id");
-    else evidence.set(record.id, record);
+    else {
+      evidence.set(record.id, record);
+      const subject = adverseSubject(record);
+      if (subject !== undefined && typeof rp === "string") {
+        const key = scoped(scoped(rp, subject), record.account ?? "");
+        const records = adverse.get(key);
+        if (records === undefined) adverse.set(key, [record]);
+        else records.push(record);
+      }
+    }
   }
 
   const sessions = new Set<string>();
@@ -348,6 +385,34 @@ export function checkInventoryPaths(
     else if (declared != null && latest !== declared)
       issue("MISSING_PATH_EVIDENCE", table, i, "evidence");
   }
+
+  function checkUnlinked(
+    table: AccessTable,
+    i: number,
+    row: Owner & { evidence: string[] },
+    subject: string,
+    matches: (record: Evidence) => boolean,
+    from?: string | null,
+  ) {
+    const { rp, account, evidence } = row;
+    if (
+      hasUnlinkedAdverseEvidence(
+        evidence,
+        relations.adverseEvidence(table, rp, account, subject),
+        relations.evidence,
+        (record) =>
+          record.scope.rp === rp &&
+          record.subject === subject &&
+          (record.account === account ||
+            (table === "credentials" && record.account === undefined)) &&
+          matches(record),
+        snapshot.asOf,
+        from,
+      )
+    )
+      issue("UNLINKED_ADVERSE_EVIDENCE", table, i, "evidence");
+  }
+
   const parents = new Map<string, { origin: string; index: number }>();
   for (const [i, row] of data.credentials.entries()) {
     const { createdAt, lastAssertion, authority } = row;
@@ -412,6 +477,24 @@ export function checkInventoryPaths(
       (row.usable === "yes" && !reachable)
     )
       issue("MISSING_PATH_EVIDENCE", "credentials", i, "evidence");
+    if (
+      row.state === "active" &&
+      row.persisted !== false &&
+      row.usable !== "no"
+    )
+      checkUnlinked(
+        "credentials",
+        i,
+        row,
+        row.credential,
+        (record) =>
+          typeof record.scope.environment === "string" &&
+          matchesCredential(record, row) &&
+          ((record.claim === "assert" && lastAssertion !== null) ||
+            (record.claim === "persist-credential" && row.persisted === true) ||
+            (record.claim === "reachable-credential" && row.usable === "yes")),
+        earliest,
+      );
 
     if (authority == null || authority.kind === "unknown") continue;
     if (
@@ -518,6 +601,27 @@ export function checkInventoryPaths(
       (row.available === "yes" && !available)
     )
       issue("MISSING_PATH_EVIDENCE", "methods", i, "evidence");
+    if (
+      row.status !== "unavailable" &&
+      row.status !== "revoked" &&
+      row.available !== "no" &&
+      row.independent !== "no" &&
+      (expiresAt == null || expiresAt > snapshot.asOf)
+    )
+      checkUnlinked(
+        "methods",
+        i,
+        row,
+        row.method,
+        (record) =>
+          record.scope.alg !== null &&
+          typeof record.scope.alg === "object" &&
+          ((record.claim === "verify-method" && lastVerified != null) ||
+            (record.claim === "approve-method" && row.status === "approved") ||
+            (record.claim === "independent-method" &&
+              row.independent === "yes") ||
+            (record.claim === "available-method" && row.available === "yes")),
+      );
   }
   for (const [i, row] of data.sessions.entries()) {
     beforeSession?.(row, i);

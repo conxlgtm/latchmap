@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import cutoff from "../../../examples/cutoff.json" with { type: "json" };
+import gateExample from "../../../examples/release-gate.json" with { type: "json" };
 import inventory from "../../../examples/twelve-inventory.json" with { type: "json" };
 import { runCommand } from "../src/command.ts";
 
@@ -393,6 +394,124 @@ test.each([
     expect(result.stderr).not.toContain(`"${alias}"`);
   },
 );
+
+test("only an isolated source refusal can produce a planned gate input", async () => {
+  using dir = workspace();
+  const [current, next] = cutoff.revisions;
+  assert(current && next);
+  const recoveryRule = {
+    alg: -257,
+    actions: ["recover"],
+    cohorts: null,
+    from: scheduled,
+    until: null,
+    requireUV: false,
+  };
+  const stopRegistration = {
+    ...next,
+    id: "r2-freeze",
+    mode: "freeze",
+    register: [],
+  };
+  const assessment = (policy: string, out: string) =>
+    run([
+      "assess",
+      "--example",
+      "supabase",
+      "--policy",
+      policy,
+      "--bundle",
+      "--out",
+      out,
+    ]);
+  const gate = document(dir.path, "gate.json", {
+    ...gateExample,
+    conditions: gateExample.conditions.map((condition) => ({
+      ...condition,
+      expected: 4,
+    })),
+  });
+  const simple = document(dir.path, "isolated.json", {
+    ...cutoff,
+    revisions: [current, stopRegistration],
+  });
+  const accepted = join(dir.path, "accepted.json");
+  expect(await assessment(simple, accepted)).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+  });
+  const check = await run([
+    "check",
+    "--input",
+    accepted,
+    "--gate",
+    gate,
+    "--format",
+    "json",
+  ]);
+  expect(check).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(check.stdout)).toMatchObject({
+    payload: { conditions: [{ actual: 4, status: "pass" }] },
+  });
+
+  for (const [name, revisions, incidents = []] of [
+    [
+      "all-passkeys-refused",
+      [current, { ...stopRegistration, authenticate: [] }],
+    ],
+    [
+      "delayed-alternative",
+      [
+        current,
+        {
+          ...next,
+          restrictions: [
+            {
+              ...recoveryRule,
+              actions: ["authenticate"],
+              from: "2027-02-02T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    ],
+    [
+      "recovery-boundary",
+      [
+        { ...current, restrictions: [recoveryRule] },
+        { ...next, restrictions: [recoveryRule] },
+      ],
+    ],
+    [
+      "scheduled-distrust",
+      [current, { ...next, distrust: [-7] }],
+      [
+        {
+          id: "source-incident",
+          effective: scheduled,
+          suspectedSince: null,
+          selector: { kind: "algorithm", alg: -7 },
+          priorDigest: null,
+          rationale: "Synthetic incident.",
+        },
+      ],
+    ],
+  ] as const) {
+    const policy = document(dir.path, `${name}-policy.json`, {
+      ...cutoff,
+      revisions,
+      incidents,
+    });
+    expect(await run(["validate", "--input", policy]), name).toMatchObject({
+      exitCode: 0,
+      stderr: "",
+    });
+    const out = join(dir.path, `${name}-bundle.json`);
+    expectFailure(await assessment(policy, out), "INCOMPATIBLE_PLANNED_POLICY");
+    expect(existsSync(out), name).toBe(false);
+  }
+});
 
 test("moving the future cutoff changes policy metadata but not snapshot decisions", async () => {
   using dir = workspace();

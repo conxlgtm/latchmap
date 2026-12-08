@@ -68,13 +68,41 @@ function cell(field: string, row: object): string {
   return JSON.stringify(value);
 }
 
+function writeBundle(
+  bundle: string,
+  source: Record<(typeof tables)[number], readonly object[]> & {
+    snapshot: object;
+  },
+) {
+  write(
+    join(bundle, "manifest.json"),
+    JSON.stringify({
+      kind: "inventory-manifest",
+      schemaVersion: "1.0",
+      snapshot: source.snapshot,
+      files: Object.fromEntries(tables.map((table) => [table, `${table}.csv`])),
+    }),
+  );
+  for (const table of tables) {
+    const first = header(table);
+    const fields = first.split(",");
+    const rows = source[table]
+      .slice()
+      .reverse()
+      .map((row) => fields.map((field) => quote(cell(field, row))).join(","));
+    write(
+      join(bundle, `${table}.csv`),
+      `\ufeff${[first, ...rows].join("\r\n")}\r\n`,
+    );
+  }
+}
+
 test("CSV, JSON and NDJSON preserve all tables and the scored cutoff decisions", async () => {
   using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-csv-"));
   const bundle = join(tmp.path, "bundle.ndjson");
   const document = join(tmp.path, "source.json");
   const lines = join(tmp.path, "line.ndjson");
   const csvLines = join(tmp.path, "csv-line.ndjson");
-  const snapshot = twelve.snapshot;
   const accounts = twelve.accounts.map((row) =>
     row.account === "J" ? { ...row, account: "0007" } : row,
   );
@@ -98,27 +126,7 @@ test("CSV, JSON and NDJSON preserve all tables and the scored cutoff decisions",
   const source = { ...twelve, accounts, evidence, sessions };
   mkdirSync(bundle, { mode: 0o700 });
   write(document, JSON.stringify(source));
-  write(
-    join(bundle, "manifest.json"),
-    JSON.stringify({
-      kind: "inventory-manifest",
-      schemaVersion: "1.0",
-      snapshot,
-      files: Object.fromEntries(tables.map((table) => [table, `${table}.csv`])),
-    }),
-  );
-  for (const table of tables) {
-    const first = header(table);
-    const fields = first.split(",");
-    const rows = source[table]
-      .slice()
-      .reverse()
-      .map((row) => fields.map((field) => quote(cell(field, row))).join(","));
-    write(
-      join(bundle, `${table}.csv`),
-      `\ufeff${[first, ...rows].join("\r\n")}\r\n`,
-    );
-  }
+  writeBundle(bundle, source);
   expect(
     await run("normalize", "--input", document, "--out", lines),
   ).toMatchObject({ exitCode: 0 });
@@ -149,6 +157,83 @@ test("CSV, JSON and NDJSON preserve all tables and the scored cutoff decisions",
     loss: { certain: 4, possible: 1 },
   });
   expect(result.stdout).not.toContain("SYNTHETIC(");
+});
+
+test("unlinked adverse evidence blocks each input format until the path cites it", async () => {
+  using tmp = mkdtempDisposableSync(join(tmpdir(), "latchmap-csv-"));
+  const bundle = join(tmp.path, "bundle");
+  mkdirSync(bundle, { mode: 0o700 });
+  const document = join(tmp.path, "source.json");
+  const lines = join(tmp.path, "source.ndjson");
+  const witness = twelve.evidence.find(
+    (row) => row.id === "A-target-reachable-credential",
+  );
+  if (witness === undefined) throw new Error("Missing synthetic witness.");
+  const adverse = {
+    ...witness,
+    id: "later-unreachable",
+    at: twelve.snapshot.asOf,
+    outcome: "negative",
+  };
+  const { kind, schemaVersion } = twelve;
+  const snapshot = { ...twelve.snapshot, accountUniverse: 1 };
+  const inputHeader = { kind, schemaVersion, snapshot };
+  const credentials = twelve.credentials.filter((row) => row.account === "A");
+  const source = {
+    ...inputHeader,
+    accounts: twelve.accounts.filter((row) => row.account === "A"),
+    credentials,
+    methods: [],
+    evidence: [
+      ...twelve.evidence.filter((row) => row.account === "A"),
+      adverse,
+    ],
+    sessions: [],
+  };
+  function save(linked: boolean) {
+    const input = {
+      ...source,
+      credentials: credentials.map((row) =>
+        linked && row.credential === adverse.subject
+          ? { ...row, evidence: [...row.evidence, adverse.id] }
+          : row,
+      ),
+    };
+    write(document, JSON.stringify(input));
+    writeBundle(bundle, input);
+    const records = tables.flatMap((table) =>
+      input[table].map((row) => JSON.stringify({ table, row })),
+    );
+    write(lines, `${[JSON.stringify(inputHeader), ...records].join("\n")}\n`);
+  }
+  const assess = (path: string) =>
+    run("assess", "--inventory", path, "--policy", "examples/cutoff.json");
+
+  save(false);
+  for (const [input, path] of [
+    [document, "/credentials/1/evidence"],
+    [lines, "/lines/4/row/evidence"],
+    [bundle, "/tables/credentials/records/2/evidence"],
+  ] as const) {
+    const blocked = await assess(input);
+    expect(blocked).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(json(blocked.stderr)).toMatchObject({
+      code: "UNLINKED_ADVERSE_EVIDENCE",
+      path,
+    });
+    expect(blocked.stderr).not.toContain(adverse.id);
+  }
+
+  save(true);
+  for (const input of [document, lines, bundle]) {
+    const assessed = await assess(input);
+    expect(assessed).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(json(assessed.stdout)).toMatchObject({
+      current: { direct: { yes: 1 } },
+      retireNow: { direct: { yes: 0 } },
+      loss: { certain: 1 },
+    });
+  }
 });
 
 const accountRow =

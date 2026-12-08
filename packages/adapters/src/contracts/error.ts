@@ -70,6 +70,8 @@ const messages = {
   EVIDENCE_SCOPE_MISMATCH: "Use evidence for the recorded subject and scope.",
   MISSING_PATH_EVIDENCE:
     "Supply dated evidence for the specific claim, or record it as unknown.",
+  UNLINKED_ADVERSE_EVIDENCE:
+    "Review the path locally. Cite the related adverse evidence or correct its scope or the path claim.",
   INCOMPATIBLE_KEY_PARAMETERS:
     "Use key parameters compatible with the algorithm for this path.",
   INVALID_AUTHORITY:

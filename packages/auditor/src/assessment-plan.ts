@@ -51,6 +51,7 @@ export type AssessmentErrorCode =
   | "UNCOMPILED_POLICY"
   | "AMBIGUOUS_RETIREMENT_SET"
   | "INVALID_RETIREMENT_SET"
+  | "INCOMPATIBLE_PLANNED_POLICY"
   | "INCOMPATIBLE_EMERGENCY_POLICY"
   | "INVALID_CAMPAIGN_BASELINE"
   | "INVALID_EXPLANATION_LIMIT";
@@ -120,13 +121,21 @@ function sameAssurance(
   );
 }
 
+function inRestrictionWindow(rule: Restriction, at: number): boolean {
+  return (
+    (rule.from === null || policyInstant(rule.from) <= at) &&
+    (rule.until === null || at < policyInstant(rule.until))
+  );
+}
+
 function sameReadRules(
   baseline: PolicyRevision,
   preview: PolicyRevision,
-  refused: ReadonlySet<number>,
+  relevant: (alg: number) => boolean,
+  times?: { now: number; cutoff: number },
 ): boolean {
   const applicable = (rule: Restriction) =>
-    !refused.has(rule.alg) &&
+    relevant(rule.alg) &&
     readActions.some((action) => rule.actions.includes(action));
   const left = baseline.restrictions.filter(applicable);
   const right = preview.restrictions.filter(applicable);
@@ -138,6 +147,9 @@ function sameReadRules(
           a.alg === b.alg &&
           a.from === b.from &&
           a.until === b.until &&
+          (times === undefined ||
+            inRestrictionWindow(a, times.now) ===
+              inRestrictionWindow(b, times.cutoff)) &&
           a.requireUV === b.requireUV &&
           readActions.every(
             (action) =>
@@ -154,6 +166,22 @@ function sameReadRules(
 function accepts(revision: PolicyRevision, alg: number): boolean {
   return (
     revision.authenticate.includes(alg) && !revision.distrust.includes(alg)
+  );
+}
+
+function sameReadAlgorithms(
+  baseline: PolicyRevision,
+  preview: PolicyRevision,
+  refused: ReadonlySet<number>,
+): boolean {
+  return (
+    !preview.authenticate.some(
+      (alg) => accepts(preview, alg) && !accepts(baseline, alg),
+    ) &&
+    !baseline.authenticate.some(
+      (alg) =>
+        accepts(baseline, alg) && !accepts(preview, alg) && !refused.has(alg),
+    )
   );
 }
 
@@ -254,16 +282,8 @@ export function prepareAssessment(
       !revision ||
       !previewRevision ||
       !sameAssurance(policy, preview) ||
-      !sameReadRules(revision, previewRevision, refused) ||
-      previewRevision.authenticate.some(
-        (alg) => accepts(previewRevision, alg) && !accepts(revision, alg),
-      ) ||
-      revision.authenticate.some(
-        (alg) =>
-          accepts(revision, alg) &&
-          !accepts(previewRevision, alg) &&
-          !refused.has(alg),
-      )
+      !sameReadRules(revision, previewRevision, (alg) => !refused.has(alg)) ||
+      !sameReadAlgorithms(revision, previewRevision, refused)
     )
       throw new AssessmentError("INCOMPATIBLE_EMERGENCY_POLICY");
   } else if (
@@ -271,7 +291,23 @@ export function prepareAssessment(
     revision &&
     refusal.every((alg) => accepts(revision, alg) && !accepts(next, alg))
   ) {
-    at = next.effective;
+    const cutoff = policyInstant(next.effective);
+    // Keep the evidence clock fixed, but check policy changes through the cutoff.
+    const isolated =
+      sameReadAlgorithms(revision, next, refused) &&
+      !policy.document.incidents.some((incident) => {
+        const effective = policyInstant(incident.effective);
+        return now < effective && effective <= cutoff;
+      }) &&
+      sameReadRules(
+        revision,
+        next,
+        (alg) => !refused.has(alg) && accepts(revision, alg),
+        { now, cutoff },
+      );
+    if (isolated) at = next.effective;
+    else if (retirement?.refused === undefined)
+      throw new AssessmentError("INCOMPATIBLE_PLANNED_POLICY");
   }
   // Reapplying a known global denial cannot change an access path.
   const effectiveRefusal = new Set(

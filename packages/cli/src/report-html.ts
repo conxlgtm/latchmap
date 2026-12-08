@@ -1,4 +1,6 @@
 import type { ResultEnvelope } from "@latchmap/adapters/contracts";
+import { assessmentSummary } from "./assessment-summary.ts";
+import { accountCount, reportDuration } from "./report-labels.ts";
 import { auditDetails, auditLead } from "./report-html-audit.ts";
 import {
   experimentDetails,
@@ -27,28 +29,21 @@ const outcomes = [
   {
     label: "Can sign in directly",
     count: (view: AssessmentView) => view.direct.yes,
-    description: ({ buckets: { T, O } }: AssessmentView) =>
-      `${T} have a verified target passkey. Another ${O} have a different eligible direct method.`,
-    more: ["direct", "Why these accounts can sign in"],
+    more: ["direct", "Verified target and other direct methods"],
   },
   {
     label: "Needs account recovery",
     count: (view: AssessmentView) => view.buckets.R,
-    description: () =>
-      "An approved recovery route remains. Eligibility does not show completed recovery.",
     more: ["recovery", "Why these accounts need recovery"],
   },
   {
     label: "No eligible method in these records",
     count: (view: AssessmentView) => view.buckets.N,
-    description: () =>
-      "The records rule out eligible direct sign-in and recovery in scope.",
     more: ["no-method", "Why no method qualifies"],
   },
   {
     label: "Not enough information",
     count: (view: AssessmentView) => view.buckets.U,
-    description: () => "The records leave a sign-in or recovery question open.",
     more: ["unknown", "What the records cannot tell us"],
   },
 ] as const;
@@ -61,16 +56,12 @@ function navigation(links: readonly Link[]) {
   return `<nav aria-label="Report sections"><ul>${links.map((item) => `<li>${link(item)}</li>`).join("")}</ul></nav>`;
 }
 
-function heading(eyebrow: string, title: string) {
-  return `<p class="eyebrow">${escape(eyebrow)}</p><h1>${escape(title)}</h1>`;
+function heading(title: string) {
+  return `<h1>${escape(title)}</h1>`;
 }
 
 function evidenceDate(at: string | null) {
   return at === null ? "Not dated" : utcLabel(at);
-}
-
-function accountCount(count: number) {
-  return `${count} ${count === 1 ? "account" : "accounts"}`;
 }
 
 function backToOutcome(id: string, label: string) {
@@ -97,7 +88,7 @@ function displayDisposition({
 }: ResultEnvelope["disposition"]) {
   return section(
     "status",
-    "How to read this result",
+    "Run and evidence",
     facts([
       ["Run", execution === "complete" ? "Completed" : "Failed"],
       [
@@ -111,48 +102,100 @@ function displayDisposition({
       ["Decision", decision === "unevaluated" ? "Not evaluated" : decision],
       ["Checks", gate === "not-requested" ? "Not requested" : gate],
     ]) +
-      (evidence === "partial"
-        ? paragraph("Evidence is incomplete. Unknown does not mean zero.")
-        : "") +
+      (evidence === "partial" ? paragraph("Unknown does not mean zero.") : "") +
       paragraph(
         "This result does not establish live readiness or authorize a policy change.",
       ),
   );
 }
 
-function assessmentCards({ retireNow }: Assessment) {
-  let out = '<ul class="outcomes" role="list">';
-  for (const { label, count, description, more } of outcomes)
-    out += `<li class="outcome"><span class="outcome-count">${count(retireNow)}</span><div><p><strong>${label}</strong></p><p class="support">${escape(description(retireNow))}</p>${link(more, `outcome-${more[0]}`)}</div></li>`;
-  return `${out}</ul>`;
+function directComparison({ current, retireNow, population }: Assessment) {
+  const row = (label: string, { yes, unknown }: AssessmentView["direct"]) => {
+    const { included } = population;
+    const track =
+      included === 0
+        ? ""
+        : `<svg aria-hidden="true" class="direct-track" viewBox="0 0 100 6" width="100" height="6" preserveAspectRatio="none"><path d="M0 3H100"/><path class="direct-fill" d="M0 3H${((100 * yes) / included).toFixed(2)}"/></svg>`;
+    return `<tr><th scope="row">${escape(label)}</th><td class="number"><div class="measure">${track}<strong>${yes} of ${included}</strong></div></td><td class="number">${unknown}</td></tr>`;
+  };
+  return section(
+    "outcome-direct",
+    "Confirmed direct sign-in",
+    `<table class="direct-table" aria-labelledby="outcome-direct"><thead><tr><th scope="col">Policy</th><th scope="col" class="number">Can sign in</th><th scope="col" class="number">Direct status unknown</th></tr></thead><tbody>${row("Current policy", current.direct)}${row("With refusal", retireNow.direct)}</tbody></table>`,
+  );
 }
 
-function assessmentNext(report: Assessment) {
-  const blocker = report.integration?.highestPriorityBlocker;
-  const action = report.nextActions[0];
-  const message =
-    blocker?.next ??
-    (report.loss.certain > 0
-      ? "Confirm a qualifying sign-in path for the accounts that would lose direct access. Then repeat the assessment."
-      : (action?.action ??
-        "Check the saved evidence against your local cutoff criteria before acting."));
-  const title =
-    blocker?.kind === "audit-finding"
-      ? `${blocker.rule} / ${blocker.condition}`
-      : report.loss.certain > 0
-        ? "Resolve confirmed direct sign-in loss first"
-        : "Review the evidence";
-  return section(
-    "next",
-    "What to check next",
-    `<div class="callout"><p><strong>${escape(title)}</strong></p>${paragraph(message)}</div>` +
-      (report.nextActions.length
-        ? list(
-            report.nextActions.map(
-              ({ accounts, action }) => `${accountCount(accounts)}: ${action}`,
-            ),
+function assessmentOpening(report: Assessment) {
+  const brief = assessmentSummary(report);
+  const { finding } = brief;
+  let body =
+    heading(brief.title) +
+    `<p class="proposal">${escape(brief.proposal)}</p>` +
+    `<div class="scope">${paragraph(brief.scope)}${paragraph(brief.snapshot)}</div>`;
+  if (brief.possibleLoss)
+    body += `<p><strong>${escape(brief.possibleLoss)}</strong></p>`;
+  if (brief.scopeLoss) body += paragraph(brief.scopeLoss);
+  if (finding)
+    body += `<p class="notice"><strong>${escape(finding.label)}</strong> ${escape(finding.next)}</p>`;
+  body += directComparison(report);
+  const actions =
+    brief.groups.length > 0
+      ? `<ul class="actions" role="list">${brief.groups
+          .map(
+            ({ accounts, outcome, next }) =>
+              `<li><strong>${escape(accountCount(accounts))}</strong><span>${escape(outcome)}</span><span>${escape(next)}</span></li>`,
           )
-        : ""),
+          .join("")}</ul>`
+      : brief.next === undefined
+        ? ""
+        : paragraph(brief.next);
+  if (actions)
+    body += section(
+      "next",
+      brief.groups.length > 0
+        ? "What to do for the confirmed losses"
+        : "What to check next",
+      actions,
+    );
+  if (brief.existing) body += paragraph(brief.existing);
+  if (brief.pending) body += paragraph(brief.pending);
+  const notes =
+    brief.basis +
+    (brief.historyWarning ? ` ${brief.historyWarning}` : "") +
+    (brief.recoveryOnly > 0
+      ? " Eligible recovery is not completed recovery."
+      : "");
+  return (
+    body +
+    `<p class="support">${escape(notes)}</p>` +
+    `<p>Counts do not identify accounts. For a known alias, use a private <code>--explain-account</code> trace.</p>`
+  );
+}
+
+function assessmentClassification(report: Assessment) {
+  return report.inventorySource === "synthetic"
+    ? "Confidential · Local report · Synthetic sample"
+    : "Confidential · Local report";
+}
+
+function printOptions(view: "summary" | "full") {
+  const print =
+    view === "summary"
+      ? "This file prints the short summary. Omit <code>--summary</code> to generate the full technical report."
+      : "This file prints the full technical report. Add <code>--summary</code> to <code>latchmap report</code> for a shorter copy.";
+  return `<p class="print-help">${print} Turn off browser headers and footers to omit local paths. Printing is not redaction.</p>`;
+}
+
+export function renderHtmlAssessmentSummary(
+  report: Assessment,
+  disposition: ResultEnvelope["disposition"],
+): string {
+  return reportDocument(
+    "Cutoff summary",
+    assessmentClassification(report),
+    assessmentOpening(report) +
+      displayDisposition(disposition) +
+      printOptions("summary"),
   );
 }
 
@@ -176,15 +219,20 @@ function assessmentDetails(report: Assessment) {
         rows,
         [1, 2],
       ) +
+        `<p class="detail-links">${outcomes
+          .map(({ more }) =>
+            link(more, more[0] === "direct" ? undefined : `outcome-${more[0]}`),
+          )
+          .join(" ")}</p>` +
         paragraph(
-          `Confirmed direct access lost: ${accountCount(loss.certain)}. Possible additional loss: up to ${accountCount(loss.possible)}. No eligible direct sign-in before refusal: ${accountCount(loss.alreadyWithoutDirect)}.`,
+          `Confirmed without direct sign-in before refusal: ${accountCount(loss.alreadyWithoutDirect)}. Without direct sign-in after refusal: ${loss.retireNowWithoutDirect.min === loss.retireNowWithoutDirect.max ? loss.retireNowWithoutDirect.min : `${loss.retireNowWithoutDirect.min} to ${loss.retireNowWithoutDirect.max}`}.`,
         ),
     ) +
     section(
       "direct",
       "Who has another way in?",
       paragraph(
-        `${T} have a verified target passkey. Another ${O} have a different eligible direct method. A stored passkey is not sign-in proof.`,
+        `${accountCount(T)} ${T === 1 ? "has" : "have"} a verified target passkey. ${accountCount(O)} ${O === 1 ? "has" : "have"} another eligible direct method. A stored passkey is not sign-in proof.`,
       ) +
         (report.migration.baselineAt === null
           ? ""
@@ -196,7 +244,7 @@ function assessmentDetails(report: Assessment) {
               ],
               ["Previously qualified and retained", report.migration.retained],
             ])) +
-        backToOutcome("direct", "Back to the direct sign-in outcome"),
+        backToOutcome("direct", "Back to confirmed direct sign-in"),
     ) +
     section(
       "recovery",
@@ -247,7 +295,15 @@ function assessmentEvidence(report: Assessment) {
       ["Omitted in scope", population.omitted],
       ["Observed but outside scope", population.excludedObserved],
       ["Recorded credential rows", report.credentials.rows],
-      ["Snapshot age at selected reference time (ms)", report.snapshotAgeMs],
+      [
+        "Snapshot age",
+        report.snapshotAgeMs === null
+          ? null
+          : reportDuration(report.snapshotAgeMs),
+      ],
+      ["Snapshot age (ms)", report.snapshotAgeMs],
+      ["Records as of (UTC)", utcLabel(report.asOf)],
+      ["Recorded cutoff (UTC)", evidenceDate(report.cutoff.at)],
     ]) +
     policyFacts(report) +
     table(
@@ -370,33 +426,14 @@ function attachments(integration: Assessment["integration"]) {
 }
 
 function assessmentLetter(report: Assessment, status: string) {
-  const { scope, cutoff, asOf, retireNow, population } = report;
-  const title =
-    cutoff.kind === "planned" && cutoff.at !== null
-      ? "Who can still sign in after the cutoff?"
-      : "Who can still sign in if this method stops working?";
-  const header = facts(
-    [
-      ["Scope", scope.rp],
-      ["Records as of", utcLabel(asOf)],
-      ["Cutoff", evidenceDate(cutoff.at)],
-    ],
-    "context",
-  );
-  const lead = `<p class="headline"><strong>${retireNow.direct.yes}</strong><span>of ${population.included} included accounts can still sign in.</span></p><p class="support">The preview applies refusal to these records. It is not a forecast of access on the cutoff date.</p>`;
-  const nav = navigation([
-    ["next", "What to check next"],
-    ["outcomes", "Compare outcomes"],
-    ["evidence", "Evidence"],
-    ["reproduce", "How to reproduce this report"],
-  ]);
   return (
-    header +
-    heading("Policy preview", title) +
-    lead +
-    assessmentCards(report) +
-    nav +
-    assessmentNext(report) +
+    assessmentOpening(report) +
+    navigation([
+      ["outcomes", "Outcome details"],
+      ["evidence", "Evidence"],
+      ["reproduce", "Reproduce this report"],
+    ]) +
+    printOptions("full") +
     status +
     assessmentDetails(report) +
     assessmentEvidence(report) +
@@ -425,13 +462,15 @@ function totalsLetter(report: Totals, status: string) {
     [1],
   );
   return (
-    header +
-    heading(
-      "Limited records · Provider totals only",
-      "Account impact is not available.",
-    ) +
+    heading("Account impact is not available.") +
     paragraph(
       "The provider supplied per-algorithm totals, not which accounts hold those credentials. Direct sign-in and recovery outcomes are unavailable. Credential rows are not accounts.",
+    ) +
+    header +
+    section(
+      "provider-requests",
+      "What to request from the provider",
+      list(report.providerRequests.map(({ question }) => question)),
     ) +
     navigation([
       ["provider-requests", "What to request from the provider"],
@@ -449,11 +488,6 @@ function totalsLetter(report: Totals, status: string) {
         ]),
     ) +
     status +
-    section(
-      "provider-requests",
-      "What to request from the provider",
-      list(report.providerRequests.map(({ question }) => question)),
-    ) +
     (report.command === "assess"
       ? section("policy", "Policy in this preview", policyFacts(report))
       : section(
@@ -549,7 +583,7 @@ function shareLetter(report: SavedAggregate, threshold: number) {
   return reportDocument(
     title,
     "Limited share copy",
-    heading("Limited share copy · Review before sharing", title) +
+    heading(title) +
       content +
       section(
         "omitted",
@@ -578,22 +612,17 @@ export function renderHtmlReport(
   let body: string;
   let sample = false;
   if (report.basis === "point-in-time-model") {
-    sample = report.inventorySource === "synthetic";
-    body = assessmentLetter(report, status);
+    return reportDocument(
+      "Cutoff assessment",
+      assessmentClassification(report),
+      assessmentLetter(report, status) + reproduce(bundle),
+    );
   } else if (report.basis === "provider-algorithm-totals") {
     sample = report.inventorySource === "synthetic";
     body = totalsLetter(report, status);
   } else if (report.basis === "declared-evidence") {
     body =
-      facts(
-        [
-          ["Scope", report.rp],
-          ["Environment", report.environment],
-          ["Evidence cut", utcLabel(report.asOf)],
-        ],
-        "context",
-      ) +
-      heading("Declared environment evidence", "Environment audit") +
+      heading("Environment audit") +
       auditLead(report) +
       status +
       navigation([
@@ -610,6 +639,11 @@ export function renderHtmlReport(
         ? "Included accounts per run"
         : "Modeled accounts per run";
     body =
+      heading(
+        report.kind === "simulation"
+          ? "Modeled sign-in and recovery outcomes"
+          : "Compare modeled rollout strategies",
+      ) +
       facts(
         [
           ["Scenario", scenario],
@@ -620,10 +654,6 @@ export function renderHtmlReport(
           [roster, report.accounts],
         ],
         "context",
-      ) +
-      heading(
-        "Forecast under stated assumptions",
-        "Modeled sign-in and recovery outcomes",
       ) +
       paragraph(
         "A forecast does not verify sign-in for an individual or establish outcomes for real users.",
@@ -645,7 +675,7 @@ export function renderHtmlReport(
   return reportDocument(
     "Saved report",
     sample
-      ? "Confidential · Local report / Sample data"
+      ? "Confidential · Local report · Synthetic sample"
       : "Confidential · Local report",
     body + reproduce(bundle),
   );

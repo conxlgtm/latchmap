@@ -3,9 +3,11 @@ import {
   type ResultEnvelope,
   type ResultRecipe,
 } from "@latchmap/adapters/contracts";
+import { assessmentLeadLines } from "./assessment-summary.ts";
 import { readLocalFile } from "@latchmap/adapters/local-files";
 import { CliFault } from "./fault.ts";
 import type { InventoryLimits } from "./inventory-input.ts";
+import { forecastWorstLossText } from "./report-labels.ts";
 
 export async function readSavedArtifact(
   name: string,
@@ -69,13 +71,16 @@ export function renderSavedReport(
     payload: { report, provenance },
   } = bundle;
   const title = `Saved ${report.command} report`;
-  const lines = [
-    color ? `\x1b[1m${title}\x1b[0m` : title,
+  const lines =
+    report.basis === "point-in-time-model"
+      ? assessmentLeadLines(report, color)
+      : [color ? `\x1b[1m${title}\x1b[0m` : title];
+  lines.push(
     `Evidence cut: ${provenance.evidenceCut}.`,
     `Execution: ${disposition.execution}; evidence: ${disposition.evidence}; decision: ${disposition.decision}; gate: ${disposition.gate}.`,
-  ];
+  );
   if (disposition.evidence === "partial")
-    lines.push("Incomplete evidence. Unknown does not mean zero.");
+    lines.push("Evidence is incomplete. Unknown does not mean zero.");
   if (report.kind === "simulation") {
     lines.push(
       `Scope: ${report.scope.join(", ")}.`,
@@ -105,13 +110,17 @@ export function renderSavedReport(
       lines.push(
         `Final recorded direct access: ${range(min, max)} of ${report.accounts}; unknown ${range(unknownMin, unknownMax)} (range across replicates).`,
       );
-    lines.push("Modeled outcomes do not establish live readiness.");
+    lines.push(
+      forecastWorstLossText(report),
+      "Modeled outcomes do not establish live readiness.",
+    );
   } else if (report.kind === "simulation-experiment") {
     lines.push(
       `Scope: ${report.scope.join(", ")}.`,
       `Modeled grid: ${report.grid}.`,
       `${report.runs.completed}/${report.runs.requested} runs complete; ${report.runs.missing} missing; ${report.accounts} accounts per run.`,
       `${report.start} to ${report.endExclusive} (end excluded).`,
+      "A worst direct-loss bound is unavailable. The grid does not save trajectories.",
     );
     if (detail)
       for (const setting of report.settings)
@@ -126,24 +135,13 @@ export function renderSavedReport(
       "Direct and recovery outcomes are unavailable. Credential rows are not accounts.",
     );
   } else if (report.basis === "point-in-time-model") {
-    const { population, current, retireNow, loss, integration } = report;
+    const { retireNow, integration } = report;
     lines.push(
-      `Scope: ${report.scope.rp}. Proposed refusal: ${report.cutoff.at ?? "not dated"}.`,
-      `Accounts included: ${population.included}; declared ${population.declared ?? "unknown"}; omitted ${population.omitted ?? "unknown"}.`,
-      `Direct access: ${current.direct.yes} to ${retireNow.direct.yes} of ${population.included}.`,
-      `Confirmed direct losses: ${loss.certain}; additional possible losses: ${loss.possible}.`,
-      `Unknown direct: ${current.direct.unknown} before, ${retireNow.direct.unknown} after.`,
       `After refusal: ${retireNow.buckets.R} recovery-only, ${retireNow.buckets.N} no eligible method, ${retireNow.buckets.U} unresolved.`,
-      "Eligible recovery is not completed recovery.",
+      "This result does not establish live readiness or authorize a cutoff.",
+      "Counts do not identify accounts. For a known alias, use a private --explain-account trace.",
     );
-    if (integration) {
-      lines.push("Observed lab tests: untested.");
-      const blocker = integration.highestPriorityBlocker;
-      if (blocker)
-        lines.push(
-          `Blocker: ${blocker.kind === "audit-finding" ? `${blocker.rule}/${blocker.condition}` : blocker.kind}.`,
-        );
-    }
+    if (integration) lines.push("Observed lab tests: untested.");
     if (detail) {
       for (const reason of retireNow.reasons)
         lines.push(

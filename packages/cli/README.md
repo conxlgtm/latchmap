@@ -1,8 +1,8 @@
 # LatchMap
 
-Which accounts would lose access if you retired a passkey algorithm today?
+**Rehearse a passkey migration without changing production.**
 
-LatchMap compares two sign-in policies against a local export. It counts direct losses, shows who could recover, and identifies missing evidence.
+LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
 ## Try it with your coding agent
 
@@ -43,6 +43,8 @@ Show the command and report path. If the run fails, tell me where it stopped.
 
 Without an agent, run the exact commands in the [bundled skill](./dist/skills/latchmap/SKILL.md#run-the-supabase-demo).
 
+Open the HTML to review the assessment. See the [print options](./dist/docs/file-contracts.md#view-or-share-the-html-report) for a short PDF or the full technical report. Keep both private.
+
 ## Worked example
 
 The synthetic Supabase example has seven accounts and nine passkeys. ES256 retirement is hypothetical.
@@ -56,6 +58,8 @@ The synthetic Supabase example has seven accounts and nine passkeys. ES256 retir
 The second row needs evidence beyond the export. G has another way to sign in. F has a replacement on file without a qualifying sign-in. One qualifying sign-in changes the result without adding a passkey.
 
 With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](./dist/docs/first-assessment.md) for the counts and their evidence.
+
+[Run all three evidence stages](./dist/docs/pilots/supabase.md#read-the-example-first) with the copied examples. For your own hypothetical date, [isolate the refusal](./dist/docs/policy.md#choose-a-hypothetical-cutoff).
 
 ## Could we answer this for our own users?
 

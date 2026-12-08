@@ -1,3 +1,8 @@
+import {
+  forecastPhaseLabels,
+  forecastWorstLossText,
+  reportTime,
+} from "./report-labels.ts";
 import type { ReportCell, SavedAggregate } from "./report-html-markup.ts";
 import {
   escape,
@@ -17,12 +22,6 @@ type Arm = Experiment["settings"][number]["control"];
 type Assumptions = Arm["assumptions"];
 type Profile = Assumptions["defaultProfile"]["profile"];
 type Row = readonly [ReportCell, ...ReportCell[]];
-
-const phases = {
-  "before-boundary": "Just before policy change",
-  "after-boundary": "Immediately after policy change",
-  observation: "Observation",
-} as const;
 
 const observationLabels = {
   daily: "UTC midnight",
@@ -77,13 +76,77 @@ const denominatorLabels = {
 function goalOutcome(outcome: Replicate["goal"]["first"]): string {
   if (outcome.status !== "reached")
     return outcome.status === "unknown" ? "Unknown" : "Not reached by the end";
-  return `${utcLabel(outcome.at)} (${phases[outcome.phase]})${outcome.earlierUncertain ? ". Earlier observations uncertain." : ""}`;
+  return `${utcLabel(outcome.at)} (${forecastPhaseLabels[outcome.phase]})${outcome.earlierUncertain ? ". Earlier observations uncertain." : ""}`;
 }
 
 function at<T>(rows: readonly T[], index: number): T {
   const row = rows[index];
   if (row === undefined) throw new TypeError("Missing validated report row");
   return row;
+}
+
+function policyChangeObservations(
+  report: Simulation,
+  reference: Replicate,
+  changeLabel: (time: string) => string,
+): string {
+  function counts(point: View, index: number) {
+    let min = point.direct.yes;
+    let max = min;
+    let unknownMin = point.direct.unknown;
+    let unknownMax = unknownMin;
+    for (const run of report.replicates) {
+      if (run === reference) continue;
+      const { yes, unknown } = at(run.views, index).direct;
+      min = Math.min(min, yes);
+      max = Math.max(max, yes);
+      unknownMin = Math.min(unknownMin, unknown);
+      unknownMax = Math.max(unknownMax, unknown);
+    }
+    return { direct: range(min, max), unknown: range(unknownMin, unknownMax) };
+  }
+
+  let summary = "";
+  for (const [index, point] of reference.views.entries()) {
+    if (point.phase !== "after-boundary") continue;
+    const when = `${changeLabel(point.at).toLowerCase()} (${reportTime(point.at)})`;
+    const included = point.metrics.included;
+    const scope = `${included} included ${included === 1 ? "account" : "accounts"}`;
+    const after = counts(point, index);
+    const previous = reference.views[index - 1];
+    if (previous?.phase !== "before-boundary" || previous.at !== point.at) {
+      summary += paragraph(
+        `At the ${when}, modeled direct sign-in is available to ${after.direct} of ${scope} just after the change. The forecast has no observation before this change.${after.unknown === 0 ? "" : ` Direct sign-in unknown just after: ${after.unknown}.`}`,
+      );
+      continue;
+    }
+
+    const before = counts(previous, index - 1);
+    const beforeScope =
+      previous.metrics.included === included
+        ? scope
+        : `${previous.metrics.included} included ${previous.metrics.included === 1 ? "account" : "accounts"}`;
+    const change =
+      previous.metrics.included === included &&
+      typeof before.direct === "number" &&
+      typeof after.direct === "number"
+        ? before.direct === after.direct
+          ? `stays at ${after.direct}`
+          : `${after.direct < before.direct ? "falls" : "rises"} from ${before.direct} to ${after.direct}`
+        : undefined;
+    summary += paragraph(
+      (change === undefined
+        ? `At the ${when}, modeled direct sign-in is available to ${before.direct} of ${beforeScope} just before and ${after.direct} of ${scope} just after.`
+        : `Modeled direct sign-in ${change} of ${scope} at the ${when}. The observations share a timestamp but show the counts just before and just after the change.`) +
+        (before.unknown === 0 && after.unknown === 0
+          ? ""
+          : ` Direct sign-in unknown: ${before.unknown} just before and ${after.unknown} just after.`),
+    );
+  }
+  return (
+    summary ||
+    paragraph("No saved observations mark a policy change in this forecast.")
+  );
 }
 
 function simulationTimeline(report: Simulation, reference: Replicate): string {
@@ -101,14 +164,13 @@ function simulationTimeline(report: Simulation, reference: Replicate): string {
       : "example" in report && report.boundary.kind === "planned"
         ? report.boundary.at
         : undefined;
-  const repeats = report.replicates.length;
-  const start = Date.parse(report.start);
-  const elapsed = Math.max(1, Date.parse(report.endExclusive) - 1 - start);
-  const scale = Math.max(1, report.accounts);
-  const y = (accounts: number) => Math.round(148 - (128 * accounts) / scale);
+  const changeLabel = (time: string) =>
+    time === incident
+      ? "Incident"
+      : time === cutoff
+        ? "Planned cutoff"
+        : observationLabels["policy-cutoff"];
   type Metric = readonly [string, (view: View) => number];
-  let bands = "";
-  let marks = "";
 
   function observations(
     title: string,
@@ -129,31 +191,16 @@ function simulationTimeline(report: Simulation, reference: Replicate): string {
             span.max = Math.max(span.max, value);
           }
         }
-        if (overview) {
-          const x = Math.round(
-            84 + (552 * (Date.parse(point.at) - start)) / elapsed,
-          );
-          const direct = at(spans, 0);
-          const hi = y(direct.max);
-          const lo = y(direct.min);
-          if (hi !== lo) bands += `M${x - 3} ${hi}h6V${lo}h-6Z`;
-          marks += `M${x - 2} ${hi}h4`;
-          if (hi !== lo) marks += `M${x} ${hi}V${lo}M${x - 2} ${lo}h4`;
-        }
         yield [
           utcLabel(point.at),
-          phases[point.phase],
+          forecastPhaseLabels[point.phase],
           ...(overview
             ? [
                 point.labels
                   .map((label) =>
                     label !== "policy-cutoff"
                       ? observationLabels[label]
-                      : point.at === incident
-                        ? "Incident"
-                        : point.at === cutoff
-                          ? "Planned cutoff"
-                          : observationLabels[label],
+                      : changeLabel(point.at),
                   )
                   .join(", "),
                 point.metrics.included,
@@ -178,27 +225,23 @@ function simulationTimeline(report: Simulation, reference: Replicate): string {
     );
   }
 
-  const exact = observations(
-    "Modeled access counts by observation",
-    signInMetrics,
-    true,
+  const repeats = report.replicates.length;
+  return (
+    policyChangeObservations(report, reference, changeLabel) +
+    paragraph(forecastWorstLossText(report)) +
+    paragraph(
+      (repeats === 1
+        ? ""
+        : `Ranges show the minimum and maximum counts across ${repeats} modeled replicates. They do not measure confidence about real users. `) +
+        "Counts apply only to saved observations, not the time between them.",
+    ) +
+    observations("Modeled access counts by observation", signInMetrics, true) +
+    observations("Modeled paths for the same observations", outcomeMetrics) +
+    observations(
+      "Proof and source dependence for the same observations",
+      remainingMetrics,
+    )
   );
-  const caption =
-    repeats === 1
-      ? "Direct sign-in at saved observations. Each mark is a count of included accounts. No values are shown between observations."
-      : `Direct sign-in at saved observations. The chart and table show minimum and maximum counts across ${repeats} modeled replicates. These ranges do not measure confidence about real users. No values are shown between observations.`;
-  const reading = `${caption} Observations just before and after a policy change can share a time. The table distinguishes them.`;
-  const upperLabel =
-    report.accounts > 0
-      ? `<text x="74" y="25" text-anchor="end">${escape(report.accounts)}</text>`
-      : "";
-  return `<figure><svg viewBox="0 0 660 168" role="img" aria-label="Direct sign-in at saved observations">
-<title>Direct sign-in at saved observations</title>
-<desc>${escape(reading)}</desc>
-<path class="chart-axis" d="M80 20V148H640" fill="none"/>
-<g fill="currentColor" font-size="16">${upperLabel}<text x="74" y="153" text-anchor="end">0</text></g>
-<path class="chart-range" d="${bands}"/><path class="chart-line" d="${marks}"/>
-</svg><figcaption>${escape(reading)}</figcaption></figure>${exact}${observations("Modeled paths for the same observations", outcomeMetrics)}${observations("Proof and source dependence for the same observations", remainingMetrics)}`;
 }
 
 function simulationGoals(
@@ -792,7 +835,7 @@ export function experimentDetails(report: Experiment, id: string): string {
     id,
     "Forecast under stated assumptions",
     paragraph(
-      "This grid uses synthetic accounts and illustrative assumptions. It saves horizon counts and goal outcomes, not trajectories.",
+      "This grid uses synthetic accounts and illustrative assumptions. It saves only horizon counts and goal outcomes. A worst direct-loss bound across observations is unavailable.",
     ) +
       paragraph(
         "Member ranges use completed runs only. Paired differences use seeds with both runs complete. These ranges do not measure confidence about real users.",

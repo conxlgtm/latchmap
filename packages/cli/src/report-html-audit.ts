@@ -48,18 +48,31 @@ export function auditLead(report: Audit): string {
   }
 
   const scope = paragraph(
-    `Scope: ${report.rp} in ${report.environment}, as of ${utcLabel(report.asOf)}. This audit does not establish live readiness or authorize changes.`,
+    `${report.rp} in ${report.environment}, as of ${utcLabel(report.asOf)}. This audit does not establish live readiness or authorize changes.`,
   );
-  if (!top) {
-    const { evaluated, applicableOrUnresolved } = report.coverage.global;
-    return `<div class="callout"><p><strong>No confirmed finding</strong></p>${scope}${paragraph(`${evaluated} of ${applicableOrUnresolved} applicable or unresolved checks were evaluated. Unevaluated checks do not count as passes.`)}</div>`;
-  }
-  return `<div class="callout"><p><strong>Top confirmed finding: ${escape(checkLabel(top))}</strong></p>${scope}${paragraph(top.confidence.reason)}${top.impact ? paragraph(impactLabel(top.impact)) : ""}${top.waiver ? paragraph(top.waiver.state === "active" ? "An active waiver applies to this finding." : "The waiver for this finding expired.") : ""}${facts(
-    [
+  const { evaluated, applicableOrUnresolved } = report.coverage.global;
+  const coverage = paragraph(
+    `The audit evaluated ${evaluated} of ${applicableOrUnresolved} applicable or unresolved checks. Unevaluated checks do not count as passes.`,
+  );
+  if (!top)
+    return "<p><strong>No confirmed finding.</strong></p>" + coverage + scope;
+  return (
+    `<p><strong>Top confirmed finding: ${escape(checkLabel(top))} (${escape(top.severity)}).</strong> ${escape(top.confidence.reason)}</p>` +
+    (top.impact ? paragraph(impactLabel(top.impact)) : "") +
+    (top.waiver
+      ? paragraph(
+          top.waiver.state === "active"
+            ? "An active waiver applies to this finding."
+            : "The waiver for this finding expired.",
+        )
+      : "") +
+    facts([
       ["Owner role", top.ownerRole],
       ["Next verification", top.retest],
-    ],
-  )}</div>`;
+    ]) +
+    coverage +
+    scope
+  );
 }
 
 function sizeLabel(

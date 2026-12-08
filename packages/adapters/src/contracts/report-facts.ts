@@ -296,6 +296,97 @@ function point(value: number) {
   return { min: value, max: value };
 }
 
+type Forecast = Extract<
+  ResultEnvelope["payload"]["report"],
+  { kind: "simulation" }
+>;
+type ForecastView = Forecast["replicates"][number]["views"][number];
+type LossScope =
+  | { status: "available"; denominator: number; omitted: number }
+  | { status: "no-pre-refusal-baseline" | "unknown-roster" };
+type WorstForecastDirectLoss =
+  | {
+      status: "available";
+      upper: number;
+      denominator: number;
+      omitted: number;
+      at: string;
+      phase: ForecastView["phase"];
+      replicate: number;
+      end: { upper: number; denominator: number };
+    }
+  | {
+      status: "no-pre-refusal-baseline" | "unknown-roster" | "no-observations";
+    };
+
+function forecastLossScope(report: Forecast): LossScope {
+  let refusalAt: string | null | undefined;
+  if ("example" in report) refusalAt = report.boundary.at;
+  else {
+    const strategy = report.assumptions.strategy;
+    if (strategy.kind === "emergency") refusalAt = strategy.incidentAt;
+    else if ("cutoff" in strategy) refusalAt = strategy.cutoff;
+  }
+  // A baseline already subject to refusal cannot measure losses it already includes.
+  if (
+    refusalAt != null &&
+    Date.parse(refusalAt) <= Date.parse(report.analysis.snapshot)
+  )
+    return { status: "no-pre-refusal-baseline" };
+
+  if (!("population" in report))
+    return { status: "available", denominator: report.accounts, omitted: 0 };
+  const { declared, omitted } = report.population;
+  return declared === null || omitted === null
+    ? { status: "unknown-roster" }
+    : { status: "available", denominator: declared, omitted };
+}
+
+function transitionLossUpper(view: ForecastView): number {
+  const transitions = view.metrics.campaign.baselineTransitions;
+  // U can still contain an unknown direct path. Include every plausible loss.
+  let upper = 0;
+  for (const from of ["T", "O", "U"] as const)
+    upper += transitions[from].R + transitions[from].N + transitions[from].U;
+  return upper;
+}
+
+export function worstForecastDirectLoss(
+  report: Forecast,
+): WorstForecastDirectLoss {
+  const scope = forecastLossScope(report);
+  if (scope.status !== "available") return scope;
+
+  let worstView: ForecastView | undefined;
+  let worstReplicate = 0;
+  let worstUpper = -1;
+  let firstIndex = Infinity;
+  let endUpper = 0;
+  for (const { replicate, views } of report.replicates) {
+    for (const [index, view] of views.entries()) {
+      const upper = transitionLossUpper(view) + scope.omitted;
+      if (index === views.length - 1) endUpper = Math.max(endUpper, upper);
+      if (upper < worstUpper || (upper === worstUpper && index >= firstIndex))
+        continue;
+      worstView = view;
+      worstReplicate = replicate;
+      worstUpper = upper;
+      firstIndex = index;
+    }
+  }
+  if (!worstView) return { status: "no-observations" };
+  return {
+    status: "available",
+    upper: worstUpper,
+    denominator: worstView.metrics.included + scope.omitted,
+    omitted: scope.omitted,
+    at: worstView.at,
+    phase: worstView.phase,
+    replicate: worstReplicate,
+    end: { upper: endUpper, denominator: scope.denominator },
+  };
+}
+
 export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
   const {
     payload: { report, provenance },
@@ -425,17 +516,7 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
   const frozen = "population" in report;
   const last = reference.views.at(-1);
   if (!last) throw new TypeError("Saved forecast must have a final view");
-  let refusalAt: string | null | undefined;
-  if ("example" in report) refusalAt = report.boundary.at;
-  else {
-    const strategy = report.assumptions.strategy;
-    if (strategy.kind === "emergency") refusalAt = strategy.incidentAt;
-    else if ("cutoff" in strategy) refusalAt = strategy.cutoff;
-  }
-  // A baseline already subject to refusal cannot measure losses it already includes.
-  const afterRefusal =
-    refusalAt != null &&
-    Date.parse(refusalAt) <= Date.parse(report.analysis.snapshot);
+  const lossScope = forecastLossScope(report);
   const direct = { min: report.accounts, max: 0 };
   let unresolvedAccounts = 0;
   let lossMax = 0;
@@ -449,13 +530,8 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
       direct.min = Math.min(direct.min, end.direct.yes);
       direct.max = Math.max(direct.max, end.direct.yes);
       unresolvedAccounts = Math.max(unresolvedAccounts, end.buckets.U);
-      const transitions = end.metrics.campaign.baselineTransitions;
-      // U can still contain an unknown direct path. Include every plausible loss.
-      let upper = 0;
-      for (const from of ["T", "O", "U"] as const)
-        upper +=
-          transitions[from].R + transitions[from].N + transitions[from].U;
-      lossMax = Math.max(lossMax, upper);
+      if (lossScope.status === "available")
+        lossMax = Math.max(lossMax, transitionLossUpper(end));
       if (recoveryWorkload) {
         recoveryAttempts = Math.max(
           recoveryAttempts ?? 0,
@@ -472,12 +548,8 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
       return { replicate, direct: end.direct.yes, unresolved: end.buckets.U };
     },
   );
-  const denominator = frozen ? report.population.declared : report.accounts;
-  const omitted = frozen ? report.population.omitted : 0;
   const lossUpper =
-    afterRefusal || denominator === null || omitted === null
-      ? null
-      : lossMax + omitted;
+    lossScope.status === "available" ? lossMax + lossScope.omitted : null;
   return {
     ...base,
     family: frozen ? "frozen-forecast" : "synthetic-forecast",
@@ -494,7 +566,8 @@ export function projectReportFacts(bundle: ResultEnvelope): ReportFacts {
       evaluatedDirect: direct,
       unresolvedAccounts,
       directLossUpper: lossUpper,
-      directLossDenominator: lossUpper === null ? null : denominator,
+      directLossDenominator:
+        lossScope.status === "available" ? lossScope.denominator : null,
       recoveryAttempts,
       recoveryPeakAttempts,
       recoveryBacklog,

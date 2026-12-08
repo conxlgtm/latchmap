@@ -706,6 +706,65 @@ test("persistence and reachability each need their own scoped positive witness",
   ).toMatchObject({ persisted: null, usable: "unknown" });
 });
 
+test("requires current contradictory credential facts to be cited in their own scope", () => {
+  const reachable = {
+    ...proof,
+    claim: "reachable-credential",
+    expiresAt: null,
+  };
+  const adverse = {
+    ...reachable,
+    id: "unlinked",
+    at: asOf,
+    outcome: "negative",
+  } as const;
+  const row = { ...asserted, lastAssertion: null, usable: "yes" } as const;
+  for (const record of [
+    adverse,
+    { ...adverse, account, at: later, outcome: "inconclusive" } as const,
+  ]) {
+    rejects(
+      { credentials: [row], evidence: [reachable, record] },
+      "UNLINKED_ADVERSE_EVIDENCE",
+      "credentials",
+      0,
+      "evidence",
+    );
+  }
+
+  const irrelevant = [
+    { ...adverse, id: "older", at: first },
+    { ...adverse, id: "expired", at: later, expiresAt: asOf },
+    { ...adverse, id: "other-path", subject: "another" },
+    {
+      ...adverse,
+      id: "other-environment",
+      scope: { ...proof.scope, environment: "other" },
+    },
+    { ...adverse, id: "other-algorithm", scope: { ...proof.scope, alg: -7 } },
+    { ...adverse, id: "other-rp", scope: { ...proof.scope, rp: "R" } },
+    { ...adverse, id: "storage", class: "observed", subtype: "storage-only" },
+    { ...adverse, id: "server", class: "observed", subtype: "server-only" },
+    { ...adverse, id: "unrelated-positive", outcome: "positive" },
+  ];
+  expect(
+    inventory
+      .parse({
+        ...base,
+        credentials: [row],
+        evidence: [reachable, ...irrelevant],
+      })
+      .evidence.map((record) => record.id),
+  ).toEqual([reachable.id, ...irrelevant.map((record) => record.id)]);
+  expect(
+    inventory.parse({
+      ...base,
+      credentials: [{ ...row, evidence: [reachable.id, adverse.id] }],
+      evidence: [reachable, adverse],
+    }).credentials[0]?.evidence,
+  ).toContain(adverse.id);
+});
+
 test("method approval and method verification have separate evidence", () => {
   const verified = {
     ...approved,
@@ -837,6 +896,50 @@ test("method independence and availability cannot borrow approval or another own
       evidence: [available, separate],
     }).methods[0],
   ).toMatchObject({ independent: "yes", available: "yes", status: "unknown" });
+});
+
+test("requires a method's current adverse availability fact only for its bound account", () => {
+  const available = {
+    ...approval,
+    claim: "available-method",
+    expiresAt: null,
+    account,
+    scope: { rp, environment: null, alg: { state: "not-applicable" } },
+  } as const;
+  const negative = {
+    ...available,
+    id: "later-unavailable",
+    at: asOf,
+    outcome: "negative",
+  } as const;
+  const row: InventoryData["methods"][number] = {
+    ...method,
+    available: "yes",
+    evidence: [available.id],
+  };
+  const accounts = [person, { ...person, account: "1" }];
+  const input = {
+    accounts,
+    methods: [row, { ...method, account: "1" }],
+  };
+  rejects(
+    { ...input, evidence: [available, negative] },
+    "UNLINKED_ADVERSE_EVIDENCE",
+    "methods",
+    0,
+    "evidence",
+  );
+  expect(
+    inventory.parse({
+      ...base,
+      ...input,
+      evidence: [
+        available,
+        { ...negative, account: "1" },
+        { ...negative, id: "unbound", account: undefined },
+      ],
+    }).methods[0]?.available,
+  ).toBe("yes");
 });
 
 test("an ambiguous method needs account-bound proof even when only one method uses the evidence", () => {

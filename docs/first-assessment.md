@@ -10,13 +10,15 @@ The synthetic Supabase sample has seven accounts and nine stored passkeys. ES256
 
 | Evidence | New direct losses if the policy refuses ES256 |
 | --- | --- |
-| Export only | 0 confirmed and 6 possible. Direct access and recovery are unknown for all seven accounts. |
+| Export only | 0 confirmed and up to 7 possible. Direct access and recovery are unknown for all seven accounts. An unrecorded direct method can depend on ES256 even when the account has no passkey on file. |
 | Enriched records (the bundled demo) | 4 confirmed: B, C, E, F. Confirmed direct access drops from 6 accounts to 2. |
 | Enriched records plus qualifying sign-in for F | 3 confirmed: B, C, E. The passkey rows are unchanged. |
 
 Only B, C, E, and G have ES256 passkeys and no passkeys of another algorithm. That storage query misses F and includes G. G has an independent direct method. F has a replacement on file without a qualifying sign-in.
 
 Of the four confirmed new losses, B and F have eligible recovery. C newly has no eligible path. E's recovery status is unknown. D already had no eligible path and is not a new loss. The aggregate has no account aliases. These aliases come from the [documented synthetic example](pilots/supabase.md#read-the-example-first).
+
+[Run all three evidence stages from the installed examples](pilots/supabase.md#read-the-example-first). To print the result, use the [short or full HTML view](file-contracts.md#view-or-share-the-html-report).
 
 ## Could we answer this for our own users?
 
@@ -65,5 +67,7 @@ latchmap assess --example twelve --policy examples/cutoff.json --explain-account
 ```
 
 In the trace, `current.direct` is `yes`, `retireNow.direct` is `no`, and `retireNow.recovery` is `unknown`. The aggregate report omits account and credential aliases. Neither report authorizes a cutoff.
+
+Use a trace only for a known alias and with permission to inspect it. The aggregate does not identify the accounts to contact. LatchMap does not export affected aliases in bulk.
 
 See [Assessment JSON](file-contracts.md#assessment-json) for campaign rates and their denominators. See [Compare results and check CI thresholds](file-contracts.md#compare-results-and-check-ci-thresholds) for CI.

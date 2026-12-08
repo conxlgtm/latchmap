@@ -41,8 +41,9 @@ See [formats and permissions](file-contracts.md#command-line-files) and [invento
 
 ## Cutoff assessment
 
-Both views use the same validated RP snapshot and observation time. The refusal view adds the selected algorithm refusals. It does not advance time or apply other rules from the next policy revision.
+Both views use the same validated RP snapshot and observation time. The refusal view adds only the selected algorithm refusals. See [how to isolate a planned cutoff](policy.md#choose-a-hypothetical-cutoff).
 The classifier uses recorded facts. It does not verify signatures or infer assurance flags.
+Proof that qualifies at the snapshot can expire by the cutoff. `--reference-time` measures evidence age; it does not test whether a path will qualify at a later date. Use dated evidence for that later assessment.
 
 The aggregate includes accounts without credentials, counts credential rows separately and omits account and path aliases. A one-account explanation can show aliases. Do not give a model's shell read access to a private explanation.
 Campaign gains describe the current view. Gains retained under refusal are a separate projection. Compare baseline aliases only in the same namespace. A missing baseline does not prove a target was absent.

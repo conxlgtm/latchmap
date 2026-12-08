@@ -172,7 +172,7 @@ export function accountAccessWithEvidence(
   if (change && flags.direct === "unknown" && !refusalExposure) {
     const incompleteCredentials = bundle.coverage.credentials !== "complete";
     const incompleteAlternatives = bundle.coverage.alternatives !== "complete";
-    if (incompleteCredentials && couldUseRefused) {
+    if ((incompleteCredentials || incompleteAlternatives) && couldUseRefused) {
       refusalExposure = true;
     } else if (change.incidents.length > 0) {
       if (incompleteAlternatives) refusalExposure = true;

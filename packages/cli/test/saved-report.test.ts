@@ -119,7 +119,8 @@ test("a private saved result renders without opening its former inputs", async (
     "--no-color",
   );
   expect(terminal).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(terminal.stdout).toContain("Direct access: 10 to 6 of 12.");
+  expect(terminal.stdout).toMatch(/^4 accounts would lose direct sign-in\n/u);
+  expect(terminal.stdout).toMatch(/Confirmed direct sign-in: 10 to 6 of 12\./u);
   expect(terminal.stdout).toContain("'<policy>'");
   expect(terminal.stdout).not.toContain("\x1b");
   expect(readBundle((await run("report", "--input", file)).stdout)).toEqual(

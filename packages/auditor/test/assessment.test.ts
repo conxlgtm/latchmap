@@ -228,6 +228,48 @@ test("incident distrust removes only B in addition to planned refusal", () => {
   });
 });
 
+test("only compatible ES256 key metadata can confirm a WebAuthn path", () => {
+  const subject = "G-source-1";
+  const before = explanation(input, "G");
+  expect(before.current.direct).toBe("yes");
+  expect(before.current.paths).toContainEqual(
+    expect.objectContaining({ subject, status: "yes" }),
+  );
+
+  const request = mutation((graph) => {
+    const row = graph.credentials.find((row) => row.credential === subject);
+    assert(row);
+    row.curve = 2;
+  });
+  const after = explanation(request, "G");
+  expect(after.current.direct).toBe("unknown");
+  expect(after.current.paths).toContainEqual(
+    expect.objectContaining({
+      subject,
+      status: "unknown",
+      reason: "CONTRADICTORY_WEBAUTHN_KEY",
+    }),
+  );
+  expect(after.retireNow.direct).toBe("no");
+  expect(assess(request).loss).toMatchObject({ certain: 3, possible: 2 });
+});
+
+test("contradictory WebAuthn metadata leaves an authority link unresolved", () => {
+  const request = mutation((graph) => {
+    const ancestor = graph.credentials.find(
+      (row) => row.credential === "B-source-1",
+    );
+    assert(ancestor);
+    ancestor.curve = 2;
+  });
+  expect(
+    explanation({ ...emergencyInput, inventory: request.inventory }, "B"),
+  ).toMatchObject({
+    current: { target: "yes" },
+    retireNow: { target: "unknown", direct: "unknown" },
+  });
+});
+
 test("an incompatible independence claim cannot complete emergency lineage", () => {
   for (const [alg, target, possible] of [
     [-7, "unknown", 2],
@@ -704,19 +746,20 @@ test.each([
   ["complete", 1],
   ["partial", 2],
 ] as const)(
-  "missing methods do not establish source exposure with %s credential coverage",
-  (credentials, possible) => {
+  "missing direct methods may depend on a refused algorithm with %s alternative coverage",
+  (alternatives, possible) => {
     const request = mutation((graph) => {
       const account = graph.accounts.find((row) => row.account === "J");
       assert(account && account.coverage !== "inherit");
-      account.coverage.credentials = credentials;
-      account.coverage.alternatives = "partial";
+      account.coverage.alternatives = alternatives;
+      account.coverage.recovery = "partial";
     });
+    const direct = alternatives === "complete" ? "no" : "unknown";
     expect(explanation(request, "J")).toMatchObject({
-      current: { direct: "unknown" },
-      retireNow: { direct: "unknown" },
+      current: { direct, recovery: "unknown" },
+      retireNow: { direct, recovery: "unknown" },
     });
-    expect(assess(request).loss.possible).toBe(possible);
+    expect(assess(request).loss).toMatchObject({ certain: 4, possible });
   },
 );
 

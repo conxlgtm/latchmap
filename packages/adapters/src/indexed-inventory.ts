@@ -111,6 +111,7 @@ async function verifyIndex(
     evidence(id) {
       return currentEvidence.get(id) ?? index.evidence(id);
     },
+    adverseEvidence: index.adverseEvidence,
     ambiguousMethod: index.ambiguousMethod,
   };
   const counts = index.counts();

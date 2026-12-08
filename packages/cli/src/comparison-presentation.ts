@@ -1,3 +1,4 @@
+import type { ReportFacts } from "@latchmap/adapters/contracts";
 import type { CheckResult, ComparisonDocument } from "./public-result.ts";
 import {
   facts,
@@ -14,6 +15,7 @@ type Format = "terminal" | "json";
 type Comparison = ComparisonDocument["payload"];
 type Finding = Comparison["findings"][number];
 type Condition = CheckResult["payload"]["conditions"][number];
+type InputFamily = ReportFacts["family"];
 type MetricRow = readonly [
   label: string,
   before: ReportCell,
@@ -21,10 +23,12 @@ type MetricRow = readonly [
   delta: ReportCell,
 ];
 
-const comparisonNames: Record<Comparison["comparability"]["kind"], string> = {
+const comparisonNames: Record<
+  Exclude<Comparison["comparability"]["kind"], "changed-population">,
+  string
+> = {
   "same-population": "Same population",
   "paired-strategies": "Matched strategy replicates",
-  "changed-population": "Different population facts",
   "same-scope-audit": "Same audit scope",
   incompatible: "Strict comparison unavailable",
 };
@@ -178,10 +182,37 @@ function findingState(item: Finding, side: "before" | "after") {
   return status ? `${status.status} (${status.severity})` : "No matching check";
 }
 
-function comparisonNotice({
-  comparability: { kind, accounts, findings },
-}: Comparison) {
-  return `${comparisonNames[kind]}. ${accounts ? "Count differences do not identify individual changes." : "Account counts are side by side only; they do not establish a regression."} ${findings ? "Findings can be compared under this audit scope." : "A missing or unevaluated check is not a fixed finding."}`;
+function changedInputLabel({ before }: Comparison): string {
+  return before.family === "assessment"
+    ? "Inventory changed"
+    : "Population input changed";
+}
+
+function comparisonLimits(payload: Comparison): string[] {
+  const { reasons } = payload.comparability;
+  return reasons.map((reason) =>
+    reason === "population-changed" ? changedInputLabel(payload) : reason,
+  );
+}
+
+function comparisonCountNotice({ comparability }: Comparison): string {
+  if (comparability.accounts)
+    return "Count differences do not identify individual changes.";
+  if (comparability.reasons.includes("population-changed"))
+    return "Read the totals side by side. The reports cannot establish whether the same accounts are present.";
+  return "Side-by-side account counts do not establish a regression.";
+}
+
+function comparisonNotice(payload: Comparison): string {
+  const { kind, findings } = payload.comparability;
+  const name =
+    kind === "changed-population"
+      ? changedInputLabel(payload)
+      : comparisonNames[kind];
+  const findingNotice = findings
+    ? "Findings can be compared under this audit scope."
+    : "A missing or unevaluated check is not a fixed finding.";
+  return `${name}. ${comparisonCountNotice(payload)} ${findingNotice}`;
 }
 
 export function renderComparison(
@@ -202,7 +233,7 @@ export function renderComparison(
     );
   lines.push(comparisonNotice(payload));
   if (payload.comparability.reasons.length)
-    lines.push(`Limits: ${payload.comparability.reasons.join(", ")}.`);
+    lines.push(`Limits: ${comparisonLimits(payload).join(", ")}.`);
   for (const [label, before, after, delta] of [
     ...comparisonOverview(payload),
     ...comparisonMetrics(payload),
@@ -230,6 +261,19 @@ export function renderComparison(
       `Comparison SHA-256: ${doc.payloadDigest}`,
     );
   return `${lines.join("\n")}\n`;
+}
+
+function comparisonHeadline(payload: Comparison): string {
+  const { kind, accounts, findings } = payload.comparability;
+  if (kind === "paired-strategies")
+    return "Modeled outcomes can be compared across matched runs";
+  if (accounts) return "Outcome counts can be compared for the same population";
+  if (findings) return "Audit findings can be compared within the same scope";
+  if (kind === "same-scope-audit")
+    return "The audit scope matches, but strict comparison is unavailable";
+  if (kind === "changed-population")
+    return `${changedInputLabel(payload)}. Strict comparison is unavailable.`;
+  return "Strict comparison is unavailable";
 }
 
 function comparisonHtml(doc: ComparisonDocument) {
@@ -327,21 +371,28 @@ function comparisonHtml(doc: ComparisonDocument) {
     ]) +
       "<pre><code>latchmap compare --before &apos;&lt;baseline&gt;&apos; --after &apos;&lt;candidate&gt;&apos; --out &apos;&lt;comparison&gt;&apos;</code></pre>",
   );
+  const outcomes =
+    section("outcome-counts", "Reported outcomes", counts) + paired;
   return (
-    '<p class="eyebrow">Saved comparison</p><h1>Compare sign-in evidence</h1>' +
+    `<h1>${comparisonHeadline(payload)}</h1>` +
+    paragraph(comparisonCountNotice(payload)) +
+    (payload.comparability.findings
+      ? payload.comparability.accounts
+        ? paragraph("Findings can be compared under this audit scope.")
+        : ""
+      : paragraph("A missing or unevaluated check is not a fixed finding.")) +
     section(
       "changed",
       "What changed",
       changes +
-        paragraph(comparisonNotice(payload)) +
         (payload.comparability.reasons.length
-          ? list(payload.comparability.reasons)
+          ? list(comparisonLimits(payload))
           : ""),
     ) +
+    (payload.comparability.findings && !payload.comparability.accounts
+      ? findings + outcomes
+      : outcomes + findings) +
     section("scope", "Scope and population", summary) +
-    section("outcome-counts", "Reported outcomes", counts) +
-    paired +
-    findings +
     reproduce
   );
 }
@@ -391,7 +442,19 @@ function measuredLabel(condition: Condition) {
     : (valueLabel(condition.actual) ?? "Not available");
 }
 
-function conditionLabel({ id, metric, ...scope }: Condition["requested"]) {
+const forecastEndMetrics: Partial<
+  Record<Condition["requested"]["metric"], true>
+> = {
+  "direct-loss-upper": true,
+  "direct-loss-rate-upper": true,
+  "unknown-accounts": true,
+  "unknown-rate": true,
+};
+
+function conditionLabel(
+  { id, metric, ...scope }: Condition["requested"],
+  inputFamily?: InputFamily,
+) {
   const selected =
     "minimumSeverity" in scope
       ? `, severity ${scope.minimumSeverity} or higher`
@@ -400,7 +463,22 @@ function conditionLabel({ id, metric, ...scope }: Condition["requested"]) {
         : "target" in scope
           ? `, target ${scope.target}`
           : "";
-  return `${id} (${metric}${selected})`;
+  const horizon =
+    forecastEndMetrics[metric] &&
+    (inputFamily === "frozen-forecast" || inputFamily === "synthetic-forecast")
+      ? ", at forecast end"
+      : "";
+  return `${id} (${metric}${selected}${horizon})`;
+}
+
+function savedForecastHorizon(
+  conditions: readonly Condition[],
+): string | undefined {
+  return conditions.some(
+    ({ requested }) => forecastEndMetrics[requested.metric],
+  )
+    ? "If the input was a forecast, direct-loss and unresolved-account checks apply at forecast end, not at the worst saved observation."
+    : undefined;
 }
 
 function gateStatus(doc: CheckResult) {
@@ -411,6 +489,7 @@ export function renderReportCheck(
   doc: CheckResult,
   format: Format,
   detail = false,
+  inputFamily?: InputFamily,
 ): string {
   if (format === "json") return `${JSON.stringify(doc)}\n`;
   const { payload, disposition } = doc;
@@ -429,8 +508,13 @@ export function renderReportCheck(
     lines.push(`Non-waivable critical findings: ${payload.safetyBlockers}.`);
   for (const condition of payload.conditions)
     lines.push(
-      `${conditionLabel(condition.requested)}: ${condition.status}; measured ${measuredLabel(condition)}; ${limitLabel(condition.requested)}. ${condition.reason}: ${checkReasons[condition.reason]}`,
+      `${conditionLabel(condition.requested, inputFamily)}: ${condition.status}; measured ${measuredLabel(condition)}; ${limitLabel(condition.requested)}. ${condition.reason}: ${checkReasons[condition.reason]}`,
     );
+  const horizon =
+    inputFamily === undefined
+      ? savedForecastHorizon(payload.conditions)
+      : undefined;
+  if (horizon !== undefined) lines.push(horizon);
   lines.push(
     "A gate does not authorize a cutoff. It does not verify untested environments.",
   );
@@ -445,26 +529,27 @@ export function renderReportCheck(
 
 function checkHtml(doc: CheckResult) {
   const { payload, disposition } = doc;
+  const horizon = savedForecastHorizon(payload.conditions);
   return (
-    '<p class="eyebrow">Saved gate result</p><h1>Requested checks</h1>' +
-    facts(
-      [
-        ["Run", "Completed"],
-        ["Evidence", disposition.evidence],
-        ["Decision", disposition.decision],
-        ["Checks", gateStatus(doc)],
-      ],
-      "context",
-    ) +
+    `<h1>Gate result: ${gateStatus(doc)}</h1>` +
+    (payload.safetyBlockers === 0
+      ? ""
+      : paragraph(
+          payload.safetyBlockers === 1
+            ? "One confirmed critical finding blocks this gate. It cannot be waived."
+            : `${payload.safetyBlockers} confirmed critical findings block this gate. They cannot be waived.`,
+        )) +
+    (payload.baselineReason === null
+      ? ""
+      : paragraph(checkReasons[payload.baselineReason])) +
     paragraph(
       "A gate does not authorize a cutoff. It does not verify untested environments.",
     ) +
-    (payload.baselineReason === null
-      ? ""
-      : `<div class="callout">${paragraph(checkReasons[payload.baselineReason])}</div>`) +
-    (payload.safetyBlockers === 0
-      ? ""
-      : `<div class="callout">${paragraph(`${payload.safetyBlockers} confirmed critical findings block this gate. They cannot be waived.`)}</div>`) +
+    facts([
+      ["Run", "Completed"],
+      ["Evidence", disposition.evidence],
+      ["Decision", disposition.decision],
+    ]) +
     table(
       "Required conditions",
       ["Condition", "Measured", "Limit", "Verdict and reason"],
@@ -475,6 +560,7 @@ function checkHtml(doc: CheckResult) {
         `${condition.status}: ${checkReasons[condition.reason]}`,
       ]),
     ) +
+    (horizon === undefined ? "" : paragraph(horizon)) +
     section(
       "check-inputs",
       "Input and gate identity",

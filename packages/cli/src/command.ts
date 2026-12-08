@@ -70,7 +70,10 @@ import {
   providerTotalsFacts,
   renderProviderTotals,
 } from "./provider-workflow.ts";
-import { renderHtmlReport } from "./report-html.ts";
+import {
+  renderHtmlAssessmentSummary,
+  renderHtmlReport,
+} from "./report-html.ts";
 import type {
   AggregateReport,
   PrivateAssessmentExplanation,
@@ -117,6 +120,10 @@ const guidance: Record<string, string> = {
     "Use an original saved result or comparison, not a previous check.",
   SHARE_RESULT_REQUIRED:
     "Create a share copy from an original saved result, not a comparison or check.",
+  REPORT_SUMMARY_FORMAT:
+    "Use --summary with --format html, without --share or --detail.",
+  REPORT_SUMMARY_INPUT:
+    "Use an account assessment saved with --bundle, or omit --summary for the full report.",
   BUNDLE_JSON_REQUIRED: "Use --bundle with JSON, not a terminal format.",
   EXPECTED_RESULT_BUNDLE:
     "Save the aggregate result with --bundle, then use that file.",
@@ -244,7 +251,9 @@ const guidance: Record<string, string> = {
     "Use an inventory with exactly one declared relying party.",
   REFERENCE_BEFORE_SNAPSHOT: "Use a reference time at or after the snapshot.",
   AMBIGUOUS_RETIREMENT_SET:
-    "Use a policy with a next revision that refuses a listed source at this snapshot.",
+    "Put a dated refusal of at least one listed source in the first revision after the snapshot.",
+  INCOMPATIBLE_PLANNED_POLICY:
+    "Use a next revision that changes sign-in and recovery only by refusing the listed source algorithms. Use a supported simulation for other changes.",
   UNKNOWN_ACCOUNT:
     "Use a recorded account and its explicit relying party alias.",
   "non-private-input": "Use an owner-only local file.",
@@ -603,15 +612,18 @@ export async function runCommand(
       const report = await readSavedArtifact(options.input, limits, signal);
       if (report.kind === "check-result")
         throw new CliFault(2, "CHECK_INPUT_KIND", "/input");
-      const checked = checkFacts(
+      const input =
         report.kind === "result"
-          ? { kind: "result", facts: projectReportFacts(report) }
-          : report,
-        gate,
-      );
+          ? { kind: "result" as const, facts: projectReportFacts(report) }
+          : report;
+      const inputFamily =
+        input.kind === "result"
+          ? input.facts.family
+          : input.payload.after.family;
+      const checked = checkFacts(input, gate);
       source = "output";
       return await completeText(
-        renderReportCheck(checked, options.format),
+        renderReportCheck(checked, options.format, false, inputFamily),
         limits.maxOutputBytes,
         signal,
         options.out,
@@ -627,6 +639,23 @@ export async function runCommand(
         bundle.kind !== "result"
       )
         throw new CliFault(2, "SHARE_RESULT_REQUIRED", "/share");
+      if (options.format === "html" && options.summary) {
+        if (
+          bundle.kind !== "result" ||
+          bundle.payload.report.basis !== "point-in-time-model"
+        )
+          throw new CliFault(2, "REPORT_SUMMARY_INPUT", "/input");
+        source = "output";
+        return await completeText(
+          renderHtmlAssessmentSummary(
+            bundle.payload.report,
+            bundle.disposition,
+          ),
+          limits.maxOutputBytes,
+          signal,
+          options.out,
+        );
+      }
       source = "output";
       const text =
         bundle.kind !== "result"

@@ -85,14 +85,22 @@ test.each(modes)(
     expect(terminal.stdout).toMatch(
       /Credential inventory[\s\S]*Sign-in impact/,
     );
-    expect(terminal.stdout).toContain("Snapshot age: 1d");
+    expect(terminal.stdout).toContain("Snapshot age: 1 day (86400000 ms)");
+    const lead = terminal.stdout.split("\n\n", 1)[0];
+    expect(lead).toContain("7 of 7 roster accounts included");
+    expect(lead).toContain(
+      `Confirmed direct sign-in: ${oracle.current.direct.yes} to ${oracle.retireNow.direct.yes} of 7.`,
+    );
     if (mode === "export-only") {
-      expect(terminal.stdout).toContain("Direct losses: 0 definite");
-      expect(terminal.stdout).toContain(
-        "The actual number of direct losses is unknown.",
-      );
-      expect(terminal.stdout).toContain(
-        "Check direct and recovery eligibility.",
+      expect(lead).toMatch(/^No confirmed direct sign-in losses/u);
+      expect(lead).toMatch(/Up to 7 more accounts .* may lose direct sign-in/u);
+      expect(lead).not.toContain("Of the confirmed losses");
+    } else {
+      expect(lead).toMatch(
+        new RegExp(
+          `^${oracle.loss.certain} accounts would lose direct sign-in`,
+          "u",
+        ),
       );
     }
     for (const { credential } of sample.credentials) {

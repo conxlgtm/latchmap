@@ -103,6 +103,30 @@ const curves: Readonly<Partial<Record<number, string>>> = {
   8: "secp256k1",
 };
 
+// WebAuthn Level 3 §5.8.5 fixes the curves for the legacy IDs.
+// RFC 9864 fixes the curves for ESP384, ESP512 and Ed25519.
+const webAuthnCurveRules: Readonly<
+  Partial<Record<number, readonly [type: string, curve: string]>>
+> = {
+  [-7]: ["EC2", "P-256"],
+  [-35]: ["EC2", "P-384"],
+  [-36]: ["EC2", "P-521"],
+  [-8]: ["OKP", "Ed25519"],
+  [-51]: ["EC2", "P-384"],
+  [-52]: ["EC2", "P-521"],
+  [-19]: ["OKP", "Ed25519"],
+};
+
+function contradictoryWebAuthnKey(key: PolicyKey): boolean {
+  if (contradictoryPolicyKey(key)) return true;
+  const rule = key.alg === null ? undefined : webAuthnCurveRules[key.alg];
+  return (
+    rule !== undefined &&
+    ((key.type !== null && key.type !== rule[0]) ||
+      (key.curve !== null && key.curve !== rule[1]))
+  );
+}
+
 export function keyFor(row: Credential): PolicyKey {
   return {
     alg: row.alg,
@@ -152,11 +176,11 @@ function independentAuthority(
     return false;
   const alg = witness.scope.alg;
   if (alg === null) {
-    if (contradictoryPolicyKey(key)) return false;
+    if (contradictoryWebAuthnKey(key)) return false;
   } else if (
     typeof alg !== "number" ||
     (key.alg !== null && key.alg !== alg) ||
-    contradictoryPolicyKey({ ...key, alg })
+    contradictoryWebAuthnKey({ ...key, alg })
   )
     return false;
   // The authority field itself is a validated evidence link.
@@ -185,6 +209,7 @@ export function credentialLineage(
   const request = { rp: row.rp, account: row.account, subject: row.credential };
   let current = row;
   let currentKey = subjectKey;
+  let complete = !contradictoryWebAuthnKey(subjectKey);
   while (current.authority?.kind === "credential") {
     const edge = current.authority;
     const ancestor = find(edge.credential);
@@ -197,18 +222,21 @@ export function credentialLineage(
     )
       return { ...request, complete: false, links };
     currentKey = keyFor(ancestor);
+    const contradictory = contradictoryWebAuthnKey(currentKey);
+    if (contradictory) complete = false;
     links.push({
       rp: ancestor.rp,
       account: ancestor.account,
       subject: ancestor.credential,
-      key: currentKey,
+      key: contradictory ? null : currentKey,
       at: edge.at,
     });
     current = ancestor;
   }
   return {
     ...request,
-    complete: independentAuthority(current, evidence, context, currentKey),
+    complete:
+      complete && independentAuthority(current, evidence, context, currentKey),
     links,
   };
 }
@@ -251,7 +279,7 @@ function mayAuthenticate(
   )
     return false;
   const candidate = knownKey && { ...knownKey, alg };
-  if (candidate && contradictoryPolicyKey(candidate)) return false;
+  if (candidate && contradictoryWebAuthnKey(candidate)) return false;
   if (!state.incidents.length) return true;
   const key = candidate ?? algorithmKey(alg);
   return !state.incidents.some(
@@ -448,8 +476,22 @@ function credentialOutcome(
   if (row.state !== "active" || row.persisted === false || row.usable === "no")
     return { status: "no", reason: "CREDENTIAL_UNAVAILABLE" };
   const recordedKey = keyFor(row);
-  if (contradictoryPolicyKey(recordedKey))
-    return { status: "no", reason: "CONTRADICTORY_KEY" };
+  if (contradictoryWebAuthnKey(recordedKey)) {
+    const cohort = bundle.account.cohort ?? null;
+    return {
+      status: "unknown",
+      reason: "CONTRADICTORY_WEBAUTHN_KEY",
+      ...(row.alg === null
+        ? { candidates: credentialPossibilities(state, cohort) }
+        : {}),
+      ...(exposure &&
+      ((row.alg !== null && exposure.change.refused.has(row.alg)) ||
+        (row.alg === null && exposure.couldUseRefused) ||
+        exposure.change.incidents.length > 0)
+        ? { refusalExposure: true }
+        : {}),
+    };
+  }
   const linked = linkedEvidence(
     row,
     evidence,

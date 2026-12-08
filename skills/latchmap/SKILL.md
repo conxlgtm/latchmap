@@ -42,17 +42,18 @@ From the directory containing `node_modules`, run this block in a POSIX shell. F
     printf '%s\n' 'The assessment bundle or HTML report is missing or empty.' >&2
     exit 1
   fi
+  run_latchmap report --input "$scratch/assessment.json" --format terminal --no-color
   printf 'JSON bundle: %s\nHTML report: %s\n' "$scratch/assessment.json" "$scratch/assessment.html"
 )
 ```
 
-If any step fails, use the last step label and the new diagnostic. Do not answer from a partial or older run. Retry only in fresh scratch space. After success, show the commands and both paths. Open the HTML from disk. It needs no scripts or network access.
+If a step fails, use the last step label and the new diagnostic. Do not read an older result. Retry only in fresh scratch space. On success, give the answer and next action first, then the commands and report paths.
 
 Read `.disposition` at the top level and `.payload.report` for the counts. The expected `.population.included` is `7`, and `.credentials.rows` is `9`. The `.current.direct.yes` and `.retireNow.direct.yes` counts are `6` and `2`. `.loss.certain` is `4`, and `.loss.possible` is `0`.
 
-In `.transitions`, sum the `T` and `O` origins for each destination: `R` has two new recovery-only accounts, `N` has one new account with no eligible path, and `U` has one with confirmed direct loss and unknown recovery. Exclude the account that already lacked direct access (`.loss.alreadyWithoutDirect` is `1`). Eligible recovery is not completed recovery.
+Use `T` and `O` origins in `.transitions` to identify confirmed losses that end in `R` (two recovery-only) or `N` (one with no eligible path). Subtract those groups from `.loss.certain`: the remaining one has confirmed direct loss and unknown recovery. Do not count all transitions to `U` as confirmed losses. One other account already had no eligible path (`.transitions.N.N`). Eligible recovery is not completed recovery.
 
-The aggregate omits aliases. Use the [documented synthetic example](../../docs/pilots/supabase.md#read-the-example-first) to explain F and G. G retains independent direct sign-in. F loses direct sign-in because its stored replacement lacks qualifying proof. With that proof, F keeps direct access without a new passkey row. ES256 retirement is hypothetical.
+The aggregate omits aliases. The [synthetic walkthrough](../../docs/pilots/supabase.md#read-the-example-first) demonstrates why G retains access and how fresh proof for F reduces losses from four to three without a new passkey. Use a private `--explain-account` trace only for a known alias. Do not use aggregate counts to identify people.
 
 ### Could we answer this for our own users?
 
@@ -65,6 +66,7 @@ Before rollout, check roster coverage, qualifying sign-ins with replacements, an
 1. Run `latchmap --version`. Record the executable version separately from the output schema version.
 2. Run `latchmap --help`. Then run `latchmap assess --help` or `latchmap simulate --help`. Use the installed help and file contracts instead of the compiled JavaScript.
 3. Use `assess --example twelve|supabase --policy PATH` only with bundled synthetic data. The operator uses `assess --inventory PATH --policy PATH` for an authorized snapshot. Use the policy for the selected relying party. See help for scope options. Both views use one snapshot: current policy versus hypothetical refusal now. This is not a forecast or a live sign-in test.
+   For a planned cutoff, use an immediately following revision dated after the snapshot. Isolate the refusal from other sign-in or recovery changes. See `latchmap assess --help`.
 4. Use `simulate --scenario PATH` for an approved synthetic scenario or grid, or a declared frozen provider scenario. The operator runs private inputs outside the agent. A frozen scenario cannot infer new paths or behavior. Use `simulate --example deadline|emergency` for bundled strategies. Use `--format json` and a new private `--out` path. See help for any explicitly approved history anchor.
 
 If the provider supplies only credential totals, the operator uses `assess --provider-totals`. For both `assess` and `simulate`, a `provider-algorithm-totals` result has no account metrics. Report the approved credential counts and request the missing roster and path facts. Do not use the account-summary query below.
@@ -76,6 +78,10 @@ To copy bundled synthetic files, run `latchmap examples --out NEW_DIRECTORY`. Us
 For a synthetic comparison, run both inputs. Check population digest, scope, model and draw versions, seed, policy continuity, and equivalent observation times. Check missing runs separately. Keep the assumptions and denominator with the counts. Do not turn model differences into claims about real users.
 
 For saved synthetic bundles, see `compare --help` and `check --help`. The operator compares or checks private bundles outside the agent. Check `.payload.comparability` before interpreting count differences. For a `check-result`, read `.disposition` and every requested condition, even if execution completed. A failed gate differs from a failed run. A pass does not authorize a cutoff.
+
+For a forecast, direct-loss count and rate gates apply at the final observation. Read the worst saved bound and its time separately. An end gate can pass even if a larger loss occurred earlier in the model.
+
+For a rollout gate, use a fresh assessment from the updated CLI. Saved digests do not prove that an older preview isolated the refusal or checked WebAuthn key parameters.
 
 ## Read a fresh assessment
 

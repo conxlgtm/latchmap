@@ -7,6 +7,7 @@ import type {
   InventoryRecord,
   InventoryTable,
 } from "./contracts/inventory-rows.ts";
+import { adverseSubject, pathSubject } from "./contracts/path-evidence.ts";
 
 const kind = {
   accounts: 0,
@@ -76,6 +77,13 @@ export interface InventoryIndex extends Disposable {
     credential: string,
   ): Credential | undefined;
   evidence(this: void, id: string): Evidence | undefined;
+  adverseEvidence(
+    this: void,
+    table: "credentials" | "methods",
+    rp: string,
+    account: string,
+    subject: string,
+  ): Iterable<Evidence>;
   ambiguousMethod(this: void, rp: string, method: string): boolean;
 }
 
@@ -134,6 +142,7 @@ export function openInventoryIndex(
         key TEXT COLLATE BINARY NOT NULL,
         owner TEXT COLLATE BINARY NOT NULL,
         method TEXT COLLATE BINARY NOT NULL,
+        adverse TEXT COLLATE BINARY NOT NULL,
         payload TEXT NOT NULL,
         bytes INTEGER NOT NULL,
         path TEXT NOT NULL,
@@ -143,10 +152,11 @@ export function openInventoryIndex(
       CREATE INDEX account_order ON records (rp, key) WHERE kind = 0;
       CREATE INDEX owner_order ON records (rp, owner, kind, key) WHERE owner <> '';
       CREATE INDEX method_owners ON records (rp, method) WHERE kind = 2;
+      CREATE INDEX adverse_paths ON records (rp, adverse, owner) WHERE adverse <> '';
     `);
     const insert = db.prepare(`
-      INSERT INTO records (rp, kind, key, owner, method, payload, bytes, path)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+      INSERT INTO records (rp, kind, key, owner, method, adverse, payload, bytes, path)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
     `);
     const records = db.prepare(
       "SELECT kind, payload, bytes, path FROM records ORDER BY rp, kind, key",
@@ -170,6 +180,10 @@ export function openInventoryIndex(
     const evidence = db.prepare(
       "SELECT payload FROM records WHERE kind = 3 AND key = ?",
     );
+    const adverse = db.prepare(`
+      SELECT kind, payload, bytes, path FROM records INDEXED BY adverse_paths
+      WHERE rp = ? AND adverse = ? AND adverse <> '' AND owner IN (?, ?)
+    `);
     const ambiguousMethod = db.prepare(
       "SELECT 1 FROM records WHERE kind = 2 AND rp = ? AND method = ? LIMIT 1 OFFSET 1",
     );
@@ -183,6 +197,7 @@ export function openInventoryIndex(
     };
     let rows = 0;
     let bytes = 0;
+    let hasAdverse = false;
 
     function commit() {
       if (rows !== 0) {
@@ -216,10 +231,12 @@ export function openInventoryIndex(
         let owner: string;
         let key: string;
         let method = "";
+        let adverseKey = "";
         if (item.table === "evidence") {
           rp = typeof item.row.scope.rp === "string" ? item.row.scope.rp : "";
           owner = rp === "" ? "" : (item.row.account ?? "");
           key = item.row.id;
+          adverseKey = adverseSubject(item.row) ?? "";
         } else {
           rp = item.row.rp;
           owner = item.row.account;
@@ -241,7 +258,8 @@ export function openInventoryIndex(
         }
         const payload = JSON.stringify(item.row);
         const payloadBytes = Buffer.byteLength(payload);
-        const size = payloadBytes + key.length + 3 * path.length;
+        const size =
+          payloadBytes + key.length + adverseKey.length + 3 * path.length;
         return sqlite(() => {
           if (rows === batchRows || bytes + size > batchBytes) commit();
           if (rows === 0) {
@@ -254,6 +272,7 @@ export function openInventoryIndex(
             key,
             owner,
             method,
+            adverseKey,
             payload,
             payloadBytes,
             path,
@@ -261,6 +280,7 @@ export function openInventoryIndex(
           rows++;
           bytes += size;
           if (result.changes === 0) return "duplicate";
+          if (adverseKey !== "") hasAdverse = true;
           counts[item.table]++;
           return "inserted";
         });
@@ -296,6 +316,23 @@ export function openInventoryIndex(
       evidence(id: string): Evidence | undefined {
         const row = sqlite(() => evidence.get(id));
         return row && (JSON.parse(row.payload as string) as Evidence);
+      },
+      *adverseEvidence(
+        table: "credentials" | "methods",
+        rp: string,
+        account: string,
+        subject: string,
+      ): IterableIterator<Evidence> {
+        if (!hasAdverse) return;
+        for (const { item } of iterate(
+          adverse,
+          rp,
+          pathSubject(table, subject),
+          account,
+          table === "credentials" ? "" : account,
+        )) {
+          if (item.table === "evidence") yield item.row;
+        }
       },
       ambiguousMethod(rp: string, method: string): boolean {
         return sqlite(() => ambiguousMethod.get(rp, method) !== undefined);

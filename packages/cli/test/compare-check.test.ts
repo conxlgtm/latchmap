@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   existsSync,
   mkdtempDisposableSync,
   readFileSync,
@@ -7,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeDocument } from "@latchmap/adapters/contracts";
+import { decodeDocument, policyDigests } from "@latchmap/adapters/contracts";
 import { expect, test } from "vitest";
 import environment from "../../../examples/audit-environment.json" with { type: "json" };
 import policy from "../../../examples/cutoff.json" with { type: "json" };
@@ -144,6 +145,12 @@ test("an immediate refusal without a pre-refusal snapshot cannot pass a loss gat
     { actual: null, status: "unavailable", reason: "OBSERVATION_MISSING" },
   ]);
 
+  const report = await run("report", "--input", saved, "--format", "terminal");
+  expect(report).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(report.stdout).toContain(
+    "Worst direct-loss upper bound is unavailable. There is no pre-refusal baseline.",
+  );
+
   const planned = join(temp.path, "planned.json");
   await bundle(
     planned,
@@ -157,6 +164,102 @@ test("an immediate refusal without a pre-refusal snapshot cannot pass a loss gat
     status: "fail",
     reason: "THRESHOLD_NOT_MET",
   });
+});
+
+test("forecast loss gates use the horizon rather than the worst saved observation", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-check-horizon-"));
+  const root = temp.path;
+  const fixtures = "examples/strategies";
+  for (const file of ["population.json", "capabilities.json"])
+    copyFileSync(join(fixtures, file), join(root, file));
+  const scenario = decode(readFileSync(join(fixtures, "deadline-driven.json")));
+  const planned = decode(readFileSync(join(fixtures, "planned-policy.json")));
+  if (scenario.kind !== "scenario" || planned.kind !== "policy")
+    throw new Error("Expected the synthetic deadline control");
+  const resume = "2027-01-03T00:00:30.000Z";
+  const restricted = {
+    ...planned,
+    revisions: planned.revisions.map((revision) =>
+      revision.id !== "r2"
+        ? revision
+        : {
+            ...revision,
+            restrictions: [
+              {
+                alg: -257,
+                actions: ["authenticate" as const],
+                cohorts: null,
+                from: resume,
+                until: null,
+                requireUV: false,
+              },
+            ],
+          },
+    ),
+  };
+  const digest = policyDigests.policy(restricted);
+  privateJson(join(root, scenario.policy.file), restricted);
+  const scenarioFile = privateJson(join(root, "scenario.json"), {
+    ...scenario,
+    observe: [...scenario.observe, resume].sort(),
+    policy: { ...scenario.policy, digest },
+    limits: { ...scenario.limits, replicates: 2 },
+  });
+  const saved = join(root, "forecast.json");
+  const forecast = await bundle(saved, "simulate", "--scenario", scenarioFile);
+  if (forecast.payload.report.kind !== "simulation")
+    throw new Error("Expected a saved forecast");
+  const cutoff = "2027-01-03T00:00:00.000Z";
+  for (const { views } of forecast.payload.report.replicates) {
+    const boundary = views.filter(
+      ({ at, phase }) => at === cutoff && phase !== "observation",
+    );
+    expect(boundary.map(({ phase, direct }) => [phase, direct.yes])).toEqual([
+      ["before-boundary", 8],
+      ["after-boundary", 1],
+    ]);
+    expect(views.at(-1)?.direct.yes).toBe(6);
+  }
+
+  const gateFile = gate(join(root, "gate.json"), [
+    { ...maxLoss, expected: 2 },
+    { ...exactRate, expected: { numerator: 2, denominator: 8 } },
+  ]);
+  const verdict = await check(0, saved, gateFile);
+  expect(verdict.payload.conditions).toMatchObject([
+    { actual: 2, status: "pass" },
+    { actual: { numerator: 2, denominator: 8 }, status: "pass" },
+  ]);
+
+  const live = await run(
+    "check",
+    "--input",
+    saved,
+    "--gate",
+    gateFile,
+    "--format",
+    "terminal",
+  );
+  expect(live).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(live.stdout).toContain("(direct-loss-upper, at forecast end): pass");
+  expect(live.stdout).toContain(
+    "(direct-loss-rate-upper, at forecast end): pass",
+  );
+
+  const replay = privateJson(join(root, "check.json"), verdict);
+  for (const format of ["terminal", "html"]) {
+    const review = await run("report", "--input", replay, "--format", format);
+    expect(review).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(review.stdout).toContain(
+      "If the input was a forecast, direct-loss and unresolved-account checks apply at forecast end",
+    );
+    const report = await run("report", "--input", saved, "--format", format);
+    expect(report).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(report.stdout).toMatch(
+      /Worst direct-loss upper bound across saved observations and replicates: 7 of 8 accounts at 3 January 2027.*\(Immediately after policy change, replicate 0\)\./u,
+    );
+    expect(report.stdout).toContain("At forecast end: 2 of 8 accounts.");
+  }
 });
 
 test("reports exact rates and keeps a valid failed check separate from bad input or execution failure", async () => {
@@ -226,7 +329,7 @@ test("reports exact rates and keeps a valid failed check separate from bad input
   expect(html).toMatchObject({ exitCode: 0, stderr: "" });
   expect(html.stdout).toContain("5/12");
   expect(html.stdout).toContain("4166/10000");
-  expect(html.stdout).toContain("<dt>Checks</dt><dd>Failed</dd>");
+  expect(html.stdout).toContain("<h1>Gate result: Failed</h1>");
   expect(html.stdout).not.toMatch(/<(?:img|script|link|iframe)\b/u);
   expect(
     await run("report", "--input", out, "--format", "html", "--share"),

@@ -43,6 +43,8 @@ Neither a manifest nor a receipt authorizes an operation.
 
 The [inventory schema](../schemas/v1/inventory.schema.json) defines row fields. The reader also checks scoped ownership, evidence references, chronology, backup flags, and enrollment lineage. With complete account coverage and a known universe, the roster must match the declared count.
 
+Cite current, relevant adverse facts as well as positive facts. For example, cite a later negative `reachable-credential` fact on the same credential without removing its earlier assertion. `UNLINKED_ADVERSE_EVIDENCE` points to a path's evidence list. Review the fact and link it or correct its scope in your mapping. LatchMap does not attach evidence automatically.
+
 For a source-to-evidence example, see the [Supabase mapping](pilots/supabase.md#add-independent-evidence-to-a-copy).
 
 | Field or claim | Rule |
@@ -502,20 +504,23 @@ The receipt lists raw digests only for measured reads. Indexed imports retain th
 
 ### View or share the HTML report
 
-Keep full HTML private. Review a limited copy before sharing.
+Keep full and short HTML reports private. Review a separate limited copy before sharing.
 
 ```sh
 latchmap report --input "$run/cutoff.json" --format html --out "$run/cutoff.html"
+latchmap report --input "$run/cutoff.json" --format html --summary --out "$run/cutoff-summary.html"
 latchmap report --input "$run/cutoff.json" --format html --share --out "$run/share.html"
 ```
 
-Open HTML from disk. It contains no scripts or external resources. The full report shows the saved facts, estimates, gaps, and recipe with placeholders. It does not change accounts or authorize a cutoff.
+Open the HTML from disk and use the browser's print dialog. The default file prints the full report, including evidence and the recipe. The `--summary` file prints the cutoff assessment and its caveats. Turn off browser headers and footers to omit local paths. Printing does not redact either file. `--summary` is for account assessments only and cannot be combined with `--share`.
 
 `--share` can show one cutoff outcome table for a complete roster. By default it withholds the whole table if any positive cell is below 10. This prevents totals or neighboring counts in that table from revealing suppressed values. Use `--min-cell COUNT` with `--share` to raise the threshold. The copy omits private labels, dates, hashes, and local references. It is not anonymous or a saved result. Comparing copies can disclose information.
 
 ### Compare results and check CI thresholds
 
 Compare two owner-only bundles. `compare` lists input roles and digest changes, including raw digests for selected audit source files, before count differences. It does not reopen source files.
+
+For cutoff automation, rerun the assessment with the updated CLI and approved inputs before a check. Do not use results saved before the refusal isolation and WebAuthn key checks. The CLI can still read those bundles, but cannot reconstruct the original policy or keys from their digests. If you cannot rerun the assessment, leave the impact unresolved.
 
 ```sh
 run=$(mktemp -d) &&
@@ -541,8 +546,8 @@ Relative conditions use `scope: "comparison"` and require `baselineDigest`. Comp
 | Metric | Measured value |
 | --- | --- |
 | `account-coverage`, `audit-coverage` | Included accounts over declared accounts; evaluated checks over applicable, unresolved, or excluded checks. |
-| `unknown-accounts`, `unknown-rate` | Unresolved outcomes among included accounts. Rates use the included roster, not the declared scope. Gate roster coverage separately. Forecasts use the maximum across saved replicates. |
-| `direct-loss-upper`, `direct-loss-rate-upper` | Upper bound on newly lost direct access, including any omitted accounts when the scope bounds them. A forecast takes the largest bound across saved replicates. If the starting snapshot already includes the modeled refusal, the bound is unavailable. |
+| `unknown-accounts`, `unknown-rate` | Unresolved outcomes among included accounts. Rates use the included roster, not the declared scope. Gate roster coverage separately. Forecasts use the maximum at the final observation across saved replicates. |
+| `direct-loss-upper`, `direct-loss-rate-upper` | Upper bound on newly lost direct access, including omitted accounts when the scope bounds them. For a forecast, take the largest bound at the **final observation** of each saved replicate. This does not test the worst point during rollout. |
 | `recovery-attempts`, `recovery-peak-attempts`, `recovery-backlog` | Modeled total attempts, the largest daily count, and cases still queued at the forecast end. Each uses the maximum over saved replicates; missing workload or capacity data is not zero. |
 | `confirmed-findings`, `new-blockers` | Counts at or above `minimumSeverity`. A confirmed finding newly crosses the requested threshold if it was absent or below it in the matched baseline check. Confirmed critical findings block independently of requested limits. |
 | `required-rule` | All applicable checks for `rule` must be evaluated. This checks coverage, not whether each check passed. Use `operator: "eq"` and `expected: true`. |
@@ -551,6 +556,8 @@ Relative conditions use `scope: "comparison"` and require `baselineDigest`. Comp
 An unavailable observation, zero denominator, or wrong baseline cannot satisfy a required condition. The [example gate](../examples/release-gate.json) permits up to five confirmed plus additional possible new direct losses in the synthetic twelve-account assessment only.
 
 A forecast that starts with refusal already active, such as the bundled immediate emergency, cannot establish pre-refusal access. A required direct-loss bound returns `OBSERVATION_MISSING` and exit 1 with a valid check result. To measure the change, supply a forecast with a qualifying pre-refusal baseline.
+
+Read the worst saved direct-loss bound in the forecast report separately from the end gate. Check its time and phase. The bound does not cover time between saved observations.
 
 In the [check result](../schemas/v1/check-result.schema.json), `.disposition.execution: "complete"` means the check ran. `.disposition.gate: "fail"` means a requirement failed or was unavailable. `.disposition.decision` and `.disposition.evidence` are separate. In `.payload.conditions`, a maximum of four with `actual: 5` yields `status: "fail"` and `reason: "THRESHOLD_NOT_MET"`. See [exit status](#exit-status) for recovery.
 

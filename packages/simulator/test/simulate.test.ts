@@ -997,8 +997,8 @@ test.each([
   ["complete", 0],
   ["partial", 1],
 ] as const)(
-  "uncertain source dependence distinguishes %s credentials from absent method evidence",
-  (credentials, possible) => {
+  "uncertain source dependence accounts for %s direct method coverage",
+  (alternatives, possible) => {
     const [run] = simulate(
       fixture({
         population: {
@@ -1012,8 +1012,9 @@ test.each([
               methods: [],
               coverage: {
                 ...template.coverage,
-                credentials,
-                alternatives: "partial",
+                credentials: "complete",
+                alternatives,
+                recovery: "partial",
               },
             },
           ],

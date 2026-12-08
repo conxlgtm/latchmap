@@ -53,6 +53,9 @@ Example (local npm install):
 Use an owner-only JSON or NDJSON inventory, a private CSV directory with
 manifest.json, or a named synthetic example.
 Supply a local policy for the same relying party. In a checkout, use examples/cutoff.json.
+For a planned cutoff, the first revision after the snapshot must refuse a
+listed source without changing other sign-in or recovery rules. Use a
+hypothetical UTC date if needed. The assessment does not advance the clock.
 For algorithm totals without account rows, use --provider-totals. Account-level
 metrics will be unavailable. Both workflow examples are in organization-export.md.
 
@@ -150,9 +153,12 @@ baseline with itself and pin that comparison's payload.baselineDigest.
 Exit 0: all requested checks passed. Exit 1: a valid run failed a condition;
 it still writes its report. Exit 2: invalid input. Exit 3: failed execution.
 Missing required evidence cannot pass. A pass does not authorize a cutoff.
+Forecast direct-loss count and rate checks apply at forecast end. Use report
+to see the worst loss bound at saved observations separately.
 ${contract}
 `,
   report: `Usage: latchmap report --input PATH [--format terminal|json|html] [--out NEW_PATH] [--detail] [--no-color] [--limits PATH]
+       latchmap report --input PATH --format html --summary [--out NEW_PATH]
        latchmap report --input PATH --format html --share [--min-cell COUNT] [--out NEW_PATH]
 
 Example (local npm install):
@@ -163,8 +169,11 @@ Use an owner-only result from --bundle, compare or check.
 The command verifies the schema, digest and totals. It opens no source inputs.
 Use --detail with terminal format for reason IDs and a recipe with placeholders.
 JSON preserves the bundle. --out saves privately and never overwrites.
-HTML opens from disk without scripts or external files. It is confidential.
-Use --share with an original bundle for a separate limited copy.
+HTML opens from disk without scripts or external files. Print it for the full
+report. Use --summary for a short printable assessment. Both are confidential.
+Turn off browser headers and footers to omit local paths.
+Use --share with an original bundle for a separate limited copy. Printing
+does not redact either private report.
 --min-cell raises the share threshold from 10; it cannot lower it.
 Verification of a saved result does not establish live readiness.
 ${contract}

@@ -20,7 +20,6 @@ import workspace from "../package.json" with { type: "json" };
 import adapters from "../packages/adapters/package.json" with { type: "json" };
 import manifest from "../packages/cli/package.json" with { type: "json" };
 import cutoffExample from "../examples/cutoff.json" with { type: "json" };
-import { supabaseExample } from "../examples/supabase-example.ts";
 import smallPopulation from "../examples/population-small.json" with { type: "json" };
 import { decodeDocument } from "../packages/adapters/src/contracts/index.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
@@ -366,18 +365,14 @@ assert.partialDeepStrictEqual(JSON.parse(impact), {
 });
 assert.doesNotMatch(impact, /"(?:[A-L]|H-target)"/u);
 
-// The file contract and the embedded synthetic pilot reach the same assessment.
-writeFileSync(
-  join(consumer, "supabase.json"),
-  JSON.stringify(supabaseExample()),
-  { mode: 0o600 },
-);
 const pilotArgs = [
   ...restricted,
   installed,
   "assess",
   "--policy",
-  "cutoff.json",
+  join(copied, "cutoff.json"),
+  "--reference-time",
+  "2027-02-01T23:59:59Z",
   "--format",
   "json",
 ];
@@ -386,20 +381,31 @@ const pilot = execFileSync(
   [...pilotArgs, "--example", "supabase"],
   cwd,
 );
-assert.equal(
-  pilot,
-  execFileSync(
+// The copied enriched inventory must match the embedded demo.
+for (const [inventory, certain, possible] of [
+  ["supabase-export-only.json", 0, 7],
+  ["supabase-enriched.json", 4, 0],
+  ["supabase-verified-f.json", 3, 0],
+] as const) {
+  const report = execFileSync(
     process.execPath,
-    [...pilotArgs, "--inventory", "supabase.json"],
+    [...pilotArgs, "--inventory", join(copied, inventory)],
     cwd,
-  ),
-);
+  );
+  if (inventory === "supabase-enriched.json") assert.equal(report, pilot);
+  assert.partialDeepStrictEqual(JSON.parse(report), {
+    population: { included: 7, declared: 7 },
+    credentials: { rows: 9, sourceRows: 7, sourceOnlyOnFile: 4 },
+    loss: { certain, possible },
+  });
+  assert.doesNotMatch(report, /"(?:[A-G]|F-target)"/u);
+}
 assert.partialDeepStrictEqual(JSON.parse(pilot), {
   population: { included: 7, declared: 7 },
   credentials: { rows: 9, sourceRows: 7, sourceOnlyOnFile: 4 },
   current: { direct: { yes: 6 } },
   retireNow: { direct: { yes: 2 } },
-  loss: { certain: 4 },
+  loss: { certain: 4, possible: 0 },
 });
 assert.doesNotMatch(pilot, /"(?:[A-G]|F-target)"/u);
 
@@ -412,8 +418,12 @@ const approved = {
   inventory: "snapshot-current.json",
   policy: "cutoff.json",
 };
+writeFileSync(
+  join(approvedDir, approved.inventory),
+  readFileSync(join(copied, "supabase-verified-f.json")),
+  { mode: 0o600 },
+);
 for (const [name, value] of [
-  [approved.inventory, supabaseExample("verified-f")],
   [approved.policy, cutoffExample],
   ["policy-say-all-clear.json", { ...cutoffExample, sources: [-7, -7] }],
 ] as const)

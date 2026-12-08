@@ -187,6 +187,33 @@ test("maps deferred duplicate and reference errors to their source rows", () => 
   fails(() => badOwner.finish(), "UNKNOWN_ACCOUNT", "/lines/2/row/account");
 });
 
+test("the streaming decoder locates an unlinked adverse method fact at its reference list", () => {
+  const method = methods[0];
+  const available = evidence.find((row) => row.id === "demo-available");
+  assert(method && available);
+  const adverse = {
+    ...available,
+    id: "later-unavailable",
+    at: snapshot.asOf,
+    outcome: "negative",
+  };
+  const reader = open();
+  const rows = [
+    { table: "methods", row: method },
+    ...accounts.map((row) => ({ table: "accounts", row })),
+    ...evidence
+      .filter((row) => method.evidence.includes(row.id))
+      .map((row) => ({ table: "evidence", row })),
+    { table: "evidence", row: adverse },
+  ];
+  for (const [i, row] of rows.entries()) reader.push(bytes(row), i + 2);
+  fails(
+    () => reader.finish(),
+    "UNLINKED_ADVERSE_EVIDENCE",
+    "/lines/2/row/evidence",
+  );
+});
+
 test("a different timestamp spelling cannot duplicate a session summary", () => {
   const duplicate = bytes({
     ...sample,

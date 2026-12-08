@@ -20,8 +20,11 @@ Neither measured lane tested assertion without an allowlist, coexistence or sync
 
 [IANA](https://www.iana.org/assignments/cose/algorithms.csv) names ES256 (`-7`) and ML-DSA-44 (`-48`). [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864#section-2.1) distinguishes ESP256 (`-9`) from ES256. [RFC 8812](https://www.rfc-editor.org/rfc/rfc8812) identifies RS256 (`-257`). A registry label, including a deprecation label, does not set local policy.
 
-A positive claim needs compatible key parameters on all named paths. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. ES256 specifies EC2 without fixing the curve. ML-DSA-44 uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) with parameter set `ML-DSA-44`. Unknown algorithm IDs can carry scoped evidence.
-A key-format rule alone does not establish an observed failure for an untested request.
+Generic COSE capability records use the registry's key rules. RS256 needs RSA with at least 2048 bits. ESP256 needs EC2 P-256. Generic ES256 specifies EC2 without fixing the curve. ML-DSA-44 uses [AKP](https://www.rfc-editor.org/rfc/rfc9964#section-3) with parameter set `ML-DSA-44`. Unknown algorithm IDs can carry scoped evidence.
+
+The offline access assessment applies [WebAuthn Level 3 §5.8.5](https://www.w3.org/TR/webauthn-3/#typedefdef-cosealgorithmidentifier) to the stored key metadata. ES256 needs P-256, ES384 needs P-384, ES512 needs P-521, and EdDSA needs Ed25519. Contradictory metadata leaves eligibility unknown (`CONTRADICTORY_WEBAUTHN_KEY`). It does not change the input or prove an assertion failed. The assessment does not inspect encoded points or verify signatures.
+
+ES256 (`-7`) and ESP256 (`-9`) are distinct [WebAuthn algorithm IDs](https://www.w3.org/TR/webauthn-3/#dom-publickeycredentialcreationoptions-pubkeycredparams). Both use P-256. Retiring ES256 while keeping ESP256 leaves P-256 exposure in place. Use a key-family incident to assess curve distrust separately.
 
 The [capability](../schemas/v1/capabilities.schema.json) and [registry](../schemas/v1/registry.schema.json) schemas define the records. The initial registry is `data/registry/initial.json` in the checkout or `dist/registry.json` in the CLI package. `latchmap validate --input PATH` checks the file, not a device.
 

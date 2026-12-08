@@ -51,6 +51,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let limits: string | undefined;
   let format: Format | "html" | undefined;
   let share = false;
+  let summary = false;
   let minCell: number | undefined;
   let noColor = false;
   let bundle = false;
@@ -89,6 +90,12 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       if (kind !== "report")
         throw new CliFault(2, "INVALID_ARGUMENTS", "/share");
       share = true;
+      continue;
+    }
+    if (flag === "--summary") {
+      if (kind !== "report")
+        throw new CliFault(2, "INVALID_ARGUMENTS", "/summary");
+      summary = true;
       continue;
     }
     const value = separator === -1 ? argv[++i] : option.slice(separator + 1);
@@ -286,6 +293,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     throw new CliFault(2, "INVALID_ARGUMENTS", "/min-cell");
   if (share && format !== "html")
     throw new CliFault(2, "INVALID_ARGUMENTS", "/share");
+  if (summary && (format !== "html" || share || detail))
+    throw new CliFault(2, "REPORT_SUMMARY_FORMAT", "/summary");
   if (format === "html") {
     if (input === undefined)
       throw new CliFault(2, "REPORT_INPUT_REQUIRED", "/input");
@@ -296,6 +305,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       format,
       out,
       limits,
+      summary,
       shareThreshold: share ? (minCell ?? minimumShareCell) : undefined,
     } as const;
   }
