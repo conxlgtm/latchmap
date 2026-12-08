@@ -1,6 +1,6 @@
 # Compatibility probes
 
-Linux x64 is the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported. Use an approved local tarball or a source checkout. No registry install is available.
+The CLI was verified on Linux x64 and native Apple Silicon macOS. Use a supported local filesystem. On macOS, use APFS with ownership enforced. Windows is unsupported.
 
 ## Setup downloads
 
@@ -34,12 +34,20 @@ Open saved HTML from disk. Use heading and table navigation, text search, or zoo
 
 ## Run the probes
 
-For an offline CLI check, run these commands from the workspace root. Install `strace` and stage the dependencies before disconnecting.
+On Linux x64, install `strace` and stage the dependencies before running the offline install check:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm test:compat:offline
 ```
+
+On Apple Silicon, use the native check instead. From a clean checkout at `REVISION`, put the approved `release.tgz` in the owner-only `EVIDENCE` directory. Set `BATCH` and the approved `LATCHMAP_PACKAGE_SHA256` and `LATCHMAP_SEMANTIC_SHA256` digests described under [release verification](#release-verification):
+
+```sh
+node tools/release-run.ts run cli-darwin-arm64 "$REVISION" "$BATCH" "$EVIDENCE"
+```
+
+Use the native Node runtime and local APFS. Do not rerun with more permissions if the native check rejects a filesystem or Node permission mode. Run the full workspace and generic install checks on Linux x64.
 
 For the source-only database and browser probes, use disposable local state. Do not use a live provider or personal browser profile. Install PostgreSQL 17 and the browser system libraries first. Playwright downloads Chromium unless its pinned build is already present.
 
@@ -102,7 +110,7 @@ node tools/release-run.ts verify candidate "$REVISION" "$BATCH" "$EVIDENCE" "$BE
 
 The verifier rejects altered receipts, stale evidence, a different revision, missing lanes, duplicate receipts, and changed artifact digests. Use only protected runs or maintainer-controlled runners. The protected scheduled workflow checks downloaded artifact hashes. Preserve candidate checks and maintainer sign-off. Keep failed receipts and private logs outside public artifacts.
 
-The owner must run the native Apple Silicon macOS check for the exact candidate. It remains pending. A native install or help command without a complete assessment does not count. Native Windows is not a release requirement. No result here establishes physical device support. A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required before the owner releases.
+A release requires the exact candidate to pass on native Apple Silicon. An install or help command alone does not count. Native Windows and physical authenticator support are outside this check. A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required before release.
 
 ### Keep the exact CLI build
 

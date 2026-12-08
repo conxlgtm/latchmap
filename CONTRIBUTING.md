@@ -9,6 +9,8 @@ The LatchMap repository is private. Get the project owner's approval before shar
 3. Keep the change focused. Update the guide, example, and contract when public behavior changes.
 4. Record the tested revision, exact checks, results, and omitted checks. Separate observations from models and assumptions.
 
+## Run the right checks
+
 Use Node and pnpm from [`package.json`](package.json). For a focused policy example change, run these from the workspace root:
 
 ```sh
@@ -16,7 +18,11 @@ pnpm install --frozen-lockfile
 pnpm exec vitest run packages/policy/test/policy-examples.test.ts
 ```
 
-For other changes, select checks for the affected behavior and callers. See [setup downloads and probe requirements](docs/compatibility.md#setup-downloads). Keep private evidence outside the checkout. Follow the [code of conduct](CODE_OF_CONDUCT.md) in all project work.
+For a full workspace check, use Linux x64. Run `pnpm build` and `pnpm check` before submitting. For CLI package changes also run `pnpm test:compat:offline` on Linux x64 with `strace`.
+
+On Apple Silicon, use focused tests for local development and the [native install check](docs/compatibility.md#run-the-probes) for an approved tarball. Use a Linux x64 runner or CI for the full workspace check. The generic install checker does not replace either platform's release check.
+
+Keep private evidence outside the checkout. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Review and decision authority
 

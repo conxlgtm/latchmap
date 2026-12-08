@@ -14,7 +14,7 @@ direct losses, distinguish recovery from direct access, and name one
 evidence check. Do not contact Supabase or use real account data.
 ```
 
-Use Linux x64, the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported.
+Use Linux x64 or native Apple Silicon macOS on a [supported local filesystem](docs/compatibility.md). Windows is unsupported.
 
 - With an approved tarball, [install it offline](#quickstart) and [copy the synthetic files](#run-the-supabase-example) into the agent's workspace. Use `./node_modules/.bin/latchmap`. The installed skill is `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`.
 - With a source checkout, [build the CLI](#development). Tell the agent to use `pnpm --silent latchmap` in place of `latchmap` and use the checkout's `examples/cutoff.json`.
@@ -23,7 +23,7 @@ The agent's shell must not have read access to private inputs, full reports, acc
 
 ## Quickstart
 
-Install `@latchmap/cli` from an approved local tarball. It is not available from the registry yet. Use the Node.js version in [`.node-version`](.node-version) and its bundled npm. In a new private directory outside the checkout, replace the tarball path and run:
+Use the Node.js version in [`.node-version`](.node-version) and its bundled npm. Install the approved `@latchmap/cli` tarball in a new private directory outside the checkout:
 
 ```sh
 umask 077
@@ -32,15 +32,18 @@ npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund /path/to/
 
 ### Run the Supabase example
 
-After installation succeeds, run these commands from the same directory. The `examples` directory must not exist.
+Copy the bundled inputs, run the assessment, then save the result as HTML. Start in the install directory, with no existing `examples`, `assessment.json`, or `assessment.html`.
 
 ```sh
-./node_modules/.bin/latchmap examples --out examples
-./node_modules/.bin/latchmap assess --example supabase --policy examples/cutoff.json \
-  --reference-time 2027-02-01T23:59:59Z --format terminal
+./node_modules/.bin/latchmap examples --out examples &&
+  ./node_modules/.bin/latchmap assess --example supabase --policy examples/cutoff.json \
+    --reference-time 2027-02-01T23:59:59Z --format json --bundle --out assessment.json &&
+  ./node_modules/.bin/latchmap report --input assessment.json --format html --out assessment.html
 ```
 
-The [Supabase guide](docs/pilots/supabase.md) explains the result, including what the stored passkeys alone cannot tell you. For a separate example with an account trace, use the [twelve-account walkthrough](docs/first-assessment.md).
+Open `assessment.html` locally. The proposed cutoff removes confirmed direct access for four of seven synthetic accounts. Two have a recovery route; one has no qualifying path and one needs more recovery evidence. This is a hypothetical cutoff, not a recommendation to retire ES256.
+
+For your own records, start with the [Supabase export guide](docs/pilots/supabase.md#export-from-an-authorized-copy) for the supported Auth version, or [map another export](docs/organization-export.md#map-a-partial-provider-export). If access is unresolved, check the roster and collect dated sign-in proof and evidence for alternative methods or recovery. A stored passkey or last-use timestamp does not prove access.
 
 ## Where to go next
 
@@ -58,14 +61,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:cli
 ```
 
-Setup can download development dependencies. Run the built CLI with `pnpm --silent latchmap`. Before submitting a change, run:
-
-```sh
-pnpm build
-pnpm check
-```
-
-For CLI package changes, also run `pnpm test:compat:offline`. See [Contributing](CONTRIBUTING.md) and [the code of conduct](CODE_OF_CONDUCT.md). The [security policy](SECURITY.md) explains when private reporting is available.
+Setup can download development dependencies. Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
 
 ## Scope
 
