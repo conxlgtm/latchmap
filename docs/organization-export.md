@@ -1,15 +1,17 @@
 # Prepare a local inventory
 
-Start with a synthetic snapshot. LatchMap reads local files without contacting a provider or changing accounts.
+Start with a synthetic snapshot. LatchMap reads local files without contacting a provider or changing accounts. The installed CLI has no provider integration.
 
 ## Validate a private copy
 
-Use `latchmap` from an approved local install on Linux x64. Run these commands in a POSIX shell on a [supported local filesystem](file-contracts.md#command-line-files).
-In a checkout, use the pinned Node.js and pnpm versions. Run `pnpm install --frozen-lockfile` and `pnpm build` from the project root. Replace `latchmap` with `pnpm --silent latchmap`.
+Use an approved local install with Node.js 26.14.0, the exact tested runtime. Run these commands in a POSIX shell on Linux x64 or native Apple Silicon macOS, with a [supported local filesystem](file-contracts.md#command-line-files). On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported.
+
+Use Linux x64 for source workspace checks. In a checkout, use the pinned Node.js and pnpm versions. Run `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm build:cli` from the project root. Replace `latchmap` with `pnpm --silent latchmap`.
 
 ```sh
 umask 077
 run=$(mktemp -d) &&
+run=$(cd -P "$run" && pwd -P) &&
 latchmap examples --out "$run/examples" &&
 latchmap validate --input "$run/examples/provider-inventory.json" --format json &&
 latchmap normalize --input "$run/examples/provider-inventory.json" --out "$run/inventory.ndjson" &&
@@ -54,6 +56,8 @@ Do not use an unsalted hash of an enumerable ID. Record namespace rotations. Rec
 | Sessions | Optional counts by scope and authority, with dates and exposure where known. Never include tokens. |
 
 See the [inventory schema](../schemas/v1/inventory.schema.json) and [row and evidence rules](file-contracts.md#inventory-rows-and-evidence).
+
+See the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy) for a provider-specific example. The source-only helper reads an approved local PostgreSQL copy for one pinned Supabase Auth version. It maps roster and stored passkey metadata. It does not establish who can sign in or recover.
 
 ## Map a partial provider export
 

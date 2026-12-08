@@ -321,7 +321,7 @@ An observed `round-trip-observation` records before and after lengths, byte iden
 | `generate --population PATH --out PATH` | Writes a bounded synthetic line inventory to a new private file. Does not write population rows to stdout. |
 | `examples --out NEW_DIRECTORY` | Copies the version-matched local examples offline into a new private directory. Does not overwrite or write success output to stdout. The CLI writes `SHA256SUMS` last. Do not use an interrupted copy missing that file. |
 
-For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=ALIAS`. See the [first assessment](first-assessment.md) for a synthetic account trace.
+For an alias that starts with a hyphen, use `--rp=ALIAS` or `--explain-account=ALIAS`. See the [synthetic account trace](first-assessment.md#inspect-one-synthetic-account).
 
 Line inventories use `.ndjson` or `.jsonl`. The first line is the [header](../schemas/v1/inventory-line-header.schema.json). Later lines contain a [table and row](../schemas/v1/inventory-line-record.schema.json). Each line must contain one strict JSON value and end with LF or CRLF. Canonical output uses LF. Blank lines, malformed tails, and invalid references fail the import.
 
@@ -331,7 +331,7 @@ Only scenarios accept YAML (`.yaml` or `.yml`). Equivalent JSON and YAML use the
 
 Use explicit local paths, not URLs, implicit environment substitutions, or paths through symlinks. NDJSON and CSV readers process local files incrementally. No command accepts inventory on stdin, through a pipe, or through a FIFO. Keep inventories owner-only, for example `0600` for a file and `0700` for a CSV directory. Public configuration does not need inventory permissions. Permission failures include `non-private-input` and `non-private-input-directory`.
 
-Use Linux x64 with `/proc/self/fd`, the verified environment for local file handling. Linux accepts ext2/3/4, XFS, Btrfs, tmpfs, and overlayfs with trusted local backing. The Apple Silicon adapter requires local APFS that enforces file ownership. It rejects ACL grants at private boundaries. Native verification is pending. Native Windows is unsupported. Unsupported filesystems fail closed.
+Use Node.js 26.14.0, the exact tested runtime. Use Linux x64 with `/proc/self/fd` or native Apple Silicon macOS. Linux accepts ext2/3/4, XFS, Btrfs, tmpfs, and overlayfs with trusted local backing. On macOS, use local APFS with ownership enforced. The CLI rejects ACL grants at private boundaries. Native Windows is unsupported. Unsupported filesystems fail closed.
 
 Use a finished export and an output directory you own that others cannot write. The CLI stages output privately beside the destination and publishes without replacement. These protections do not cover shell redirects, privileged users, backups, or snapshots. Cleanup is not secure erasure.
 

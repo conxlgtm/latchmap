@@ -1,7 +1,23 @@
 {
   "name": "@latchmap/cli",
   "version": "1.0.0",
-  "description": "Offline passkey algorithm retirement assessment and simulation",
+  "description": "Plan passkey migrations offline. Compare WebAuthn policies, identify accounts at risk of losing access, and check recovery options before rollout.",
+  "keywords": [
+    "passkeys",
+    "passkey",
+    "webauthn",
+    "fido2",
+    "passkey-migration",
+    "authentication",
+    "account-recovery",
+    "crypto-agility",
+    "supabase",
+    "cli"
+  ],
+  "homepage": "https://github.com/conxlgtm/latchmap#readme",
+  "bugs": {
+    "url": "https://github.com/conxlgtm/latchmap/issues"
+  },
   "type": "module",
   "license": "Apache-2.0",
   "engines": {

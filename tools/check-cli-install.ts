@@ -515,9 +515,11 @@ for (const path of [
 ]) {
   const text = readFileSync(path, "utf8");
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
-    if (link?.startsWith(".") || link?.endsWith(".md")) {
+    if (!link || /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(link)) continue;
+    const target = link.split("#", 1)[0];
+    if (target?.startsWith(".") || target?.endsWith(".md")) {
       assert.ok(
-        existsSync(resolve(dirname(path), link)),
+        existsSync(resolve(dirname(path), target)),
         `Missing offline contract target: ${link}`,
       );
     }

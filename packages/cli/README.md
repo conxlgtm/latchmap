@@ -1,23 +1,66 @@
-# LatchMap CLI
+# LatchMap
 
-LatchMap uses local records to estimate how a proposed passkey policy affects direct sign-in and recovery. It shows where the evidence is incomplete.
+Which accounts would lose access if you retired a passkey algorithm today?
 
-## Run a synthetic assessment
+LatchMap compares two sign-in policies against a local export. It counts direct losses, shows who could recover, and identifies missing evidence.
 
-Use Linux x64, the only verified CLI platform. Native Apple Silicon macOS verification is pending. Native Windows is unsupported. Run these commands from the directory where you installed the approved local `@latchmap/cli` tarball. The `examples` directory must not exist.
-Run the assessment only after the copy succeeds.
+## Try it with your coding agent
+
+Use the exact tested runtime, Node.js 26.14.0, with its bundled npm. The CLI targets Linux x64 and native Apple Silicon macOS. On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported.
+
+### Install from an approved local tarball
+
+Set `TARBALL` to the absolute path of your approved 1.0.0 tarball. Run this in a POSIX shell with a supported local filesystem:
 
 ```sh
-./node_modules/.bin/latchmap examples --out examples
-./node_modules/.bin/latchmap assess --example twelve --policy examples/cutoff.json --format terminal
+TARBALL='/path/to/approved-cli.tgz'
+umask 077
+install_dir=$(mktemp -d) &&
+  cd "$install_dir" &&
+  npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund "$TARBALL" &&
+  ./node_modules/.bin/latchmap --version
 ```
 
-The [twelve-account walkthrough](./dist/docs/first-assessment.md) explains the result and shows how to inspect a synthetic account. Run `./node_modules/.bin/latchmap --help` for other commands. Use `latchmap` directly if the launcher is on `PATH`.
+No clone, global install, database, or provider credentials are needed. Use the registry instead only if you confirm that `@latchmap/cli@1.0.0` is available there. In that case, run these commands in a fresh empty directory:
 
-## Work with private records
+```sh
+npm install --omit=dev --ignore-scripts --no-audit --no-fund @latchmap/cli@1.0.0 &&
+  ./node_modules/.bin/latchmap --version
+```
 
-Use the [file and result reference](./dist/docs/file-contracts.md) for inputs, reports, and diagnostics. Do not use an old report to answer a failed run.
+### Run the synthetic example
 
-Give your coding agent the [LatchMap skill](./dist/skills/latchmap/SKILL.md) for synthetic work. For sensitive work, run the CLI in an operator environment the agent's shell cannot read. Keep private inputs, full reports, traces, and diagnostics there. Share only an approved aggregate with the agent.
+Start the agent in the install directory. Give it this prompt:
 
-LatchMap does not contact providers or change account access. A report does not authorize a cutoff.
+```text
+Read node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md.
+Run the bundled Supabase demo with sample data only and save the HTML report.
+
+If we retired ES256, how many accounts would lose direct sign-in?
+How many of those could recover? What should we check before rollout?
+Show the command and report path. If the run fails, tell me where it stopped.
+```
+
+Without an agent, run the exact commands in the [bundled skill](./dist/skills/latchmap/SKILL.md#run-the-supabase-demo).
+
+## Worked example
+
+The synthetic Supabase example has seven accounts and nine passkeys. ES256 retirement is hypothetical.
+
+| How the team builds its list | Accounts |
+| --- | --- |
+| Find accounts with only ES256 passkeys | B, C, E, G |
+| Check who would lose direct sign-in | B, C, E, F |
+| Verify F's replacement and check again | B, C, E |
+
+The second row needs evidence beyond the export. G has another way to sign in. F has a replacement on file without a qualifying sign-in. One qualifying sign-in changes the result without adding a passkey.
+
+With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](./dist/docs/first-assessment.md) for the counts and their evidence.
+
+## Could we answer this for our own users?
+
+Start with the [minimum inventory fields](./dist/docs/organization-export.md#map-what-you-can-support), the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](./dist/docs/organization-export.md#map-a-partial-provider-export). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
+
+LatchMap reads local metadata. It does not contact providers or change account access. Keep real exports, full reports, traces, and diagnostics in an operator environment the agent's shell cannot read. Share only an approved aggregate. Running the CLI offline does not keep the agent's transcript local.
+
+See the [file and result reference](./dist/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.

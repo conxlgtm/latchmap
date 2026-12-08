@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>What if we stopped accepting ES256? · LatchMap</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --paper: #fff9ee;
+        --ink: #192638;
+        --muted: #46566a;
+        --green: #0d5b52;
+        --line: #a3a9a3;
+        --loss: #873239;
+        font:
+          100%/1.5 system-ui,
+          sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        max-inline-size: 56rem;
+        margin: 0 auto;
+        padding: clamp(0.75rem, 3vw, 1.75rem) clamp(0.75rem, 3vw, 1.75rem) 3rem;
+      }
+
+      header {
+        border-block-end: 1px solid var(--line);
+      }
+      header p {
+        max-inline-size: 62ch;
+      }
+      .brand {
+        color: var(--green);
+        font-weight: 750;
+      }
+
+      h1,
+      h2 {
+        font-family: Georgia, serif;
+        font-weight: normal;
+        line-height: 1.1;
+      }
+      h1 {
+        font-size: clamp(2.15rem, 6vw, 3.4rem);
+        margin: 0.65em 0 0.35em;
+      }
+      h2 {
+        font-size: clamp(1.65rem, 4vw, 2rem);
+        margin: 0 0 0.6em;
+      }
+      section + section,
+      footer {
+        margin-block-start: 2rem;
+      }
+      main,
+      footer {
+        padding-block-start: 1.25rem;
+      }
+      footer {
+        border-block-start: 1px solid var(--line);
+      }
+
+      details {
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: white;
+      }
+      details + details {
+        margin-block-start: 0.5rem;
+      }
+
+      summary {
+        padding: 0.7rem 0.85rem;
+        border-radius: 0.45rem;
+        color: var(--green);
+        cursor: pointer;
+        font-weight: 700;
+      }
+
+      details[open] > summary {
+        border-block-end: 1px solid var(--line);
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+        background: #e6f2eb;
+      }
+
+      .panel {
+        padding: 0 clamp(0.5rem, 2vw, 1.1rem) 0.85rem;
+      }
+
+      table {
+        inline-size: 100%;
+        border-collapse: collapse;
+        background: white;
+        font-size: 0.9375rem;
+      }
+
+      caption {
+        margin-block-end: 0.4rem;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      caption,
+      th,
+      td {
+        text-align: start;
+      }
+
+      th,
+      td {
+        padding: 0.45rem clamp(0.25rem, 1.5vw, 0.75rem);
+        border-block-end: 1px solid #d1d3c9;
+        overflow-wrap: anywhere;
+        vertical-align: top;
+      }
+
+      thead {
+        background: var(--ink);
+        color: white;
+      }
+      .account-table thead th:first-child {
+        inline-size: 4.75rem;
+      }
+      .comparison thead th:last-child {
+        inline-size: 36%;
+      }
+      .loss {
+        background: #fbefdf;
+      }
+      .note {
+        display: block;
+        color: var(--muted);
+        font-size: 0.9em;
+      }
+      .loss .note {
+        color: var(--loss);
+      }
+
+      a {
+        color: var(--green);
+        font-weight: 650;
+        text-underline-offset: 0.18em;
+      }
+      :where(summary, a):focus-visible {
+        outline: 3px solid #5c3678;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="brand">LatchMap</span>
+      <h1>What if we stopped accepting ES256?</h1>
+      <p>
+        Compare sign-in and recovery under two policies. All three cases use the
+        same seven synthetic accounts and nine stored passkeys.
+      </p>
+      <p>
+        ES256 refusal is hypothetical. This example runs offline and uses no
+        live accounts.
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="evidence-heading">
+        <h2 id="evidence-heading">What evidence does the team have?</h2>
+
+        <details name="evidence" id="export-only">
+          <summary>Export only: 0 to 6 possible losses</summary>
+          <div class="panel">
+            <p>
+              <strong>Zero confirmed direct losses.</strong> A, B, C, E, F and G
+              have ES256 passkeys on file and could lose direct sign-in. D has
+              no stored passkeys, so ES256 refusal cannot remove one of its
+              passkeys. D’s access is still unknown.
+            </p>
+            <p>
+              <strong>Follow up:</strong> Check sign-in and recovery evidence
+              for all seven accounts. Start with the six that have ES256
+              passkeys to assess the policy change.
+            </p>
+            <table class="account-table">
+              <caption>
+                Access with only the export
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Current policy</th>
+                  <th scope="col">Without ES256</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">A</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">B</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">C</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">D</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">E</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">F</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+                <tr>
+                  <th scope="row">G</th>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Both direct sign-in and recovery are unknown for all seven
+              accounts under both policies.
+            </p>
+          </div>
+        </details>
+
+        <details name="evidence" id="enriched" open>
+          <summary>Sign-in evidence: 4 confirmed losses</summary>
+          <div class="panel">
+            <p>
+              Confirmed direct sign-in drops from six accounts to two. B, C, E
+              and F lose direct sign-in. D already had no eligible method.
+            </p>
+            <p>
+              <strong>Follow up:</strong> Help B and F prepare for recovery.
+              Check F’s unverified RS256 replacement. Arrange an eligible method
+              for C and check whether E can recover.
+            </p>
+            <table class="account-table">
+              <caption>
+                Access with sign-in and recovery evidence
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Current policy</th>
+                  <th scope="col">Without ES256</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">A</th>
+                  <td>
+                    Direct via RS256<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                  <td>
+                    Direct via RS256<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">B</th>
+                  <td>Direct<span class="note">Eligible recovery</span></td>
+                  <td>
+                    Recovery only<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">C</th>
+                  <td>Direct<span class="note">No eligible recovery</span></td>
+                  <td>
+                    No eligible method<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">D</th>
+                  <td>No eligible method</td>
+                  <td>No eligible method</td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">E</th>
+                  <td>Direct<span class="note">Recovery unknown</span></td>
+                  <td>
+                    Recovery unknown<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">F</th>
+                  <td>Direct<span class="note">Eligible recovery</span></td>
+                  <td>
+                    Recovery only<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">G</th>
+                  <td>
+                    Direct via another method<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                  <td>
+                    Direct via another method<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <details name="evidence" id="verified-f">
+          <summary>F’s replacement verified: 3 confirmed losses</summary>
+          <div class="panel">
+            <p>
+              A successful sign-in and evidence that F can use the RS256
+              replacement establish direct access. No stored passkey row
+              changes. B, C and E still lose direct sign-in.
+            </p>
+            <p>
+              <strong>Follow up:</strong> Help B prepare for recovery, arrange
+              an eligible method for C, and check E’s recovery options. F no
+              longer needs follow-up for direct loss.
+            </p>
+            <table class="account-table">
+              <caption>
+                Access after qualifying proof for F
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Current policy</th>
+                  <th scope="col">Without ES256</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">A</th>
+                  <td>
+                    Direct via RS256<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                  <td>
+                    Direct via RS256<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">B</th>
+                  <td>Direct<span class="note">Eligible recovery</span></td>
+                  <td>
+                    Recovery only<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">C</th>
+                  <td>Direct<span class="note">No eligible recovery</span></td>
+                  <td>
+                    No eligible method<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">D</th>
+                  <td>No eligible method</td>
+                  <td>No eligible method</td>
+                </tr>
+                <tr class="loss">
+                  <th scope="row">E</th>
+                  <td>Direct<span class="note">Recovery unknown</span></td>
+                  <td>
+                    Recovery unknown<span class="note">New direct loss</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">F</th>
+                  <td>
+                    Direct via RS256<span class="note">Eligible recovery</span>
+                  </td>
+                  <td>
+                    Direct via RS256<span class="note">Eligible recovery</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">G</th>
+                  <td>
+                    Direct via another method<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                  <td>
+                    Direct via another method<span class="note"
+                      >No eligible recovery</span
+                    >
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section>
+        <h2>The same count can flag the wrong accounts</h2>
+        <table class="comparison">
+          <caption>
+            Who each check flags
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Check</th>
+              <th scope="col">Accounts</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Only ES256 passkeys on file</th>
+              <td>B, C, E, G</td>
+            </tr>
+            <tr>
+              <th scope="row">Confirmed direct loss with sign-in evidence</th>
+              <td>B, C, E, F</td>
+            </tr>
+            <tr>
+              <th scope="row">Confirmed direct loss after proof for F</th>
+              <td>B, C, E</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          G has another way to sign in. F has a replacement on file, but only
+          the third case has qualifying proof that it works.
+        </p>
+        <p>
+          Direct means a sign-in method meets the policy. Eligible recovery
+          means an account has a recovery method it could use. It does not mean
+          anyone completed recovery. Unknown means the records do not establish
+          the answer.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <h2>Could we answer this for our own users?</h2>
+      <p>
+        <a
+          href="https://github.com/conxlgtm/latchmap#try-it-with-your-coding-agent"
+          >Try the synthetic example with your coding agent</a
+        >.
+      </p>
+      <p>
+        For a private assessment, check the
+        <a
+          href="https://github.com/conxlgtm/latchmap/blob/main/docs/file-contracts.md#input-and-evidence"
+          >required fields</a
+        >, use the
+        <a
+          href="https://github.com/conxlgtm/latchmap/blob/main/docs/organization-export.md#map-what-you-can-support"
+          >example export mapping</a
+        >, and leave
+        <a
+          href="https://github.com/conxlgtm/latchmap/blob/main/docs/organization-export.md#map-a-partial-provider-export"
+          >missing evidence</a
+        >
+        unknown.
+      </p>
+      <p>
+        The
+        <a
+          href="https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy"
+          >source-only Supabase helper</a
+        >
+        reads an authorized local copy. It does not ship with the CLI or supply
+        independent sign-in evidence. Run private assessments separately. Keep
+        private inputs and full reports outside your agent’s access.
+      </p>
+    </footer>
+  </body>
+</html>

@@ -1,10 +1,34 @@
-# The twelve-account cutoff assessment
+# First assessment
 
-Which accounts lose direct sign-in if the policy stops accepting ES256? Compare two policies against the same twelve synthetic accounts.
+## Run the Supabase demo
 
-## Run the example
+Use Node.js 26.14.0. Run the installed CLI on Linux x64 or native Apple Silicon macOS. On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported. Use Linux x64 for source workspace checks.
 
-Use an approved local installation on Linux x64, the only verified CLI platform. Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
+Follow the [exact demo recipe](../skills/latchmap/SKILL.md#run-the-supabase-demo) from your install directory or a built checkout. Open the new HTML file from disk. If a step fails, stop and use the new diagnostic. Do not substitute an old report.
+
+The synthetic Supabase sample has seven accounts and nine stored passkeys. ES256 retirement is hypothetical. Both views use the same snapshot. The fixed reference time measures age without moving that snapshot.
+
+| Evidence | New direct losses if the policy refuses ES256 |
+| --- | --- |
+| Export only | 0 confirmed and 6 possible. Direct access and recovery are unknown for all seven accounts. |
+| Enriched records (the bundled demo) | 4 confirmed: B, C, E, F. Confirmed direct access drops from 6 accounts to 2. |
+| Enriched records plus qualifying sign-in for F | 3 confirmed: B, C, E. The passkey rows are unchanged. |
+
+Only B, C, E, and G have ES256 passkeys and no passkeys of another algorithm. That storage query misses F and includes G. G has an independent direct method. F has a replacement on file without a qualifying sign-in.
+
+Of the four confirmed new losses, B and F have eligible recovery. C newly has no eligible path. E's recovery status is unknown. D already had no eligible path and is not a new loss. The aggregate has no account aliases. These aliases come from the [documented synthetic example](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#read-the-example-first).
+
+## Could we answer this for our own users?
+
+Check the [minimum inventory fields](organization-export.md#map-what-you-can-support), the [Supabase example mapping](https://github.com/conxlgtm/latchmap/blob/main/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](organization-export.md#map-a-partial-provider-export). For missing facts, ask for roster coverage, dated sign-in proof, and evidence for alternative methods and recovery. The operator runs private assessments where the agent cannot read the inputs or outputs.
+
+## The twelve-account cutoff assessment
+
+Use this second synthetic example to inspect a single account trace.
+
+### Run the example
+
+Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
 The `examples` directory must not exist. Run the assessment only after the copy succeeds.
 
 ```sh
@@ -14,7 +38,7 @@ latchmap assess --example twelve --policy examples/cutoff.json --format terminal
 
 LatchMap reads local files. The assessment does not contact a provider or change account access.
 
-## Read the result
+### Read the result
 
 Both views use January 31, 2027 at 23:59:59 UTC. The second view applies the proposed ES256 refusal at that instant. No sign-in, recovery, or change to the records occurs between views.
 
@@ -32,7 +56,7 @@ K loses confirmed direct access. The records do not establish whether K can reco
 
 L is the possible additional loss. Request L's missing credential, alternative sign-in, and recovery records. The missing records do not prove a lockout.
 
-## Inspect one synthetic account
+### Inspect one synthetic account
 
 Keep the trace in the private working directory. Use a new file outside the copied examples:
 

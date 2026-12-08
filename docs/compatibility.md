@@ -1,10 +1,10 @@
 # Compatibility probes
 
-The CLI was verified on Linux x64 and native Apple Silicon macOS. Use a supported local filesystem. On macOS, use APFS with ownership enforced. Windows is unsupported.
+Run the CLI on Linux x64 or native Apple Silicon macOS. Use a supported local filesystem. On macOS, use local APFS with ownership enforced. Windows is unsupported. Check the release notes for the platforms verified for a specific archive.
 
 ## Setup downloads
 
-Use the Node and pnpm pins in the root `package.json`. Use the npm bundled with that Node release. If the install reports the wrong Node version, check which npm your shell runs. A system shim can select a different Node.
+Node.js 26.14.0 is the tested consumer version. Other Node versions are unverified. Use its bundled npm. The source build separately pins pnpm and Zig. If the install reports the wrong Node version, check which npm your shell runs.
 
 | Task | Stage before going offline |
 | --- | --- |
