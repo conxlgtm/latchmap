@@ -1063,6 +1063,15 @@ A, B, D, and V discovered the packaged recipe on the follow-up. D treated the in
 
 The native receipt below applies to the earlier archive only. Keep it for that revision.
 
+### Report and preflight corrections
+
+`@latchmap/cli@1.0.0`, source `45c5b76d310b00502838952b35dda91c99cc5a1a`, batch `preflight-45c5b76d310b`, archive SHA-256 `0d06f650ac4cdce3d273151a89a34f305b7420f0f6778367bfa9d8d4fa72764f`. Two clean offline builds produced identical bytes. This candidate replaces the archive above for review, not for publication.
+
+- `pnpm check` passed 1,462 tests in 95 files. Exact Linux pack, installed CLI and strict privacy checks passed. A fresh offline install ran the packaged skill and Supabase guide, verified the synthetic account trace, saved full and short reports, and resolved 128 installed links. The first package and guide failures are retained. Their report assertion and trace command were corrected.
+- Supplied synthetic cases ran against the installed CLI. The export-only bound is seven possible losses. Its valid completion confirms seven. The enriched examples confirm four losses, then three with qualifying replacement proof. The forecast gate passes with two losses at the end. The report shows a worst saved bound of seven out of eight at the cutoff. The importer rejects unlinked adverse evidence that supersedes a cited fact. Proof expiry still uses the snapshot clock.
+- Chromium verified the full report at desktop and phone widths and the demo's keyboard controls without network access. The seven-account PDF summary fits one Letter or A4 page with browser headers, footers and backgrounds off. The earlier and updated screenshots and PDFs are private.
+- This archive needs native Apple Silicon verification and a complete candidate verdict. The earlier benchmark cannot replace performance evidence for the changed importer and report. No new full scale run was started. Two fresh GPT-6.2 Astra Max review attempts timed out without a verdict. No push, tag, Pages deployment or publication occurred.
+
 ### Launch candidate
 
 `@latchmap/cli@1.0.0`, source `96b1bdcdc55d636c319a6e2e73128b89315298dd`, archive SHA-256 `309aab7bae03d7c5d4537e125ba3e8fdd809772d18b6a791d686a4e53a410c84`. The packaged guides and manifest changed. The 77 member names, executable chunks, native module, license, notices and BOM matched the previous archive. The lockfile is unchanged. Two isolated builds matched the new bytes. The first two environment failures are retained.
