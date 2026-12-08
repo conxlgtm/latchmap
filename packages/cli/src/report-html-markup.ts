@@ -75,7 +75,7 @@ export function section(
 }
 
 const styles = `
-:root{color-scheme:light;--ink:#152229;--muted:#44575e;--accent:#09665e;--rule:#cbd7d8;--wash:#f3f8f7}
+:root{color-scheme:light;--ink:#251f1a;--muted:#5d534a;--accent:#8d3f18;--rule:#ded3c7;--wash:#faf4eb}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:var(--ink);font:1rem/1.5 "Segoe UI","Helvetica Neue","Liberation Sans",system-ui,sans-serif;overflow-wrap:anywhere}
 .letter{max-inline-size:59rem;margin-inline:auto;padding:1.5rem clamp(1rem,4vw,2rem) 3rem}
