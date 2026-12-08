@@ -54,7 +54,7 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 46 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Source and installed guides passed. |
 | 47 | Complete | Implementing assistant; prior independent reviewer: GPT-6.2 Sol Max | `32f346ebb91c2874a3cebadfb490583714711320` | [Current candidate](#current-licensed-candidate) · Exact Linux x64 and Apple Silicon installs passed. |
 | 48 | Deferred | | | Recommended post-release user feedback. No independent human rehearsal is claimed. |
-| 49 | Exact candidate verification pending | Implementing assistant; GPT-6.2 Astra Max review pending | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Frozen archive](#launch-polish-and-feature-freeze) · Apple Silicon passed. Five of 13 exact receipts are on file. |
+| 49 | Exact candidate verification pending | Implementing assistant; GPT-6.2 Astra Max review pending | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Frozen archive](#launch-polish-and-feature-freeze) · Twelve exact receipts validated. B1–B4 in progress. |
 | 50 | Maintainer only | | | No public tag or package publication. |
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
@@ -1094,7 +1094,8 @@ Source `f2d5cb05e3915872554862a9f2f42cb20d198a37`, batch `launch-f2d5cb05e391`, 
 - Both quickstarts returned four confirmed direct losses across seven synthetic accounts. Each ran from an empty directory using the exact local tarball in place of the unpublished npm version. The bundled agent recipe and 129 installed links passed. The READMEs explain that the CLI has no bulk affected-account export.
 - `pnpm check` passed 1,466 tests. The exact Linux pack, install, strict privacy and docs lanes passed. Chromium kept the `Account` header on one line in all three demo views at 320, 390, 768 and 1,366 pixels. Keyboard navigation and the offline check passed.
 - On December 8, 2026, the owner passed the saved-report smoke test with default macOS temporary paths and all 11 native Apple Silicon checks on APFS with Node 26.14.0. The private receipt matches the source, batch, lockfile, archive and Linux semantic digest. The owner also reported a build, typecheck and 228 focused tests passing on `441244dbb511a6b55b9498b69b2b0e11212885c6`. The five saved synthetic results match the handoff's population and loss counts.
-- Five of 13 exact receipts are on file. The workspace checks, lab smoke and three full lab runs, dependency audit and B1–B4 benchmark are still missing from this batch. The hosted merge run on `441244d` covers a different revision. The exact verdict, final Astra Max review and owner decision remain open. No benchmark, push or publication was started during receipt intake.
+- The exact Linux workspace checks passed 1,466 fast tests and 1,475 full tests, including 10,000 generated histories. The dependency audit, lab smoke and all three 14-check lab runs passed. The combined lab launcher timed out during the third run without a receipt. The separate third run passed. The verifier validated the 12 shared receipts and stopped at the missing scheduled performance receipt. This was not a candidate verdict.
+- The 10,000-account B3 content check matched the independent Phase 44 case. The full B1–B4 benchmark is running on the reference Linux runner for this frozen source. Scale verification, the final Astra Max review and the owner's release decision remain open. No public settings or publication changed.
 
 ### Launch candidate
 
