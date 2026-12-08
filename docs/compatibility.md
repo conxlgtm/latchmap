@@ -137,6 +137,10 @@ The npm package is `@latchmap/cli`. The owner handles registry access and public
 
 ## Scale and interruption checks
 
+Finish the package, installed guide and native checks before starting the full benchmark. During repairs, run only the checks affected by the change. If a packed file changes, check the new archive even when the change is only documentation.
+
+Rerun the full benchmark when the measured code, workload fixtures, tools, resource limits or reference environment change. Reuse a measurement across revisions only if the verifier proves those inputs match and records both revisions. The current verifier accepts a benchmark only from the exact frozen revision. Later ledger or contributor-only commits do not invalidate an unchanged frozen source and archive.
+
 Use a clean checkout with the frozen dependencies and pinned Node. Use Linux x64 with four CPUs, an 8 GiB cgroup with no swap, and only loopback. Put the private run directory on a local SSD with at least 20 GiB free. For the full run, give the non-root runner a separate, empty, owner-only 2 MiB `tmpfs`. Install pinned `strace` to observe the physical disk-full error. The run directory must not exist.
 
 ```sh
