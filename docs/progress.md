@@ -1081,6 +1081,12 @@ The native receipt below applies to the earlier archive only. Keep it for that r
 - `pnpm check` passed 1,466 tests in 95 files. The exact archive passed the Linux `pack`, `cli-linux-x64`, `pack-strict` and `docs` lanes. A fresh install ran the three example stages and resolved 128 local links. The 128-account development smoke passed. It is not a reference benchmark or release verdict.
 - The replacement needs a native Apple Silicon receipt, the remaining exact candidate checks and a final independent review. A focused Astra Max attempt timed out without a verdict. The owner reported that the demo URL returned 404. Public Pages, homepage and support checks remain owner-only before npm publication. No new push, visibility change or publication occurred.
 
+### Copper report palette
+
+Source `4665719dacc5ff1669a04bdb04f47ed2e1186bbc`, batch `copper-4665719dacc5`, archive SHA-256 `bcb1445c217e27c01cfe3aad0901124279795976970793b224d85b3402d07522`. The report and demo use warm copper. The README screenshot comes from the updated synthetic report. Assessment behavior is unchanged.
+
+`pnpm check` passed 1,466 tests. Chromium verified the report and demo on desktop and phone, including keyboard focus and measured text contrast of at least 6.01:1. The monochrome summary remains one page on Letter and A4. Linux pack, install and strict privacy checks passed. Two clean offline builds matched. Test this archive on Apple Silicon in place of the previous kit. Full candidate verification remains open. No full benchmark was started for this palette change.
+
 ### Launch candidate
 
 `@latchmap/cli@1.0.0`, source `96b1bdcdc55d636c319a6e2e73128b89315298dd`, archive SHA-256 `309aab7bae03d7c5d4537e125ba3e8fdd809772d18b6a791d686a4e53a410c84`. The packaged guides and manifest changed. The 77 member names, executable chunks, native module, license, notices and BOM matched the previous archive. The lockfile is unchanged. Two isolated builds matched the new bytes. The first two environment failures are retained.
