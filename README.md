@@ -1,23 +1,23 @@
 # LatchMap
 
-LatchMap helps you find who could lose sign-in access when you retire a passkey algorithm. Compare policies against the same local inventory before changing production. The result separates continued sign-in, recovery, and cases where your evidence cannot tell you what will happen.
+LatchMap compares passkey policies against the same local inventory. Before changing production, find who could lose sign-in, who could recover, and where your evidence is incomplete.
+
+In the [synthetic Supabase example](docs/pilots/supabase.md), refusing ES256 cuts confirmed direct sign-in from six accounts to two. Counting accounts with only ES256 passkeys predicts four losses too, but flags the wrong people. One has another way in. A different account has a replacement on file but no qualifying sign-in with it.
 
 ## Use with your coding agent
 
-Give your agent the [LatchMap skill](skills/latchmap/SKILL.md) and this request:
+Use the pinned [Node.js version](.node-version) on [Linux x64 or native Apple Silicon macOS](docs/compatibility.md). Give your agent the [LatchMap skill](skills/latchmap/SKILL.md) and this request:
 
 ```text
-Read the LatchMap skill. Use the bundled synthetic Supabase example
-and examples/cutoff.json. Compare direct sign-in before and after ES256
-refusal at reference time 2027-02-01T23:59:59Z. Report definite and possible
-direct losses, distinguish recovery from direct access, and name one
-evidence check. Do not contact Supabase or use real account data.
+Read the LatchMap skill and run the synthetic Supabase example.
+If we stopped accepting ES256, how many accounts would lose sign-in?
+How many could recover, and what should we verify before rollout?
+Use only sample data. Show the command you ran. If it fails, report
+the error instead of using the documented example counts.
 ```
 
-Use Linux x64 or native Apple Silicon macOS on a [supported local filesystem](docs/compatibility.md). Windows is unsupported.
-
 - With an approved tarball, [install it offline](#quickstart) and [copy the synthetic files](#run-the-supabase-example) into the agent's workspace. Use `./node_modules/.bin/latchmap`. The installed skill is `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`.
-- With a source checkout, [build the CLI](#development). Tell the agent to use `pnpm --silent latchmap` in place of `latchmap` and use the checkout's `examples/cutoff.json`.
+- On Linux x64, [build from source](#development) and point the agent to the [source demo](docs/pilots/supabase.md#read-the-example-first).
 
 The agent's shell must not have read access to private inputs, full reports, account traces, or private diagnostics. For sensitive work, run LatchMap in a separate operator environment that the agent cannot read. Review the output and give the agent only an approved aggregate. A prompt cannot enforce this boundary.
 
@@ -41,7 +41,7 @@ Copy the bundled inputs, run the assessment, then save the result as HTML. Start
   ./node_modules/.bin/latchmap report --input assessment.json --format html --out assessment.html
 ```
 
-Open `assessment.html` locally. The proposed cutoff removes confirmed direct access for four of seven synthetic accounts. Two have a recovery route; one has no qualifying path and one needs more recovery evidence. This is a hypothetical cutoff, not a recommendation to retire ES256.
+Open `assessment.html` locally. Of the four who lose direct sign-in, two have a recovery route, one has no qualifying path, and one needs more recovery evidence. A seventh account already lacked direct access. This example does not recommend retiring ES256.
 
 For your own records, start with the [Supabase export guide](docs/pilots/supabase.md#export-from-an-authorized-copy) for the supported Auth version, or [map another export](docs/organization-export.md#map-a-partial-provider-export). If access is unresolved, check the roster and collect dated sign-in proof and evidence for alternative methods or recovery. A stored passkey or last-use timestamp does not prove access.
 

@@ -1,6 +1,6 @@
 # Phase 1 review: three cutoff questions
 
-This is a tabletop review of the [charter](../README.md) and [trust boundaries](boundaries.md). The [input facts](phase-1-inputs.md) describe F1 and a separate provider export. The account labels below are independently reviewed expectations, not inputs or classifier output.
+This historical review checks [LatchMap's scope](../README.md#scope) and [trust boundaries](boundaries.md). The [input facts](phase-1-inputs.md) describe F1 and a separate provider export. The account labels below are independently reviewed expectations, not inputs or classifier output.
 
 ## 1. Planned retirement
 
@@ -49,7 +49,7 @@ G, H, I, and K lose direct access. Including J, five definitely lack direct acce
 
 ## Review decision
 
-The charter answers all three questions without granting production authority. Each trust boundary has a misuse, a mitigation, a test owner, and a remaining risk. The Phase 1 evidence is the reviewed reasoning and account arithmetic. Parser, classifier, browser, database, and release behavior remain untested.
+The reviewed scope did not grant production authority. Each trust boundary had a misuse, mitigation, test owner, and remaining risk. This tabletop exercise checked reasoning and counts. It did not run the parser, classifier, browser, database, or release checks.
 
 ## Reproduce the counts
 

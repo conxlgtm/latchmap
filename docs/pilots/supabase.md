@@ -7,17 +7,13 @@ Four of the seven accounts have only ES256 passkeys on file: B, C, E and G. G ca
 Use the pinned Node.js and pnpm versions from the [development instructions](../../README.md#development). Run this synthetic example from the checkout on Linux x64. Do not connect to Supabase or supply account data.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:cli
-pnpm --silent latchmap assess --example supabase --policy examples/cutoff.json --reference-time 2027-02-01T23:59:59Z --format terminal
+pnpm --silent latchmap assess --example supabase --policy examples/cutoff.json \
+  --reference-time 2027-02-01T23:59:59Z --format json
 ```
 
-The result includes:
-
-```text
-Accounts included: 7 of 7 on the roster.
-Direct losses: 4 definite, 0 additional possible.
-```
+The report covers seven of seven accounts. `loss.certain` is `4`, and `loss.possible` is `0`. Use `--format terminal` for a short text summary.
 
 Both views use the January 31, 2027 snapshot. The reference time measures evidence age. ES256 and RS256 illustrate a policy change, not a post-quantum deployment.
 
