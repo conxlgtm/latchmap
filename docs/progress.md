@@ -1087,6 +1087,14 @@ Source `4665719dacc5ff1669a04bdb04f47ed2e1186bbc`, batch `copper-4665719dacc5`, 
 
 `pnpm check` passed 1,466 tests. Chromium verified the report and demo on desktop and phone, including keyboard focus and measured text contrast of at least 6.01:1. The monochrome summary remains one page on Letter and A4. Linux pack, install and strict privacy checks passed. Two clean offline builds matched. Test this archive on Apple Silicon in place of the previous kit. Full candidate verification remains open. No full benchmark was started for this palette change.
 
+### Launch polish and feature freeze
+
+Source `f2d5cb05e3915872554862a9f2f42cb20d198a37`, batch `launch-f2d5cb05e391`, archive SHA-256 `c4cf7119e94d20c98e4e076ec4f1b216929c929c15f4cd303049da7709e2f574`. Two clean offline builds matched. Only the packaged README changed from the copper archive. The CLI and example files are byte-identical.
+
+- Both quickstarts returned four confirmed direct losses across seven synthetic accounts. Each ran from an empty directory using the exact local tarball in place of the unpublished npm version. The bundled agent recipe and 129 installed links passed. The READMEs explain that the CLI has no bulk affected-account export.
+- `pnpm check` passed 1,466 tests. The exact Linux pack, install, strict privacy and docs lanes passed. Chromium kept the `Account` header on one line in all three demo views at 320, 390, 768 and 1,366 pixels. Keyboard navigation and the offline check passed.
+- This archive needs its own Apple Silicon receipt and the remaining candidate checks. No full benchmark or new audit was started for the documentation change. Live Pages, npm and signed-out launch checks await the owner's release decision. No push, tag, deployment or publication occurred.
+
 ### Launch candidate
 
 `@latchmap/cli@1.0.0`, source `96b1bdcdc55d636c319a6e2e73128b89315298dd`, archive SHA-256 `309aab7bae03d7c5d4537e125ba3e8fdd809772d18b6a791d686a4e53a410c84`. The packaged guides and manifest changed. The 77 member names, executable chunks, native module, license, notices and BOM matched the previous archive. The lockfile is unchanged. Two isolated builds matched the new bytes. The first two environment failures are retained.
