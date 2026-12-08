@@ -1070,7 +1070,16 @@ The native receipt below applies to the earlier archive only. Keep it for that r
 - `pnpm check` passed 1,462 tests in 95 files. Exact Linux pack, installed CLI and strict privacy checks passed. A fresh offline install ran the packaged skill and Supabase guide, verified the synthetic account trace, saved full and short reports, and resolved 128 installed links. The first package and guide failures are retained. Their report assertion and trace command were corrected.
 - Supplied synthetic cases ran against the installed CLI. The export-only bound is seven possible losses. Its valid completion confirms seven. The enriched examples confirm four losses, then three with qualifying replacement proof. The forecast gate passes with two losses at the end. The report shows a worst saved bound of seven out of eight at the cutoff. The importer rejects unlinked adverse evidence that supersedes a cited fact. Proof expiry still uses the snapshot clock.
 - Chromium verified the full report at desktop and phone widths and the demo's keyboard controls without network access. The seven-account PDF summary fits one Letter or A4 page with browser headers, footers and backgrounds off. The earlier and updated screenshots and PDFs are private.
-- This archive needs native Apple Silicon verification and a complete candidate verdict. The earlier benchmark cannot replace performance evidence for the changed importer and report. No new full scale run was started. Two fresh GPT-6.2 Astra Max review attempts timed out without a verdict. No push, tag, Pages deployment or publication occurred.
+- The owner pulled private `main` at `ead48ea` and ran the saved-report smoke and all 11 native checks with Node 26.14.0 on Apple Silicon. The supplied receipt matches the archive, Linux semantic digest, source, batch and lockfile. The owner also reported a source build, typecheck and 224 focused tests passing with default Mac temporary paths.
+- The native receipt verifies this archive only. The assurance correction supersedes it for release. No full benchmark or candidate verdict was run for this archive. Two fresh GPT-6.2 Astra Max attempts timed out without a verdict. No tag, Pages deployment or publication occurred.
+
+### Assurance correction
+
+`@latchmap/cli@1.0.0`, source `6a85f3c022d222e932a4db0b1233fcb72cded9d7`, batch `assurance-6a85f3c022d2`, archive SHA-256 `d85f9aae4456394025fd528ad21014a279dc9540c8bcf31c4b996f20d8fe992b`. Two clean offline builds matched. The earlier Apple Silicon receipt does not cover these bytes.
+
+- The importer checks contradictory assurance claims for the same cited passkey or method verification. JSON, NDJSON and CSV tests reject an unlinked conflict and keep a linked conflict unresolved. Unrelated or expired statements do not cancel qualifying proof.
+- `pnpm check` passed 1,466 tests in 95 files. The exact archive passed the Linux `pack`, `cli-linux-x64`, `pack-strict` and `docs` lanes. A fresh install ran the three example stages and resolved 128 local links. The 128-account development smoke passed. It is not a reference benchmark or release verdict.
+- The replacement needs a native Apple Silicon receipt, the remaining exact candidate checks and a final independent review. A focused Astra Max attempt timed out without a verdict. The owner reported that the demo URL returned 404. Public Pages, homepage and support checks remain owner-only before npm publication. No new push, visibility change or publication occurred.
 
 ### Launch candidate
 
