@@ -19,7 +19,7 @@ npm install --ignore-scripts @latchmap/cli@1.0.0 &&
 
 The sample reports four confirmed direct sign-in losses out of seven synthetic accounts. Two of those four have an eligible recovery method.
 
-**No bulk contact list.** LatchMap reports counts and can [inspect one known account alias privately](./dist/docs/first-assessment.md#inspect-one-synthetic-account). The names in the demo are synthetic. The CLI does not export a list of affected accounts.
+**No bulk contact list.** LatchMap reports counts and can [inspect one known account alias privately](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/first-assessment.md#inspect-one-synthetic-account). The names in the [interactive demo](https://conxlgtm.github.io/latchmap/) are synthetic.
 
 ## Use with your coding agent
 
@@ -27,16 +27,15 @@ Start the agent in the install directory and give it this prompt:
 
 ```text
 Read node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md.
-Run the bundled Supabase demo with sample data only and save the HTML report.
-
-If we retired ES256, how many accounts would lose direct sign-in?
-How many of those could recover? What should we check before rollout?
-Show the command and report path. If the run fails, tell me where it stopped.
+Use this local CLI to run the bundled Supabase demo offline. Use only
+synthetic data. If we refused ES256, how many accounts would lose
+direct sign-in and how many of those have eligible recovery? Show me
+the command and HTML report path. If the run fails, say where it stopped.
 ```
 
-To save HTML without an agent, follow the [bundled skill](./dist/skills/latchmap/SKILL.md#run-the-supabase-demo).
+To save HTML without an agent, run the demo recipe in the same `SKILL.md`. To install the skill for reuse in Codex, see [Use with your coding agent](https://github.com/conxlgtm/latchmap#use-with-your-coding-agent).
 
-Open the HTML to review the assessment. See the [print options](./dist/docs/file-contracts.md#view-or-share-the-html-report) for a short PDF or the full technical report. Keep both private.
+The guides ship under `node_modules/@latchmap/cli/dist/docs` for offline reading. To print a report, see the [print options](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/file-contracts.md#view-or-share-the-html-report).
 
 ## Worked example
 
@@ -50,17 +49,17 @@ The synthetic Supabase example has seven accounts and nine passkeys. ES256 retir
 
 The second row needs evidence beyond the export. G has another way to sign in. F has a replacement on file without a qualifying sign-in. One qualifying sign-in changes the result without adding a passkey.
 
-With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](./dist/docs/first-assessment.md) for the counts and their evidence.
+With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/first-assessment.md) for the evidence behind those counts.
 
-[Run all three evidence stages](./dist/docs/pilots/supabase.md#read-the-example-first) with the copied examples. For your own hypothetical date, [isolate the refusal](./dist/docs/policy.md#choose-a-hypothetical-cutoff).
+[Run all three evidence stages](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/pilots/supabase.md#read-the-example-first) with the copied examples. For your own hypothetical date, [isolate the refusal](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/policy.md#choose-a-hypothetical-cutoff).
 
 ## Could we answer this for our own users?
 
-Start with the [minimum inventory fields](./dist/docs/organization-export.md#map-what-you-can-support), the [Supabase example mapping](./dist/docs/pilots/supabase.md#export-from-an-authorized-copy), and the [partial export guide](./dist/docs/organization-export.md#map-a-partial-provider-export). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
+Start with the [minimum inventory fields](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/organization-export.md#map-what-you-can-support) and [Supabase mapping](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/pilots/supabase.md#export-from-an-authorized-copy). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
 
 LatchMap reads local metadata. It does not contact providers or change account access. Keep real exports, full reports, traces, and diagnostics in an operator environment the agent's shell cannot read. Share only an approved aggregate. Running the CLI offline does not keep the agent's transcript local.
 
-See the [file and result reference](./dist/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
+See the [file and result reference](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
 
 ## Get help
 

@@ -519,11 +519,19 @@ const bundledDocs = [
   "capabilities",
   "organization-export",
 ] as const;
+const bundledSkill = join(dist, "skills/latchmap/SKILL.md");
+const standaloneSkill = join(
+  scratch.path,
+  "standalone/.agents/skills/latchmap/SKILL.md",
+);
+mkdirSync(dirname(standaloneSkill), { recursive: true });
+copyFileSync(bundledSkill, standaloneSkill);
 for (const path of [
   join(packageRoot, "README.md"),
   ...bundledDocs.map((name) => join(dist, "docs", `${name}.md`)),
   join(dist, "docs/pilots/supabase.md"),
-  join(dist, "skills/latchmap/SKILL.md"),
+  bundledSkill,
+  standaloneSkill,
 ]) {
   const text = readFileSync(path, "utf8");
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {

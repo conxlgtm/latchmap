@@ -1,7 +1,7 @@
 {
   "name": "@latchmap/cli",
   "version": "1.0.0",
-  "description": "Plan passkey migrations offline. Compare WebAuthn policies, identify accounts at risk of losing access, and check recovery options before rollout.",
+  "description": "Offline CLI for passkey migration and WebAuthn algorithm retirement. Estimate sign-in losses and check account recovery before rollout.",
   "keywords": [
     "passkeys",
     "passkey",
