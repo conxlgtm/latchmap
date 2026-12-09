@@ -29,24 +29,27 @@ In the synthetic demo, counting accounts with only ES256 passkeys flags four. La
 On a [supported system](#quickstart), paste this into your coding agent:
 
 ```text
-Use Node.js 26.14.0. In a fresh private temp directory outside my project,
-run npm install --ignore-scripts @latchmap/cli@1.0.0. Use the physical
-directory path and put the npm cache there too. From that directory, read
-node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md and run its offline
-Supabase demo with bundled synthetic data only.
+Install @latchmap/cli@1.0.0 with npm and --ignore-scripts in a private
+temp directory. Follow its bundled SKILL.md from there to run the
+synthetic Supabase demo.
 
-How many accounts would lose direct sign-in if we refused ES256? How many
-of those have eligible recovery, and what should we verify before rollout?
-Give me the command and HTML report path. If a step fails, stop and say why.
+If we stopped accepting ES256 passkeys, how many accounts would lose
+direct sign-in? What recovery options remain?
+
+Generate an HTML report and tell me where to find it.
 ```
 
 ### Install for reuse
 
-Install the [LatchMap skill](skills/latchmap/SKILL.md) in your project. The skill gives Codex instructions; the npm package supplies the executable.
+Install the [LatchMap skill](skills/latchmap/SKILL.md) in your project:
 
 ```sh
-DISABLE_TELEMETRY=1 npx --yes --ignore-scripts skills@1.10.1 add conxlgtm/latchmap --skill latchmap -a codex --yes
+npx --ignore-scripts skills@1.10.1 add conxlgtm/latchmap --skill latchmap
 ```
+
+Choose a project install. Select your agent if prompted, then review the install. The skill gives your agent instructions. The npm package supplies the executable.
+
+[Vercel's installer](https://github.com/vercel-labs/skills/tree/v1.10.1#telemetry) can send install telemetry and request security audits from skills.sh. Set `DISABLE_TELEMETRY=1` to skip both. LatchMap itself sends no telemetry.
 
 Open a fresh Codex session in that project and ask:
 
