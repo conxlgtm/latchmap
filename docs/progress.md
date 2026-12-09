@@ -59,6 +59,14 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
 
+## Post-release agent skill discovery
+
+Tested source `b08fafba86d172445ce917b4874917bfb4e528cd` on Linux x64 with Node.js 26.14.0. The local archive `d8d4b55458931de8e96b833c8c8ed34c026d28d65fbe7671d697ba23ebe456f7` differs from published 1.0.0 in the package README, manifest, and skill only. It is not a release candidate.
+
+- Vercel skills CLI 1.10.1 listed and installed the skill from public main `778262b3d` and then from the edited checkout. Public main's standalone copy had four broken relative links and no executable. Without `--yes`, a noninteractive install returned without copying the skill. With it, the edited install added only the skill and lockfile. The app and isolated home were unchanged. Neither `passkey migration cli` nor `WebAuthn migration` returned LatchMap on skills.sh with telemetry disabled.
+- The pinned npm release, the standalone skill with that release, the offline local tarball, and the built checkout each saved fresh JSON and HTML with the network disabled. All showed four confirmed direct losses of seven, zero additional possible losses, two recovery-only cases, one new case with no eligible method, and one with unknown recovery. One account already had no eligible method. A dummy private file was not mounted. A missing policy exited 3 without publishing or using the stale report.
+- Typecheck, focused ESLint, Prettier, Markdownlint, versioned public links, offline Chromium, and `tools/check-cli-install.ts --write-boundary` passed. The packed privacy check found no unexpected network calls or changes outside the allowed output locations. Codex 0.169.0 listed the edited skill from a fresh local home. Automatic selection and `$latchmap` model turns were not tested. These checks used no remote model. No push or publication occurred.
+
 ## Phase 11A Supabase Auth pilot
 
 The [operator guide](pilots/supabase.md) explains the source helper, private report, and enrichment control. The [independent ledger](../examples/supabase-oracle.json) names the synthetic memberships.
