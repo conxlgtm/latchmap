@@ -557,6 +557,13 @@ for (const guide of [
     guide,
   );
 }
+// Private inputs must go to the same launcher the operator selected for setup.
+assert(
+  readFileSync(bundledSkill, "utf8").includes(
+    '"${LATCHMAP_CLI:-latchmap}" assess --inventory "$INVENTORY" --policy "$POLICY"',
+  ),
+  "The private assessment recipe must use the selected CLI",
+);
 const standaloneSkill = join(
   scratch.path,
   "standalone/.agents/skills/latchmap/SKILL.md",

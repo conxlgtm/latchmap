@@ -84,7 +84,7 @@ Report the denominator, scope, snapshot, hypothetical refusal, and remaining unc
 
 ## Choose the command
 
-Run `latchmap --help` and the relevant subcommand's help with the same launcher.
+Run `"${LATCHMAP_CLI:-latchmap}" --help` and the relevant subcommand's help with the same launcher.
 
 - **Snapshot:** `assess --example supabase` compares current policy with hypothetical refusal on the same snapshot. It is not a forecast. Use `--policy` for the selected relying party. The operator runs `assess --inventory PATH --policy PATH` separately for real records.
 - **Timing:** `simulate --example deadline` and `simulate --example emergency` run synthetic strategies. To compare, check population, scope, seed, model and draw versions, policy continuity, and matching observation times. Keep assumptions and missing runs with the counts. Use `simulate --scenario PATH` for a supported synthetic scenario. An operator's frozen inventory scenario cannot infer new paths or behavior.
@@ -96,7 +96,7 @@ For offline reading, look in `node_modules/@latchmap/cli/dist/docs` under the np
 
 ## Read a fresh assessment
 
-For sensitive records, the operator runs this recipe in a private shell with `jq`. Set `INVENTORY` and `POLICY` to approved paths. Use a finished owner-only inventory, its policy, and approved limits if requested. The CLI saves the full report temporarily. The recipe prints selected fields, including scope and source metadata. Review the output and share only the approved aggregate. The projection does not authorize disclosure.
+For sensitive records, the operator runs this recipe in a private shell with `jq`. In that shell, set `LATCHMAP_CLI` to the trusted launcher’s absolute path or confirm that `latchmap` on `PATH` is the approved executable. Set `INVENTORY` and `POLICY` to approved paths. Use a finished owner-only inventory, its policy, and approved limits if requested. The CLI saves the full report temporarily. The recipe prints selected fields, including scope and source metadata. Review the output and share only the approved aggregate. The projection does not authorize disclosure.
 
 ```sh
 (
@@ -107,7 +107,7 @@ For sensitive records, the operator runs this recipe in a private shell with `jq
   report="$scratch/assessment.json"
   trap 'rm -f -- "$report"; rmdir -- "$scratch"' EXIT
   test ! -e "$report"
-  latchmap assess --inventory "$INVENTORY" --policy "$POLICY" \
+  "${LATCHMAP_CLI:-latchmap}" assess --inventory "$INVENTORY" --policy "$POLICY" \
     --format json --out "$report"
   test -f "$report" && test -s "$report" || exit 1
   jq -es '
