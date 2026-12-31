@@ -98,6 +98,17 @@ assert.equal(
     .digest("hex"),
   "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
 );
+const notices = readFileSync(
+  join(packageRoot, "dist/THIRD-PARTY-NOTICES.txt"),
+  "utf8",
+);
+for (const file of ["LICENSE", "THIRD-PARTY-LICENSE"]) {
+  const text = readFileSync(
+    resolve(import.meta.dirname, "../node_modules/rolldown", file),
+    "utf8",
+  ).trimEnd();
+  assert(text.length > 0 && notices.includes(text), `Missing Rolldown ${file}`);
+}
 const macho = readFileSync(join(packageRoot, "dist/darwin-files.node"));
 assert.equal(macho.readUInt32LE(0), 0xfeedfacf);
 assert.equal(macho.readUInt32LE(4), 0x0100000c);

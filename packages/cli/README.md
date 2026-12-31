@@ -4,7 +4,7 @@
 
 LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
-[Compare two January 2028 passkey cutoffs](dist/docs/orchard.md) on eight synthetic accounts. Use the local development build (`1.1.0-dev.0`) for Orchard. Check the installed version with `./node_modules/.bin/latchmap --version`. The npm quickstart below installs the published 1.0.0 package, which includes Supabase and predates Orchard.
+[Compare two January 2028 passkey cutoffs](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/orchard.md) on eight synthetic accounts. Orchard requires LatchMap 1.1.0. Check the installed version with `./node_modules/.bin/latchmap --version`.
 
 ## Quickstart
 
@@ -13,7 +13,7 @@ Use Node.js 26.14.0 on Linux x64 or native Apple Silicon macOS. On macOS, use lo
 In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
-npm install --ignore-scripts @latchmap/cli@1.0.0 &&
+npm install --ignore-scripts @latchmap/cli@1.1.0 &&
   ./node_modules/.bin/latchmap assess --example supabase \
     --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
     --format terminal
@@ -21,7 +21,7 @@ npm install --ignore-scripts @latchmap/cli@1.0.0 &&
 
 The sample reports four confirmed direct sign-in losses out of seven synthetic accounts. Two of those four have an eligible recovery method.
 
-**No bulk contact list.** LatchMap reports counts and can [inspect one known account alias privately](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/first-assessment.md#inspect-one-synthetic-account). The names in the [interactive demo](https://conxlgtm.github.io/latchmap/) are synthetic.
+**No bulk contact list.** LatchMap reports counts and can [inspect one known account alias privately](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/first-assessment.md#inspect-one-synthetic-account). The names in the [interactive demo](https://conxlgtm.github.io/latchmap/) are synthetic.
 
 ## Use with your coding agent
 
@@ -37,7 +37,7 @@ the command and HTML report path. If the run fails, say where it stopped.
 
 To save HTML without an agent, run the demo recipe in the same `SKILL.md`. To install the skill for reuse in Codex, see [Use with your coding agent](https://github.com/conxlgtm/latchmap#use-with-your-coding-agent).
 
-The guides ship under `node_modules/@latchmap/cli/dist/docs` for offline reading. To print a report, see the [print options](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/file-contracts.md#view-or-share-the-html-report).
+The guides ship under `node_modules/@latchmap/cli/dist/docs` for offline reading. To print a report, see the [print options](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/file-contracts.md#view-or-share-the-html-report).
 
 ## Worked example
 
@@ -51,19 +51,19 @@ The synthetic Supabase example has seven accounts and nine passkeys. ES256 retir
 
 The second row needs evidence beyond the export. G has another way to sign in. F has a replacement on file without a qualifying sign-in. One qualifying sign-in changes the result without adding a passkey.
 
-With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/first-assessment.md) for the evidence behind those counts.
+With the enriched records, confirmed direct sign-in drops from six accounts to two. Of the four new losses, two have eligible recovery, one has no eligible path, and one has unknown recovery. This excludes the account that already had no eligible path. See the [first assessment](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/first-assessment.md) for the evidence behind those counts.
 
-[Run all three evidence stages](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/pilots/supabase.md#read-the-example-first) with the copied examples. For your own hypothetical date, [isolate the refusal](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/policy.md#choose-a-hypothetical-cutoff).
+[Run all three evidence stages](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/pilots/supabase.md#read-the-example-first) with the copied examples. For your own hypothetical date, [isolate the refusal](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/policy.md#choose-a-hypothetical-cutoff).
 
 ## Could we answer this for our own users?
 
-Start with the [minimum inventory fields](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/organization-export.md#map-what-you-can-support) and [Supabase mapping](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/pilots/supabase.md#export-from-an-authorized-copy). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
+Start with the [minimum inventory fields](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/organization-export.md#map-what-you-can-support) and [Supabase mapping](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/pilots/supabase.md#export-from-an-authorized-copy). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
 
 LatchMap reads local metadata. It does not contact providers or change account access. Keep real exports, full reports, traces, and diagnostics in an operator environment the agent's shell cannot read. Share only an approved aggregate. Running the CLI offline does not keep the agent's transcript local.
 
-When running CI, [read the decision even after exit 0](dist/docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence). A passing loss limit can leave recovery unresolved.
+When running CI, [read the decision even after exit 0](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence). A passing loss limit can leave recovery unresolved.
 
-See the [file and result reference](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
+See the [file and result reference](https://github.com/conxlgtm/latchmap/blob/v1.1.0/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
 
 ## Get help
 

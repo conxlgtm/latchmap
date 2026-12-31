@@ -8,7 +8,7 @@ LatchMap is an open-source CLI. Give it a local account inventory, sign-in evide
 
 **[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
-**[Would an ES256 count miss people who need help?](docs/orchard.md)** In the new Orchard example, refusing ES256 costs one account direct sign-in. Refusing standalone P-256 and Ed25519 costs five. Run the January 2028 rehearsal from a local build. The published 1.0.0 package predates this example.
+**[Would an ES256 count miss people who need help?](docs/orchard.md)** In the new Orchard example, refusing ES256 costs one account direct sign-in. Refusing standalone P-256 and Ed25519 costs five. Use the January 2028 rehearsal in version 1.1.0 to check which accounts need help.
 
 In the seven-account demo, both checks flag four accounts. The inventory check misses F and includes G. Switch to **With proof for F** to see what changes after one verified sign-in.
 
@@ -29,7 +29,7 @@ In the seven-account demo, both checks flag four accounts. The inventory check m
 On a [supported system](#quickstart), paste this into your coding agent:
 
 ```text
-Install @latchmap/cli@1.0.0 with npm and --ignore-scripts in a private
+Install @latchmap/cli@1.1.0 with npm and --ignore-scripts in a private
 temp directory. Follow its bundled SKILL.md from there to run the
 synthetic Supabase demo.
 
@@ -64,7 +64,7 @@ Use Node.js 26.14.0 on [Linux x64 or native Apple Silicon macOS](docs/compatibil
 In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
-npm install --ignore-scripts @latchmap/cli@1.0.0 &&
+npm install --ignore-scripts @latchmap/cli@1.1.0 &&
   ./node_modules/.bin/latchmap assess --example supabase \
     --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
     --format terminal
@@ -105,7 +105,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:cli
 ```
 
-Setup can download development dependencies. Run `pnpm --silent latchmap --version` after building. This checkout reports `1.1.0-dev.0`. The [published 1.0.0 archive](CHANGELOG.md) includes Supabase but predates Orchard. Record the source revision and archive digest when comparing builds.
+Setup can download development dependencies. Run `pnpm --silent latchmap --version` after building. This checkout reports `1.1.0`. The [published 1.0.0 archive](CHANGELOG.md) includes Supabase but predates Orchard. Record the source revision and archive digest when comparing builds.
 
 Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
 

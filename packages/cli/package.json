@@ -1,6 +1,6 @@
 {
   "name": "@latchmap/cli",
-  "version": "1.1.0-dev.0",
+  "version": "1.1.0",
   "description": "Offline CLI for passkey migration and WebAuthn algorithm retirement. Estimate sign-in losses and check account recovery before rollout.",
   "keywords": [
     "passkeys",

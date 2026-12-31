@@ -1,12 +1,11 @@
 # Changelog
 
-## Unreleased
-
-Local builds identify themselves as `1.1.0-dev.0`. This is a development version. The npm quickstart still installs 1.0.0.
+## 1.1.0 · Unreleased
 
 - Compare the ES256-only and wider P-256 and Ed25519 cutoffs on the same eight accounts in [Orchard](docs/orchard.md). See how recovery evidence expires.
 - See when a passing CI gate still leaves insufficient evidence in the terminal and HTML report. The [worked example](docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence) uses the same check schema and exit codes as 1.0.0. The CLI version is part of assessment provenance, so digests can differ between builds.
-- Run the Supabase example from the standalone skill with an approved CLI. The [interactive demo source](demo/index.html) now shows which accounts the two checks disagree on.
+- Run the Supabase example from the standalone skill with an approved CLI. The [interactive demo](https://conxlgtm.github.io/latchmap/) shows which accounts the two checks disagree on.
+- The offline package includes Rolldown’s third-party notices alongside its license.
 
 ## [1.0.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.0.0) · 8 December 2026
 

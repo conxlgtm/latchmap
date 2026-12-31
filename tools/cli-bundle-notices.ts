@@ -93,7 +93,10 @@ export function writeCliBundleNotices(
   assert.equal(seen.size, bundled.size, "Review the CLI bundle component list");
 
   // The bundle also contains interop helpers from the build tool.
-  const { entry: rolldown } = component("rolldown", "MIT", ["LICENSE"]);
+  const { entry: rolldown } = component("rolldown", "MIT", [
+    "LICENSE",
+    "THIRD-PARTY-LICENSE",
+  ]);
   const separator = manifest.name.lastIndexOf("/");
   const components = [...bundled.values()];
   const cli = purl(manifest.name, manifest.version);
