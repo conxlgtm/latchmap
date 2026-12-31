@@ -59,6 +59,22 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Public install and latest tag verified | Maintainer | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Linux install and limits of verification](#published-cli-100) |
 | 52 | Maintenance handoff unconfirmed | Maintainer | | [Open launch records](#published-cli-100) |
 
+## Doctor development build
+
+On 31 December 2026 we tested the local [Doctor](doctor.md) changes on top of `e77d4c24c6ac88f784b17d97fdd71df707e2eb82`. The SHA-256 of the 49-file manifest was `70c46f07a692d7a858b8d143f9b31650cab1a0a33fe41726a17eaaf52b60af10`. We ran `sha256sum` on each changed or new file in byte order by relative path, then hashed the output. This excludes this ledger and an unrelated local ignore file change.
+
+The synthetic login table lacked a credential reference. Requiring `event-link` and `event-uv` returned 1. Adding the reference and Boolean field to the same event changed the exit to 0. Both reports left runtime evidence unverified. Reading the two fields in a callback did not establish a write or change any assessment.
+
+Two independent GPT-6.2 Sol Max reviews found nine issues. We fixed illegal await handling, writes through brackets, data commands in SQL rules, parser limits on malformed files and the scope of a UV column change. We also fixed the temporary paths in two guides, called out missing login tables in the summary, described the field without implying a join and required private limits files for Doctor. Regression tests also cover empty app configurations, unfinished expressions and unidentified SQL statements.
+
+After these fixes, Linux x64 with Node 26.14.0, npm 11.21.3, pnpm 10.34.9 and Zig 0.15.2 passed the following checks.
+
+- `pnpm check` passed 1,664 tests in 101 files. The focused run passed 376 tests, including the existing source audit, Supabase and Orchard cases.
+- `pnpm test:compat:offline` and a separate `node tools/check-cli-install.ts --write-boundary` run checked the same 97-file archive. All 24 privacy cases passed with the write restriction active. The external checker passed all 29 invocations against both the build and a fresh offline install.
+- `node packages/test-harness/test/run-demo.ts` passed in Chromium 156.0.8078.4 from disk with and without scripts and on loopback. We checked both examples, all three migration states, keyboard navigation, touch input and 200% zoom.
+
+This is a local development check. It does not cover native macOS, a live provider, physical authenticators, a release benchmark or an independent human trial. The published 1.1.0 CLI predates Doctor.
+
 ## Published CLI 1.1.0
 
 On 31 December 2026 we tested `933a7b856ec890050f09d3d13ebd81bc30e3090d` on Linux x64 with Node 26.14.0 and pnpm 10.34.9. The [v1.1.0 tag](https://github.com/conxlgtm/latchmap/tree/v1.1.0) points to that commit. GitHub published [LatchMap 1.1.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.1.0) at 18:02 UTC and marked it latest. We checked 14 versioned links in the release notes, npm README and skill against the seven tagged files and their headings.

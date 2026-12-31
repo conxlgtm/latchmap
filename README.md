@@ -1,10 +1,25 @@
 # LatchMap
 
-**Rehearse a passkey migration without changing production.**
+**Could you tell which passkey a user signed in with?**
 
-Adding a new passkey algorithm does not move existing users to it. If you stop accepting the old one too soon, some users could lose access.
+LatchMap checks selected server code and SQL for gaps in sign-in records. When you have verified evidence, rehearse a cutoff offline. See who could lose direct access, who could use recovery and which answers are still unknown.
 
-LatchMap is an open-source CLI. Give it a local account inventory, sign-in evidence, and a proposed policy. Its HTML and JSON reports show how many users can still sign in, how many need recovery, and what the records leave unknown. The CLI runs offline. It does not change accounts, contact providers, or send telemetry.
+**[Check my implementation](docs/doctor.md#check-my-implementation) · [Try the offline example](docs/doctor.md#try-the-offline-example) · [Rehearse a migration](#quickstart)**
+
+## Start without an inventory
+
+Doctor is available in this checkout. The published 1.1.0 package covers migration assessments and predates Doctor. After [building locally](#development), try both synthetic examples.
+
+```sh
+pnpm --silent latchmap doctor --format terminal
+pnpm --silent latchmap doctor --example after --format terminal
+```
+
+A login row for one account fits either of its two passkeys. Add a credential column and a verification hook. Can you tell which one signed in yet? Open [the offline demo](demo/index.html) from disk and try all three steps. No source files leave your computer. No project files are selected automatically.
+
+## Rehearse a migration
+
+Adding a new algorithm does not move anyone to a new passkey. Compare a proposed policy against local records before you stop accepting an old credential. LatchMap does not change accounts, contact providers or send telemetry.
 
 **[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 

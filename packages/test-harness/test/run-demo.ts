@@ -1,13 +1,195 @@
-// Run separately from the fast suite with node packages/test-harness/test/run-demo.ts.
+// Run with node packages/test-harness/test/run-demo.ts after pnpm build.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { copyFileSync, mkdtempDisposableSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  doctorResultSchema,
+  parseStrictJson,
+} from "@latchmap/adapters/contracts";
 import { chromium, type Page } from "playwright";
 import oracle from "../../../examples/supabase-oracle.json" with { type: "json" };
+
+// Doctor's two source examples are independent of River's synthetic event.
+const before = {
+  "server-passkey": "present",
+  "auth-hook": "not-seen",
+  "credential-use": "not-checked",
+  "uv-use": "not-checked",
+  "credential-binding": "present",
+  "algorithm-field": "not-seen",
+  "event-link": "not-seen",
+  "event-uv": "not-seen",
+  "event-scope": "not-seen",
+  "weak-markers": "present",
+} as const;
+const stateLabels = {
+  present: "Found",
+  "not-seen": "Not seen",
+  "not-checked": "Not checked",
+};
+
+async function checkDoctorTable(page: Page) {
+  const rows = page.locator(".disclosure tbody tr");
+  assert.equal(await rows.count(), Object.keys(before).length);
+  for (const example of ["before", "after"]) {
+    const main = fileURLToPath(
+      new URL("../../cli/dist/main.js", import.meta.url),
+    );
+    const bytes = execFileSync(process.execPath, [
+      main,
+      "doctor",
+      "--example",
+      example,
+      "--format",
+      "json",
+    ]);
+    const report = doctorResultSchema.parse(parseStrictJson(bytes));
+    assert.equal(report.example, example);
+    assert.equal(report.runtime, "unverified");
+    for (const [index, { id, state }] of report.checks.entries()) {
+      const expected = example === "before" ? before[id] : "present";
+      assert.equal(state, expected, id);
+      const row = rows.nth(index);
+      assert.equal(await row.getAttribute("data-check"), id);
+      const cell = row.locator("td").nth(example === "before" ? 0 : 1);
+      assert.equal(await cell.innerText(), stateLabels[expected], id);
+    }
+  }
+}
+
+async function evidence(
+  page: Page,
+  url: string,
+  width: number,
+  height: number,
+) {
+  await page.setViewportSize({ width, height });
+  await page.goto(url);
+  await page.reload();
+  assert.ok(await page.locator("#current").isChecked());
+  assert.ok(await page.locator("#migration").isHidden());
+  assert.match(
+    await page.locator("main").ariaSnapshot(),
+    /Which passkey was used/,
+  );
+  assert.deepEqual(await page.locator(".credential b").allInnerTexts(), [
+    "Passkey P",
+    "Passkey Q",
+  ]);
+  const buttons = page.locator(
+    ".stages label, .guess label, .continue summary",
+  );
+  const initial = await Promise.all(
+    (await buttons.all()).map((button) => button.boundingBox()),
+  );
+  for (const box of initial) {
+    assert.ok(
+      box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
+    );
+    if (width === 1280 || width === 390)
+      assert.ok(box.y + box.height <= height);
+  }
+  for (const [name, passkey, uv] of [
+    ["Current schema", "No field", "No field"],
+    ["With a credential field", "No value", "No value"],
+    ["With a verified test event", "Q", "Yes"],
+  ] as const) {
+    await page.getByRole("radio", { name, exact: true }).check();
+    assert.deepEqual(await page.locator(".receipt dd").allInnerTexts(), [
+      "River",
+      "Success",
+      passkey,
+      uv,
+    ]);
+    const observed = passkey === "Q";
+    const time = await page.locator(".stamp small:visible").innerText();
+    assert.ok(time.startsWith(observed ? "Today" : "Yesterday"));
+    assert.equal(
+      await page.evaluate(
+        "getComputedStyle(document.querySelector('.p-link')).opacity",
+      ),
+      observed ? "0" : "1",
+    );
+    for (const guess of ["P", "Q", "Can’t tell"]) {
+      await page.getByRole("radio", { name: guess, exact: true }).check();
+      const answer = await page.getByRole("status").innerText();
+      assert.equal(
+        answer.startsWith("Correct."),
+        guess === (observed ? "Q" : "Can’t tell"),
+      );
+      if (observed) assert.ok(answer.includes("yesterday"));
+      assert.equal(
+        await page.evaluate(
+          "document.documentElement.scrollWidth <= innerWidth",
+        ),
+        true,
+      );
+      if (width === 1280 || width === 390) {
+        assert.equal(await page.evaluate("scrollY"), 0);
+        assert.deepEqual(
+          await Promise.all(
+            (await buttons.all()).map((button) => button.boundingBox()),
+          ),
+          initial,
+        );
+      }
+    }
+  }
+  await page.locator(".continue summary").click();
+  const localGuide = await page.locator(".local").innerText();
+  assert.match(localGuide, /pnpm build/);
+  assert.match(localGuide, /pnpm --silent latchmap doctor --format terminal/);
+  assert.match(localGuide, /never opens your files/);
+  await page.locator(".disclosure summary").click();
+  if (width === 1280) await checkDoctorTable(page);
+  assert.equal(
+    await page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+    true,
+  );
+  await page.locator(".continue > a").click();
+  await checkCase(page, "enriched");
+  await page.locator(".check-link").click();
+  assert.ok(await page.locator("#check").isVisible());
+  assert.equal(await page.evaluate("scrollY"), 0);
+}
+
+async function evidenceKeyboard(page: Page, url: string) {
+  await page.goto(url);
+  await page.reload();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator(".check-link:focus-visible").isVisible());
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator("#current:focus-visible").isVisible());
+  await page.keyboard.press("Tab");
+  const status = page.getByRole("status");
+  for (const [key, expected] of [
+    ["Space", "There isn’t enough evidence."],
+    ["ArrowRight", "There isn’t enough evidence."],
+    ["ArrowRight", "Correct. Either passkey fits."],
+  ] as const) {
+    await page.keyboard.press(key);
+    assert.ok((await status.innerText()).startsWith(expected));
+  }
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator("#field:checked:focus-visible").isVisible());
+  assert.match(await status.innerText(), /Correct.*new fields/s);
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator("#event:checked:focus-visible").isVisible());
+  assert.match(await status.innerText(), /test event identifies Q/);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowLeft");
+  assert.match(await status.innerText(), /Correct. This test used Q/);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await checkCase(page, "enriched");
+}
 
 const verdicts = {
   enriched: "Both checks flag four. They disagree on F and G.",
@@ -46,7 +228,10 @@ async function checkCase(page: Page, mode: Mode) {
     expected.possibleAdditionalDirectLoss.length,
   );
   const partial = mode === "export-only";
-  assert.equal(await page.locator("input:checked").getAttribute("value"), mode);
+  assert.equal(
+    await page.locator("input[name=evidence]:checked").getAttribute("value"),
+    mode,
+  );
   assert.equal(await page.locator("#verdict").innerText(), verdicts[mode]);
   assert.equal(
     await page.locator(".policy strong").innerText(),
@@ -162,7 +347,7 @@ async function exercise(
   height: number,
 ) {
   await page.setViewportSize({ width, height });
-  await page.goto(url);
+  await page.goto(url + "#enriched");
   await checkCase(page, "enriched");
   const initial = await positions(page);
   const inventory = await inventoryStyle(page);
@@ -201,7 +386,9 @@ async function exercise(
     }
   }
   assert.ok(
-    (await page.locator(".intro").innerText()).includes("Filled circles"),
+    (await page.locator("#migration .intro").innerText()).includes(
+      "Filled circles",
+    ),
   );
   await page.evaluate("scrollTo(0, 120)");
   await page.locator("#verified-f").click();
@@ -213,6 +400,11 @@ async function exercise(
 
 async function keyboard(page: Page, url: string) {
   await page.goto(url);
+  await page.reload();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator(".migration-link:focus-visible").isVisible());
+  await page.keyboard.press("Enter");
   await checkCase(page, "enriched");
   await page.keyboard.press("Tab");
   assert.ok(await page.locator("#enriched input:focus-visible").isVisible());
@@ -291,18 +483,31 @@ try {
         [390, 844],
         [768, 1024],
         [640, 360],
-      ] as const)
+      ] as const) {
+        await evidence(page, url, w, h);
         await exercise(page, url, w, h);
+      }
 
       // Text-only enlargement can overflow even when viewport zoom works.
       await page.addStyleTag({ content: ":root { font-size: 200% }" });
       for (const width of [390, 860]) {
         await page.setViewportSize({ width, height: 844 });
         await checkCase(page, "enriched");
+        await page.goto(url + "#check");
+        assert.equal(
+          await page.evaluate(
+            "document.documentElement.scrollWidth <= innerWidth",
+          ),
+          true,
+        );
+        await page.goto(url + "#enriched");
       }
       await page.reload();
     }
     await page.setViewportSize({ width: 1280, height: 720 });
+    if (!javaScriptEnabled || url === hosted)
+      await evidence(page, url, 1280, 720);
+    await evidenceKeyboard(page, url);
     await keyboard(page, url);
     if (javaScriptEnabled) {
       for (const mode of ["enriched", "verified-f", "export-only"] as const) {
@@ -315,9 +520,19 @@ try {
       await checkCase(page, "verified-f");
       await page.goForward();
       await checkCase(page, "export-only");
-      await page.goto(url + "#evidence-heading");
-      await checkCase(page, "enriched");
+      for (const target of ["evidence-heading", "verdict", "ledger"]) {
+        await page.goto(url + "#" + target);
+        await checkCase(page, "enriched");
+      }
+      await page.goto(url + "#check");
       await page.emulateMedia({ forcedColors: "active" });
+      await page.locator("#event").check();
+      await page.locator("#pick-q").check();
+      assert.match(
+        await page.getByRole("status").innerText(),
+        /Correct. This test used Q/,
+      );
+      await page.goto(url + "#enriched");
       await page.keyboard.press("Tab");
       await page.locator("#verified-f input").check();
       assert.ok(
@@ -341,7 +556,7 @@ try {
       }
     }
     await page.locator("footer summary").click();
-    assert.equal(await page.getByRole("link").count(), 5);
+    assert.equal(await page.locator("footer").getByRole("link").count(), 5);
     await page.close();
     assert.deepEqual(errors, []);
     assert.ok(requests.length > 0);

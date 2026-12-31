@@ -6,9 +6,9 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
-      content="Compare a passkey inventory with evidence of direct sign-in and recovery under a hypothetical ES256 cutoff. Try three offline examples."
+      content="Can your sign-in records identify a passkey? Check a synthetic example, then rehearse a migration with seven accounts. Both examples work offline."
     />
-    <title>Who loses direct sign-in? · LatchMap passkey migration demo</title>
+    <title>LatchMap · Passkey evidence and migration examples</title>
     <link rel="icon" href="data:," />
     <style>
       :root {
@@ -930,6 +930,571 @@
           padding: 0.6rem;
         }
       }
+      /* Keep the original bookmarks and both examples usable without script. */
+      body:has(#migration:target, #migration :target) .for-check,
+      body:not(:has(#migration:target, #migration :target))
+        :is(#migration, .for-migration, footer) {
+        display: none;
+      }
+      #check,
+      #migration {
+        scroll-margin-block-start: 6rem;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 1.4rem;
+      }
+      nav a {
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+        color: var(--muted);
+        font-size: 0.96rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      nav a:hover,
+      body:not(:has(#migration:target, #migration :target)) .check-link,
+      body:has(#migration:target, #migration :target) .migration-link {
+        color: var(--copper);
+        box-shadow: inset 0 -3px;
+      }
+      header {
+        padding: 0.56rem 0;
+      }
+      @container (width >= 62rem) {
+        header {
+          display: grid;
+          grid-template-columns: auto 1fr 25rem;
+          gap: 3rem;
+        }
+        nav {
+          white-space: nowrap;
+        }
+        .meta {
+          justify-content: end;
+          white-space: nowrap;
+          font-size: 0.82rem;
+        }
+      }
+      .meta {
+        gap: 0.7rem;
+      }
+      .meta span {
+        gap: 0.7rem;
+      }
+      .stages,
+      .guess {
+        display: grid;
+      }
+      .stages input,
+      .guess input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+      }
+      .stages label:has(:focus-visible),
+      .guess label:has(:focus-visible) {
+        outline: 3px solid var(--copper);
+        outline-offset: 3px;
+      }
+      .stages {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        padding: 0.25rem;
+        gap: 0.25rem;
+        border: 1px solid var(--edge);
+        border-radius: 0.62rem;
+        background: #f2ebde;
+      }
+      .stages label,
+      .guess label {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 3rem;
+        padding: 0.45rem;
+        gap: 0.7rem;
+        text-align: center;
+        cursor: pointer;
+        font-weight: 640;
+        line-height: 1.24;
+        border-radius: 0.4rem;
+        text-wrap: balance;
+      }
+      .stages label:hover,
+      .guess label:hover {
+        background: #e8dccb;
+      }
+      .stages label:has(:checked) {
+        color: white;
+        background: var(--ink);
+      }
+      .stages b {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 1.55rem;
+        aspect-ratio: 1;
+        font-size: 0.83rem;
+        border: 1px solid #ad9581;
+        border-radius: 50%;
+        font-weight: 600;
+      }
+      .stages label:has(:checked) b {
+        color: var(--ink);
+        background: #f7d4b9;
+        border-color: transparent;
+      }
+      /* A schema change leaves yesterday's row intact. Only the third
+         stage shows a separate, verified test event. */
+      #check:not(:has(#current:checked)) .original,
+      #check:not(:has(#field:checked)) .expanded,
+      #check:not(:has(#event:checked)) .observed,
+      #check:has(#event:checked) .unresolved,
+      #check:has(.guess :checked) .unanswered,
+      #check:not(:has(.guess :checked)) .answered,
+      #check:has(#pick-unknown:checked) .definite,
+      #check:not(:has(#pick-unknown:checked)) .uncertain,
+      #check:has(#pick-q:checked) .other,
+      #check:not(:has(#pick-q:checked)) .picked-q {
+        display: none;
+      }
+      .case {
+        background: var(--card);
+        border: 1px solid var(--edge);
+        border-radius: 0.85rem;
+        padding: 0 2rem;
+        box-shadow: 0 2px 4px #563d1b05;
+      }
+      .trace {
+        display: grid;
+        align-items: center;
+        grid-template-columns: 34% 19% 47%;
+        padding: 1.7rem 0;
+      }
+      .registered {
+        display: grid;
+        row-gap: 1.1rem;
+      }
+      .credential {
+        display: flex;
+        align-items: center;
+        gap: 0.78rem;
+        padding: 1rem;
+        border: 1px solid var(--edge);
+        border-radius: 0.6rem;
+        background: var(--paper);
+      }
+      .credential svg {
+        color: var(--copper);
+        width: 2.3rem;
+        flex: none;
+      }
+      .credential b {
+        font-size: 1.12rem;
+        letter-spacing: -0.015em;
+      }
+      .credential small {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+      .wire {
+        display: block;
+        height: 100%;
+        width: 100%;
+        stroke: var(--copper);
+        stroke-dasharray: 5 5;
+        stroke-width: 1.8;
+        fill: none;
+        transition: stroke 0.2s;
+      }
+      .wire path {
+        vector-effect: non-scaling-stroke;
+      }
+      #check:has(#event:checked) :is(.q-key, .q-key svg) {
+        color: var(--green);
+        border-color: var(--green);
+        background: var(--mint);
+      }
+      #check:has(#event:checked) .wire {
+        stroke: var(--green);
+        stroke-dasharray: none;
+        stroke-width: 2.5;
+      }
+      #check:has(#event:checked) .p-link {
+        opacity: 0;
+      }
+      .receipt {
+        padding: 1rem 1.4rem;
+        background: var(--ink);
+        border-radius: 0.6rem;
+        color: white;
+      }
+      .stamp {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.2rem 0.6rem;
+        flex-wrap: wrap;
+        padding-bottom: 0.65rem;
+        margin-bottom: 0.62rem;
+        border-bottom: 1px solid #6c5d50;
+      }
+      .stamp b {
+        font-size: 1.06rem;
+      }
+      .stamp small {
+        color: #decfbc;
+        font-size: 0.88rem;
+      }
+      .receipt dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.45rem 0.5rem;
+        margin: 0;
+        font-size: 1rem;
+      }
+      .receipt dt {
+        color: #e3d8c9;
+      }
+      .receipt dd {
+        margin: 0;
+        text-align: right;
+        font-weight: 600;
+      }
+      .receipt dd:has(.observed) {
+        color: #fac9a8;
+      }
+      #check:has(#event:checked) .receipt dd:has(.observed) {
+        color: #aeead6;
+      }
+      .decision {
+        border-top: 1px solid var(--line);
+        padding: 1.25rem 0;
+        display: grid;
+        grid-template-columns: minmax(18rem, 34%) 1fr;
+        align-items: center;
+        gap: 2rem;
+      }
+      .decision fieldset {
+        margin: 0;
+      }
+      .decision legend {
+        float: none;
+        width: 100%;
+        min-height: 0;
+        margin-bottom: 0.55rem;
+      }
+      .guess {
+        grid-template-columns: 1fr 1fr 2fr;
+        gap: 0.6rem;
+      }
+      .guess label {
+        border: 1px solid var(--copper);
+        color: var(--copper);
+        min-height: 2.85rem;
+      }
+      .guess label:has(:checked) {
+        background: var(--copper);
+        color: white;
+      }
+      .answer {
+        display: grid;
+        align-content: center;
+        min-height: 5rem;
+        border-left: 1px solid var(--line);
+        padding-left: 2rem;
+        text-wrap: pretty;
+      }
+      .answer b {
+        display: block;
+        margin-bottom: 0.2rem;
+      }
+      .answer p {
+        color: var(--muted);
+      }
+      .answer .answered {
+        color: var(--copper);
+      }
+      .answer .uncertain,
+      .answer .picked-q {
+        color: var(--green);
+      }
+      .continue {
+        display: grid;
+        align-items: start;
+        gap: 0.45rem 1rem;
+        margin-top: 1.2rem;
+      }
+      .continue > a {
+        z-index: 1;
+        justify-self: start;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-weight: 650;
+        min-height: 2.9rem;
+      }
+      .continue > a span {
+        font-size: 1.3em;
+      }
+      .continue summary {
+        background: var(--copper);
+        color: white;
+        padding: 0.65rem 1.2rem;
+        border-radius: 0.45rem;
+        width: fit-content;
+        margin-left: auto;
+      }
+      .continue summary:hover {
+        background: var(--ink);
+        text-decoration: none;
+      }
+      @container (width >= 48rem) {
+        .continue > * {
+          grid-area: 1/1;
+        }
+      }
+      .local {
+        padding: 1rem 0;
+      }
+      .local p + p {
+        margin-top: 0.7rem;
+      }
+      .local code {
+        font: inherit;
+        font-weight: 650;
+        user-select: all;
+      }
+      .disclosure {
+        margin-top: 1.1rem;
+        border-top: 1px solid var(--line);
+        padding-top: 0.45rem;
+      }
+      .disclosure p {
+        max-width: 54rem;
+        color: var(--muted);
+        margin-bottom: 0.6rem;
+      }
+      .disclosure table {
+        margin: 1.2rem 0;
+      }
+      @media (forced-colors: active) {
+        body:not(:has(#migration:target, #migration :target)) .check-link,
+        body:has(#migration:target, #migration :target) .migration-link {
+          text-decoration: underline;
+        }
+        :is(.stages, .guess) label:has(:checked) {
+          outline: 2px solid Highlight;
+          outline-offset: -3px;
+        }
+        :is(.stages, .guess) label:has(:focus-visible) {
+          outline: 3px dashed Highlight;
+          outline-offset: 3px;
+        }
+        .wire {
+          stroke: CanvasText !important;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wire {
+          transition: none;
+        }
+      }
+      @container (width < 62rem) {
+        .meta span {
+          display: none;
+        }
+        .case {
+          padding: 0 1.25rem;
+        }
+        .credential {
+          flex-wrap: wrap;
+          padding: 0.75rem;
+          gap: 0.3rem 0.6rem;
+        }
+        .credential small {
+          display: none;
+        }
+        .trace {
+          grid-template-columns: 31% 14% 55%;
+        }
+        .decision {
+          gap: 1.2rem;
+        }
+        .answer {
+          padding-left: 1.2rem;
+        }
+      }
+      @container (width < 48rem) {
+        header {
+          padding: 0.36rem 0;
+        }
+        nav a {
+          font-size: 0.875rem;
+          color: var(--copper);
+        }
+        nav a::after {
+          content: " →" / "";
+          white-space: pre;
+        }
+        .meta,
+        body:not(:has(#migration:target, #migration :target)) .check-link,
+        body:has(#migration:target, #migration :target) .migration-link {
+          display: none;
+        }
+        .stages label {
+          font-size: 0.9rem;
+          gap: 0.25rem;
+        }
+        .stages b {
+          display: none;
+        }
+        .credential {
+          flex-direction: column;
+          text-align: center;
+        }
+        .credential svg {
+          width: 1.8rem;
+        }
+        .credential b {
+          font-size: 0.95rem;
+        }
+        .decision {
+          grid-template-columns: 100%;
+          gap: 0.88rem;
+          padding: 1rem 0;
+        }
+        .answer {
+          border: none;
+          padding-left: 0;
+        }
+        .continue {
+          grid-template-columns: 1fr;
+          gap: 0.4rem;
+        }
+        .continue summary {
+          margin: 0;
+          width: 100%;
+          justify-content: center;
+        }
+        #check .mobile {
+          display: inline;
+        }
+        #check .desktop {
+          display: none;
+        }
+      }
+      @container (width < 36rem) {
+        .trace {
+          padding: 1rem 0;
+          grid-template-columns: 30% 10% 60%;
+        }
+        .registered {
+          row-gap: 0.8rem;
+        }
+        .credential {
+          padding: 0.68rem 0.1rem;
+        }
+        .credential b {
+          font-size: 0.85rem;
+        }
+        .case {
+          padding: 0 0.85rem;
+        }
+        .receipt {
+          padding: 0.8rem;
+        }
+        .stamp {
+          padding-bottom: 0.48rem;
+          margin-bottom: 0.48rem;
+        }
+        .stamp b {
+          font-size: 0.96rem;
+        }
+        .stamp small {
+          font-size: 0.8rem;
+        }
+        .receipt dl {
+          font-size: 0.86rem;
+          gap: 0.56rem 0.22rem;
+        }
+        .receipt dt,
+        .receipt dd {
+          letter-spacing: -0.015em;
+        }
+        .stages {
+          gap: 0.08rem;
+          padding: 0.18rem;
+        }
+        .stages label {
+          font-size: 0.84rem;
+          min-height: 3.6rem;
+          padding: 0.3rem;
+        }
+        .answer {
+          font-size: 0.93rem;
+          min-height: 6rem;
+        }
+        .continue {
+          margin-top: 0.8rem;
+        }
+        .continue > a {
+          font-size: 0.94rem;
+        }
+      }
+      @container (width < 21rem) {
+        .case {
+          padding: 0 0.65rem;
+        }
+        .receipt {
+          padding: 0.55rem;
+        }
+        .receipt dl {
+          font-size: 0.8rem;
+        }
+        .stages label {
+          font-size: 0.8rem;
+          padding: 0.15rem;
+        }
+        .credential b {
+          font-size: 0.8rem;
+        }
+        .credential svg {
+          width: 1.55rem;
+        }
+        .brand {
+          font-size: 1rem;
+          gap: 0.25rem;
+        }
+        nav a {
+          font-size: 0.8rem;
+        }
+      }
+      @container (width < 18rem) {
+        .stages,
+        .trace,
+        .guess,
+        .receipt dl {
+          grid-template-columns: 1fr;
+        }
+        .wire {
+          display: none;
+        }
+        .registered {
+          grid-template-columns: 1fr 1fr;
+          margin-bottom: 0.6rem;
+          gap: 0.35rem;
+        }
+        .receipt dd {
+          text-align: left;
+        }
+      }
     </style>
   </head>
   <body>
@@ -952,474 +1517,793 @@
           </g></svg
         >LatchMap
       </div>
+      <nav aria-label="Offline examples">
+        <a class="check-link" href="#check">Check your evidence</a>
+        <a class="migration-link" href="#enriched">Rehearse a migration</a>
+      </nav>
       <div class="meta">
-        <span>7 synthetic accounts</span><span>9 stored passkeys</span>Offline
-        example
+        <span class="for-migration">7 synthetic accounts</span>
+        <span class="for-migration">9 stored passkeys</span>
+        <span class="for-check">Synthetic data</span>
+        Offline example
       </div>
     </header>
     <main>
-      <h1>Who loses direct sign-in?</h1>
-      <p class="intro">
-        Suppose we stop accepting ES256 passkeys. Filled circles show who each
-        check flags.
-      </p>
-      <fieldset>
-        <legend id="evidence-heading">
-          Compare evidence
-          <small class="mobile">7 synthetic accounts · 9 passkeys</small>
-        </legend>
-        <div class="choices">
-          <label id="export-only"
-            ><input
-              type="radio"
-              name="evidence"
-              value="export-only"
-              autocomplete="off"
-            /><span
-              >Export<span class="mobile"><br /></span> only</span
-            ></label
+      <article class="for-check" id="check">
+        <h1>Which passkey was used?</h1>
+        <p class="intro">
+          <span class="desktop"
+            >River has two passkeys. Compare yesterday’s sign-in with a separate
+            test event.</span
+          ><span class="mobile"
+            >River has two passkeys. Try this offline example with synthetic
+            records.</span
           >
-          <label id="enriched"
-            ><input
-              type="radio"
-              name="evidence"
-              value="enriched"
-              autocomplete="off"
-              checked
-            /><span
-              >Sign-in<span class="mobile"><br /></span> evidence</span
-            ></label
-          >
-          <label id="verified-f"
-            ><input
-              type="radio"
-              name="evidence"
-              value="verified-f"
-              autocomplete="off"
-              aria-describedby="addition"
-            /><span
-              >With proof<span class="mobile"><br /></span> for F</span
-            ></label
-          >
-        </div>
-        <span hidden id="addition"
-          >Adds proof for F’s existing RS256 passkey to the sign-in
-          evidence.</span
-        >
-        <noscript>
-          <p class="bookmark">
-            <span class="proof-link"
-              >To open the linked example, select “With proof for F”
-              above.</span
+        </p>
+        <fieldset>
+          <legend class="sr">Choose the evidence to review</legend>
+          <div class="stages">
+            <label
+              ><input
+                id="current"
+                type="radio"
+                name="stage"
+                value="current"
+                autocomplete="off"
+                checked
+              /><b aria-hidden="true">1</b>Current schema</label
             >
-            <span class="export-link"
-              >To open the linked example, select “Export only” above.</span
+            <label
+              ><input
+                id="field"
+                type="radio"
+                name="stage"
+                value="field"
+                autocomplete="off"
+              /><b aria-hidden="true">2</b>With a credential field</label
             >
-            <span class="sign-in-link"
-              >To open the linked example, select “Sign-in evidence”
-              above.</span
+            <label
+              ><input
+                id="event"
+                type="radio"
+                name="stage"
+                value="event"
+                autocomplete="off"
+              /><b aria-hidden="true">3</b>With a verified test event</label
             >
-          </p>
-        </noscript>
-      </fieldset>
-
-      <section class="comparison" aria-labelledby="verdict">
-        <div class="result" aria-live="polite" aria-atomic="true">
-          <h2 id="verdict">
-            <span class="pending"
-              >Both checks flag four. They disagree on F and G.</span
+          </div>
+        </fieldset>
+        <section class="case" aria-label="Passkeys and sign-in record">
+          <div class="trace">
+            <div
+              class="registered"
+              role="group"
+              aria-label="River’s registered passkeys"
             >
-            <span class="proved"
-              >F keeps direct access. Three accounts still lose it.</span
-            >
-            <span class="export"
-              >The export leaves all seven accounts unresolved.</span
-            >
-          </h2>
-          <p class="policy">
-            Direct sign-in · now vs. after
-            <strong
-              ><span class="known"
-                >6 → <span class="pending">2</span
-                ><span class="proved">3</span></span
-              ><span class="export">Unknown</span></strong
-            >
-          </p>
-          <p class="sr">
-            Inventory flags B, C, E and G.
-            <span class="pending">Confirmed losses are B, C, E and F.</span>
-            <span class="proved"
-              >Confirmed losses are B, C and E. Only G differs.</span
-            >
-            <span class="export"
-              >Zero confirmed losses. All seven accounts could lose direct
-              sign-in.</span
-            >
-          </p>
-        </div>
-        <div class="diagram" aria-hidden="true">
-          <div class="row top">
-            <div class="key">
-              <span class="count">4<span class="mobile"> flagged</span></span>
-              <div>
-                <b class="desktop">Inventory check</b
-                ><small>Only ES256 passkeys on file</small>
+              <div class="credential">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <g id="key-glyph">
+                    <path d="M12 14a9 9 0 1 1 6 6l-2 2h-4v4H8v3H3v-6Z" />
+                    <circle cx="22" cy="10" r="2.3" />
+                  </g></svg
+                ><b>Passkey P</b><small>Registered</small>
+              </div>
+              <div class="credential q-key">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <use href="#key-glyph" /></svg
+                ><b>Passkey Q</b><small>Registered</small>
               </div>
             </div>
-            <div class="marks">
-              <span class="mark">A</span><span class="mark flag match">B</span
-              ><span class="mark flag match">C</span><span class="mark">D</span
-              ><span class="mark flag match">E</span
-              ><span class="mark f">F</span><span class="mark flag g">G</span>
+            <svg
+              class="wire"
+              aria-hidden="true"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+            >
+              <path class="p-link" d="M0 27 H32 C50 27, 47 50, 62 50" />
+              <path d="M0 73 H32 C50 73, 47 50, 62 50 H100" />
+            </svg>
+            <div class="receipt">
+              <div class="stamp">
+                <b class="unresolved">Sign-in record</b>
+                <b class="observed">Verified test event</b>
+                <small class="unresolved">Yesterday · 14:32 UTC</small>
+                <small class="observed">Today · 10:15 UTC</small>
+              </div>
+              <dl>
+                <dt>Account</dt>
+                <dd>River</dd>
+                <dt>Outcome</dt>
+                <dd>Success</dd>
+                <dt>Passkey</dt>
+                <dd>
+                  <span class="original">No field</span
+                  ><span class="expanded">No value</span
+                  ><span class="observed">Q</span>
+                </dd>
+                <dt>User verified</dt>
+                <dd>
+                  <span class="original">No field</span
+                  ><span class="expanded">No value</span
+                  ><span class="observed">Yes</span>
+                </dd>
+              </dl>
             </div>
           </div>
-          <div class="row bottom">
-            <div class="key">
-              <span class="count"
-                ><span class="export">0</span><span class="pending">4</span
-                ><span class="proved">3</span
-                ><span class="mobile"> confirmed</span></span
-              >
-              <div>
-                <b class="desktop">LatchMap</b
-                ><small
-                  ><span class="desktop">Confirmed direct losses</span
-                  ><span class="mobile">Direct sign-in losses</span></small
+          <div class="decision">
+            <fieldset>
+              <legend>Your answer</legend>
+              <div class="guess">
+                <label
+                  ><input
+                    type="radio"
+                    name="guess"
+                    id="pick-p"
+                    value="p"
+                    autocomplete="off"
+                  />P</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="guess"
+                    id="pick-q"
+                    value="q"
+                    autocomplete="off"
+                  />Q</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="guess"
+                    id="pick-unknown"
+                    value="unknown"
+                    autocomplete="off"
+                  />Can’t tell</label
                 >
               </div>
-            </div>
-            <div class="marks known">
-              <span class="mark">A</span><span class="mark flag">B</span
-              ><span class="mark flag">C</span><span class="mark">D</span
-              ><span class="mark flag">E</span><span class="mark f">F</span
-              ><span class="mark g">G</span>
-            </div>
-            <div class="marks export">
-              <span class="mark">?</span><span class="mark">?</span
-              ><span class="mark">?</span><span class="mark">?</span
-              ><span class="mark">?</span><span class="mark">?</span
-              ><span class="mark">?</span>
+            </fieldset>
+            <div class="answer" role="status" aria-atomic="true">
+              <div class="unresolved">
+                <b class="answered"
+                  ><span class="uncertain">Correct. Either passkey fits.</span
+                  ><span class="definite">There isn’t enough evidence.</span></b
+                >
+                <b class="unanswered original"
+                  >Start with yesterday’s sign-in.</b
+                >
+                <b class="unanswered expanded">The schema has changed.</b>
+                <p class="original">
+                  Both passkeys were on file. The record names River but has no
+                  passkey reference. Try adding a field.
+                </p>
+                <p class="expanded">
+                  The new fields can hold a passkey reference and a user
+                  verification result. Yesterday’s record still has neither.
+                </p>
+              </div>
+              <div class="observed">
+                <b class="answered"
+                  ><span class="picked-q">Correct. This test used Q.</span
+                  ><span class="other">The test event identifies Q.</span></b
+                >
+                <b class="unanswered">This is a new synthetic sign-in.</b>
+                <p>
+                  Today’s test links a verified assertion to Q. Doctor cannot
+                  tell which passkey River used yesterday.
+                </p>
+              </div>
             </div>
           </div>
+        </section>
+        <div class="continue">
+          <a href="#enriched"
+            >See why this matters in a migration
+            <span aria-hidden="true">→</span></a
+          >
+          <details>
+            <summary>Try Doctor locally</summary>
+            <div class="local">
+              <p>
+                Use the source checkout with Doctor. The published 1.1.0 CLI
+                predates this command. From the prepared workspace, run
+                <code>pnpm build</code> followed by the two examples.
+              </p>
+              <p>
+                <code>pnpm --silent latchmap doctor --format terminal</code>
+              </p>
+              <p>
+                <code
+                  >pnpm --silent latchmap doctor --example after --format
+                  terminal</code
+                >
+              </p>
+              <p>
+                Both examples inspect synthetic files. To check your server, use
+                an approved, sanitized copy in a separate private directory.
+                Only its owner should have access. This page never opens your
+                files.
+              </p>
+              <p>
+                <code
+                  >pnpm --silent latchmap doctor --source auth=/private/auth.ts
+                  --format terminal</code
+                >
+              </p>
+            </div>
+          </details>
         </div>
-        <p class="work">
-          <span class="pending"
-            >Four lose direct sign-in. B and F can try recovery. C has no
-            eligible method. E’s recovery is unknown.</span
-          >
-          <span class="proved"
-            >B can try recovery. C has no eligible method. E’s recovery is
-            unknown.
-            <strong>All nine stored passkeys are unchanged.</strong></span
-          >
-          <strong class="export"
-            >Up to 7 direct losses are possible. Sign-in and recovery are
-            unknown for every account.</strong
-          >
+        <details class="disclosure">
+          <summary>What can LatchMap Doctor check?</summary>
+          <p>
+            Doctor checks the server code and table declarations you select. In
+            the current example it finds a passkey plugin and a credential
+            table. The login table has no credential field.
+          </p>
+          <p>
+            In the second example, the login table has room for a credential,
+            time, outcome, user verification result and scope. A server hook
+            reads the verifier’s result and discards it. Test whether an actual
+            record survives a completed sign-in, a rollback and a retry.
+          </p>
+          <p>
+            The third view illustrates a separate test observation. Doctor
+            cannot confirm runtime writes, retention, future access or recovery.
+          </p>
+          <table aria-label="Doctor checks for the two source examples">
+            <thead>
+              <tr>
+                <th scope="col">Structural check</th>
+                <th scope="col">Current files</th>
+                <th scope="col">Updated files</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-check="server-passkey">
+                <th scope="row">Server passkey plugin</th>
+                <td data-label="Current files">Found</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="auth-hook">
+                <th scope="row">Authentication hook</th>
+                <td data-label="Current files">Not seen</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="credential-use">
+                <th scope="row">Credential ID read</th>
+                <td data-label="Current files">Not checked</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="uv-use">
+                <th scope="row">User verification result read</th>
+                <td data-label="Current files">Not checked</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="credential-binding">
+                <th scope="row">Account and credential fields</th>
+                <td data-label="Current files">Found</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="algorithm-field">
+                <th scope="row">Algorithm field</th>
+                <td data-label="Current files">Not seen</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="event-link">
+                <th scope="row">Credential reference on the login event</th>
+                <td data-label="Current files">Not seen</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="event-uv">
+                <th scope="row">User verification field</th>
+                <td data-label="Current files">Not seen</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="event-scope">
+                <th scope="row">Relying party and environment</th>
+                <td data-label="Current files">Not seen</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+              <tr data-check="weak-markers">
+                <th scope="row">Counter or last-used marker</th>
+                <td data-label="Current files">Found</td>
+                <td data-label="Updated files">Found</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            The first example has no authentication hook, so Doctor skips both
+            field reads. A counter or last-used date alone cannot identify the
+            passkey used at a particular sign-in.
+          </p>
+        </details>
+      </article>
+      <article id="migration">
+        <h1>Who loses direct sign-in?</h1>
+        <p class="intro">
+          Suppose we stop accepting ES256 passkeys. Filled circles show who each
+          check flags.
         </p>
-        <div class="reasons">
-          <div class="reason">
-            <span class="badge" aria-hidden="true">F</span>
-            <h3>
-              <span class="pending">The inventory check misses F</span
-              ><span class="proved">F’s replacement now qualifies</span
-              ><span class="export">F has a replacement on file</span>
-            </h3>
-            <p>
+        <fieldset>
+          <legend id="evidence-heading">
+            Compare evidence
+            <small class="mobile">7 synthetic accounts · 9 passkeys</small>
+          </legend>
+          <div class="choices">
+            <label id="export-only"
+              ><input
+                type="radio"
+                name="evidence"
+                value="export-only"
+                autocomplete="off"
+              /><span
+                >Export<span class="mobile"><br /></span> only</span
+              ></label
+            >
+            <label id="enriched"
+              ><input
+                type="radio"
+                name="evidence"
+                value="enriched"
+                autocomplete="off"
+                checked
+              /><span
+                >Sign-in<span class="mobile"><br /></span> evidence</span
+              ></label
+            >
+            <label id="verified-f"
+              ><input
+                type="radio"
+                name="evidence"
+                value="verified-f"
+                autocomplete="off"
+                aria-describedby="addition"
+              /><span
+                >With proof<span class="mobile"><br /></span> for F</span
+              ></label
+            >
+          </div>
+          <span hidden id="addition"
+            >Adds proof for F’s existing RS256 passkey to the sign-in
+            evidence.</span
+          >
+          <noscript>
+            <p class="bookmark">
+              <span class="proof-link"
+                >To open the linked example, select “With proof for F”
+                above.</span
+              >
+              <span class="export-link"
+                >To open the linked example, select “Export only” above.</span
+              >
+              <span class="sign-in-link"
+                >To open the linked example, select “Sign-in evidence”
+                above.</span
+              >
+            </p>
+          </noscript>
+        </fieldset>
+
+        <section class="comparison" aria-labelledby="verdict">
+          <div class="result" aria-live="polite" aria-atomic="true">
+            <h2 id="verdict">
               <span class="pending"
-                >F has ES256 and RS256. The RS256 last-used date isn’t proof of
-                sign-in. Only recovery qualifies.</span
+                >Both checks flag four. They disagree on F and G.</span
               >
               <span class="proved"
-                >A verified sign-in shows the RS256 passkey works. F can use it
-                in this environment.</span
+                >F keeps direct access. Three accounts still lose it.</span
               >
               <span class="export"
-                >F has an RS256 passkey, but the export can’t tell us whether F
-                can use it.</span
+                >The export leaves all seven accounts unresolved.</span
+              >
+            </h2>
+            <p class="policy">
+              Direct sign-in · now vs. after
+              <strong
+                ><span class="known"
+                  >6 → <span class="pending">2</span
+                  ><span class="proved">3</span></span
+                ><span class="export">Unknown</span></strong
+              >
+            </p>
+            <p class="sr">
+              Inventory flags B, C, E and G.
+              <span class="pending">Confirmed losses are B, C, E and F.</span>
+              <span class="proved"
+                >Confirmed losses are B, C and E. Only G differs.</span
+              >
+              <span class="export"
+                >Zero confirmed losses. All seven accounts could lose direct
+                sign-in.</span
               >
             </p>
           </div>
-          <div class="reason">
-            <span class="badge" aria-hidden="true">G</span>
-            <h3>
-              <span class="known">G can still sign in</span
-              ><span class="export">G’s other options are unknown</span>
-            </h3>
+          <div class="diagram" aria-hidden="true">
+            <div class="row top">
+              <div class="key">
+                <span class="count">4<span class="mobile"> flagged</span></span>
+                <div>
+                  <b class="desktop">Inventory check</b
+                  ><small>Only ES256 passkeys on file</small>
+                </div>
+              </div>
+              <div class="marks">
+                <span class="mark">A</span><span class="mark flag match">B</span
+                ><span class="mark flag match">C</span
+                ><span class="mark">D</span
+                ><span class="mark flag match">E</span
+                ><span class="mark f">F</span><span class="mark flag g">G</span>
+              </div>
+            </div>
+            <div class="row bottom">
+              <div class="key">
+                <span class="count"
+                  ><span class="export">0</span><span class="pending">4</span
+                  ><span class="proved">3</span
+                  ><span class="mobile"> confirmed</span></span
+                >
+                <div>
+                  <b class="desktop">LatchMap</b
+                  ><small
+                    ><span class="desktop">Confirmed direct losses</span
+                    ><span class="mobile">Direct sign-in losses</span></small
+                  >
+                </div>
+              </div>
+              <div class="marks known">
+                <span class="mark">A</span><span class="mark flag">B</span
+                ><span class="mark flag">C</span><span class="mark">D</span
+                ><span class="mark flag">E</span><span class="mark f">F</span
+                ><span class="mark g">G</span>
+              </div>
+              <div class="marks export">
+                <span class="mark">?</span><span class="mark">?</span
+                ><span class="mark">?</span><span class="mark">?</span
+                ><span class="mark">?</span><span class="mark">?</span
+                ><span class="mark">?</span>
+              </div>
+            </div>
+          </div>
+          <p class="work">
+            <span class="pending"
+              >Four lose direct sign-in. B and F can try recovery. C has no
+              eligible method. E’s recovery is unknown.</span
+            >
+            <span class="proved"
+              >B can try recovery. C has no eligible method. E’s recovery is
+              unknown.
+              <strong>All nine stored passkeys are unchanged.</strong></span
+            >
+            <strong class="export"
+              >Up to 7 direct losses are possible. Sign-in and recovery are
+              unknown for every account.</strong
+            >
+          </p>
+          <div class="reasons">
+            <div class="reason">
+              <span class="badge" aria-hidden="true">F</span>
+              <h3>
+                <span class="pending">The inventory check misses F</span
+                ><span class="proved">F’s replacement now qualifies</span
+                ><span class="export">F has a replacement on file</span>
+              </h3>
+              <p>
+                <span class="pending"
+                  >F has ES256 and RS256. The RS256 last-used date isn’t proof
+                  of sign-in. Only recovery qualifies.</span
+                >
+                <span class="proved"
+                  >A verified sign-in shows the RS256 passkey works. F can use
+                  it in this environment.</span
+                >
+                <span class="export"
+                  >F has an RS256 passkey, but the export can’t tell us whether
+                  F can use it.</span
+                >
+              </p>
+            </div>
+            <div class="reason">
+              <span class="badge" aria-hidden="true">G</span>
+              <h3>
+                <span class="known">G can still sign in</span
+                ><span class="export">G’s other options are unknown</span>
+              </h3>
+              <p>
+                <span class="known"
+                  >G’s only passkey uses ES256. A separate, verified method
+                  still lets G sign in.</span
+                >
+                <span class="export"
+                  >G’s only passkey uses ES256. The export doesn’t cover other
+                  sign-in methods.</span
+                >
+              </p>
+            </div>
+          </div>
+          <details class="proof">
+            <summary>What counts as proof for F?</summary>
             <p>
-              <span class="known"
-                >G’s only passkey uses ES256. A separate, verified method still
-                lets G sign in.</span
+              The export lists <strong>F-target</strong>, the same RS256
+              passkey, as last used on
+              <time datetime="2027-01-19T12:00:00Z"
+                >19 January 2027 at 12:00 UTC</time
+              >. That date alone establishes none of these four facts.
+              <span class="proved"
+                >A separate sign-in on
+                <time datetime="2027-01-31T23:58:00Z"
+                  >31 January 2027 at 23:58 UTC</time
+                >
+                supplies all four.</span
               >
-              <span class="export"
-                >G’s only passkey uses ES256. The export doesn’t cover other
-                sign-in methods.</span
+              <span class="pending"
+                >Select “With proof for F” to see what the separate 31 January
+                sign-in establishes.</span
               >
             </p>
+            <ul>
+              <li>
+                <b
+                  ><span class="proved">Supplied</span
+                  ><span class="pending">Missing</span
+                  ><span class="export">Missing</span></b
+                >The service verified sign-in with F’s RS256 passkey
+              </li>
+              <li>
+                <b
+                  ><span class="proved">Supplied</span
+                  ><span class="pending">Missing</span
+                  ><span class="export">Missing</span></b
+                >F completed user verification during that sign-in
+              </li>
+              <li>
+                <b
+                  ><span class="proved">Supplied</span
+                  ><span class="pending">Missing</span
+                  ><span class="export">Missing</span></b
+                >The same sign-in met the phishing-resistance rule
+              </li>
+              <li>
+                <b
+                  ><span class="proved">Supplied</span
+                  ><span class="pending">Missing</span
+                  ><span class="export">Missing</span></b
+                >F could use that passkey in this environment
+              </li>
+            </ul>
+          </details>
+        </section>
+        <section aria-labelledby="ledger">
+          <div class="ledger-title">
+            <h2 id="ledger">All seven accounts</h2>
+            <p>
+              <span class="pending"
+                >Check F’s replacement before the cutoff</span
+              ><span class="proved">Review B, C and E before the cutoff</span
+              ><span class="export">Collect sign-in and recovery evidence</span>
+            </p>
           </div>
-        </div>
-        <details class="proof">
-          <summary>What counts as proof for F?</summary>
-          <p>
-            The export lists <strong>F-target</strong>, the same RS256 passkey,
-            as last used on
-            <time datetime="2027-01-19T12:00:00Z"
-              >19 January 2027 at 12:00 UTC</time
-            >. That date alone establishes none of these four facts.
-            <span class="proved"
-              >A separate sign-in on
-              <time datetime="2027-01-31T23:58:00Z"
-                >31 January 2027 at 23:58 UTC</time
-              >
-              supplies all four.</span
-            >
-            <span class="pending"
-              >Select “With proof for F” to see what the separate 31 January
-              sign-in establishes.</span
-            >
-          </p>
-          <ul>
-            <li>
-              <b
-                ><span class="proved">Supplied</span
-                ><span class="pending">Missing</span
-                ><span class="export">Missing</span></b
-              >The service verified sign-in with F’s RS256 passkey
-            </li>
-            <li>
-              <b
-                ><span class="proved">Supplied</span
-                ><span class="pending">Missing</span
-                ><span class="export">Missing</span></b
-              >F completed user verification during that sign-in
-            </li>
-            <li>
-              <b
-                ><span class="proved">Supplied</span
-                ><span class="pending">Missing</span
-                ><span class="export">Missing</span></b
-              >The same sign-in met the phishing-resistance rule
-            </li>
-            <li>
-              <b
-                ><span class="proved">Supplied</span
-                ><span class="pending">Missing</span
-                ><span class="export">Missing</span></b
-              >F could use that passkey in this environment
-            </li>
-          </ul>
-        </details>
-      </section>
-      <section aria-labelledby="ledger">
-        <div class="ledger-title">
-          <h2 id="ledger">All seven accounts</h2>
-          <p>
-            <span class="pending">Check F’s replacement before the cutoff</span
-            ><span class="proved">Review B, C and E before the cutoff</span
-            ><span class="export">Collect sign-in and recovery evidence</span>
-          </p>
-        </div>
-        <table role="table">
-          <caption class="sr">
-            Account access under the current policy and without ES256
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col">Account</th>
-              <th scope="col">Current policy</th>
-              <th scope="col">Without ES256</th>
-              <th scope="col">Recovery eligibility</th>
-              <th scope="col">New direct loss</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr role="row">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>A</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">Direct via RS256</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">Direct via RS256</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">None eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">No</span><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row" class="loss">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>B</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">Direct</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">Recovery only</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">Eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">Yes</span
-                ><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row" class="loss">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>C</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">Direct</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">No eligible method</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">None eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">Yes</span
-                ><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>D</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">No eligible method</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">No eligible method</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">None eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">No</span><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row" class="loss">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>E</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">Direct</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">No direct sign-in</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">Unknown</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">Yes</span
-                ><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row" class="replacement">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>F</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known"
-                  ><span class="pending">Direct</span
-                  ><span class="proved">Direct via RS256</span></span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known"
-                  ><span class="pending">Recovery only</span
-                  ><span class="proved">Direct via RS256</span></span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">Eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known"
-                  ><span class="pending">Yes</span
-                  ><span class="proved">No</span></span
-                ><span class="export">Unknown</span>
-              </td>
-            </tr>
-            <tr role="row">
-              <th scope="row" role="rowheader">
-                <span><span class="mobile">Account </span>G</span>
-              </th>
-              <td role="cell" data-label="Current policy">
-                <span class="known">Other direct method</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Without ES256">
-                <span class="known">Other direct method</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="Recovery eligibility">
-                <span class="known">None eligible</span
-                ><span class="export">Unknown</span>
-              </td>
-              <td role="cell" data-label="New direct loss">
-                <span class="known">No</span><span class="export">Unknown</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="note">
-          An outline alone doesn’t prove access.
-          <span class="known"
-            >C loses its last eligible method. D already had none. E loses
-            direct access even though recovery is unknown.</span
-          >
-          <span class="export"
-            >Six accounts have ES256 passkeys. D has no passkeys, but an
-            unrecorded method could still depend on ES256.</span
-          >
-          Direct sign-in means access without recovery. Eligible recovery
-          doesn’t mean recovery succeeded. Unknown means the records can’t
-          establish the answer.
-        </p>
-        <div class="action">
-          <h3>What should the team check?</h3>
-          <p>
-            <span class="pending"
-              >Check F’s replacement and prepare B and F for recovery.</span
-            >
-            <span class="proved"
-              >Prepare B for recovery. F can use the existing replacement.</span
-            >
+          <table role="table">
+            <caption class="sr">
+              Account access under the current policy and without ES256
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col">Account</th>
+                <th scope="col">Current policy</th>
+                <th scope="col">Without ES256</th>
+                <th scope="col">Recovery eligibility</th>
+                <th scope="col">New direct loss</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr role="row">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>A</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">Direct via RS256</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">Direct via RS256</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">None eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">No</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row" class="loss">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>B</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">Direct</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">Recovery only</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">Eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">Yes</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row" class="loss">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>C</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">Direct</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">No eligible method</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">None eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">Yes</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>D</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">No eligible method</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">No eligible method</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">None eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">No</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row" class="loss">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>E</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">Direct</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">No direct sign-in</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">Unknown</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">Yes</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row" class="replacement">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>F</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known"
+                    ><span class="pending">Direct</span
+                    ><span class="proved">Direct via RS256</span></span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known"
+                    ><span class="pending">Recovery only</span
+                    ><span class="proved">Direct via RS256</span></span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">Eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known"
+                    ><span class="pending">Yes</span
+                    ><span class="proved">No</span></span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">
+                  <span><span class="mobile">Account </span>G</span>
+                </th>
+                <td role="cell" data-label="Current policy">
+                  <span class="known">Other direct method</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Without ES256">
+                  <span class="known">Other direct method</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="Recovery eligibility">
+                  <span class="known">None eligible</span
+                  ><span class="export">Unknown</span>
+                </td>
+                <td role="cell" data-label="New direct loss">
+                  <span class="known">No</span
+                  ><span class="export">Unknown</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note">
+            An outline alone doesn’t prove access.
             <span class="known"
-              >Arrange another method for C and confirm whether E can
-              recover.</span
+              >C loses its last eligible method. D already had none. E loses
+              direct access even though recovery is unknown.</span
             >
             <span class="export"
-              >Collect successful sign-in records for each passkey. Check
-              independent sign-in and recovery options for all seven
-              accounts.</span
+              >Six accounts have ES256 passkeys. D has no passkeys, but an
+              unrecorded method could still depend on ES256.</span
             >
+            Direct sign-in means access without recovery. Eligible recovery
+            doesn’t mean recovery succeeded. Unknown means the records can’t
+            establish the answer.
           </p>
-        </div>
-      </section>
+          <div class="action">
+            <h3>What should the team check?</h3>
+            <p>
+              <span class="pending"
+                >Check F’s replacement and prepare B and F for recovery.</span
+              >
+              <span class="proved"
+                >Prepare B for recovery. F can use the existing
+                replacement.</span
+              >
+              <span class="known"
+                >Arrange another method for C and confirm whether E can
+                recover.</span
+              >
+              <span class="export"
+                >Collect successful sign-in records for each passkey. Check
+                independent sign-in and recovery options for all seven
+                accounts.</span
+              >
+            </p>
+          </div>
+        </section>
+      </article>
     </main>
     <footer>
       <div class="next">
@@ -1465,6 +2349,12 @@
       </details>
     </footer>
     <script>
+      // On short screens, the first command can be below the fold.
+      const localGuide = document.querySelector(".continue details");
+      localGuide.addEventListener("toggle", () => {
+        if (localGuide.open) localGuide.scrollIntoView({ block: "nearest" });
+      });
+
       // Radios drive the page without JavaScript. Keep bookmarked cases in sync
       // without moving the viewport or adding history entries for ordinary switches.
       const choices = document.querySelectorAll('input[name="evidence"]');
