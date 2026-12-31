@@ -1,4 +1,9 @@
+import type { DoctorObservation } from "@latchmap/core/doctor-input";
 import ts from "typescript";
+import {
+  inspectAuthentication,
+  invalidAuthentication,
+} from "./doctor-typescript.ts";
 import {
   type SourceGap,
   type SourceObservation,
@@ -45,6 +50,7 @@ const compiler = ts as Omit<typeof ts, "createSourceFile"> & {
 };
 
 interface Binding {
+  readonly declaration?: ts.Identifier;
   readonly kind: "local" | "import" | "alias" | "namespace" | "ambiguous";
   readonly pattern?: ConfigPattern | undefined;
   readonly lexical?: true | undefined;
@@ -118,7 +124,7 @@ function bind(
           pattern: previous.pattern ?? binding.pattern,
           lexical: previous.lexical || binding.lexical,
         }
-      : { ...binding },
+      : { ...binding, declaration: name },
   );
 }
 
@@ -660,20 +666,16 @@ function parse(input: SourceScanInput): ParsedSource {
   }
 }
 
-export function inspectTypescript(input: SourceScanInput): SourceScan {
-  const patterns = new Set(input.patterns);
-  patterns.delete("postgres-column");
-  const gaps: SourceGap[] = [];
-  const observations: SourceObservation[] = [];
-  if (patterns.size === 0) return { observations, gaps };
-
+// Build all scopes before resolving uses so later declarations shadow earlier reads.
+function visitSource(
+  input: SourceScanInput,
+  collect: (node: ts.Node, scope: Scope) => void,
+) {
   const file = parse(input);
   const span = sourceSpans(input.text);
   const nodeSpan = (node: ts.Node) => span(node.getStart(file), node.end);
-  function invalidSource(safeSpan: SourceGap["span"]): SourceScan {
-    for (const pattern of patterns)
-      gaps.push({ pattern, reason: "parse-error", span: safeSpan });
-    return { observations, gaps };
+  function invalidSource(error: SourceGap["span"]) {
+    return { error };
   }
   function diagnosticSpan(diagnostic: ts.Diagnostic) {
     const { start, length } = diagnostic;
@@ -688,34 +690,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     return safeSpan;
   }
   const syntax = file.parseDiagnostics[0];
-  if (syntax) return invalidSource(diagnosticSpan(syntax));
 
-  const fields = new Map<string, IdentifierField | null>();
-  if (patterns.has("length-guard")) {
-    for (const field of input.fields) {
-      if (field.kind === "identifier")
-        fields.set(field.name, fields.has(field.name) ? null : field);
-    }
-  }
-  const scanConfiguration =
-    patterns.has("webauthn-offers") || patterns.has("verifier-allowlist");
-  const candidates: (
-    | {
-        readonly kind: "call";
-        readonly node: ts.CallExpression;
-        readonly scope: Scope;
-      }
-    | {
-        readonly kind: "guard";
-        readonly node: ts.IfStatement;
-        readonly scope: Scope;
-      }
-    | {
-        readonly kind: "alias";
-        readonly node: ts.Expression;
-        readonly scope: Scope;
-      }
-  )[] = [];
   const varLists: { node: ts.VariableDeclarationList; scope: Scope }[] = [];
   const legacyHoists: { name: ts.Identifier; enclosing: Scope }[] = [];
   const root = createScope(
@@ -735,9 +710,12 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     parent?: ts.Node,
     grandparent?: ts.Node,
   ): void {
-    if (malformed) return;
     charge();
     if (depth > maxDepth) throw new SourceScanLimit();
+    const importing =
+      ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node);
+    if (!syntax && importing && !validImportContext(node, parent, grandparent))
+      malformed ??= node;
     if (
       parent &&
       ts.isObjectLiteralExpression(parent) &&
@@ -748,7 +726,14 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
           "modifiers" in node &&
           node.modifiers !== undefined))
     ) {
-      malformed = node;
+      malformed ??= node;
+    }
+    // Recovery nodes count too. A diagnostic cannot exempt the rest of
+    // a file from the node and depth limits.
+    if (syntax || malformed) {
+      ts.forEachChild(node, (child) =>
+        visit(child, outer, depth + 1, node, parent),
+      );
       return;
     }
     if (
@@ -764,11 +749,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       ts.isBlock(node) && parent && ts.isFunctionLike(parent)
         ? createScope(outer, true)
         : enclosingScope(node, outer, file);
-    if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node)) {
-      if (!validImportContext(node, parent, grandparent)) {
-        malformed = node;
-        return;
-      }
+    if (importing) {
       if (ts.isImportDeclaration(node)) bindImport(scope, node);
       else {
         const reference = node.moduleReference;
@@ -796,23 +777,8 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
       if (!scope.strict && ts.isIdentifier(callee) && callee.text === "eval") {
         variableScope(scope).dynamic = true;
       }
-      if (scanConfiguration) candidates.push({ kind: "call", node, scope });
-    } else if (fields.size > 0 && ts.isIfStatement(node)) {
-      candidates.push({ kind: "guard", node, scope });
     }
-    if (scanConfiguration) {
-      const expression =
-        ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)
-          ? node.initializer
-          : ts.isBinaryExpression(node) &&
-              node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-            ? node.right
-            : ts.isReturnStatement(node)
-              ? node.expression
-              : undefined;
-      if (expression)
-        candidates.push({ kind: "alias", node: expression, scope });
-    }
+    collect(node, scope);
     // Method keys and decorators cannot see the method's parameters.
     const keyScope = ts.isFunctionLike(node) ? outer : undefined;
     const decoratorScope =
@@ -830,6 +796,7 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
     });
   }
   visit(file, root, 0);
+  if (syntax) return invalidSource(diagnosticSpan(syntax));
   if (malformed) return invalidSource(nodeSpan(malformed));
   // Annex B adds a legacy var binding only if it does not cross a lexical declaration.
   for (const { name, enclosing } of legacyHoists) {
@@ -859,6 +826,141 @@ export function inspectTypescript(input: SourceScanInput): SourceScan {
   );
   if (bindError) return invalidSource(diagnosticSpan(bindError));
 
+  return { file, nodeSpan, charge };
+}
+
+// The parser accepts await in synchronous functions. TypeScript normally
+// diagnoses this later, during a semantic check that would require a Program.
+function legalAwait(node: ts.Node): boolean {
+  for (let owner = node.parent; ; owner = owner.parent) {
+    if (ts.isSourceFile(owner)) return ts.isExternalModule(owner);
+    if (
+      ts.isParameter(owner) ||
+      ts.isClassStaticBlockDeclaration(owner) ||
+      ts.isPropertyDeclaration(owner)
+    )
+      return false;
+    if (ts.isFunctionLike(owner))
+      return (
+        ts.canHaveModifiers(owner) &&
+        !!ts
+          .getModifiers(owner)
+          ?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+      );
+  }
+}
+
+/** Inspect authentication syntax in the selected file without resolving imports. */
+export function inspectDoctorTypescript(
+  input: SourceScanInput,
+): readonly DoctorObservation[] {
+  const identifiers = new Map<ts.Identifier, Scope>();
+  const awaits: ts.Node[] = [];
+  const source = visitSource(input, (node, scope) => {
+    if (ts.isIdentifier(node)) identifiers.set(node, scope);
+    if (
+      ts.isAwaitExpression(node) ||
+      (ts.isForOfStatement(node) && node.awaitModifier)
+    )
+      awaits.push(node);
+  });
+  if ("error" in source) return invalidAuthentication(source.error);
+  const illegal = awaits.find((node) => !legalAwait(node));
+  if (illegal) return invalidAuthentication(source.nodeSpan(illegal));
+
+  const references = new Map<ts.Identifier, ts.Identifier[]>();
+  let browser = false;
+  for (const [id, scope] of identifiers) {
+    const binding = lookup(scope, id.text);
+    if (!binding && id.text === "navigator" && !uncertainScope(scope)) {
+      const credentials = id.parent;
+      const method = credentials.parent;
+      if (
+        ts.isPropertyAccessExpression(credentials) &&
+        credentials.expression === id &&
+        credentials.name.text === "credentials" &&
+        ts.isPropertyAccessExpression(method) &&
+        (method.name.text === "get" || method.name.text === "create") &&
+        ts.isCallExpression(method.parent) &&
+        method.parent.expression === method
+      )
+        browser = true;
+    }
+    const declaration = binding?.declaration;
+    if (!declaration || declaration === id || uncertainScope(scope)) continue;
+    const uses = references.get(declaration);
+    if (uses) uses.push(id);
+    else references.set(declaration, [id]);
+  }
+  return inspectAuthentication(
+    source.file,
+    references,
+    source.nodeSpan,
+    maxResults,
+    browser,
+  );
+}
+
+/** Inspect registration options and field limits for audit. */
+export function inspectTypescript(input: SourceScanInput): SourceScan {
+  const patterns = new Set(input.patterns);
+  patterns.delete("postgres-column");
+  const gaps: SourceGap[] = [];
+  const observations: SourceObservation[] = [];
+  if (patterns.size === 0) return { observations, gaps };
+
+  const fields = new Map<string, IdentifierField | null>();
+  if (patterns.has("length-guard")) {
+    for (const field of input.fields) {
+      if (field.kind === "identifier")
+        fields.set(field.name, fields.has(field.name) ? null : field);
+    }
+  }
+  const scanConfiguration =
+    patterns.has("webauthn-offers") || patterns.has("verifier-allowlist");
+  const candidates: (
+    | {
+        readonly kind: "call";
+        readonly node: ts.CallExpression;
+        readonly scope: Scope;
+      }
+    | {
+        readonly kind: "guard";
+        readonly node: ts.IfStatement;
+        readonly scope: Scope;
+      }
+    | {
+        readonly kind: "alias";
+        readonly node: ts.Expression;
+        readonly scope: Scope;
+      }
+  )[] = [];
+  const source = visitSource(input, (node, scope) => {
+    if (ts.isCallExpression(node)) {
+      if (scanConfiguration) candidates.push({ kind: "call", node, scope });
+    } else if (fields.size > 0 && ts.isIfStatement(node)) {
+      candidates.push({ kind: "guard", node, scope });
+    }
+    if (scanConfiguration) {
+      const expression =
+        ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)
+          ? node.initializer
+          : ts.isBinaryExpression(node) &&
+              node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+            ? node.right
+            : ts.isReturnStatement(node)
+              ? node.expression
+              : undefined;
+      if (expression)
+        candidates.push({ kind: "alias", node: expression, scope });
+    }
+  });
+  if ("error" in source) {
+    for (const pattern of patterns)
+      gaps.push({ pattern, reason: "parse-error", span: source.error });
+    return { observations, gaps };
+  }
+  const { file, nodeSpan, charge } = source;
   function reserve(): void {
     if (gaps.length + observations.length >= maxResults)
       throw new SourceScanLimit();
