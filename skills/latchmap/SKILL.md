@@ -126,13 +126,19 @@ For sensitive records, the operator runs this recipe in a private shell with `jq
 (
   set -eu
   umask 077
-  scratch=$(mktemp -d)
-  scratch=$(cd -P "$scratch" && pwd -P)
+  # Keep relative inputs tied to the directory where you started.
+  : "${INVENTORY:?Select an inventory}" "${POLICY:?Select a policy}"
+  case "$INVENTORY" in /*) ;; *) INVENTORY="$PWD/$INVENTORY" ;; esac
+  case "$POLICY" in /*) ;; *) POLICY="$PWD/$POLICY" ;; esac
+  scratch=$(mktemp -d) || exit 1
   report="$scratch/assessment.json"
   trap 'rm -f -- "$report"; rmdir -- "$scratch"' EXIT
-  test ! -e "$report"
-  "${LATCHMAP_CLI:?Select the trusted installed launcher}" assess --inventory "$INVENTORY" --policy "$POLICY" \
-    --format json --out "$report"
+  test ! -e "$report" || exit 1
+  (
+    cd -P "$scratch" || exit 1
+    "${LATCHMAP_CLI:?Select the trusted installed launcher}" assess --inventory "$INVENTORY" --policy "$POLICY" \
+      --format json --out assessment.json
+  ) || exit $?
   test -f "$report" && test -s "$report" || exit 1
   jq -es '
     def count: type == "number" and . >= 0 and . == floor;
