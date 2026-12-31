@@ -1,6 +1,6 @@
 # Security reporting
 
-Use [GitHub Private Vulnerability Reporting](https://github.com/conxlgtm/latchmap/security/advisories/new) once the repository is public and the owner enables it.
+Use [GitHub Private Vulnerability Reporting](https://github.com/conxlgtm/latchmap/security/advisories/new).
 
 If private reporting is not available, keep the details private. Do not use public issues or email as a fallback.
 

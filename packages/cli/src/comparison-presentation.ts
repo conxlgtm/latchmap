@@ -485,6 +485,15 @@ function gateStatus(doc: CheckResult) {
   return doc.disposition.gate === "pass" ? "Passed" : "Failed";
 }
 
+function gateHeading({ disposition }: CheckResult) {
+  if (
+    disposition.gate === "pass" &&
+    disposition.decision === "insufficient-evidence"
+  )
+    return "Gate passed with insufficient evidence";
+  return undefined;
+}
+
 export function renderReportCheck(
   doc: CheckResult,
   format: Format,
@@ -494,7 +503,7 @@ export function renderReportCheck(
   if (format === "json") return `${JSON.stringify(doc)}\n`;
   const { payload, disposition } = doc;
   const lines = [
-    "Requested checks",
+    gateHeading(doc) ?? "Requested checks",
     `Run: ${disposition.execution}; evidence: ${disposition.evidence}; decision: ${disposition.decision}; gate: ${gateStatus(doc)}.`,
   ];
   if (payload.expectedBaselineDigest !== null)
@@ -531,7 +540,7 @@ function checkHtml(doc: CheckResult) {
   const { payload, disposition } = doc;
   const horizon = savedForecastHorizon(payload.conditions);
   return (
-    `<h1>Gate result: ${gateStatus(doc)}</h1>` +
+    `<h1>${gateHeading(doc) ?? `Gate result: ${gateStatus(doc)}`}</h1>` +
     (payload.safetyBlockers === 0
       ? ""
       : paragraph(

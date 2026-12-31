@@ -110,6 +110,20 @@ latchmap validate --input "$run/examples/provider-totals.json" \
 
 Request missing account evidence before reporting account impact. Remove private copies when your retention rules allow it.
 
+## What should we record before a cutoff?
+
+Practice with [Orchard](orchard.md) and the [Supabase sample](first-assessment.md#run-the-supabase-demo). Who needs help when two lists of five disagree? Which recovery checks expire before the cutoff? If the export leaves zero to seven possible losses, what evidence would narrow that range?
+
+Keep a private decision record alongside the original reports. Use a fresh copy for each proposal and keep it outside the repository and any agent’s access.
+
+| Question | Record |
+| --- | --- |
+| What did we check? | Relying party, policy owner, current and proposed rules, effective time, CLI version, archive or build digest, input and gate digests. |
+| Who is included? | Snapshot time, included and declared accounts, omissions and unknown scope. Reconcile these with the source roster. |
+| What could change the answer? | Confirmed and additional possible losses, unknowns by cause, qualifying replacement sign-ins, alternative methods, recovery eligibility, required proof windows and expiry dates. |
+| Can we support the change? | Recovery capacity, unresolved cases, remediation owners and a date to check again. |
+| Who decides? | All [four check fields](file-contracts.md#why-can-a-check-pass-with-insufficient-evidence), the original limits, and the identity owner’s separate decision and date. Leave the decision open if evidence is missing. |
+
 ## Export CSV tables
 
 Give `validate`, `normalize` or `assess --inventory` the directory path. Validating only `manifest.json` does not check the tables or joins.

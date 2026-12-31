@@ -35,7 +35,7 @@
 | CLI package name | `@latchmap/cli` on npm. | The executable is `latchmap`. |
 | Distribution | The source can be public. Only the CLI may ship on npm. Other workspace packages are not published separately. | The owner handles release. This decision does not authorize pushes, tags, visibility changes, uploads, or registry actions. |
 | Private data and evidence | Real inventories, raw release evidence, and unpublished candidate archives stay private and outside the checkout. | Public records may include sanitized results. Scheduled evidence transfers require protected `main` in a private repository. |
-| Security reporting | Use GitHub Private Vulnerability Reporting once the repository is public and the owner enables it. | See the [security policy](../SECURITY.md). No synthetic report or acknowledgment is required. |
+| Security reporting | Use GitHub Private Vulnerability Reporting. | See the [security policy](../SECURITY.md). No synthetic report or acknowledgment is required. |
 | Native CLI support | Linux x64 and Apple Silicon macOS on local APFS with ownership enabled. Native Windows is unsupported. | The exact archive must pass the native Apple Silicon check. A pass on older bytes does not qualify a new archive. |
 | Release review | A fresh GPT-6.2 Astra Max technical review and the owner's personal review are required on the exact candidate. | A previous review does not approve new bytes. The owner alone releases. |
 | Full benchmark | Run the expensive scale checks after the candidate is stable. | See [when to rerun](compatibility.md#scale-and-interruption-checks). Package and native checks still apply to the exact archive. |

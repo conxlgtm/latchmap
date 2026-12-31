@@ -22,7 +22,7 @@ In the synthetic demo, counting accounts with only ES256 passkeys flags four. La
 
 - **[Assess your cutoff](docs/organization-export.md).** Compare policies against today's records. Separate confirmed losses from possible losses and find gaps in sign-in or recovery evidence.
 - **[Simulate a rollout](docs/file-contracts.md#strategy-simulation).** Compare a planned deadline with an emergency refusal on the same synthetic population. See how the assumptions affect the outcome.
-- **[Check results in CI](docs/file-contracts.md#compare-results-and-check-ci-thresholds).** Compare saved reports and fail CI if your explicit limits for losses or evidence coverage are not met.
+- **[Check results in CI](docs/file-contracts.md#compare-results-and-check-ci-thresholds).** Compare saved reports against explicit limits. [Exit 0 can still mean insufficient evidence](docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence).
 
 ## Use with your coding agent
 
@@ -107,7 +107,9 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:cli
 ```
 
-Setup can download development dependencies. Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
+Setup can download development dependencies. Run `pnpm --silent latchmap --version` after building. This checkout reports `1.1.0-dev.0`. The [published 1.0.0 archive](CHANGELOG.md) includes Supabase but predates Orchard. Record the source revision and archive digest when comparing builds.
+
+Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
 
 ## License
 

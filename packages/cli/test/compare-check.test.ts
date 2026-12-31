@@ -241,6 +241,7 @@ test("forecast loss gates use the horizon rather than the worst saved observatio
     "terminal",
   );
   expect(live).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(live.stdout).not.toContain("Gate passed with insufficient evidence");
   expect(live.stdout).toContain("(direct-loss-upper, at forecast end): pass");
   expect(live.stdout).toContain(
     "(direct-loss-rate-upper, at forecast end): pass",
@@ -259,6 +260,47 @@ test("forecast loss gates use the horizon rather than the worst saved observatio
       /Worst direct-loss upper bound across saved observations and replicates: 7 of 8 accounts at 3 January 2027.*\(Immediately after policy change, replicate 0\)\./u,
     );
     expect(report.stdout).toContain("At forecast end: 2 of 8 accounts.");
+  }
+});
+
+test("a passing loss limit still flags insufficient evidence on screen and on replay", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "latchmap-partial-"));
+  const saved = join(temp.path, "assessment.json");
+  await bundle(saved, "assess", "--example", "twelve", "--policy", policyPath);
+  const args = [
+    "check",
+    "--input",
+    saved,
+    "--gate",
+    "examples/release-gate.json",
+  ];
+  const live = await run(...args, "--format", "terminal");
+  const heading = "Gate passed with insufficient evidence";
+  expect(live.exitCode).toBe(0);
+  expect(live.stdout.split("\n")[0]).toBe(heading);
+
+  const file = join(temp.path, "check.json");
+  expect(await run(...args, "--format", "json", "--out", file)).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+  });
+  expect(decode(readFileSync(file))).toMatchObject({
+    disposition: {
+      execution: "complete",
+      evidence: "partial",
+      decision: "insufficient-evidence",
+      gate: "pass",
+    },
+    payload: { conditions: [{ actual: 5, status: "pass" }] },
+  });
+  for (const format of ["terminal", "html"]) {
+    const replay = await run("report", "--input", file, "--format", format);
+    expect(replay.exitCode).toBe(0);
+    expect(replay.stdout).toContain(
+      format === "html" ? `<h1>${heading}</h1>` : heading,
+    );
+    expect(replay.stdout).toContain("A gate does not authorize a cutoff.");
   }
 });
 

@@ -73,6 +73,8 @@ For real data, inspect only an alias you already know and have permission to use
 
 The source-only helper is not part of the installed CLI. Its mapping is pinned to [Supabase Auth v2.198.0](https://github.com/supabase/auth/releases/tag/v2.198.0), commit `387e91f37e00b64b9060352988066bbb685f6e45`. Other versions and hosted projects were not tested.
 
+**Planning the [Orchard cutoff](../orchard.md)?** The helper reads key type and curve for ES256 and ESP256. For EdDSA (`-8`), Ed25519 (`-19`) and ES384 (`-35`), it retains the numeric ID as `unrecognized-algorithm` and leaves key type and curve unknown. This export alone cannot establish Orchard’s coverage. Reconcile those keys with an independent source before relying on the result. Do not guess the curve or edit the stored fields during enrichment.
+
 Use an approved local copy with a PostgreSQL Unix socket and one known relying party (RP) history. The helper cannot detect an unrecorded RP change. Do not confirm mixed or unknown history.
 Do not give a model's shell read access to the inventory, alias key, connection profile or full reports. Share only an approved aggregate. See the [organization export guide](../organization-export.md#declare-the-snapshot).
 

@@ -151,9 +151,11 @@ ${contract}
 Use an owner-only saved result or comparison, not a limited share copy.
 Use a saved-report gate. For relative conditions, compare the protected
 baseline with itself and pin that comparison's payload.baselineDigest.
-Exit 0: all requested checks passed. Exit 1: a valid run failed a condition;
-it still writes its report. Exit 2: invalid input. Exit 3: failed execution.
-Missing required evidence cannot pass. A pass does not authorize a cutoff.
+Exit 0 means the requested checks passed. The evidence can still be partial.
+Read disposition.decision even on success. If it says insufficient-evidence,
+review the gaps in the original reports before relying on the result.
+Exit 1 means the gate failed and a report is available. Invalid input exits 2.
+Execution failure exits 3. A pass does not authorize a cutoff.
 Forecast direct-loss count and rate checks apply at forecast end. Use report
 to see the worst loss bound at saved observations separately.
 ${contract}

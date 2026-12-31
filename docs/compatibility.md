@@ -57,7 +57,7 @@ pnpm --filter @latchmap/test-harness exec playwright install chromium
 pnpm test:browser
 ```
 
-The offline check builds and packs the private CLI. It installs the tarball in a fresh directory with an empty npm cache, scripts disabled, and the registry offline. It validates a synthetic manifest and runs both assessments without Node network access. The Linux artifact check uses `strace` to deny socket creation while allowing file sync. Node's [permission model](https://nodejs.org/api/permissions.html#file-system-permissions) disables `fsync`, so the CLI refuses to write reports under that model instead of skipping the flush.
+The offline check builds a local CLI archive. Its results apply only to those bytes. Keep the archive private. It installs the tarball in a fresh directory with an empty npm cache, scripts disabled, and the registry offline. It validates a synthetic manifest and runs both assessments without Node network access. The Linux artifact check uses `strace` to deny socket creation while allowing file sync. Node's [permission model](https://nodejs.org/api/permissions.html#file-system-permissions) disables `fsync`, so the CLI refuses to write reports under that model instead of skipping the flush.
 
 The native macOS probe denies network access. Read-only cases also run with writes denied by the OS. A separate probe checks that the native module refuses file operations under Node's permission mode, even with add-ons allowed. The CLI rejects APFS volumes that ignore ownership.
 

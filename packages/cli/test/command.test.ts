@@ -110,6 +110,7 @@ describe("CLI arguments and diagnostics", () => {
     const result = await run("lab", "start", secret);
     expect(result).toMatchObject({ exitCode: 2, stdout: "" });
     expect(result.stderr).toContain("tagged source checkout");
+    expect(result.stderr).toContain("checkout that built this CLI");
     expect(result.stderr.length).toBeLessThan(1024);
     expect(result.stderr).not.toContain("SYNTHETIC-PRIVATE");
   });

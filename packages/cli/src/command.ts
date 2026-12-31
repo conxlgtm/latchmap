@@ -239,7 +239,7 @@ const guidance: Record<string, string> = {
     "Use the lazy population or a smaller equivalent expanded inventory.",
   EXPANDED_POPULATION_MISMATCH:
     "Use the same synthetic identities, scope, and normalized facts as the scenario population.",
-  SOURCE_ONLY_LAB: `The lab is source-only. Obtain the tagged source checkout matching version ${manifest.version} and follow its lab instructions.`,
+  SOURCE_ONLY_LAB: `The lab is source-only. Follow the lab instructions in the checkout that built this CLI (${manifest.version}). For a published release, use the matching tagged source checkout.`,
   EXPECTED_GATE: "Use a gate document for --gate.",
   EXPECTED_LIMITS: "Use a limits document for --limits.",
   EXPECTED_POLICY: "Use a local policy document for --policy.",

@@ -4,7 +4,7 @@
 
 LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
-[Compare two January 2028 passkey cutoffs](dist/docs/orchard.md) on eight synthetic accounts. Use the copy of the CLI that includes this guide. The 1.0.0 quickstart below uses a different example.
+[Compare two January 2028 passkey cutoffs](dist/docs/orchard.md) on eight synthetic accounts. Use the local development build (`1.1.0-dev.0`) for Orchard. Check the installed version with `./node_modules/.bin/latchmap --version`. The npm quickstart below installs the published 1.0.0 package, which includes Supabase and predates Orchard.
 
 ## Quickstart
 
@@ -60,6 +60,8 @@ With the enriched records, confirmed direct sign-in drops from six accounts to t
 Start with the [minimum inventory fields](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/organization-export.md#map-what-you-can-support) and [Supabase mapping](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/pilots/supabase.md#export-from-an-authorized-copy). The Supabase helper reads an approved local copy for one pinned Auth version. It is not part of the installed CLI.
 
 LatchMap reads local metadata. It does not contact providers or change account access. Keep real exports, full reports, traces, and diagnostics in an operator environment the agent's shell cannot read. Share only an approved aggregate. Running the CLI offline does not keep the agent's transcript local.
+
+When running CI, [read the decision even after exit 0](dist/docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence). A passing loss limit can leave recovery unresolved.
 
 See the [file and result reference](https://github.com/conxlgtm/latchmap/blob/v1.0.0/docs/file-contracts.md). Do not use an old report to answer a failed run. A report does not authorize a cutoff.
 

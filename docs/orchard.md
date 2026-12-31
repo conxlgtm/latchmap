@@ -14,17 +14,17 @@ Keep the saved bundle and full HTML private. The commands create a new directory
 (
   set -eu
   umask 077
-  cli="$PWD/node_modules/.bin/latchmap"
+  cli="$PWD/node_modules/@latchmap/cli/dist/main.js"
   work=$(mktemp -d)
   cd -P "$work"
-  "$cli" examples --out examples
-  "$cli" assess --inventory examples/orchard.json --policy examples/es256-only.json \
+  node "$cli" examples --out examples
+  node "$cli" assess --inventory examples/orchard.json --policy examples/es256-only.json \
     --reference-time 2027-10-16T12:00:00Z --format terminal
-  "$cli" assess --inventory examples/orchard.json --policy examples/nist-2028.json \
+  node "$cli" assess --inventory examples/orchard.json --policy examples/nist-2028.json \
     --reference-time 2027-10-16T12:00:00Z --format terminal
-  "$cli" assess --inventory examples/orchard.json --policy examples/nist-2028.json \
+  node "$cli" assess --inventory examples/orchard.json --policy examples/nist-2028.json \
     --reference-time 2027-10-16T12:00:00Z --format json --bundle --out broad.json
-  "$cli" report --input broad.json --format html --out broad.html
+  node "$cli" report --input broad.json --format html --out broad.html
   printf '%s\n' "$PWD/broad.html"
 )
 ```
@@ -49,6 +49,10 @@ Seven accounts can sign in at the snapshot. Six retain direct access under the c
 A count of accounts with only affected passkeys also gives five. It includes Fir and misses Cedar. A contact plan based on that number would target the wrong people.
 
 **What changes after Cedar proves the saved key?** The synthetic test records reachability and a qualifying assertion from Cedar's exact ES384 credential, with linked user verification and phishing resistance. The key becomes active. Ten passkeys remain on file, three accounts retain direct access and confirmed losses fall to four. The synthetic event digests link claims. They provide no device observation. A session based on the old passkey cannot prove the new one. See the [refresh example](https://passkeys.dev/docs/advanced/alg-migration/).
+
+## What if the loss limit is five?
+
+The upper bound is five in the wider rehearsal. A check of that limit alone passes even though Dogwood’s recovery is unknown. Reducing the limit to four blocks the same report. Neither limit changes the evidence. See [how to read a passing check](file-contracts.md#why-can-a-check-pass-with-insufficient-evidence) for a runnable example with a different roster.
 
 ## Will the two recovery routes still qualify in January?
 

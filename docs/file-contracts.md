@@ -361,7 +361,7 @@ Use `--format terminal` or `--format json`. By default an interactive terminal g
 
 | Exit | Meaning and recovery |
 | --- | --- |
-| 0 | The command completed without a failed gate. A gate pass does not authorize a cutoff. |
+| 0 | The command completed without a failed gate. For `check`, [read the decision even on success](#why-can-a-check-pass-with-insufficient-evidence). A gate pass does not authorize a cutoff. |
 | 1 | A gate ran and returned a valid failure. Read the new result and address the threshold or evidence gap. |
 | 2 | Invalid input or invocation. Read the diagnostic and correct an approved copy or fix the flags. |
 | 3 | Execution failed. Check reported limits, permissions, storage, or installation. |
@@ -519,6 +519,8 @@ Open the HTML from disk and use the browser's print dialog. The default file pri
 
 ### Compare results and check CI thresholds
 
+**Using the exit code to decide whether to deploy?** [Check what a pass means first](#why-can-a-check-pass-with-insufficient-evidence).
+
 Compare two owner-only bundles. `compare` lists input roles and digest changes, including raw digests for selected audit source files, before count differences. It does not reopen source files.
 
 For cutoff automation, rerun the assessment with the updated CLI and approved inputs before a check. Do not use results saved before the refusal isolation and WebAuthn key checks. The CLI can still read those bundles, but cannot reconstruct the original policy or keys from their digests. If you cannot rerun the assessment, leave the impact unresolved.
@@ -530,7 +532,7 @@ latchmap compare --before "$BASELINE" --after "$CANDIDATE" --format json --out "
 latchmap check --input "$run/comparison.json" --gate "$GATE" --format json --out "$run/check.json"
 ```
 
-Use explicit local paths and new output paths. The bundled [CI script](../examples/ci-check.sh) runs both commands privately and returns the check status. Load the executable, baseline, gate, and scope from protected CI configuration. Do not run unreviewed candidate code or let it choose the gate. Treat candidate files as data and retain only reviewed synthetic artifacts. Digests check consistency, not origin or truth.
+Use explicit local paths and new output paths. The bundled [CI script](../examples/ci-check.sh) runs both commands privately. If the comparison succeeds, it returns the check status. Open the new `check.json` privately. Do not send the full report to CI logs. Load the executable, baseline, gate, and scope from protected CI configuration. Do not run unreviewed candidate code or let it choose the gate. Treat candidate files as data and retain only reviewed synthetic artifacts. Digests check consistency, not origin or truth.
 
 | [Comparison](../schemas/v1/comparison.schema.json) | Requirement or meaning |
 | --- | --- |
@@ -560,6 +562,38 @@ A forecast that starts with refusal already active, such as the bundled immediat
 
 Read the worst saved direct-loss bound in the forecast report separately from the end gate. Check its time and phase. The bound does not cover time between saved observations.
 
-In the [check result](../schemas/v1/check-result.schema.json), `.disposition.execution: "complete"` means the check ran. `.disposition.gate: "fail"` means a requirement failed or was unavailable. `.disposition.decision` and `.disposition.evidence` are separate. In `.payload.conditions`, a maximum of four with `actual: 5` yields `status: "fail"` and `reason: "THRESHOLD_NOT_MET"`. See [exit status](#exit-status) for recovery.
+#### Why can a check pass with insufficient evidence?
+
+A limit can hold even when an account’s outcome is unknown. Try the twelve-account example from an install directory with the CLI in `node_modules`. For a built checkout, replace the first assignment with `cli="$PWD/packages/cli/dist/main.js"`.
+
+```sh
+(
+  set -eu
+  umask 077
+  cli="$PWD/node_modules/@latchmap/cli/dist/main.js"
+  run=$(mktemp -d)
+  cd -P "$run"
+  node "$cli" examples --out examples
+  node "$cli" assess --example twelve --policy examples/cutoff.json \
+    --format json --bundle --out assessment.json
+  node "$cli" check --input assessment.json --gate examples/release-gate.json \
+    --format json --out check.json
+  node "$cli" report --input check.json --format terminal
+  node "$cli" report --input assessment.json --format terminal
+)
+```
+
+The assessment includes all 12 accounts. Four would lose direct sign-in and one more might. The gate allows at most five, so `check` exits 0. Read all four fields in the [check result](../schemas/v1/check-result.schema.json) together.
+
+| Field under `.disposition` | This run | What it tells you |
+| --- | --- | --- |
+| `execution` | `complete` | The check ran. |
+| `gate` | `pass` | The upper bound of five meets the requested limit. |
+| `evidence` | `partial` | A complete roster still leaves gaps in the records. |
+| `decision` | `insufficient-evidence` | Keep the rollout decision open. Review the original assessment for unknown direct access and recovery. |
+
+With a maximum of four, the same bound fails. The check exits 1, `decision` is `blocked` and the condition gives `THRESHOLD_NOT_MET`. Missing required observations can also fail a gate. See [exit status](#exit-status) before using an output file.
+
+Keep a threshold check separate from deployment approval. If your policy requires a complete roster and zero unresolved outcomes, require `account-coverage` equal to 1/1 and `unknown-accounts` equal to 0 alongside the loss limit. Review evidence freshness and recovery separately. Even `meets-stated-criteria` leaves authorization with the identity owner.
 
 `report --input` renders a saved comparison or check, including a recorded failure, without rerunning it or changing its verdict. Use `--format html --out NEW_PATH` for a confidential offline report. Comparisons and checks cannot produce a share copy.
