@@ -1,0 +1,273 @@
+{
+  "$id": "urn:latchmap:schema:1.0:doctor-result",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "const": "doctor-result" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "mode": { "type": "string", "enum": ["example", "selected"] },
+    "example": {
+      "anyOf": [
+        { "type": "string", "enum": ["before", "after"] },
+        { "type": "null" }
+      ]
+    },
+    "profile": {
+      "type": "string",
+      "enum": ["generic", "better-auth", "supabase", "keycloak"]
+    },
+    "runtime": { "type": "string", "const": "unverified" },
+    "checks": {
+      "minItems": 10,
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "server-passkey",
+              "auth-hook",
+              "credential-use",
+              "uv-use",
+              "credential-binding",
+              "algorithm-field",
+              "event-link",
+              "event-uv",
+              "event-scope",
+              "weak-markers"
+            ]
+          },
+          "basis": { "type": "string", "const": "source" },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "not-seen",
+              "not-checked",
+              "unknown",
+              "conflict"
+            ]
+          },
+          "reason": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "title": { "type": "string", "minLength": 1 },
+          "action": { "type": "string", "minLength": 1 },
+          "locations": {
+            "maxItems": 4096,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "line": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "column": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endLine": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endColumn": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["alias", "line", "column", "endLine", "endColumn"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "basis",
+          "state",
+          "reason",
+          "title",
+          "action",
+          "locations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "providerChecks": {
+      "maxItems": 4,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "supabase-audit-store",
+              "supabase-login-link",
+              "supabase-outcome",
+              "supabase-event-uv",
+              "keycloak-login-store",
+              "keycloak-retention",
+              "keycloak-flow-uv",
+              "keycloak-listener"
+            ]
+          },
+          "basis": { "type": "string", "const": "declaration" },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "not-seen",
+              "not-checked",
+              "unknown",
+              "conflict"
+            ]
+          },
+          "reason": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "title": { "type": "string", "minLength": 1 },
+          "action": { "type": "string", "minLength": 1 },
+          "locations": {
+            "maxItems": 0,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "line": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "column": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endLine": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endColumn": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["alias", "line", "column", "endLine", "endColumn"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "basis",
+          "state",
+          "reason",
+          "title",
+          "action",
+          "locations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "followUp": {
+      "minItems": 5,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "event-integrity",
+              "retention",
+              "roster",
+              "alternative-sign-in",
+              "recovery"
+            ]
+          },
+          "action": { "type": "string", "minLength": 1 }
+        },
+        "required": ["id", "action"],
+        "additionalProperties": false
+      }
+    },
+    "gate": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["not-requested", "passed", "failed"]
+        },
+        "required": {
+          "maxItems": 9,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "server-passkey",
+              "auth-hook",
+              "credential-use",
+              "uv-use",
+              "credential-binding",
+              "algorithm-field",
+              "event-link",
+              "event-uv",
+              "event-scope"
+            ]
+          }
+        },
+        "unmet": {
+          "maxItems": 9,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "server-passkey",
+              "auth-hook",
+              "credential-use",
+              "uv-use",
+              "credential-binding",
+              "algorithm-field",
+              "event-link",
+              "event-uv",
+              "event-scope"
+            ]
+          }
+        }
+      },
+      "required": ["status", "required", "unmet"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "kind",
+    "schemaVersion",
+    "mode",
+    "example",
+    "profile",
+    "runtime",
+    "checks",
+    "providerChecks",
+    "followUp",
+    "gate"
+  ],
+  "additionalProperties": false
+}

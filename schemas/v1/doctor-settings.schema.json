@@ -1,0 +1,127 @@
+{
+  "$id": "urn:latchmap:schema:1.0:doctor-settings",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "doctor-settings" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 20,
+              "pattern": "^(0|[1-9][0-9]{0,5})(\\.(0|[1-9][0-9]{0,5})){2}$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "profile": { "type": "string", "const": "supabase" },
+        "postgresAudit": { "type": ["boolean", "null"] },
+        "externalAudit": { "type": ["boolean", "null"] },
+        "loginReference": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["credential-row", "webauthn-id", "none"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "outcomeStage": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["attempt", "pre-commit", "committed-success"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "eventUv": { "type": ["boolean", "null"] }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "version",
+        "profile",
+        "postgresAudit",
+        "externalAudit",
+        "loginReference",
+        "outcomeStage",
+        "eventUv"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "doctor-settings" },
+        "schemaVersion": { "type": "string", "const": "1.0" },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 20,
+              "pattern": "^(0|[1-9][0-9]{0,5})(\\.(0|[1-9][0-9]{0,5})){2}$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "profile": { "type": "string", "const": "keycloak" },
+        "eventsEnabled": { "type": ["boolean", "null"] },
+        "loginEvents": {
+          "anyOf": [
+            { "type": "string", "enum": ["default", "included", "excluded"] },
+            { "type": "null" }
+          ]
+        },
+        "eventsExpiration": {
+          "anyOf": [
+            { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            { "type": "null" }
+          ]
+        },
+        "externalListener": { "type": ["boolean", "null"] },
+        "flow": {
+          "anyOf": [
+            { "type": "string", "enum": ["passwordless", "second-factor"] },
+            { "type": "null" }
+          ]
+        },
+        "uvStandard": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["required", "preferred", "discouraged"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "uvPasswordless": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["required", "preferred", "discouraged"]
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "version",
+        "profile",
+        "eventsEnabled",
+        "loginEvents",
+        "eventsExpiration",
+        "externalListener",
+        "flow",
+        "uvStandard",
+        "uvPasswordless"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

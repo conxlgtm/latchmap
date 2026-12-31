@@ -17,6 +17,11 @@ import type {
   confidenceLevels,
 } from "@latchmap/core/vocabulary";
 
+export type {
+  DoctorCheck,
+  DoctorProviderCheck,
+  DoctorResult,
+} from "./doctor.ts";
 export type Bucket = "T" | "O" | "R" | "N" | "U";
 export type Status = "yes" | "no" | "unknown";
 

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { doctorResultSchema } from "./doctor-result.ts";
+import { doctorSettingsSchema } from "./doctor-settings.ts";
 import { environment } from "./audit-environment.ts";
 import { ruleConfiguration } from "./audit-rules.ts";
 import { capabilities, registry } from "./capabilities.ts";
@@ -25,6 +27,8 @@ import {
 } from "./wire.ts";
 
 export const contracts = {
+  "doctor-settings": doctorSettingsSchema,
+  "doctor-result": doctorResultSchema,
   "document-header": documentHeader,
   "evidence-record": evidence,
   "evidence-reason": evidenceReason,
