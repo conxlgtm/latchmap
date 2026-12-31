@@ -350,3 +350,16 @@ test("only the immediate, isolated next refusal can supply a planned cutoff", as
     expect(JSON.parse(result.stderr)).toMatchObject({ code });
   }
 });
+
+test("the October recovery checks expire before the cutoff if nobody renews them", async () => {
+  const sample = orchardExample();
+  sample.snapshot.asOf = "2027-12-31T23:59:59.999Z";
+  const result = await assessSample(sample);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    cutoff: { kind: "planned", at: cutoff, refused: four },
+    current: { direct: { yes: 7 } },
+    retireNow: { direct: { yes: 2 }, recovery: { yes: 0 }, buckets: { R: 0 } },
+    loss: { certain: 5, possible: 0 },
+  });
+});

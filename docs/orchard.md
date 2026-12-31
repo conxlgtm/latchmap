@@ -44,11 +44,17 @@ Open the printed file locally. The reference time gives a snapshot age of one da
 | Grove | ES256 and verified ES384 | Verified target | Verified target |
 | Hazel | No eligible method before either change | No method | No method |
 
-Seven can sign in today in the scenario. Six retain direct access under the control and two under the wider refusal. Neither case has additional possible direct losses. Dogwood definitely loses direct access. Only recovery is uncertain. Check Dogwood's recovery evidence before planning assistance. Verify capacity for Birch and Cedar, and arrange another route for Aster and Elm. Eligibility alone does not show that anyone completed recovery. Elm counts once. Hazel explains why the wider report shows three accounts without an eligible method but only two new cases.
+Seven accounts can sign in at the snapshot. Six retain direct access under the control and two under the wider refusal. Neither case has additional possible direct losses. Dogwood definitely loses direct access. Only recovery is uncertain. Check Dogwood's recovery evidence before planning assistance. Verify capacity for Birch and Cedar, and arrange another route for Aster and Elm. Eligibility alone does not show that anyone completed recovery. Elm counts once. Hazel explains why the wider report shows three accounts without an eligible method but only two new cases.
 
 A count of accounts with only affected passkeys also gives five. It includes Fir and misses Cedar. A contact plan based on that number would target the wrong people.
 
 **What changes after Cedar proves the saved key?** The synthetic test records reachability and a qualifying assertion from Cedar's exact ES384 credential, with linked user verification and phishing resistance. The key becomes active. Ten passkeys remain on file, three accounts retain direct access and confirmed losses fall to four. The synthetic event digests link claims. They provide no device observation. A session based on the old passkey cannot prove the new one. See the [refresh example](https://passkeys.dev/docs/advanced/alg-migration/).
+
+## Will the two recovery routes still qualify in January?
+
+The October report cannot tell you. Orchard requires recovery evidence less than 30 days old and sign-in evidence less than 90 days old. Both recovery checks date from 13 October. In a separate synthetic check at 23:59:59.999 UTC on 31 December, with no new evidence, the same five accounts lose direct sign-in but neither recovery check still qualifies. Refresh those checks before relying on them.
+
+Moving only the proposed date leaves the October results unchanged. The terminal shows `baseline` in both revision fields because the planned comparison applies the next revision's refusals to the current evidence. It does not move the snapshot to `preview`.
 
 ## Adapt the rehearsal to your service
 
