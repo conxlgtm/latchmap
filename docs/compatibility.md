@@ -1,5 +1,7 @@
 # Compatibility probes
 
+Can I try LatchMap without installing anything? [Try the interactive example](https://conxlgtm.github.io/latchmap/#check) to see which passkey a sign-in record can identify. For a local check without an inventory, start with [Doctor](doctor.md).
+
 Run the CLI on Linux x64 or native Apple Silicon macOS. Use a supported local filesystem. On macOS, use local APFS with ownership enforced. Windows is unsupported. Check the release notes for the platforms verified for a specific archive.
 
 ## Setup downloads

@@ -1,35 +1,100 @@
 # LatchMap
 
-**Could you tell which passkey a user signed in with?**
+**Which passkey did your user sign in with?**
 
-LatchMap checks selected server code and SQL for gaps in sign-in records. When you have verified evidence, rehearse a cutoff offline. See who could lose direct access, who could use recovery and which answers are still unknown.
+River has two passkeys. Yesterday’s sign-in succeeded. Could your records tell you which one was used?
 
-**[Check my implementation](docs/doctor.md#check-my-implementation) · [Try the offline example](docs/doctor.md#try-the-offline-example) · [Rehearse a migration](#quickstart)**
+**[Open the interactive example](demo/index.html)** · Save the HTML file and open it in a browser. No account or upload required.
 
-## Start without an inventory
+> **1.2.0 is in review.** The Doctor commands below need 1.2.0. npm still serves 1.1.0 and the live site still shows the migration exercise. For now, use the [development build](#development) or the file above. The [live demo](https://conxlgtm.github.io/latchmap/#check) will switch to River after publication.
 
-Doctor is available in this checkout. The published 1.1.0 package covers migration assessments and predates Doctor. After [building locally](#development), try both synthetic examples.
+Doctor checks selected server code and PostgreSQL table definitions for the evidence your app could record. Already have sign-in records? [Rehearse a migration](#rehearse-a-migration).
+
+## Quickstart
+
+Use Node.js 26.14.0 with npm in a clean directory outside your project. npm may download and cache the CLI. Both examples are synthetic. Doctor opens no project files.
 
 ```sh
-pnpm --silent latchmap doctor --format terminal
-pnpm --silent latchmap doctor --example after --format terminal
+npx --yes --ignore-scripts @latchmap/cli@1.2.0 doctor --format terminal
 ```
 
-A login row for one account fits either of its two passkeys. Add a credential column and a verification hook. Can you tell which one signed in yet? Open [the offline demo](demo/index.html) from disk and try all three steps. No source files leave your computer. No project files are selected automatically.
+**Either P or Q could have signed in.** The login event identifies the account but has no credential reference.
+
+### Try the updated schema
+
+```sh
+npx --yes --ignore-scripts @latchmap/cli@1.2.0 doctor --example after --format terminal
+```
+
+**Credential reference on the login event** changes from **Not seen** to **Found**. The handler reads the credential ID and user verification result, then discards both. Yesterday’s event is still ambiguous. Test a sign-in with each passkey and check which internal reference survives each completed session.
+
+Use [Linux x64 or native Apple Silicon macOS](docs/compatibility.md) with local storage. On macOS, use APFS with ownership enabled. Windows is unsupported and WSL is unverified. If setup is blocked, the browser example includes both results.
+
+<!-- markdownlint-disable MD033 -->
+
+<details>
+<summary>Use my own files</summary>
+
+Choose one server file that verifies sign-ins or one PostgreSQL login table definition. Use a sanitized copy in an owner-only folder outside your project and your coding agent’s reach. Leave the original alone. Never pass private paths to npm or npx.
+
+In a trusted POSIX shell, install a temporary copy for this session. Setup can use the network. For offline setup, add `--offline` after `--ignore-scripts` and replace the package name and version with the quoted absolute path of the approved archive.
+
+```sh
+install_latchmap_doctor() (
+  set -eu
+  umask 077
+  install_dir=$(mktemp -d) || exit 1
+  cd -P "$install_dir" || exit 1
+  npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund --cache "$PWD/npm-cache" @latchmap/cli@1.2.0 >&2 || exit 1
+  test "$("$PWD/node_modules/.bin/latchmap" --version)" = 1.2.0 || exit 1
+  "$PWD/node_modules/.bin/latchmap" doctor --help >&2 || exit 1
+  printf '%s\n' "$PWD/node_modules/.bin/latchmap"
+)
+LATCHMAP_CLI=$(install_latchmap_doctor) &&
+  export LATCHMAP_CLI &&
+  "$LATCHMAP_CLI" doctor --format terminal
+```
+
+If setup fails, stop. Keep that shell and install directory for the session. From the separate private folder, choose the command for your prepared copy. The installed CLI works offline.
+
+```sh
+"${LATCHMAP_CLI:?Select the trusted installed launcher}" doctor --source auth=auth.ts --format terminal
+```
+
+```sh
+"${LATCHMAP_CLI:?Select the trusted installed launcher}" doctor --source db=auth.sql --format terminal
+```
+
+[Check both files, diagnose errors and test each handler in CI](docs/doctor.md#check-my-implementation). A passing check only describes recognized patterns. Runtime writes, history and recovery remain unverified. When finished, remove only the temporary files and directories you created.
+
+</details>
+
+<!-- markdownlint-enable MD033 -->
 
 ## Rehearse a migration
 
 Adding a new algorithm does not move anyone to a new passkey. Compare a proposed policy against local records before you stop accepting an old credential. LatchMap does not change accounts, contact providers or send telemetry.
 
-**[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
+**[See who could lose direct access](https://conxlgtm.github.io/latchmap/#enriched) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
-**[Would an ES256 count miss people who need help?](docs/orchard.md)** In the new Orchard example, refusing ES256 costs one account direct sign-in. Refusing standalone P-256 and Ed25519 costs five. Use the January 2028 rehearsal in version 1.1.0 to check which accounts need help.
+**[Would an ES256 count miss people who need help?](docs/orchard.md)** In the Orchard example, refusing ES256 costs one account direct sign-in. Refusing standalone P-256 and Ed25519 costs five. Use the January 2028 rehearsal in version 1.1.0 or later to check which accounts need help.
 
 In the seven-account demo, both checks flag four accounts. The inventory check misses F and includes G. Switch to **With proof for F** to see what changes after one verified sign-in.
 
-[![Try the LatchMap demo. Inventory flags B, C, E and G. Sign-in evidence shows that B, C, E and F would lose direct access.](demo/interactive-demo.png)](https://conxlgtm.github.io/latchmap/)
+[![Try the LatchMap demo. Inventory flags B, C, E and G. Sign-in evidence shows that B, C, E and F would lose direct access.](demo/interactive-demo.png)](https://conxlgtm.github.io/latchmap/#enriched)
 
 **Who should we contact?** LatchMap reports counts and can [inspect one known account alias privately](docs/first-assessment.md#inspect-one-synthetic-account). The demo names synthetic accounts, but the CLI does not export an affected-account list.
+
+In an empty trusted directory, run the seven-account Supabase example with Node.js 26.14.0 and npm.
+
+```sh
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund @latchmap/cli@1.2.0 &&
+  ./node_modules/.bin/latchmap assess --example supabase \
+    --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
+    --format terminal
+```
+
+Four accounts lose direct sign-in. Two of those four have an eligible recovery method.
 
 ## What you can check
 
@@ -39,55 +104,27 @@ In the seven-account demo, both checks flag four accounts. The inventory check m
 
 ## Use with your coding agent
 
-### Try once
-
-On a [supported system](#quickstart), paste this into your coding agent:
+No extension is required. Give your agent this prompt for a synthetic run. Only authorize npm setup if your environment allows it.
 
 ```text
-Create a private temp directory. From there, run
-npm install --prefix "$PWD" --ignore-scripts @latchmap/cli@1.1.0
-and follow its bundled SKILL.md to run the synthetic Supabase demo.
-
-If we stopped accepting ES256 passkeys, how many accounts would lose
-direct sign-in? What recovery options remain?
-
-Generate an HTML report and tell me where to find it.
+Use the approved LatchMap 1.2.0 launcher in a new private temporary directory
+outside my project. If LATCHMAP_CLI is set, use that exact path or stop.
+If no launcher is selected and npm setup is approved, run this there.
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund --cache "$PWD/npm-cache" @latchmap/cli@1.2.0
+Select "$PWD/node_modules/.bin/latchmap" after setup. Stop if any step fails.
+Check --version and doctor --help on that launcher. If Doctor is missing,
+explain how to select the supported release. Run doctor --format terminal
+and doctor --example after --format terminal with the same launcher.
+Which passkey did River use yesterday? What changed? What needs a runtime test?
+Use only bundled examples. Do not inspect my project, open real data,
+contact a provider or change accounts.
 ```
+
+For the migration exercise, ask the agent to follow the [bundled skill](skills/latchmap/SKILL.md#run-the-supabase-demo) with the same launcher and save the synthetic Supabase HTML report. The installed file is `node_modules/@latchmap/cli/dist/skills/latchmap/SKILL.md`. Run private assessments outside the agent’s reach and share only a reviewed aggregate. Agent transcripts can leave your machine.
 
 ### Install for reuse
 
-Install the [LatchMap skill](skills/latchmap/SKILL.md) in your project:
-
-```sh
-npx --ignore-scripts skills@1.10.1 add conxlgtm/latchmap --skill latchmap
-```
-
-Choose a project install. Select your agent if prompted, then review the install. The skill gives your agent instructions. The npm package supplies the executable.
-
-[Vercel's installer](https://github.com/vercel-labs/skills/tree/v1.10.1#telemetry) can send install telemetry and request security audits from skills.sh. Set `DISABLE_TELEMETRY=1` to skip both. LatchMap itself sends no telemetry.
-
-Open a fresh Codex session in that project and ask:
-
-> If we stopped accepting ES256 passkeys, how many users might lose access? Show me an example without connecting to our auth provider.
-
-If Codex does not select the skill, start the question with `$latchmap`. For real data, run LatchMap outside the agent's access and share only a reviewed aggregate.
-
-## Quickstart
-
-Use Node.js 26.14.0 on [Linux x64 or native Apple Silicon macOS](docs/compatibility.md). On macOS, use local APFS with ownership enabled. Windows is unsupported.
-
-In an empty directory, install LatchMap and run the bundled assessment:
-
-```sh
-npm install --prefix "$PWD" --ignore-scripts @latchmap/cli@1.1.0 &&
-  ./node_modules/.bin/latchmap assess --example supabase \
-    --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
-    --format terminal
-```
-
-The sample reports four confirmed direct sign-in losses out of seven synthetic accounts. Two of those four have an eligible recovery method.
-
-Use the [terminal recipe](skills/latchmap/SKILL.md#run-the-supabase-demo) to save the sample as HTML. For a local build, see [Development](#development).
+For repeated use, copy the bundled `SKILL.md` into a new `.agents/skills/latchmap/` directory in a trusted project. Review it first and keep any existing local version. In a fresh session, ask `$latchmap` to run the synthetic Doctor example. The skill contains instructions. You still need the approved CLI.
 
 ## Worked example
 
@@ -109,7 +146,7 @@ G has another way to sign in. F has a replacement on file but no qualifying sign
 
 ## Documentation
 
-Start with [your own export](docs/organization-export.md) and a [proposed policy](docs/policy.md). Use the [CLI and result reference](docs/file-contracts.md#start-here) to read the report. An assessment informs a decision; it does not approve a cutoff.
+Start with [your own export](docs/organization-export.md) and a [proposed policy](docs/policy.md). Use the [CLI and result reference](docs/file-contracts.md#start-here) to read the report. An assessment informs a decision. It does not approve a cutoff.
 
 ## Development
 
@@ -118,9 +155,11 @@ Use the pinned Node.js and pnpm versions in [`package.json`](package.json). Set 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:cli
+pnpm --silent latchmap doctor --format terminal
+pnpm --silent latchmap doctor --example after --format terminal
 ```
 
-Setup can download development dependencies. Run `pnpm --silent latchmap --version` after building. This checkout reports `1.1.0`. The [published 1.0.0 archive](CHANGELOG.md) includes Supabase but predates Orchard. Record the source revision and archive digest when comparing builds.
+Setup can download development dependencies. Run `pnpm --silent latchmap --version` after building. This checkout reports `1.2.0`. The [published 1.0.0 archive](CHANGELOG.md) includes Supabase but predates Orchard. Record the source revision and archive digest when comparing builds.
 
 Run the built CLI with `pnpm --silent latchmap`. See [Contributing](CONTRIBUTING.md#run-the-right-checks) for the Linux workspace checks and the separate native Apple Silicon check. The [security policy](SECURITY.md) explains how to report vulnerabilities.
 

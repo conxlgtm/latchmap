@@ -1,12 +1,12 @@
 # First assessment
 
-No inventory yet? Use [Doctor](doctor.md) in the development build to see what your sign-in records could answer.
+No inventory yet? [Try Doctor](doctor.md) to see whether a login record could identify the passkey used. To explore a policy change with synthetic data, [try the seven-account rehearsal](https://conxlgtm.github.io/latchmap/#enriched) or run it locally below.
 
 ## Run the Supabase demo
 
 Use Node.js 26.14.0. Run the installed CLI on Linux x64 or native Apple Silicon macOS. On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported. Use Linux x64 for source workspace checks.
 
-Follow the [exact demo recipe](../skills/latchmap/SKILL.md#run-the-supabase-demo) from your install directory or a built checkout. Open the new HTML file from disk. If a step fails, stop and use the new diagnostic. Do not substitute an old report.
+If you already selected a launcher for Doctor, keep the same `LATCHMAP_CLI`. Otherwise [select an approved installation](../skills/latchmap/SKILL.md#find-or-install-the-cli). Run the [Supabase demo recipe](../skills/latchmap/SKILL.md#run-the-supabase-demo) in that shell. Open the new HTML file from disk. If a step fails, stop and use the new diagnostic. Do not substitute an old report.
 
 The synthetic Supabase sample has seven accounts and nine stored passkeys. ES256 retirement is hypothetical. Both views use the same snapshot. The fixed reference time measures age without moving that snapshot.
 
@@ -32,12 +32,11 @@ Use this second synthetic example to inspect a single account trace.
 
 ### Run the example
 
-Put the installed `latchmap` launcher on `PATH`, using an absolute path to its `node_modules/.bin` directory if needed. Start in a new private working directory outside the source checkout.
-The `examples` directory must not exist. Run the assessment only after the copy succeeds.
+Use the [selected launcher](../skills/latchmap/SKILL.md#find-or-install-the-cli). Start in a new private working directory outside the source checkout. The `examples` directory must not exist.
 
 ```sh
-latchmap examples --out examples
-latchmap assess --example twelve --policy examples/cutoff.json --format terminal
+"${LATCHMAP_CLI:?Select the trusted installed launcher}" examples --out examples &&
+  "$LATCHMAP_CLI" assess --example twelve --policy examples/cutoff.json --format terminal
 ```
 
 LatchMap reads local files. The assessment does not contact a provider or change account access.
@@ -65,7 +64,7 @@ L is the possible additional loss. Request L's missing credential, alternative s
 Keep the trace in the private working directory. Use a new file outside the copied examples:
 
 ```sh
-latchmap assess --example twelve --policy examples/cutoff.json --explain-account K --rp demo --format json --out k-trace.json
+"${LATCHMAP_CLI:?Select the trusted installed launcher}" assess --example twelve --policy examples/cutoff.json --explain-account K --rp demo --format json --out k-trace.json
 ```
 
 In the trace, `current.direct` is `yes`, `retireNow.direct` is `no`, and `retireNow.recovery` is `unknown`. The aggregate report omits account and credential aliases. Neither report authorizes a cutoff.

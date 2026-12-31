@@ -4,7 +4,7 @@ Four of the seven accounts have only ES256 passkeys on file: B, C, E and G. G ca
 
 ## Read the example first
 
-Run the [Supabase demo](../../skills/latchmap/SKILL.md#run-the-supabase-demo) from an approved install or a built Linux checkout. Use the bundled sample. Do not connect to Supabase or supply account data.
+[Select an approved launcher](../../skills/latchmap/SKILL.md#find-or-install-the-cli) and run the [Supabase demo](../../skills/latchmap/SKILL.md#run-the-supabase-demo) in the same shell. Use the bundled sample. Do not connect to Supabase or supply account data.
 
 The report covers seven of seven accounts. `loss.certain` is `4`, and `loss.possible` is `0`. Use `--format terminal` for a short text summary.
 

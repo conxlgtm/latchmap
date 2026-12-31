@@ -1,6 +1,6 @@
 {
   "name": "@latchmap/cli",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Check passkey sign-in evidence in selected server code and SQL. Rehearse WebAuthn algorithm retirement, access loss and recovery offline.",
   "keywords": [
     "passkeys",

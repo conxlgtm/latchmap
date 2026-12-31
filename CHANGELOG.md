@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 · In review
+
+- [Try Doctor](docs/doctor.md) with two synthetic passkeys, then check one selected server file or PostgreSQL login table offline. No inventory or provider access is required.
+- See which credential reference a sign-in needs, when a file contributed no source locations and when conflicting declarations need review. CI requirements apply across the selection. A passing check cannot confirm a runtime write.
+- Open the [standalone exercise](demo/index.html) to compare yesterday’s sign-in with a separate test event. Continue to the seven-account migration rehearsal with the same assessment rules.
+
 ## [1.1.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.1.0) · 31 December 2026
 
 [Published CLI](https://www.npmjs.com/package/@latchmap/cli/v/1.1.0) · [Source at the release tag](https://github.com/conxlgtm/latchmap/tree/v1.1.0)

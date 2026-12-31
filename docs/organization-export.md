@@ -1,5 +1,7 @@
 # Prepare a local inventory
 
+Unsure which passkey a sign-in record can identify? [Try Doctor](doctor.md) before you prepare an inventory.
+
 Start with a synthetic snapshot. LatchMap reads local files without contacting a provider or changing accounts. The installed CLI has no provider integration.
 
 ## Validate a private copy

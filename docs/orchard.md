@@ -4,6 +4,8 @@ In Orchard, refusing ES256 alone costs **one of eight accounts** direct sign-in.
 
 Both runs use the same ten passkeys and the same records from 15 October 2027 at 12:00 UTC. Orchard is fictional. The date in the proposal sets the policy boundary. The report applies the refusal to the snapshot. It cannot predict who will sign in, recover or upgrade by January.
 
+No inventory yet? [Try Doctor](doctor.md) to check which details your service could record. The Orchard rehearsal uses its own synthetic records.
+
 ## Run both policies offline
 
 Use Node.js 26.14.0 on Linux x64. Start in the directory of a local npm install that includes this guide. For a built checkout, set `cli="$PWD/packages/cli/dist/main.js"` in place of the first assignment below. Published version 1.0.0 predates Orchard.

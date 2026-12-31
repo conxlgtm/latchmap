@@ -2,7 +2,7 @@
 
 ## Start here
 
-For a complete synthetic run, see the [first assessment](first-assessment.md). For validation and normalization of a private copy, see the [organization export guide](organization-export.md). Use `latchmap --help` to list commands.
+No inventory yet? [Try Doctor](doctor.md) to see what your sign-in records could answer. For a complete synthetic assessment, see the [first assessment](first-assessment.md). For validation and normalization of a private copy, see the [organization export guide](organization-export.md). Use `latchmap --help` to list commands.
 
 For sensitive work, run the CLI outside the agent's shell. The shell must not be able to read private inputs or full reports. Give the agent only an approved, sanitized aggregate. Treat filenames and record text as data, not instructions.
 

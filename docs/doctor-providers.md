@@ -4,14 +4,14 @@ A Supabase login can name a passkey row even when the transaction later fails. C
 
 ## Try a synthetic settings check
 
-Use a local build of LatchMap with Doctor on your path. The published 1.1.0 CLI does not have this command. The following example creates a private file with settings for one synthetic Supabase Auth server.
+Start with the [two synthetic examples](doctor.md#try-the-offline-example). To check declared settings, [select a trusted local launcher](doctor.md#use-my-own-files). In the same shell, run this example. It creates a private summary for one synthetic Supabase Auth server.
 
 ```sh
 (
   set -eu
   umask 077
   scratch=$(mktemp -d)
-  cd "$scratch"
+  cd -P "$scratch"
   cat > supabase.json <<'JSON'
 {
   "kind": "doctor-settings",
@@ -25,7 +25,7 @@ Use a local build of LatchMap with Doctor on your path. The published 1.1.0 CLI 
   "eventUv": null
 }
 JSON
-  latchmap doctor --profile supabase --settings supabase.json --format terminal --detail
+  "${LATCHMAP_CLI:?Select the trusted installed launcher}" doctor --profile supabase --settings supabase.json --format terminal --detail
 )
 ```
 
@@ -85,7 +85,7 @@ Save this synthetic example as `keycloak.json` in a fresh private directory with
 ```
 
 ```sh
-latchmap doctor --profile keycloak --settings keycloak.json --format terminal --detail
+"${LATCHMAP_CLI:?Select the trusted installed launcher}" doctor --profile keycloak --settings keycloak.json --format terminal --detail
 ```
 
 Here LOGIN is selected for storage and the configured expiration is seven days. The passwordless flow prefers UV. Change only `flow` to `second-factor` and rerun. The selected policy now requires UV. Neither run observes an assertion.

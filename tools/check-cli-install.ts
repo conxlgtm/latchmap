@@ -548,24 +548,48 @@ const bundledDocs = [
   "organization-export",
 ] as const;
 const bundledSkill = join(dist, "skills/latchmap/SKILL.md");
+// Keep the commands pasted by visitors in sync with the archive under test.
+const spec = manifest.name + "@" + manifest.version;
+const doctor = "npx --yes --ignore-scripts " + spec + " doctor ";
+const setup = readFileSync(bundledSkill, "utf8").match(
+  /install_latchmap_doctor\(\) \(\n[\s\S]*?\n```/u,
+)?.[0];
+assert.ok(
+  setup &&
+    setup.includes(install + " --no-audit --no-fund") &&
+    setup.includes(spec),
+);
+assert.ok(setup.includes('"$PWD/node_modules/.bin/latchmap" doctor --help'));
 for (const guide of [
   resolve(import.meta.dirname, "../README.md"),
   join(packageRoot, "README.md"),
+  join(dist, "docs/doctor.md"),
   bundledSkill,
 ]) {
-  const lines = readFileSync(guide, "utf8")
-    .split("\n")
-    .map((line) => line.trim());
+  const text = readFileSync(guide, "utf8");
+  assert.ok(text.includes(setup), "Different session setup in " + guide);
+  const lines = text.split("\n").map((line) => line.trim());
   const commands = lines.filter((line) => line.startsWith("npm install "));
   assert(
-    commands.length > 0 && commands.every((line) => line.startsWith(install)),
+    commands.length > 0 &&
+      commands.every((line) => line.startsWith(install) && line.includes(spec)),
     guide,
   );
+  if (guide !== bundledSkill) {
+    assert.deepEqual(
+      lines.filter((line) => line.startsWith("npx ")),
+      [
+        doctor + "--format terminal",
+        doctor + "--example after --format terminal",
+      ],
+      guide,
+    );
+  }
 }
-// Private inputs must go to the same launcher the operator selected for setup.
+// The operator must choose an executable before passing it a private path.
 assert(
   readFileSync(bundledSkill, "utf8").includes(
-    '"${LATCHMAP_CLI:-latchmap}" assess --inventory "$INVENTORY" --policy "$POLICY"',
+    '"${LATCHMAP_CLI:?Select the trusted installed launcher}" assess --inventory "$INVENTORY" --policy "$POLICY"',
   ),
   "The private assessment recipe must use the selected CLI",
 );
@@ -918,6 +942,8 @@ for (const stage of ["before", "after"] as const) {
       "--require",
       "event-link",
       "--require",
+      "event-uv",
+      "--require",
       "credential-use",
     ),
   );
@@ -928,7 +954,7 @@ for (const stage of ["before", "after"] as const) {
   assert.equal(paired.gate.status, before ? "failed" : "passed");
   assert.deepEqual(
     paired.gate.unmet,
-    before ? ["credential-use", "event-link"] : [],
+    before ? ["credential-use", "event-link", "event-uv"] : [],
   );
 }
 for (const profile of ["supabase", "keycloak"]) {
