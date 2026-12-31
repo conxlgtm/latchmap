@@ -59,6 +59,28 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Public install and latest tag verified | Maintainer | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Linux install and limits of verification](#published-cli-100) |
 | 52 | Maintenance handoff unconfirmed | Maintainer | | [Open launch records](#published-cli-100) |
 
+## Published CLI 1.1.0
+
+On 31 December 2026 we tested `933a7b856ec890050f09d3d13ebd81bc30e3090d` on Linux x64 with Node 26.14.0 and pnpm 10.34.9. The [v1.1.0 tag](https://github.com/conxlgtm/latchmap/tree/v1.1.0) points to that commit. GitHub published [LatchMap 1.1.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.1.0) at 18:02 UTC and marked it latest. We checked 14 versioned links in the release notes, npm README and skill against the seven tagged files and their headings.
+
+The new install check first failed because the archive lacked Rolldown's third-party notices. We included the upstream file and compared the packaged notices with the installed dependencies. The first dependency audit then flagged the linter's dependency tree at `d9fa31b`. We stopped that batch, kept the failure and updated three transitive dependencies in the lockfile. The audit passed at `93c5eec` and on the current revision.
+
+GPT-6.2 Astra Max flagged the failed audit and a separate setup issue. In an empty subdirectory, npm 11.21.3 changed the parent project's manifest. The new test in `tools/check-cli-install.ts` reproduced that change. Both quickstarts and the skill now use `--prefix "$PWD"`. We ran all three recipes offline inside a disposable project with spaces in its path. The parent manifest and dependency directory stayed unchanged. No parent lockfile appeared. We kept the previous receipts and started a new batch for the changed guides.
+
+Review of `ef4395d` found that the private assessment ignored `LATCHMAP_CLI`. A synthetic trial ran a different executable on `PATH`. The corrected recipe used the selected launcher in a path with spaces. It stopped when that launcher was missing and used the approved fallback only when no launcher was set. Review also found that a staged Mac receipt could overwrite the returned file after its checksum passed. The private helper now rejects duplicates and hashes the final input. Tests confirmed it rejected both a duplicate and a wrong checksum.
+
+- Two clean checkouts used `pnpm install --offline --frozen-lockfile --ignore-scripts` and produced identical archives. The CycloneDX 1.6 schema check passed. All 12 versioned guide targets matched the local files and headings.
+- The [release runner](compatibility.md#release-verification) recorded 1,481 passing tests in `pnpm check` and 1,490 in the full run, including 10,000 histories. There were no failures, skips or retries. The Linux install, strict pack and installed guide checks passed.
+- In the offline install, Orchard lost one direct sign-in under ES256 refusal and five under the wider policy. A limit of five passed with insufficient evidence, a limit of four blocked the change, and an invalid gate returned exit 2. The standalone Supabase example ran with both 1.0.0 and 1.1.0. The first standalone browser launch lacked a system library. In the pinned browser environment the demo passed offline with and without scripts and over loopback.
+- The first install probe saw `unsafe-directory` instead of `INVALID_JSON`. In the isolated shell, the owner of `/home` mapped to UID 65534. The host saw UID 0 and rejected the same malformed row with `INVALID_JSON`. The host passed all 20 privacy cases and the release container passed the strict checks. The merge verifier rejected extra lanes and passed on the four required receipts. The separate 128-account smoke run passed in the reference environment.
+- All three consecutive PostgreSQL and Chromium runs passed 14 checks each. Each run recorded 50 overlapping registration pairs with no duplicate effects.
+
+Eleven of the 13 candidate checks passed. A second technical review of `93c5eec` found no additional blocker and noted where the Mac runner prints the receipt path. The new instructions identify both the path and checksum. The earlier Mac kits are obsolete. GPT-6.2 Astra Max cleared the Mac kit at `933a7b8` and identified a nested receipt directory the Linux helper could skip. The helper now stops if that entry exists. Tests covered a nested receipt, a dangling link, a duplicate at the top level and a checksum mismatch. We kept the raw receipts private.
+
+On 31 December 2026 the owner authorized npm publication of this exact archive as a one-time exception for 1.1.0. Native Apple Silicon and the full benchmark remain **unverified**. The 13-check candidate verifier has no passing result. The normal release requirements still apply to future versions. The npm dry run matched the tested tarball and all 85 entries.
+
+The [npm registry](https://www.npmjs.com/package/@latchmap/cli/v/1.1.0) recorded publication at 17:56 UTC and set `latest` to 1.1.0. The tarball initially returned HTTP 404. At 17:58 UTC it downloaded successfully and matched the tested archive byte for byte (SHA-256 `c6f1e2dbe90c1cfac45dabf562e95b20e89f46b13f1ba686ce96b47e0c90e982`). The registry SHA-512 integrity value matched. A fresh Linux x64 install of `@latchmap/cli@latest` with an empty cache and no login reported 1.1.0. All example checksums passed. The Supabase example gave four confirmed losses. Orchard gave one and five.
+
 ## Published CLI 1.0.0
 
 The [GitHub release](https://github.com/conxlgtm/latchmap/releases/tag/v1.0.0) and [npm package](https://www.npmjs.com/package/@latchmap/cli/v/1.0.0) shipped on 8 December 2026. Earlier candidate notes describe the checks at that time. Use this record for the published bytes.

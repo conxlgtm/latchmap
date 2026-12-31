@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.1.0 · Unreleased
+## [1.1.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.1.0) · 31 December 2026
+
+[Published CLI](https://www.npmjs.com/package/@latchmap/cli/v/1.1.0) · [Source at the release tag](https://github.com/conxlgtm/latchmap/tree/v1.1.0)
+
+[Archive verification](docs/progress.md#published-cli-110) covers Linux x64. Native Apple Silicon and the full benchmark remain unverified for this release.
 
 - Compare the ES256-only and wider P-256 and Ed25519 cutoffs on the same eight accounts in [Orchard](docs/orchard.md). See how recovery evidence expires.
 - See when a passing CI gate still leaves insufficient evidence in the terminal and HTML report. The [worked example](docs/file-contracts.md#why-can-a-check-pass-with-insufficient-evidence) uses the same check schema and exit codes as 1.0.0. The CLI version is part of assessment provenance, so digests can differ between builds.
