@@ -205,6 +205,9 @@ ${contract}
 From a fresh working directory:
   latchmap examples --out examples
 
+For the January 2028 rehearsal, use orchard.json with es256-only.json and
+nist-2028.json. See ${packageData}/docs/orchard.md or docs/orchard.md in a checkout.
+
 Copy the installed, version-matched examples offline. The destination must not
 exist. The command writes no stdout. Do not use a copy without SHA256SUMS or
 after a failed exit.

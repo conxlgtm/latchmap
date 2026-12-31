@@ -41,6 +41,8 @@ The assessment applies that refusal to the snapshot, not to accounts at the futu
 
 [COSE IDs](capabilities.md#registry-labels-and-key-parameters) are not curves. Refusing ES256 (`-7`) while allowing ESP256 (`-9`) still permits P-256. Use the separate incident model to assess distrust of a key family.
 
+[Compare ES256 alone with all four P-256 and Ed25519 IDs](orchard.md) on one synthetic snapshot. The walkthrough explains the January 2028 scenario and how to check your own baseline.
+
 ## Assumption worksheet
 
 For each claim, record the RP, cohort or account, operation, time and source. Mark it verified, assumed, unknown or conflicting. Use assumptions only in forecasts.

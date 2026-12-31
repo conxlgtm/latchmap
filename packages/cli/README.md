@@ -4,6 +4,8 @@
 
 LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
+[Compare two January 2028 passkey cutoffs](dist/docs/orchard.md) on eight synthetic accounts. Use the copy of the CLI that includes this guide. The 1.0.0 quickstart below uses a different example.
+
 ## Quickstart
 
 Use Node.js 26.14.0 on Linux x64 or native Apple Silicon macOS. On macOS, use local APFS with ownership enabled. Windows is unsupported.

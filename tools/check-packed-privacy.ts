@@ -479,6 +479,61 @@ subscribe('sqlite.db.query', ({sql}) => {
     readFileSync(join(install.packageRoot, "dist/examples/SHA256SUMS"), "utf8"),
   );
 
+  // Use only the files copied by this installation, under the same network and write checks.
+  for (const [policyName, refused, certain, remaining, buckets] of [
+    ["es256-only", [-7], 1, 6, { T: 1, O: 5, R: 0, N: 2, U: 0 }],
+    ["nist-2028", [-19, -9, -8, -7], 5, 2, { T: 1, O: 1, R: 2, N: 3, U: 1 }],
+  ] as const) {
+    const bundle = `out/${policyName}.json`;
+    const result = run(
+      policyName,
+      [
+        "assess",
+        "--inventory",
+        "out/examples/orchard.json",
+        "--policy",
+        `out/examples/${policyName}.json`,
+        "--reference-time",
+        "2027-10-16T12:00:00Z",
+        "--bundle",
+      ],
+      { out: bundle },
+    );
+    matches(
+      json(result, policyName),
+      {
+        payload: {
+          report: {
+            cutoff: {
+              kind: "planned",
+              at: "2028-01-01T00:00:00.000Z",
+              refused,
+            },
+            current: { direct: { yes: 7 } },
+            retireNow: { direct: { yes: remaining }, buckets },
+            loss: { certain, possible: 0, alreadyWithoutDirect: 1 },
+          },
+        },
+      },
+      policyName,
+    );
+  }
+  const orchardHtml = run(
+    "orchard-html",
+    ["report", "--input", "out/nist-2028.json", "--format", "html"],
+    { out: "out/orchard.html" },
+  );
+  assert.match(orchardHtml, /5 accounts would lose direct sign-in/u);
+  assert.ok(
+    orchardHtml.includes(
+      "Ed25519 (-19), ESP256, EdDSA (WebAuthn Ed25519, -8), ES256 sign-ins on 1 January 2028",
+    ),
+  );
+  assert.doesNotMatch(
+    orchardHtml,
+    /Aster|Birch|Cedar|Dogwood|Elm|Fir|Grove|Hazel/u,
+  );
+
   const assess = ["assess", "--inventory", input, "--policy", policy];
   const savedName = "out/private-aggregate.json";
   const saved = json(

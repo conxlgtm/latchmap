@@ -13,7 +13,7 @@ import {
   decodeDocument,
   policyDigests,
 } from "../../adapters/src/contracts/index.ts";
-import { decidePolicy } from "../src/actions.ts";
+import { decidePolicy, revisionAt } from "../src/actions.ts";
 import { compilePolicy } from "../src/compile.ts";
 
 function load(name: keyof typeof anchors, anchor: HistoryAnchor | undefined) {
@@ -249,3 +249,20 @@ test("a target preference does not carry its legacy authorizer past planned refu
     ).toBe(verdict);
   }
 });
+
+test.each(["es256-only", "nist-2028"])(
+  "Orchard %s changes at midnight UTC",
+  (name) => {
+    const doc = decodeDocument(
+      readFileSync(new URL(`../../../examples/${name}.json`, import.meta.url)),
+    );
+    assert(doc.kind === "policy");
+    const policy = compilePolicy(doc, policyDigests);
+    const at = Date.parse("2028-01-01T00:00:00Z");
+    expect([-1, 0, 1].map((ms) => revisionAt(policy, at + ms)?.id)).toEqual([
+      "baseline",
+      "preview",
+      "preview",
+    ]);
+  },
+);

@@ -8,6 +8,8 @@ LatchMap is an open-source CLI. Give it a local account inventory, sign-in evide
 
 **[Try the interactive demo](https://conxlgtm.github.io/latchmap/) · [Use with your coding agent](#use-with-your-coding-agent) · [Documentation](#documentation)**
 
+**[Would an ES256 count miss people who need help?](docs/orchard.md)** In the new Orchard example, refusing ES256 costs one account direct sign-in. Refusing standalone P-256 and Ed25519 costs five. Run the January 2028 rehearsal from a local build. The published 1.0.0 package predates this example.
+
 In the synthetic demo, counting accounts with only ES256 passkeys flags four. LatchMap finds four confirmed direct sign-in losses, but not the same four accounts.
 
 ![LatchMap cutoff report: four of seven synthetic accounts would lose direct sign-in. The report separates recovery-only cases, loss of all eligible methods, and unknown recovery.](demo/cutoff-report.png)

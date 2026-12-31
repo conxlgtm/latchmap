@@ -191,6 +191,12 @@ const expectedExamples = manifest.files
   .filter((name) => name.startsWith("dist/examples/"))
   .map((name) => name.slice("dist/examples/".length))
   .sort();
+for (const name of ["orchard.json", "es256-only.json", "nist-2028.json"])
+  assert.ok(
+    expectedExamples.includes(name),
+    `Missing rehearsal input: ${name}`,
+  );
+assert.ok(!expectedExamples.includes("orchard-proved.json"));
 const copiedEntries = readdirSync(copied, {
   recursive: true,
   withFileTypes: true,
@@ -516,6 +522,7 @@ const bundledDocs = [
   "first-assessment",
   "account-model",
   "policy",
+  "orchard",
   "capabilities",
   "organization-export",
 ] as const;

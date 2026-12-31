@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
+import { orchardExample } from "../examples/orchard-example.ts";
 import { supabaseExample } from "../examples/supabase-example.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
 import {
@@ -111,6 +112,7 @@ const docs = [
   "first-assessment.md",
   "account-model.md",
   "policy.md",
+  "orchard.md",
   "capabilities.md",
   "organization-export.md",
 ];
@@ -138,24 +140,19 @@ for (const [directory, files] of [
   }
 }
 
-const supabaseInventories: Record<
-  string,
-  NonNullable<Parameters<typeof supabaseExample>[0]>
-> = {
-  "supabase-export-only.json": "export-only",
-  "supabase-enriched.json": "enriched",
-  "supabase-verified-f.json": "verified-f",
-};
+const generatedExamples = new Map([
+  ["orchard.json", () => orchardExample()],
+  ["supabase-export-only.json", () => supabaseExample("export-only")],
+  ["supabase-enriched.json", () => supabaseExample("enriched")],
+  ["supabase-verified-f.json", () => supabaseExample("verified-f")],
+]);
 const exampleData = new Map<string, Buffer>();
 for (const path of examplePaths) {
   const input = path === "twelve.json" ? "twelve-inventory.json" : path;
-  const stage = Object.hasOwn(supabaseInventories, path)
-    ? supabaseInventories[path]
-    : undefined;
-  const bytes =
-    stage === undefined
-      ? readFileSync(new URL(`../examples/${input}`, import.meta.url))
-      : Buffer.from(`${JSON.stringify(supabaseExample(stage), null, 2)}\n`);
+  const generate = generatedExamples.get(path);
+  const bytes = generate
+    ? Buffer.from(`${JSON.stringify(generate(), null, 2)}\n`)
+    : readFileSync(new URL(`../examples/${input}`, import.meta.url));
   exampleData.set(path, bytes);
   const destination = join(out, "examples", path);
   mkdirSync(dirname(destination), { recursive: true });

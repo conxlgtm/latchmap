@@ -34,9 +34,19 @@ export function reportDuration(ms: number): string {
   return parts.length === 0 ? "0 seconds" : parts.join(" ");
 }
 
+// WebAuthn Level 3 §5.8.5 narrows EdDSA to Ed25519 for these sign-ins.
+const signInLabels = new Map([
+  [-8, "EdDSA (WebAuthn Ed25519, -8)"],
+  [-19, "Ed25519 (-19)"],
+  [-35, "ES384 (-35)"],
+]);
+
+/** Name a WebAuthn refusal without inferring device support from the ID. */
 export function algorithmLabel(id: number): string {
   return (
-    registry.algorithms.find(({ alg }) => alg === id)?.label ?? `COSE ${id}`
+    registry.algorithms.find(({ alg }) => alg === id)?.label ??
+    signInLabels.get(id) ??
+    `COSE ${id}`
   );
 }
 
