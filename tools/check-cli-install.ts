@@ -569,6 +569,23 @@ for (const guide of [
   const text = readFileSync(guide, "utf8");
   assert.ok(text.includes(setup), "Different session setup in " + guide);
   const lines = text.split("\n").map((line) => line.trim());
+  // A mapped parent of the private working directory can reject absolute paths.
+  if (guide === bundledSkill || guide === join(dist, "docs/doctor.md")) {
+    assert.ok(
+      lines.some((line) => line.endsWith(" examples --out examples")),
+      guide,
+    );
+  }
+  if (guide === bundledSkill) {
+    assert.ok(
+      lines.some((line) => line.endsWith("--bundle --out assessment.json")),
+    );
+    assert.ok(
+      lines.some((line) =>
+        line.endsWith("--format html --out assessment.html"),
+      ),
+    );
+  }
   const commands = lines.filter((line) => line.startsWith("npm install "));
   assert(
     commands.length > 0 &&

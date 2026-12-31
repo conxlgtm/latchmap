@@ -27,8 +27,8 @@ To compare the packaged inventories, add this loop before the closing `)` in the
 ```sh
 for stage in export-only enriched verified-f; do
   printf '\n%s\n' "$stage"
-  run_latchmap assess --inventory "$scratch/examples/supabase-$stage.json" \
-    --policy "$scratch/examples/cutoff.json" --reference-time 2027-02-01T23:59:59Z \
+  run_latchmap assess --inventory "examples/supabase-$stage.json" \
+    --policy examples/cutoff.json --reference-time 2027-02-01T23:59:59Z \
     --format terminal
 done
 ```
@@ -62,9 +62,9 @@ With the enriched records, F's ES256 passkey is its only confirmed direct method
 To inspect the known synthetic alias `F`, run this inside the same demo subshell before its closing `)`. The trace goes to a new file outside the copied examples.
 
 ```sh
-run_latchmap assess --inventory "$scratch/examples/supabase-verified-f.json" \
-  --policy "$scratch/examples/cutoff.json" --explain-account F --rp demo \
-  --format json --out "$scratch/f-trace.json"
+run_latchmap assess --inventory examples/supabase-verified-f.json \
+  --policy examples/cutoff.json --explain-account F --rp demo \
+  --format json --out f-trace.json
 ```
 
 For real data, inspect only an alias you already know and have permission to use. Keep the trace and the alias-to-user mapping private. Aggregate reports omit aliases and cannot tell you whom to contact.

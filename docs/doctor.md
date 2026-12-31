@@ -100,7 +100,7 @@ No private files needed. This exercise copies the bundled examples and selects e
   : "${LATCHMAP_CLI:?Select the trusted installed launcher}"
   work=$(mktemp -d)
   cd -P "$work"
-  "$LATCHMAP_CLI" examples --out "$PWD/examples"
+  "$LATCHMAP_CLI" examples --out examples
   for stage in before after
   do
     cp "examples/doctor/$stage.sql.txt" "$stage.sql"

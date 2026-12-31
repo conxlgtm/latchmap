@@ -80,21 +80,21 @@ Run this block in a POSIX shell with the approved launcher selected above. No ch
   esac
   printf '%s\n' 'Create scratch and copy synthetic examples' >&2
   scratch=$(mktemp -d)
-  scratch=$(cd -P "$scratch" && pwd -P)
-  run_latchmap examples --out "$scratch/examples"
+  cd -P "$scratch"
+  run_latchmap examples --out examples
 
   printf '%s\n' 'Save the assessment bundle' >&2
-  run_latchmap assess --example supabase --policy "$scratch/examples/cutoff.json" \
-    --reference-time 2027-02-01T23:59:59Z --format json --bundle --out "$scratch/assessment.json"
+  run_latchmap assess --example supabase --policy examples/cutoff.json \
+    --reference-time 2027-02-01T23:59:59Z --format json --bundle --out assessment.json
   printf '%s\n' 'Render the offline HTML report' >&2
-  run_latchmap report --input "$scratch/assessment.json" --format html --out "$scratch/assessment.html"
+  run_latchmap report --input assessment.json --format html --out assessment.html
 
-  if ! test -s "$scratch/assessment.json" || ! test -s "$scratch/assessment.html"; then
+  if ! test -s assessment.json || ! test -s assessment.html; then
     printf '%s\n' 'The assessment bundle or HTML report is missing or empty.' >&2
     exit 1
   fi
-  run_latchmap report --input "$scratch/assessment.json" --format terminal --no-color
-  printf 'JSON bundle: %s\nHTML report: %s\n' "$scratch/assessment.json" "$scratch/assessment.html"
+  run_latchmap report --input assessment.json --format terminal --no-color
+  printf 'JSON bundle: %s\nHTML report: %s\n' "$PWD/assessment.json" "$PWD/assessment.html"
 )
 ```
 
