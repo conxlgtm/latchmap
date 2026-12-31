@@ -95,10 +95,12 @@ async function evidence(
   url: string,
   width: number,
   height: number,
+  fontOverride?: string,
 ) {
   await page.setViewportSize({ width, height });
   await page.goto(url);
   await page.reload();
+  if (fontOverride) await page.addStyleTag({ content: fontOverride });
   assert.ok(await page.locator("#current").isChecked());
   assert.ok(await page.locator("#migration").isHidden());
   assert.match(
@@ -120,7 +122,10 @@ async function evidence(
       box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
     );
     if (width === 1280 || width === 390)
-      assert.ok(box.y + box.height <= height);
+      assert.ok(
+        box.y + box.height <= height,
+        `Doctor control ends at ${box.y + box.height}px in a ${width}×${height} viewport`,
+      );
   }
   for (const [name, passkey, uv] of [
     ["Current schema", "No field", "No field"],
@@ -176,6 +181,7 @@ async function evidence(
             (await buttons.all()).map((button) => button.boundingBox()),
           ),
           initial,
+          `Doctor controls moved at ${width}×${height} for ${name}, answer ${guess}`,
         );
       }
     }
@@ -480,7 +486,11 @@ async function exercise(
   }
   if (width >= 1280 || width === 390) {
     const reasons = await page.locator(".reasons").boundingBox();
-    assert.ok(reasons && reasons.y + reasons.height <= height);
+    assert.ok(reasons, "Missing migration explanations");
+    assert.ok(
+      reasons.y + reasons.height <= height,
+      `Migration explanations end at ${reasons.y + reasons.height}px in a ${width}×${height} viewport`,
+    );
   }
   const sequence: Mode[] = [
     "verified-f",
@@ -608,6 +618,18 @@ try {
         await evidence(page, url, w, h);
         await exercise(page, url, w, h);
       }
+
+      // Wider Linux fonts can wrap both the test event and G’s explanation.
+      // Both examples share the same document until the next reload.
+      await evidence(
+        page,
+        url,
+        390,
+        844,
+        ':root { font-family: "DejaVu Sans", sans-serif; --serif: "DejaVu Serif", serif; }',
+      );
+      await exercise(page, url, 390, 844);
+      await page.reload();
 
       // Text-only enlargement can overflow even when viewport zoom works.
       await page.addStyleTag({ content: ":root { font-size: 200% }" });

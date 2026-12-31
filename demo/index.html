@@ -719,7 +719,7 @@
           width: 1.5rem;
         }
         h1 {
-          font-size: clamp(1.75rem, 7.6vw, 2rem);
+          font-size: clamp(1.75rem, 7.2vw, 2rem);
           margin: 0.54em 0 0.24em;
           letter-spacing: -0.035em;
         }
@@ -1524,7 +1524,8 @@
         }
         .answer {
           font-size: 0.93rem;
-          min-height: 6rem;
+          /* Allow four lines of feedback below the answer without moving the next action. */
+          min-height: 7rem;
         }
         .continue {
           margin-top: 0.8rem;
@@ -2137,8 +2138,8 @@
               </h3>
               <p>
                 <span class="known"
-                  >G’s only passkey uses ES256. A separate, verified method
-                  still lets G sign in.</span
+                  >G’s only passkey uses ES256. Another verified method still
+                  works.</span
                 >
                 <span class="export"
                   >G’s only passkey uses ES256. The export doesn’t cover other
