@@ -126,7 +126,8 @@ For sensitive records, the operator runs this recipe in a private shell with `jq
 (
   set -eu
   umask 077
-  # Keep relative inputs tied to the directory where you started.
+  # Use the physical working directory even if you entered it through a link.
+  cd -P . || exit 1
   : "${INVENTORY:?Select an inventory}" "${POLICY:?Select a policy}"
   case "$INVENTORY" in /*) ;; *) INVENTORY="$PWD/$INVENTORY" ;; esac
   case "$POLICY" in /*) ;; *) POLICY="$PWD/$POLICY" ;; esac
