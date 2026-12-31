@@ -570,7 +570,7 @@ await once(server, "listening");
 const address = server.address();
 assert.ok(address && typeof address === "object");
 const hosted = `http://127.0.0.1:${address.port}/latchmap/`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: "chromium" });
 try {
   for (const [url, javaScriptEnabled] of [
     [local, true],
