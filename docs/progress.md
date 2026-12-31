@@ -59,6 +59,26 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
 
+## Who loses direct sign-in?
+
+The [offline demo](../demo/index.html) compares the seven synthetic Supabase accounts. With sign-in evidence, inventory flags B, C, E and G. The assessment finds B, C, E and F. Proof for F’s existing RS256 passkey leaves three confirmed losses. The export alone leaves all seven outcomes unknown. None of these selections changes the nine stored passkeys.
+
+Tested the uncommitted files on `03789caa5900cd64e7fd310781d5c70f8db03ff5` with Node.js 26.14.0 and pnpm 10.34.9 on Linux x64. The existing `.gitignore` diff stayed unchanged (SHA-256 `49b49e8e69a4c0a9d0fea1c586d77227bf6f7c0565d1260920a5e49d63027b02`).
+
+| Tested file | SHA-256 |
+| --- | --- |
+| [Demo](../demo/index.html) | `e12ebb7cfa0853dd59745fedd9de0f10c4cbc79b4fc03bb6df3b0b5292cf51f4` |
+| [Browser check](../packages/test-harness/test/run-demo.ts) | `57bc20163ae51f4da16ded2e34aa1e8b344630764b1ae231c11d57c296ba4207` |
+
+- Run `node packages/test-harness/test/run-demo.ts` with the workspace Playwright browser. Chromium 156 checked the rendered sets, totals, possible losses and all 21 account rows against the [independent oracle](../examples/supabase-oracle.json). Only the staged HTML loaded, both offline and under a loopback `/latchmap/` path. No request failed and the page logged no errors.
+- At 1280 × 720 the previous F row started below the screen at about 955 pixels. Both explanations now fit at 1280 × 720, 1366 × 768 and 390 × 844. Reversing the proof kept the selector, markers and explanation headings in place. Checks covered narrow screens down to 320 pixels, touch emulation, keyboard focus, the accessibility tree, reduced motion, forced colors, bookmarks, reload and history. The radios and disclosures also work without scripts. Automatic selection from a bookmark uses JavaScript.
+- The first browser check read no marker results because it passed an unevaluated function as text. The corrected check reads computed styles. A separate test with doubled text exposed tablet overflow and split phone labels. The layout now uses the available width in font units. The browser check repeats the doubled-text cases.
+- `pnpm build`, `pnpm exec vitest run packages/cli/test/supabase-assessment.test.ts` (5 tests), `pnpm check` (1,480 tests in 96 files and 27 schemas) and `git diff --check` passed. The five documentation links match the previous page and the local headings. The CLI, fixtures, oracle and publication workflow are unchanged.
+
+GPT-6.2 Sol Max independently checked the earlier version (HTML digest starting `e1fd1edc`, browser check `a2cb7b4a`). The reviewer confirmed the three outcomes and found three presentation issues. The circle key now precedes the diagram on phones. F’s inventory outline stays the same when the evidence changes. With scripts off, a bookmark names the option to select if it differs from the current selection. A separate partial-scroll test caught the bookmark offset moving the page on focus. Only the targeted label now gets that offset. The browser check covers all four fixes.
+
+Firefox 157 also passed the scenario and interaction checks in a temporary run. Playwright reported the loopback documents but did not emit file navigation requests in Firefox. That run allowed an empty request log only for local files. WebKit lacked required system libraries, including `libjpeg.so.8`. No physical phone, screen reader, customer data or live deployment was involved.
+
 ## Orchard sign-in rehearsal
 
 Tested local source `b6f05c1c2e5665b1f7db317dd1eaa2c4d0944b39` against `fe08432` on Linux x64 with Node.js 26.14.0, pnpm 10.34.9 and Zig 0.15.2. A pre-existing local edit to `.gitignore` stayed outside the change. The [walkthrough](orchard.md) records the dated source mapping and its limits.
