@@ -1,5 +1,13 @@
 import type { AuditSourceSpan } from "@latchmap/core/audit-input";
+import type { DoctorObservation } from "@latchmap/core/doctor-input";
 import {
+  type DoctorColumn,
+  inspectTable,
+  unresolvedTable,
+  unsupportedTables,
+} from "./doctor-postgresql.ts";
+import {
+  DoctorDataStatement,
   type SourceGap,
   type SourceObservation,
   type SourceScan,
@@ -89,9 +97,24 @@ function quoted(
   throw new SqlFault("parse-error", { start, end: text.length });
 }
 
+const dataCommands = new Set([
+  "copy",
+  "delete",
+  "insert",
+  "merge",
+  "select",
+  "table",
+  "truncate",
+  "update",
+  "values",
+  "with",
+  "fetch",
+]);
+
 function scanStatements(
   text: string,
   visit: (tokens: readonly Token[]) => void,
+  ddlOnly = false,
 ): void {
   const nul = text.indexOf("\0");
   if (nul >= 0) throw new SqlFault("parse-error", { start: nul, end: nul + 1 });
@@ -191,6 +214,9 @@ function scanStatements(
       c === "\\" ||
       (c === ":" && next !== ":" && text[start - 1] !== ":")
     ) {
+      if (ddlOnly && c === "\\" && /^copy\b/iu.test(text.slice(i, i + 5))) {
+        throw new DoctorDataStatement();
+      }
       // Client commands and variable substitution can change statement boundaries.
       throw new SqlFault("unsupported-syntax", { start, end: i });
     } else if (c === ")" || c === "]") {
@@ -200,6 +226,27 @@ function scanStatements(
 
     if (++count > tokenLimit) throw new SourceScanLimit();
     const token = { kind, value, start, end: i, depth: nesting.length };
+    // Stop at the verb before tokenizing any supplied rows or COPY payload.
+    if (
+      ddlOnly &&
+      kind === "word" &&
+      ((dataCommands.has(value) &&
+        (!tokens.length || symbol(tokens[0], "("))) ||
+        // Rules embed commands after their event and can contain row data.
+        (value === "rule" &&
+          word(tokens[0], "create") &&
+          (tokens.length === 1 ||
+            (tokens.length === 3 &&
+              word(tokens[1], "or") &&
+              word(tokens[2], "replace")))) ||
+        (value === "as" &&
+          token.depth === 0 &&
+          word(tokens[0], "create") &&
+          (tokens.slice(1, 4).some((t) => word(t, "table")) ||
+            word(tokens[1], "materialized"))))
+    ) {
+      throw new DoctorDataStatement();
+    }
     if (
       (tokens.length === 0 && word(token, "copy")) ||
       (word(tokens.at(-1), "begin") && word(token, "atomic"))
@@ -213,8 +260,13 @@ function scanStatements(
       nesting.push(c === "(" ? ")" : "]");
     }
   }
-  if (nesting.length !== 0)
-    throw new SqlFault("parse-error", { start: text.length, end: text.length });
+  if (nesting.length !== 0) {
+    const opening = ddlOnly && tokens.findLast((t) => t.depth === 0);
+    throw new SqlFault(
+      "parse-error",
+      opening || { start: text.length, end: text.length },
+    );
+  }
   if (tokens.length > 0) visit(tokens);
 }
 
@@ -409,23 +461,52 @@ const createTableSuffixes = [
   "without",
 ];
 
+interface ColumnConstraints {
+  nullable?: boolean;
+  unique?: true;
+  primary?: true;
+  reference?: { target: Relation; field: string | undefined };
+}
+
 function simpleConstraints(
   cursor: Cursor,
   constraints: { hasPrimaryKey: boolean },
+  doctor?: ColumnConstraints,
 ): "parse-error" | "unsupported-syntax" | undefined {
   let hasDefault = false;
   while (cursor.token) {
     if (cursor.takeWord("not")) {
-      if (!cursor.takeWord("null")) return "parse-error";
+      if (!cursor.takeWord("null") || doctor?.nullable) return "parse-error";
+      if (doctor) doctor.nullable = false;
     } else if (cursor.takeWord("primary")) {
       if (!cursor.takeWord("key") || constraints.hasPrimaryKey)
         return "parse-error";
       constraints.hasPrimaryKey = true;
-    } else if (cursor.takeWord("null") || cursor.takeWord("unique")) {
-      continue;
+      if (doctor) doctor.primary = true;
+    } else if (cursor.takeWord("null")) {
+      if (doctor?.nullable === false) return "parse-error";
+      if (doctor) doctor.nullable = true;
+    } else if (doctor && cursor.takeWord("references")) {
+      const target = relation(cursor);
+      if (!target || "physical" in target || doctor.reference)
+        return "unsupported-syntax";
+      let field: string | undefined;
+      if (cursor.takeSymbol("(")) {
+        field = cursor.takeName();
+        if (!field || !cursor.takeSymbol(")")) return "parse-error";
+      }
+      doctor.reference = { target, field };
+    } else if (cursor.takeWord("unique")) {
+      if (doctor) doctor.unique = true;
     } else if (cursor.takeWord("default")) {
       if (hasDefault) return "parse-error";
       hasDefault = true;
+      if (doctor && cursor.takeWord("current_timestamp")) continue;
+      if (doctor && cursor.takeWord("now")) {
+        if (!cursor.takeSymbol("(") || !cursor.takeSymbol(")"))
+          return "unsupported-syntax";
+        continue;
+      }
       const arg = cursor.token;
       if (!arg) return "parse-error";
       if (
@@ -460,10 +541,77 @@ const alterColumnSettings = [
 ];
 const alterColumnActions = ["add", "drop", "reset", "restart"];
 
+const typeAliases = new Map([
+  ["int", "integer"],
+  ["int2", "smallint"],
+  ["int4", "integer"],
+  ["int8", "bigint"],
+  ["bool", "boolean"],
+]);
+
+// Doctor needs a scalar column type. Audit only needs character widths.
+// Keep the additional syntax local to the Doctor path.
+function doctorType(item: Cursor, start: number): string | undefined {
+  const token = item.tokens[start];
+  if (token?.kind !== "word") return "";
+  let type = token.value;
+  if (type === "timestamp") {
+    const zoned = item.takeWord("with");
+    if (zoned || item.takeWord("without")) {
+      if (!item.takeWord("time") || !item.takeWord("zone")) return undefined;
+      if (zoned) type = "timestamptz";
+    }
+  }
+  if (
+    item.tokens
+      .slice(start, item.i)
+      .some((t) => symbol(t, ".") || symbol(t, "["))
+  )
+    return "";
+  if (type === "character" && word(item.tokens[start + 1], "varying"))
+    return "varchar";
+  return typeAliases.get(type) ?? type;
+}
+
+function doctorColumn(
+  item: Cursor,
+  start: number,
+  column: string,
+  columns: Map<string, DoctorColumn>,
+  definition: { hasPrimaryKey: boolean; primary: Set<string> },
+): "parse-error" | "unsupported-syntax" | undefined {
+  const shape = doctorType(item, start);
+  const first = item.tokens[start - 1];
+  const last = item.tokens[item.i - 1];
+  if (!first || !last || shape === undefined) return "parse-error";
+  const rawType = item.tokens.slice(start, item.i);
+  const flags: ColumnConstraints = {};
+  const reason = simpleConstraints(item, definition, flags);
+  if (reason) return reason;
+  if (flags.primary) definition.primary.add(column);
+  // A default value doesn't change which fields a declaration can hold.
+  const modifier = rawType.find((t) => t.kind === "integer");
+  const signature = JSON.stringify([
+    shape || rawType.map((t) => [t.kind, t.value]),
+    modifier && Number(modifier.value),
+    flags.unique,
+    flags.reference,
+  ]);
+  columns.set(column, {
+    type: shape,
+    signature,
+    nullable: flags.nullable,
+    start: first.start,
+    end: last.end,
+  });
+  return undefined;
+}
+
 function parseStatement(
   tokens: readonly Token[],
   first: Token,
   last: Token,
+  columns?: Map<string, DoctorColumn>,
 ): {
   readonly changes: readonly Change[];
   readonly createsTable?: true;
@@ -479,6 +627,13 @@ function parseStatement(
     word(first, "import")
   )
     return unscopedChange;
+  // Audit can ignore unrelated statements. Doctor gates a declaration, so
+  // a second statement we cannot classify must keep its scope open.
+  if (columns && !create && !alter && !drop) {
+    if (first === last && (word(first, "begin") || word(first, "commit")))
+      return { changes: [] };
+    return unscopedChange;
+  }
   if (!create && !alter && !drop)
     return (word(first, "select") ||
       word(first, "with") ||
@@ -494,6 +649,14 @@ function parseStatement(
         cursor.takeWord("unlogged"))) ||
     ((create || alter) && cursor.takeWord("foreign"));
   if (!cursor.takeWord("table")) {
+    // An index declaration doesn't add or remove table columns.
+    if (
+      columns &&
+      create &&
+      (cursor.takeWord("index") ||
+        (cursor.takeWord("unique") && cursor.takeWord("index")))
+    )
+      return { changes: [] };
     // Unsupported DDL can affect other tables through dependencies.
     return create && word(cursor.token, "rule")
       ? { changes: [] }
@@ -629,8 +792,9 @@ function parseStatement(
   const changes: Change[] = create ? [blocker(target)] : [];
   // The source does not establish the current database.
   let unsupportedAction = special || databaseQualified;
+  const primary = new Set<string>();
   const definition = create
-    ? { columns: new Set<string>(), hasPrimaryKey: false }
+    ? { columns: new Set<string>(), hasPrimaryKey: false, primary }
     : undefined;
   for (let i = cursor.i, start = i; i <= end; i++) {
     const token = tokens[i];
@@ -661,6 +825,22 @@ function parseStatement(
       continue;
     }
     if (alter) item.takeWord("column");
+    if (columns && definition && item.takeWord("primary")) {
+      if (
+        definition.hasPrimaryKey ||
+        !item.takeWord("key") ||
+        !item.takeSymbol("(")
+      )
+        return uncertain("parse-error");
+      do {
+        const field = item.takeName();
+        if (!field || primary.has(field)) return uncertain("parse-error");
+        primary.add(field);
+      } while (item.takeSymbol(","));
+      if (!item.takeSymbol(")") || item.token) return uncertain("parse-error");
+      definition.hasPrimaryKey = true;
+      continue;
+    }
     if (
       create &&
       item.token.kind === "word" &&
@@ -689,16 +869,32 @@ function parseStatement(
         continue;
       }
     }
+    const startType = item.i;
     const type = columnType(item);
     if (!type) return uncertain("parse-error");
-    if ("reason" in type && type.unknownModifier) return uncertain(type.reason);
-    const reason = definition
-      ? simpleConstraints(item, definition)
-      : item.token
-        ? word(item.token, "collate") || word(item.token, "using")
+    if ("reason" in type && type.unknownModifier) {
+      const name = tokens[startType];
+      const precision = tokens[startType + 2];
+      if (
+        !columns ||
+        !(word(name, "timestamp") || word(name, "timestamptz")) ||
+        item.i !== startType + 4 ||
+        precision?.kind !== "integer" ||
+        Number(precision.value) > 6
+      )
+        return uncertain(type.reason);
+    }
+    let reason: "parse-error" | "unsupported-syntax" | undefined;
+    if (definition) {
+      reason = columns
+        ? doctorColumn(item, startType, column, columns, definition)
+        : simpleConstraints(item, definition);
+    } else if (item.token) {
+      reason =
+        word(item.token, "collate") || word(item.token, "using")
           ? "unsupported-syntax"
-          : "parse-error"
-        : undefined;
+          : "parse-error";
+    }
     if (reason === "parse-error") return uncertain(reason);
     if (reason) unsupportedAction = true;
     changes.push({
@@ -711,6 +907,13 @@ function parseStatement(
     });
   }
   if (create) {
+    if (columns) {
+      for (const field of primary) {
+        const declared = columns.get(field);
+        if (!declared || declared.nullable) return uncertain("parse-error");
+        columns.set(field, { ...declared, primary: true });
+      }
+    }
     return unsupportedAction
       ? uncertain("unsupported-syntax")
       : { changes, createsTable: true };
@@ -834,4 +1037,99 @@ export function inspectPostgres(
     }
   }
   return { observations, gaps };
+}
+
+/**
+ * Inspect declarations only. Keep each definition separate so the caller can
+ * compare receipts across files without assuming a migration order.
+ */
+export function inspectDoctorPostgres(
+  input: SourceScanInput,
+  onMutation?: () => void,
+): readonly DoctorObservation[] {
+  if (Buffer.byteLength(input.text) > 2 * 1024 * 1024)
+    throw new SourceScanLimit();
+  const locate = sourceSpans(input.text);
+  const results: DoctorObservation[] = [];
+  let mutations = 0;
+  function record(facts: DoctorObservation[]) {
+    if (
+      ++mutations > outputLimit ||
+      results.length + facts.length > outputLimit
+    )
+      throw new SourceScanLimit();
+    onMutation?.();
+    results.push(...facts);
+  }
+
+  try {
+    scanStatements(
+      input.text,
+      (tokens) => {
+        const first = tokens[0];
+        const last = tokens.at(-1);
+        if (!first || !last) return;
+        const span = locate(first.start, last.end);
+        const columns = new Map<string, DoctorColumn>();
+        const statement = parseStatement(tokens, first, last, columns);
+        if (statement.reason && !statement.changes.length) {
+          record(
+            unresolvedTable(
+              undefined,
+              statement.reason === "parse-error"
+                ? "parse-error"
+                : "unsupported-ddl",
+              span,
+            ),
+          );
+          return;
+        }
+        // A column rename can affect both the old name and the new one.
+        // Only narrow the scope when all actions name columns on one table.
+        const affected =
+          word(first, "alter") &&
+          statement.changes.every(
+            (change) =>
+              change.relation === statement.changes[0]?.relation &&
+              change.column !== null,
+          )
+            ? statement.changes.flatMap((change) => change.column ?? [])
+            : [];
+        const seen = new Set<Relation>();
+        for (const change of statement.changes) {
+          const table = change.relation;
+          if (seen.has(table)) {
+            // CREATE mutates one table. ALTER can include multiple actions.
+            if (!statement.createsTable) record([]);
+            continue;
+          }
+          seen.add(table);
+          if (statement.createsTable)
+            record(inspectTable(table, columns, span, locate));
+          else {
+            const reason =
+              statement.reason === "parse-error"
+                ? "parse-error"
+                : word(first, "create")
+                  ? "unsupported-ddl"
+                  : "uncertain-order";
+            record(unresolvedTable(table, reason, span, affected));
+          }
+        }
+      },
+      true,
+    );
+  } catch (error) {
+    if (!(error instanceof SqlFault)) throw error;
+    const reason =
+      error.reason === "parse-error" ? error.reason : "unsupported-ddl";
+    record(
+      unresolvedTable(
+        undefined,
+        reason,
+        locate(error.range.start, error.range.end),
+      ),
+    );
+  }
+  return !results.length && mutations ? unsupportedTables() : results;
 }

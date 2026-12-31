@@ -48,6 +48,9 @@ export interface SourceScan {
   readonly gaps: readonly SourceGap[];
 }
 
+/** The selected input includes row data instead of standalone DDL. */
+export class DoctorDataStatement extends Error {}
+
 export class SourceScanLimit extends Error {
   constructor() {
     super("Source inspection exceeded its budget.");
