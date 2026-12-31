@@ -171,6 +171,7 @@
         background: radial-gradient(circle, white 40%, transparent 44%);
       }
       .choices label:has(:focus-visible),
+      button:focus-visible,
       summary:focus-visible,
       a:focus-visible {
         outline: 3px solid var(--copper);
@@ -1262,14 +1263,88 @@
       }
       .local {
         padding: 1rem 0;
+        display: grid;
+        gap: 0.8rem;
       }
-      .local p + p {
-        margin-top: 0.7rem;
+      .local p {
+        color: var(--muted);
       }
-      .local code {
+      .recipe {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.3rem 0.8rem;
+        padding: 0.65rem 1rem;
+        color: white;
+        background: var(--ink);
+        border-radius: 0.6rem;
+      }
+      .recipe h3 {
+        font-size: 0.96rem;
+        color: #fac9a8;
+      }
+      .recipe button {
+        grid-area: 1/2/3;
+        border: 1px solid #decfbc;
+        color: white;
+        background: transparent;
+        border-radius: 0.4rem;
+        padding: 0.45rem 0.85rem;
+        min-height: 2.75rem;
         font: inherit;
         font-weight: 650;
+        cursor: pointer;
+      }
+      .recipe button:hover {
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .recipe button:focus-visible {
+        outline-color: #fac9a8;
+      }
+      .recipe pre {
+        grid-column: 1;
+        margin: 0;
+        white-space: pre-wrap;
+        text-wrap: balance;
         user-select: all;
+      }
+      .recipe pre,
+      .recipe code,
+      samp {
+        font: inherit;
+      }
+      /* Keep flags together without adding characters to the pasted command. */
+      .recipe code span {
+        display: inline-block;
+        max-width: 100%;
+      }
+      .recipe [role="status"] {
+        grid-column: 1/-1;
+        font-size: 0.9rem;
+        color: #aeead6;
+      }
+      .recipe:has(button:not([hidden])) [role="status"] {
+        min-height: 1.45em;
+      }
+      .samples {
+        display: grid;
+        gap: 0.85rem;
+        margin: 0.75rem 0;
+      }
+      .samples samp {
+        padding: 1rem;
+        border-left: 3px solid var(--copper);
+        background: var(--card);
+      }
+      .samples b {
+        display: block;
+        margin-bottom: 0.3rem;
+      }
+      @container (width >= 48rem) {
+        .samples {
+          grid-template-columns: 1fr 1fr;
+        }
       }
       .disclosure {
         margin-top: 1.1rem;
@@ -1383,6 +1458,16 @@
           width: 100%;
           justify-content: center;
         }
+        .recipe {
+          padding: 0.65rem 0.8rem;
+          font-size: 0.93rem;
+        }
+        .recipe pre {
+          grid-column: 1/-1;
+        }
+        .recipe button {
+          grid-area: 1/2;
+        }
         #check .mobile {
           display: inline;
         }
@@ -1477,6 +1562,12 @@
         }
       }
       @container (width < 18rem) {
+        .recipe {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .recipe button {
+          grid-area: 3/1;
+        }
         .stages,
         .trace,
         .guess,
@@ -1533,8 +1624,8 @@
         <h1>Which passkey was used?</h1>
         <p class="intro">
           <span class="desktop"
-            >River has two passkeys. Compare yesterday’s sign-in with a separate
-            test event.</span
+            >River has two passkeys. Yesterday’s sign-in succeeded. What did the
+            app record?</span
           ><span class="mobile"
             >River has two passkeys. Try this offline example with synthetic
             records.</span
@@ -1694,8 +1785,8 @@
                   passkey reference. Try adding a field.
                 </p>
                 <p class="expanded">
-                  The new fields can hold a passkey reference and a user
-                  verification result. Yesterday’s record still has neither.
+                  The new fields are blank in yesterday’s record. The handler
+                  reads the ID and verification result but saves neither.
                 </p>
               </div>
               <div class="observed">
@@ -1703,10 +1794,11 @@
                   ><span class="picked-q">Correct. This test used Q.</span
                   ><span class="other">The test event identifies Q.</span></b
                 >
-                <b class="unanswered">This is a new synthetic sign-in.</b>
+                <b class="unanswered">Today’s sign-in identifies Q.</b>
                 <p>
-                  Today’s test links a verified assertion to Q. Doctor cannot
-                  tell which passkey River used yesterday.
+                  This is a separate test event. Doctor checks source patterns.
+                  Runtime writes remain unverified. Yesterday’s passkey is
+                  unknown.
                 </p>
               </div>
             </div>
@@ -1714,57 +1806,76 @@
         </section>
         <div class="continue">
           <a href="#enriched"
-            >See why this matters in a migration
+            >See who could lose direct access
             <span aria-hidden="true">→</span></a
           >
           <details>
             <summary>Try Doctor locally</summary>
             <div class="local">
               <p>
-                Use the source checkout with Doctor. The published 1.1.0 CLI
-                predates this command. From the prepared workspace, run
-                <code>pnpm build</code> followed by the two examples.
-              </p>
-              <p>
-                <code>pnpm --silent latchmap doctor --format terminal</code>
-              </p>
-              <p>
-                <code
-                  >pnpm --silent latchmap doctor --example after --format
-                  terminal</code
+                Use
+                <a
+                  href="https://github.com/conxlgtm/latchmap/blob/v1.2.0/docs/compatibility.md"
+                  >Node.js 26.14.0 with npm</a
                 >
+                on Linux x64 or Apple Silicon macOS. Start in a clean directory
+                outside your project. npm may download and cache the CLI. Doctor
+                opens no project files in these examples.
+              </p>
+              <div class="recipe">
+                <h3>Current schema</h3>
+                <button hidden type="button" aria-label="Copy first command">
+                  Copy
+                </button>
+                <pre><code><span>npx --yes</span> <span>--ignore-scripts</span> @latchmap/cli@1.2.0 doctor <span>--format terminal</span></code></pre>
+                <span role="status"></span>
+              </div>
+              <div class="recipe">
+                <h3>Try the updated schema</h3>
+                <button hidden type="button" aria-label="Copy updated command">
+                  Copy
+                </button>
+                <pre><code><span>npx --yes</span> <span>--ignore-scripts</span> @latchmap/cli@1.2.0 doctor <span>--example after</span> <span>--format terminal</span></code></pre>
+                <span role="status"></span>
+              </div>
+              <p>
+                Select either command to copy it manually. Look for “Credential
+                reference on the login event” to change from “Not seen” to
+                “Found”.
               </p>
               <p>
-                Both examples inspect synthetic files. To check your server, use
-                an approved, sanitized copy in a separate private directory.
-                Only its owner should have access. This page never opens your
-                files.
-              </p>
-              <p>
-                <code
-                  >pnpm --silent latchmap doctor --source auth=/private/auth.ts
-                  --format terminal</code
+                <a
+                  href="https://github.com/conxlgtm/latchmap/blob/v1.2.0/docs/doctor.md#use-my-own-files"
+                  >Use my own files</a
                 >
+                with a separate local installation and an approved, sanitized
+                copy. This page never opens your files.
               </p>
             </div>
           </details>
         </div>
         <details class="disclosure">
-          <summary>What can LatchMap Doctor check?</summary>
+          <summary>See what LatchMap Doctor found</summary>
           <p>
-            Doctor checks the server code and table declarations you select. In
-            the current example it finds a passkey plugin and a credential
-            table. The login table has no credential field.
+            Sample CLI output from two synthetic examples. Doctor checks
+            selected server code and PostgreSQL table definitions.
           </p>
+          <div class="samples">
+            <samp data-example="before"
+              ><b>Either P or Q could have signed in.</b> The login event
+              identifies the account but has no credential reference.</samp
+            >
+            <samp data-example="after"
+              ><b>The schema has a place for the answer.</b> The handler reads
+              the credential ID and user verification result, then discards
+              both.</samp
+            >
+          </div>
           <p>
-            In the second example, the login table has room for a credential,
-            time, outcome, user verification result and scope. A server hook
-            reads the verifier’s result and discards it. Test whether an actual
-            record survives a completed sign-in, a rollback and a retry.
-          </p>
-          <p>
-            The third view illustrates a separate test observation. Doctor
-            cannot confirm runtime writes, retention, future access or recovery.
+            Sign in once with each passkey on a test account. Check which
+            internal credential reference the app kept after each completed
+            sign-in. Try a rollback and a retry. Doctor cannot confirm runtime
+            writes, retention, future access or recovery.
           </p>
           <table aria-label="Doctor checks for the two source examples">
             <thead>
@@ -2351,14 +2462,44 @@
     <script>
       // On short screens, the first command can be below the fold.
       const localGuide = document.querySelector(".continue details");
+      const notices = localGuide.querySelectorAll('[role="status"]');
+      let copyRequest = 0;
+      function clearCopy() {
+        copyRequest++;
+        for (const notice of notices) notice.textContent = "";
+      }
       localGuide.addEventListener("toggle", () => {
         if (localGuide.open) localGuide.scrollIntoView({ block: "nearest" });
+        else clearCopy();
       });
+
+      // Keep file copies and browsers without clipboard access manual.
+      if (location.protocol !== "file:" && navigator.clipboard?.writeText) {
+        for (const recipe of localGuide.querySelectorAll(".recipe")) {
+          const button = recipe.querySelector("button");
+          const notice = recipe.querySelector('[role="status"]');
+          button.hidden = false;
+          button.addEventListener("click", async () => {
+            clearCopy();
+            const request = copyRequest;
+            try {
+              await navigator.clipboard.writeText(
+                recipe.querySelector("code").textContent,
+              );
+              if (request === copyRequest) notice.textContent = "Copied.";
+            } catch {
+              if (request === copyRequest)
+                notice.textContent = "Copy blocked. Select the text.";
+            }
+          });
+        }
+      }
 
       // Radios drive the page without JavaScript. Keep bookmarked cases in sync
       // without moving the viewport or adding history entries for ordinary switches.
       const choices = document.querySelectorAll('input[name="evidence"]');
       function restoreCase() {
+        clearCopy();
         const selected = Array.from(choices).find(
           (choice) => choice.value === location.hash.slice(1),
         );

@@ -12,6 +12,7 @@ import {
   parseStrictJson,
 } from "@latchmap/adapters/contracts";
 import { chromium, type Page } from "playwright";
+import cli from "../../cli/package.json" with { type: "json" };
 import oracle from "../../../examples/supabase-oracle.json" with { type: "json" };
 
 // Doctor's two source examples are independent of River's synthetic event.
@@ -33,6 +34,12 @@ const stateLabels = {
   "not-checked": "Not checked",
 };
 
+const launch = `npx --yes --ignore-scripts @latchmap/cli@${cli.version} doctor`;
+const commands = [
+  `${launch} --format terminal`,
+  `${launch} --example after --format terminal`,
+];
+
 async function checkDoctorTable(page: Page) {
   const rows = page.locator(".disclosure tbody tr");
   assert.equal(await rows.count(), Object.keys(before).length);
@@ -51,6 +58,27 @@ async function checkDoctorTable(page: Page) {
     const report = doctorResultSchema.parse(parseStrictJson(bytes));
     assert.equal(report.example, example);
     assert.equal(report.runtime, "unverified");
+    const terminal = execFileSync(
+      process.execPath,
+      [
+        main,
+        "doctor",
+        "--example",
+        example,
+        "--format",
+        "terminal",
+        "--no-color",
+      ],
+      { encoding: "utf8" },
+    ).replace(/\s+/g, " ");
+    const sample = await page
+      .locator(`samp[data-example="${example}"]`)
+      .innerText();
+    assert.match(
+      sample,
+      example === "before" ? /Either P or Q/ : /discards both/,
+    );
+    assert.ok(terminal.includes(sample.replace(/\s+/g, " ")), sample);
     for (const [index, { id, state }] of report.checks.entries()) {
       const expected = example === "before" ? before[id] : "present";
       assert.equal(state, expected, id);
@@ -117,12 +145,24 @@ async function evidence(
     );
     for (const guess of ["P", "Q", "Can’t tell"]) {
       await page.getByRole("radio", { name: guess, exact: true }).check();
-      const answer = await page.getByRole("status").innerText();
+      const answer = await page
+        .locator(".decision")
+        .getByRole("status")
+        .innerText();
       assert.equal(
         answer.startsWith("Correct."),
         guess === (observed ? "Q" : "Can’t tell"),
       );
-      if (observed) assert.ok(answer.includes("yesterday"));
+      if (observed) {
+        assert.match(answer, /yesterday/i);
+        assert.match(
+          answer,
+          /This is a separate test event\. Doctor checks source patterns\. Runtime writes remain unverified\./,
+        );
+      } else if (passkey === "No value") {
+        assert.match(answer, /yesterday/i);
+        assert.match(answer, /saves neither/);
+      }
       assert.equal(
         await page.evaluate(
           "document.documentElement.scrollWidth <= innerWidth",
@@ -142,8 +182,25 @@ async function evidence(
   }
   await page.locator(".continue summary").click();
   const localGuide = await page.locator(".local").innerText();
-  assert.match(localGuide, /pnpm build/);
-  assert.match(localGuide, /pnpm --silent latchmap doctor --format terminal/);
+  assert.deepEqual(
+    await page.locator(".local code").allTextContents(),
+    commands,
+  );
+  assert.match(localGuide, /npm may download and cache/);
+  assert.doesNotMatch(localGuide, /pnpm|--source/);
+  assert.match(localGuide, /select .*command/i);
+  assert.equal(
+    await page
+      .locator(".local a[href$='#use-my-own-files']")
+      .getAttribute("href"),
+    `https://github.com/conxlgtm/latchmap/blob/v${cli.version}/docs/doctor.md#use-my-own-files`,
+  );
+  if (
+    url.startsWith("file:") ||
+    !(await page.evaluate("navigator.clipboard?.writeText !== undefined"))
+  ) {
+    assert.equal(await page.locator(".local button:visible").count(), 0);
+  }
   assert.match(localGuide, /never opens your files/);
   await page.locator(".disclosure summary").click();
   if (width === 1280) await checkDoctorTable(page);
@@ -167,7 +224,7 @@ async function evidenceKeyboard(page: Page, url: string) {
   await page.keyboard.press("Tab");
   assert.ok(await page.locator("#current:focus-visible").isVisible());
   await page.keyboard.press("Tab");
-  const status = page.getByRole("status");
+  const status = page.locator(".decision").getByRole("status");
   for (const [key, expected] of [
     ["Space", "There isn’t enough evidence."],
     ["ArrowRight", "There isn’t enough evidence."],
@@ -189,6 +246,69 @@ async function evidenceKeyboard(page: Page, url: string) {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await checkCase(page, "enriched");
+}
+
+async function checkCopy(page: Page, url: string) {
+  // Keep the real clipboard untouched. Resolve writes out of order to check
+  // that an older result cannot replace the most recent feedback.
+  await page.addInitScript(`
+    globalThis.writes = [];
+    Object.defineProperty(navigator, "clipboard", { value: location.hash === "#manual" ? undefined : {
+      writeText: (text) => new Promise((resolve, reject) => {
+        writes.push({ text, resolve, reject });
+      }),
+    }});
+  `);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(url);
+    await page.reload();
+    await page.locator(".continue summary").press("Enter");
+    const first = page.getByRole("button", { name: "Copy first command" });
+    const second = page.getByRole("button", { name: "Copy updated command" });
+    const statuses = page.locator(".local").getByRole("status");
+    for (const button of [first, second]) {
+      const box = await button.boundingBox();
+      assert.ok(
+        box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
+      );
+    }
+    await first.press("Space");
+    assert.deepEqual(await statuses.allInnerTexts(), ["", ""]);
+    await page.evaluate("writes[0].resolve()");
+    assert.deepEqual(await statuses.allInnerTexts(), ["Copied.", ""]);
+    await first.click();
+    await second.click();
+    await second.click();
+    await page.evaluate("writes[3].reject()");
+    await page.evaluate("writes[1].resolve(); writes[2].resolve()");
+    assert.deepEqual(await page.evaluate("writes.map(w => w.text)"), [
+      commands[0],
+      commands[0],
+      commands[1],
+      commands[1],
+    ]);
+    assert.deepEqual(await statuses.allInnerTexts(), [
+      "",
+      "Copy blocked. Select the text.",
+    ]);
+    assert.equal(
+      await page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+      true,
+    );
+    await second.click();
+    await page.evaluate("writes[4].resolve()");
+    assert.deepEqual(await statuses.allInnerTexts(), ["", "Copied."]);
+    assert.ok(await page.locator(".answer").isVisible());
+  }
+  await page.goto(url + "#manual");
+  await page.reload();
+  await page.locator(".continue summary").click();
+  assert.equal(await page.locator(".local button:visible").count(), 0);
+  for (const [index, command] of commands.entries()) {
+    await page.locator(".local code").nth(index).dblclick();
+    assert.equal(await page.evaluate("getSelection().toString()"), command);
+  }
 }
 
 const verdicts = {
@@ -456,6 +576,7 @@ try {
     [local, true],
     [local, false],
     [hosted, true],
+    [hosted, false],
   ] as const) {
     const page = await browser.newPage({
       javaScriptEnabled,
@@ -507,6 +628,15 @@ try {
     await page.setViewportSize({ width: 1280, height: 720 });
     if (!javaScriptEnabled || url === hosted)
       await evidence(page, url, 1280, 720);
+    await page.goto(url + "#unknown");
+    await page.reload();
+    assert.ok(await page.locator("#check").isVisible());
+    assert.ok(await page.locator("#migration").isHidden());
+    if (!javaScriptEnabled)
+      assert.equal(
+        await page.locator(".local button:not([hidden])").count(),
+        0,
+      );
     await evidenceKeyboard(page, url);
     await keyboard(page, url);
     if (javaScriptEnabled) {
@@ -529,7 +659,7 @@ try {
       await page.locator("#event").check();
       await page.locator("#pick-q").check();
       assert.match(
-        await page.getByRole("status").innerText(),
+        await page.locator(".decision").getByRole("status").innerText(),
         /Correct. This test used Q/,
       );
       await page.goto(url + "#enriched");
@@ -557,6 +687,7 @@ try {
     }
     await page.locator("footer summary").click();
     assert.equal(await page.locator("footer").getByRole("link").count(), 5);
+    if (url === hosted && javaScriptEnabled) await checkCopy(page, url);
     await page.close();
     assert.deepEqual(errors, []);
     assert.ok(requests.length > 0);
