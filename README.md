@@ -4,13 +4,15 @@
 
 River has two passkeys. Yesterday’s sign-in succeeded. Could your records tell you which one was used?
 
-**[Open the interactive example](demo/index.html)** · Save the HTML file and open it in a browser. No account or upload required.
+**[Try the interactive example](demo/index.html)** · Select **Download raw file** on GitHub, then open the file in a browser. No account or upload required.
 
-> **1.2.0 is in review.** The Doctor commands below need 1.2.0. npm still serves 1.1.0 and the live site still shows the migration exercise. For now, use the [development build](#development) or the file above. The [live demo](https://conxlgtm.github.io/latchmap/#check) will switch to River after publication.
+> **1.2.0 is in review.** npm still serves 1.1.0. To try Doctor now, use the file above or the [development build](#development). The [live demo](https://conxlgtm.github.io/latchmap/#check) still opens the migration exercise.
 
 Doctor checks selected server code and PostgreSQL table definitions for the evidence your app could record. Already have sign-in records? [Rehearse a migration](#rehearse-a-migration).
 
 ## Quickstart
+
+These commands require the upcoming 1.2.0 release.
 
 Use Node.js 26.14.0 with npm in a clean directory outside your project. npm may download and cache the CLI. Both examples are synthetic. Doctor opens no project files.
 
@@ -70,6 +72,8 @@ If setup fails, stop. Keep that shell and install directory for the session. Fro
 </details>
 
 <!-- markdownlint-enable MD033 -->
+
+[![River has two registered passkeys. Yesterday’s successful sign-in identifies the account but has no field for the passkey.](demo/doctor-demo.png)](demo/index.html)
 
 ## Rehearse a migration
 
