@@ -70,6 +70,14 @@ Tested local source `b6f05c1c2e5665b1f7db317dd1eaa2c4d0944b39` against `fe08432`
 - Frozen install with scripts disabled, `pnpm build`, the bundled rehearsal, `pnpm test:compat:offline` and `node tools/check-cli-install.ts --write-boundary --tarball PATH` passed. The local archive SHA-256 was `f3630f270f81d6c6952face9baafc6091f441c1f132f911e5723e5c9682052a5`. The 20 privacy cases found no unexpected network calls or writes outside the permitted outputs. The offline install started with an empty npm cache. The guide ran verbatim without network calls. All 36 example checksums and 119 local links in the package resolved.
 - Chromium 156 loaded the local HTML offline with no secondary requests. The four labels and cutoff were readable at 320 and 390 pixels and in Letter print preview. The installed CLI also rendered the original saved bundle identically. Only synthetic data was used. No native Apple Silicon run, physical authenticator check, scale benchmark or release review took place.
 
+### Orchard review and recovery boundary
+
+Independent GPT-6.2 Sol Max reviews found no material issues in `18c85eb` or the timing example in `b6f05c1`. The first review checked the source mapping, account outcomes, privacy and package receipts. The second reproduced the two October assessments from the installed CLI and verified when recovery eligibility changes.
+
+The original expiry test checked only that zero routes qualified. It could miss a change from expired evidence to missing evidence. In `95c2588e65c69bd388599d0ee7068aebdc170159`, the test checks both sides of noon UTC on 12 November 2027. At that instant the 30-day window closes for two accounts. Both report `PROOF_OUTSIDE_WINDOW`, one other account still has unknown recovery, and the five direct losses stay the same. The installed CLI also gave those results one millisecond after the boundary.
+
+A fresh GPT-6.2 Sol Max review of `95c2588` found no actionable issues. The reviewer reproduced all 24 private outcomes and the recovery boundary, checked the local source copies and verified all 36 example checksums. All 119 focused tests and all 1,480 workspace tests in 96 files passed. The offline install and the separate write boundary check passed again on the same archive digest. Only the pre-existing local `.gitignore` edit remained outside the tested revision.
+
 ## Post-release agent skill discovery
 
 Tested source `b08fafba86d172445ce917b4874917bfb4e528cd` on Linux x64 with Node.js 26.14.0. The local archive `d8d4b55458931de8e96b833c8c8ed34c026d28d65fbe7671d697ba23ebe456f7` differs from published 1.0.0 in the package README, manifest, and skill only. It is not a release candidate.
