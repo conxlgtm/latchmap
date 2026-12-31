@@ -351,15 +351,35 @@ test("only the immediate, isolated next refusal can supply a planned cutoff", as
   }
 });
 
-test("the October recovery checks expire before the cutoff if nobody renews them", async () => {
-  const sample = orchardExample();
-  sample.snapshot.asOf = "2027-12-31T23:59:59.999Z";
-  const result = await assessSample(sample);
-  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(JSON.parse(result.stdout)).toMatchObject({
-    cutoff: { kind: "planned", at: cutoff, refused: four },
-    current: { direct: { yes: 7 } },
-    retireNow: { direct: { yes: 2 }, recovery: { yes: 0 }, buckets: { R: 0 } },
-    loss: { certain: 5, possible: 0 },
-  });
-});
+// Both recovery checks were recorded at noon UTC on 13 October. The limit is exclusive.
+test.each([
+  ["2027-11-12T11:59:59.999Z", 2, 3],
+  ["2027-11-12T12:00:00.000Z", 0, 5],
+  ["2027-12-31T23:59:59.999Z", 0, 5],
+] as const)(
+  "Orchard recovery evidence at %s",
+  async (asOf, eligible, noMethod) => {
+    const sample = orchardExample();
+    sample.snapshot.asOf = asOf;
+    const result = await assessSample(sample);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const report: unknown = JSON.parse(result.stdout);
+    expect(report).toMatchObject({
+      cutoff: { kind: "planned", at: cutoff, refused: four },
+      current: { direct: { yes: 7 } },
+      retireNow: {
+        direct: { yes: 2, unknown: 0 },
+        recovery: { yes: eligible, unknown: 1 },
+        buckets: { T: 1, O: 1, R: eligible, N: noMethod, U: 1 },
+      },
+      loss: { certain: 5, possible: 0 },
+    });
+    if (eligible === 0)
+      expect(report).toHaveProperty(
+        "retireNow.reasons",
+        expect.arrayContaining([
+          { code: "PROOF_OUTSIDE_WINDOW", status: "no", accounts: 2 },
+        ]),
+      );
+  },
+);
