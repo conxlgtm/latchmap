@@ -577,7 +577,9 @@ for (const guide of [
     );
   }
   if (guide === bundledSkill) {
-    assert.ok(lines.includes("cd -P . || exit 1"));
+    assert.ok(lines.includes("caller=$(env pwd -P) || exit 1"));
+    assert.ok(text.includes('INVENTORY="${caller%/}/$INVENTORY"'));
+    assert.ok(text.includes('POLICY="${caller%/}/$POLICY"'));
     assert.ok(lines.includes("--format json --out assessment.json"));
     assert.ok(
       lines.some((line) => line.endsWith("--bundle --out assessment.json")),

@@ -126,11 +126,12 @@ For sensitive records, the operator runs this recipe in a private shell with `jq
 (
   set -eu
   umask 077
-  # Use the physical working directory even if you entered it through a link.
-  cd -P . || exit 1
+  # The shell can keep a leading double slash after following a directory link.
+  caller=$(env pwd -P) || exit 1
+  test "$caller" -ef . || exit 1
   : "${INVENTORY:?Select an inventory}" "${POLICY:?Select a policy}"
-  case "$INVENTORY" in /*) ;; *) INVENTORY="$PWD/$INVENTORY" ;; esac
-  case "$POLICY" in /*) ;; *) POLICY="$PWD/$POLICY" ;; esac
+  case "$INVENTORY" in /*) ;; *) INVENTORY="${caller%/}/$INVENTORY" ;; esac
+  case "$POLICY" in /*) ;; *) POLICY="${caller%/}/$POLICY" ;; esac
   scratch=$(mktemp -d) || exit 1
   report="$scratch/assessment.json"
   trap 'rm -f -- "$report"; rmdir -- "$scratch"' EXIT
