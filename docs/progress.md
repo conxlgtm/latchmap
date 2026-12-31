@@ -59,6 +59,22 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Public install and latest tag verified | Maintainer | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Linux install and limits of verification](#published-cli-100) |
 | 52 | Maintenance handoff unconfirmed | Maintainer | | [Open launch records](#published-cli-100) |
 
+## Doctor 1.2.0 development checks
+
+On 31 December 2026 we checked [the first two Doctor examples](doctor.md) and the migration exercises on Linux x64. We used Node 26.14.0, npm 11.21.3, pnpm 10.34.9 and Zig 0.15.2.
+
+At `0d07db8c7f72cf3258489d7535b48ad62ef863bb`, a table with user verification and scope fields but no credential reference prompted readers to check fields they already had. An ambiguous change pointed only to the first declaration. A combined check passed without mentioning the unsupported second handler. Six checks in the first run reproduced those problems.
+
+Doctor now points to the missing reference, shows the number of distinct locations and names selected files with no reported location. The combined check still passes on the recognized reads. Checking each handler separately catches the unsupported one. Both examples leave runtime writes unverified.
+
+- The focused run passed 391 tests. At `f5b7720d39c8b082a2d1fde9f0836c6e05816b69`, the extended run passed 1,688 tests in 101 files, including 10,000 generated histories. Three consecutive PostgreSQL 17.12 and Chromium 156.0.8078.4 runs passed 14 checks each. Each run saw 50 overlapping registration pairs and no duplicate effects.
+- Independent GPT-6.2 Sol Max review found that the example commands failed when a parent of the temporary directory had a mapped owner. It also found that the demo test expected a browser binary missing from CI. We reproduced both failures. The corrected examples run inside the private directory, and the demo test uses the full Chromium build that CI installs.
+- A second review verified those changes at `35400d179b32788c13a75338afae512345cdd6a6` and found the same path problem in the private assessment recipe. The revised recipe keeps the original input paths and writes from inside a new private directory. We checked absolute, relative and mixed paths with spaces. Missing inputs failed without leaving a result.
+- At `032c4b0f821b09a73a07f6fc047baaef02d2dcfc`, `pnpm check` passed 1,679 tests in 101 files. Two clean builds produced identical 97-file archives. The Linux install, strict write restrictions and installed guide checks passed. Both independent suites passed on the build and on the installed executable, with 29 and 23 calls per launcher. A private registry served the archive to the pinned npm commands with empty caches. The older 1.0.0 and 1.1.0 packages ran the Supabase example and stopped at the Doctor version check.
+- Chromium passed from disk and over loopback, with and without JavaScript. We checked both clipboard commands, manual selection, keyboard use, phone and desktop layouts and 200% zoom. Firefox 157 and Linux WebKit 27.2 passed shorter navigation checks. These were automated runs. We did not test Safari on a physical device.
+
+These results cover development builds. The release still needs the protected merge commit, a fresh set of all 13 checks including native Apple Silicon and the full benchmark, release review and the owner's approval. The published 1.1.0 package predates Doctor.
+
 ## Doctor development build
 
 On 31 December 2026 we tested the local [Doctor](doctor.md) changes on top of `e77d4c24c6ac88f784b17d97fdd71df707e2eb82`. The SHA-256 of the 49-file manifest was `70c46f07a692d7a858b8d143f9b31650cab1a0a33fe41726a17eaaf52b60af10`. We ran `sha256sum` on each changed or new file in byte order by relative path, then hashed the output. This excludes this ledger and an unrelated local ignore file change.
