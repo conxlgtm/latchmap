@@ -59,6 +59,17 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Maintainer only | | | Public installation and promotion have not run. |
 | 52 | Maintainer only | | | Launch checks have not started. |
 
+## Orchard sign-in rehearsal
+
+Tested local source `b6f05c1c2e5665b1f7db317dd1eaa2c4d0944b39` against `fe08432` on Linux x64 with Node.js 26.14.0, pnpm 10.34.9 and Zig 0.15.2. A pre-existing local edit to `.gitignore` stayed outside the change. The [walkthrough](orchard.md) records the dated source mapping and its limits.
+
+- The unchanged build ran the supplied synthetic inputs first. The bundled examples reproduced the same three assessment JSON files byte for byte. The saved report payload also matched. The receipt changed with the build, run measurements and raw policy formatting.
+- The independent ledger predicted 1, 5 and 4 confirmed losses, with no additional possible losses. The installed CLI matched all three and all 24 private account outcomes. The broader refusal left two new cases without an eligible method, two with recovery only and one with unknown recovery. One account already lacked access.
+- Two omitted accounts widened the loss range to 5–7. Moving only the refusal date preserved both recovery routes. Advancing the snapshot to one millisecond before the original cutoff without fresh evidence left zero qualifying recovery routes.
+- The first focused run exposed two test errors. A temporary directory closed before an asynchronous assessment finished, and private explanations rejected the aggregate reference time. Correcting the calls left the expected counts unchanged. All 117 focused tests passed. After correcting a lint error in a test assertion, `pnpm check` passed 1,478 tests in 96 files, including partial rosters, provider totals, emergency distrust and the Supabase sequence. All 27 schemas matched.
+- Frozen install with scripts disabled, `pnpm build`, the bundled rehearsal, `pnpm test:compat:offline` and `node tools/check-cli-install.ts --write-boundary --tarball PATH` passed. The local archive SHA-256 was `f3630f270f81d6c6952face9baafc6091f441c1f132f911e5723e5c9682052a5`. The 20 privacy cases found no unexpected network calls or writes outside the permitted outputs. The offline install started with an empty npm cache. The guide ran verbatim without network calls. All 36 example checksums and 119 local links in the package resolved.
+- Chromium 156 loaded the local HTML offline with no secondary requests. The four labels and cutoff were readable at 320 and 390 pixels and in Letter print preview. The installed CLI also rendered the original saved bundle identically. Only synthetic data was used. No native Apple Silicon run, physical authenticator check, scale benchmark or release review took place.
+
 ## Post-release agent skill discovery
 
 Tested source `b08fafba86d172445ce917b4874917bfb4e528cd` on Linux x64 with Node.js 26.14.0. The local archive `d8d4b55458931de8e96b833c8c8ed34c026d28d65fbe7671d697ba23ebe456f7` differs from published 1.0.0 in the package README, manifest, and skill only. It is not a release candidate.
