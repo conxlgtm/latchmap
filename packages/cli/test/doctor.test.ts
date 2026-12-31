@@ -134,13 +134,300 @@ test("no arguments is synthetic and color requires an interactive terminal", asy
   const { stdout } = await interactive(["--no-color"]);
   expect(stdout).toContain("No project files inspected");
   expect(stdout).toContain("P or Q");
-  expect(stdout).toContain("latchmap doctor --source auth=auth.ts");
-  expect(stdout).not.toContain("\x1b");
-  expect(stdout.split("\n").every((line) => line.length <= 80)).toBe(true);
-  expect(stdout.split("\n").slice(0, 20).join("\n")).toContain("Next step");
-  expect((await interactive(["--example", "after"])).stdout).toContain(
-    "discards",
+  const after = (await interactive(["--example", "after", "--no-color"]))
+    .stdout;
+  for (const example of [stdout, after]) {
+    expect(example).not.toContain("\x1b");
+    expect(example).not.toMatch(/latchmap doctor|--source|No source locations/);
+    const lines = example.split("\n");
+    expect(lines.every((line) => line.length <= 80)).toBe(true);
+    expect(lines.slice(0, 12).join("\n")).toMatch(/Next step[\s\S]*unverified/);
+  }
+  expect(stdout).toContain("same command with --example after");
+  expect(stdout).toContain(
+    "Not seen     Credential reference on the login event",
   );
+  expect(after).toContain(
+    "Found        Credential reference on the login event",
+  );
+  expect(after).toContain("discards both");
+  expect(after).toContain("each passkey on a test account");
+});
+
+async function terminal(code: number, ...args: string[]) {
+  const result = await run(...args, "--format", "terminal", "--no-color");
+  expect(result).toMatchObject({ exitCode: code, stderr: "" });
+  expect(result.stdout).not.toContain(canary);
+  expect(result.stdout).not.toContain("\x1b");
+  expect(result.stdout).not.toContain("latchmap doctor");
+  expect(result.stdout.split("\n").every((line) => line.length <= 80)).toBe(
+    true,
+  );
+  return result.stdout;
+}
+
+const login =
+  "CREATE TABLE login_event (account_ref text, occurred_at timestamptz, outcome text, user_verified bool, rp_id text, environment_id int, credential_ref text);";
+const events = ["event-link", "event-uv", "event-scope"];
+
+test.each(events)(
+  "the %s gate explains the missing credential on the same event",
+  async (id) => {
+    using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+    const gap = stage(
+      root.path,
+      "gap.sql",
+      login.replace(", credential_ref text", ""),
+    );
+    const selected = ["--source", "db=" + gap];
+    const args = [...selected, "--require", id];
+    const result = await receipt(1, ...args);
+    expect(result.gate.unmet).toEqual([id]);
+    for (const row of result.checks.filter((row) => events.includes(row.id))) {
+      expect(row).toMatchObject({
+        state: "not-seen",
+        reason: "missing-credential",
+      });
+      expect(row.action).toMatch(
+        /internal credential reference.*same login event/,
+      );
+      expect(row.action).not.toMatch(/user_verified|rp_ref|environment_ref/);
+    }
+    for (const view of [
+      await terminal(1, ...args),
+      await terminal(0, ...selected, "--detail"),
+    ]) {
+      expect(
+        view.split("Next step\n")[1]?.split("\n\n")[0]?.replaceAll("\n", " "),
+      ).toMatch(/internal credential reference.*same login event/);
+      expect(view).toContain("User verification linked to a credential");
+      if (id === "event-scope")
+        expect(view).toContain("RP and environment linked to a credential");
+      expect(view).not.toMatch(
+        /Not seen +(?:User verification|RP and environment) field/,
+      );
+    }
+  },
+);
+
+test.each([
+  ["account_ref text, ", "account", "account reference"],
+  ["occurred_at timestamptz, ", "time", "timestamp"],
+  ["outcome text, ", "outcome", "outcome"],
+])("a missing %s prevents the whole event link", async (field, reason, cue) => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const sql = stage(root.path, "gap.sql", login.replace(field, ""));
+  const args = ["--source", "db=" + sql, "--require", "event-uv"];
+  const result = await receipt(1, ...args);
+  for (const row of result.checks.filter((row) => events.includes(row.id))) {
+    expect(row.reason).toBe("missing-" + reason);
+    expect(row.action).toContain(cue);
+  }
+  const view = await terminal(1, ...args, "--detail");
+  expect(view).not.toMatch(
+    /Not seen +(?:Credential reference|User verification field|RP and environment fields)/,
+  );
+});
+
+test.each([
+  ["", "", ""],
+  ["user_verified bool, ", "event-uv", "missing-uv"],
+  ["rp_id text, ", "event-scope", "missing-rp"],
+  ["environment_id int, ", "event-scope", "missing-environment"],
+])(
+  "after adding the credential reference, removing '%s' affects only its check",
+  async (field, unmet, reason) => {
+    using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+    const path = stage(root.path, "linked.sql", login.replace(field, ""));
+    const result = await receipt(
+      unmet ? 1 : 0,
+      "--source",
+      "db=" + path,
+      ...events.flatMap((id) => ["--require", id]),
+    );
+    expect(result.runtime).toBe("unverified");
+    expect(result.gate.unmet).toEqual(unmet ? [unmet] : []);
+    for (const row of result.checks.filter((row) => events.includes(row.id))) {
+      if (row.id === unmet) expect(row.reason).toBe(reason);
+      else expect(row.state).toBe("present");
+    }
+  },
+);
+
+test("a passing selection names sources without locations and never promises to check every handler", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const direct = `import { verifyAuthenticationResponse as verify } from "@simplewebauthn/server";
+const v = await verify(options);
+void v.authenticationInfo.credentialID;
+void v.authenticationInfo.userVerified;`;
+  const indirect = `import * as webauthn from "@simplewebauthn/server";
+const w = await webauthn.verifyAuthenticationResponse(options);`;
+  const first = ["--source", "primary=" + stage(root.path, "one.ts", direct)];
+  const second = [
+    "--source",
+    "secondary=" + stage(root.path, "two.ts", indirect),
+  ];
+  const both = [
+    "--source",
+    "both=" + stage(root.path, "both.ts", direct + "\n" + indirect),
+  ];
+  const reads = ["--require", "credential-use", "--require", "uv-use"];
+  const reverse = ["--require", "uv-use", "--require", "credential-use"];
+  const args = [...first, ...second, ...reads];
+  const result = await receipt(0, ...args);
+  expect(result.gate.status).toBe("passed");
+  expect(
+    new Set(
+      result.checks.flatMap((row) => row.locations.map((loc) => loc.alias)),
+    ),
+  ).toEqual(new Set(["primary"]));
+  expect(await run(...args)).toEqual(
+    await run(...second, ...first, ...reverse),
+  );
+  const view = await terminal(0, ...args);
+  expect(view).toBe(await terminal(0, ...second, ...first, ...reverse));
+  expect(view).toMatch(
+    /No source locations for 1 of 2 selected files \(secondary\)[\s\S]*Structural gate · passed/,
+  );
+  expect(view).not.toContain(root.path);
+  for (const selection of [first, both]) {
+    const single = await terminal(0, ...selection, ...reads);
+    expect(single).toMatch(/only recognized patterns/i);
+    expect(single).not.toContain("No source locations");
+  }
+  expect((await receipt(1, ...second, ...reads)).gate.unmet).toEqual([
+    "credential-use",
+    "uv-use",
+  ]);
+  expect(await terminal(1, ...second, ...reads)).toContain("named import");
+  const out = join(root.path, "report.txt");
+  expect(await run(...args, "--format", "terminal", "--out", out)).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+  });
+  expect(readFileSync(out, "utf8")).toBe(view);
+});
+
+test("a compact warning lists three aliases and a count, detail keeps every alias", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const aliases = Array.from({ length: 64 }, (_, i) =>
+    ("slot" + String(i).padStart(2, "0")).padEnd(96, "x"),
+  );
+  const args = aliases
+    .toReversed()
+    .flatMap((id, i) => [
+      "--source",
+      id +
+        "=" +
+        stage(root.path, i + ".ts", i % 2 ? "" : "const x = 1; // " + canary),
+    ]);
+  const short = await terminal(0, ...args);
+  expect(short).toContain("No source locations for 64 of 64 selected files");
+  expect(short).toContain("61 more");
+  expect(short.length).toBeLessThan(1500);
+  const unwrapped = (text: string) =>
+    text.replace(/\s+/g, "").match(/slot\d\dx{90}/g);
+  expect(unwrapped(short)).toEqual(aliases.slice(0, 3));
+  expect(unwrapped(await terminal(0, ...args, "--detail"))).toEqual(aliases);
+  const limits = stage(
+    root.path,
+    "limit.json",
+    JSON.stringify({
+      kind: "limits",
+      schemaVersion: "1.0",
+      maxOutputBytes: Buffer.byteLength(short) - 1,
+    }),
+  );
+  expect(
+    await run(...args, "--format", "terminal", "--limits", limits),
+  ).toMatchObject({ exitCode: 3, stdout: "" });
+});
+
+test("an uncertain change keeps every span without blaming the first declaration", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const alter = "ALTER TABLE login_event DROP COLUMN user_verified;";
+  const create = stage(root.path, "a.sql", login);
+  const change = stage(root.path, "z.sql", alter);
+  const gate = ["--require", "event-uv"];
+  for (const [left, right] of [
+    [create, change],
+    [change, create],
+  ]) {
+    const a = ["--source", "a=" + left];
+    const z = ["--source", "z=" + right];
+    const args = [...a, ...z, ...gate];
+    const result = await receipt(1, ...args);
+    const uv = result.checks.find((row) => row.id === "event-uv");
+    expect(uv?.state).toBe("unknown");
+    expect(uv?.locations.map((loc) => loc.alias)).toEqual(["a", "z"]);
+    const view = await terminal(1, ...args);
+    expect(view).toBe(await terminal(1, ...z, ...a, ...gate));
+    expect(view).toMatch(
+      /Unknown +User verification field on the event\s+2 locations · use --detail/,
+    );
+    const detail = await terminal(1, ...args, "--detail");
+    expect(detail).toMatch(
+      /event-uv\s+uncertain-order\s+a:1:\d+–1:\d+\s+z:1:\d+–1:\d+/,
+    );
+  }
+  const one = stage(root.path, "one.sql", login + "\n" + alter);
+  expect(await terminal(1, "--source", "one=" + one, ...gate)).toContain(
+    "2 locations",
+  );
+  const narrow = await runCommand(
+    ["doctor", "--no-color", "--source", "one=" + one, ...gate],
+    new AbortController().signal,
+    true,
+    40,
+  );
+  expect(narrow.exitCode).toBe(1);
+  expect(narrow.stdout).toContain("2 locations · use --detail");
+  expect(narrow.stdout).not.toContain("\x1b");
+  expect(narrow.stdout.split("\n").every((line) => line.length <= 40)).toBe(
+    true,
+  );
+  expect(await terminal(1, "--source", "single=" + change, ...gate)).toContain(
+    "single:1:",
+  );
+});
+
+test("one statement affecting two tables has only one source location", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const sql = stage(
+    root.path,
+    "drop.sql",
+    "DROP TABLE IF EXISTS login_event, login_events;",
+  );
+  const view = await terminal(
+    1,
+    "--source",
+    "change=" + sql,
+    "--require",
+    "event-uv",
+  );
+  expect(view).toContain("change:1:1");
+  expect(view).not.toContain("2 locations");
+});
+
+test("split tables need separate checks even when every column exists somewhere", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "doctor-"));
+  const sql = stage(
+    root.path,
+    "split.sql",
+    login.replace(", credential_ref text", "") +
+      "CREATE TABLE login_events (credential_ref text, user_verified bool, rp_id text, environment_id int);",
+  );
+  const report = await receipt(
+    1,
+    "--source",
+    "db=" + sql,
+    "--require",
+    "event-uv",
+  );
+  const uv = report.checks.find((c) => c.id === "event-uv");
+  expect(uv?.reason).toBe("multiple-subjects");
+  expect(uv?.action).toContain("each login table separately");
 });
 
 test("conflicts and mixed scopes prevent a false pass in either order", async () => {
@@ -178,6 +465,10 @@ test("conflicts and mixed scopes prevent a false pass in either order", async ()
       ...require,
     );
     expect(result.checks.find((c) => c.id === "event-link")?.state).toBe(state);
+    if (state === "conflict")
+      expect(await terminal(1, ...first, ...second, ...require)).toContain(
+        "2 locations",
+      );
     expect(await run(...first, ...second, ...require)).toEqual(
       await run(...second, ...first, ...require),
     );
@@ -225,6 +516,20 @@ test("inactive, dynamic and mixed handlers do not supply missing reads", async (
   );
   expect(direct.checks[2]?.state).toBe("present");
   expect(
+    await terminal(
+      0,
+      "--source",
+      "a=" + a,
+      "--source",
+      "b=" + client,
+      "--require",
+      "credential-use",
+    ),
+  ).toContain("No source locations for 1 of 2 selected files (b)");
+  expect(await terminal(0, "--source", "dynamic=" + c)).not.toContain(
+    "No source locations",
+  );
+  expect(
     (await run("--source", "a=" + client, "--format", "terminal")).stdout,
   ).toContain("server handler");
 });
@@ -238,6 +543,10 @@ test.each([supabase, keycloak])(
     const args = ["--profile", settings.profile, "--settings", path];
     const result = await receipt(0, ...args);
     expect(result.checks.every((c) => c.state === "not-checked")).toBe(true);
+    expect(await terminal(0, ...args)).not.toContain("No source locations");
+    expect(await terminal(0, ...args, "--source", "db=" + sql)).not.toContain(
+      "No source locations",
+    );
     expect(result.providerChecks.map((c) => c.state)).toEqual([
       "present",
       "present",
@@ -541,6 +850,18 @@ test.each(["const value =", "function incomplete() {", "const x =\n"])(
     for (const check of result.checks.slice(0, 4)) {
       expect(check).toMatchObject({ state: "unknown", reason: "parse-error" });
     }
+    const view = await terminal(
+      1,
+      "--source",
+      "auth=" + path,
+      "--source",
+      "db=" + table,
+      "--require",
+      "auth-hook",
+    );
+    expect(view).toMatch(
+      /syntax gap[\s\S]*No source locations for 1 of 2 selected files \(auth\)/,
+    );
     expect(result.checks.find((c) => c.id === "event-link")?.state).toBe(
       "present",
     );

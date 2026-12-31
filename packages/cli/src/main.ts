@@ -30,6 +30,7 @@ try {
     process.argv.slice(2),
     controller.signal,
     process.stdout.isTTY === true,
+    process.stdout.columns,
   );
   if (result.stdout) {
     writingStream = true;

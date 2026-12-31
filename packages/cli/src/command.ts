@@ -458,6 +458,7 @@ export async function runCommand(
   argv: readonly string[],
   signal: AbortSignal,
   tty = false,
+  columns = 80,
 ): Promise<CommandResult> {
   let source: Source = "arguments";
   try {
@@ -566,7 +567,12 @@ export async function runCommand(
       const text =
         options.format === "json"
           ? JSON.stringify(report) + "\n"
-          : renderDoctor(report, options.detail, options.color);
+          : renderDoctor(report, {
+              detail: options.detail,
+              color: options.color,
+              aliases: options.sources.map(({ id }) => id),
+              columns: tty && options.out === undefined ? columns : 80,
+            });
       return await completeText(
         text,
         limits.maxOutputBytes,

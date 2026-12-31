@@ -28,16 +28,18 @@ const subcommands = {
        latchmap doctor --source ALIAS=PATH ... [--profile generic|better-auth]
        latchmap doctor --profile supabase|keycloak --settings PATH [--source db=PATH]
 
-Try the built-in synthetic pair first. With no inputs, no project is read.
-  latchmap doctor --example after --format terminal
-  latchmap doctor --source auth=auth.ts --source db=auth.sql --require event-link
+Try the synthetic pair with the same launcher. No project files are read.
+  doctor --format terminal
+  doctor --example after --format terminal
 
 Select up to 64 sanitized, owner-only copies. Use safe aliases. Choose server
 JS/TS (Better Auth or SimpleWebAuthn) and PostgreSQL CREATE TABLE statements.
 Operator profiles accept a small settings summary and optional SQL only.
 Doctor never runs selected code or follows imports. Writes are unverified.
 
-Repeat --require once per selected-source pattern to gate in CI:
+With a trusted local install, add --source auth=auth.ts or --source db=auth.sql.
+Requirements apply across the selection. Check each handler separately in CI.
+Repeat --require once per pattern:
   server-passkey, auth-hook, credential-use, uv-use, credential-binding,
   algorithm-field, event-link, event-uv, event-scope.
 Options: --format terminal|json, --detail (terminal), --no-color (terminal),

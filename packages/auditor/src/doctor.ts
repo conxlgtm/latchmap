@@ -123,6 +123,20 @@ const followUpActions = {
     "Test recovery availability, independence, assurance, freshness and completion separately.",
 };
 const advice: Record<string, string> = {
+  "missing-credential":
+    "Check for an internal credential reference on the same login event as the account, time and outcome. Test that a completed sign-in saves it.",
+  "missing-account":
+    "Check for an account reference on the same login event as the credential, time and outcome.",
+  "missing-time":
+    "Check for a timestamp on the same login event as the credential, account and outcome.",
+  "missing-outcome":
+    "Check for the sign-in outcome on the same login event as the credential, account and time.",
+  "missing-rp":
+    "Check for a relying party reference on the same login event as the credential and environment.",
+  "missing-environment":
+    "Check for an environment reference on the same login event as the credential and relying party.",
+  "unsupported-server":
+    "Review the handler manually or select a direct call to verifyAuthenticationResponse through a named import from SimpleWebAuthn.",
   "client-only":
     "Browser code cannot show server verification. Select the server handler that verifies the assertion.",
   "registration-hook-only":
@@ -186,15 +200,13 @@ function actionFor(
     return "Trace the verified result through session creation and commit. Test a failed session and a successful retry.";
   if (reason === "missing-credential" && id === "credential-binding")
     return "Check for a credential_id or credential_ref on the same table as its owner.";
-  if (advice[reason]) return advice[reason];
-  if (reason === "missing-credential" && id === "event-link")
-    return "Check where the server verifies the assertion. Test whether a completed sign-in can retain an internal credential reference.";
   if (
-    reason === "missing-account" ||
-    reason === "missing-time" ||
-    reason === "missing-outcome"
+    reason === "multiple-subjects" &&
+    state === "not-seen" &&
+    id.startsWith("event-")
   )
-    return "Check account_ref, credential_ref, occurred_at and outcome together on one login event.";
+    return "Check each login table separately. The required fields must belong to the same event.";
+  if (advice[reason]) return advice[reason];
   if (state === "unknown")
     return "Review this unsupported form manually or select a simpler, unambiguous declaration.";
   if (reason === "no-authentication-hook" && id !== "auth-hook")
@@ -206,6 +218,28 @@ function actionFor(
   if (reason === "simplewebauthn-call")
     return "Test both values of verified. A verifier call alone cannot show a successful sign-in.";
   return guidance[id][1];
+}
+
+// A failed prerequisite says nothing about whether the dependent columns exist.
+function titleFor(id: DoctorId, reason: string) {
+  if (reason === "missing-credential") {
+    if (id === "event-uv") return "User verification linked to a credential";
+    if (id === "event-scope")
+      return "RP and environment linked to a credential";
+  }
+  if (
+    [
+      "missing-account",
+      "missing-time",
+      "missing-outcome",
+      "multiple-subjects",
+    ].includes(reason)
+  ) {
+    if (id === "event-link") return "Credential on a complete login event";
+    if (id === "event-uv") return "User verification on a complete event";
+    if (id === "event-scope") return "RP and environment on a complete event";
+  }
+  return guidance[id][0];
 }
 
 function summarize(
@@ -283,7 +317,7 @@ function structural(input: Input, id: DoctorId): DoctorCheck {
   return {
     id,
     basis: "source",
-    title: guidance[id][0],
+    title: state === "not-seen" ? titleFor(id, reason) : guidance[id][0],
     state,
     reason,
     action: actionFor(id, state, reason, input.profile),
