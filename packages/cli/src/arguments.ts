@@ -2,7 +2,14 @@ import { aliasPattern, maxAliasLength } from "@latchmap/core/vocabulary";
 import { CliFault } from "./fault.ts";
 import { isCommand } from "./help.ts";
 import type { SimulationExample } from "./public-result.ts";
-import type { SelectedAuditSource } from "./audit-source.ts";
+import type { SelectedSource } from "./selected-source.ts";
+import {
+  doctorProfiles,
+  doctorRequirements,
+  type DoctorProfile,
+  type DoctorRequirement,
+} from "@latchmap/core/doctor-input";
+import { validateSelection } from "./doctor-input.ts";
 
 type Format = "terminal" | "json";
 const minimumShareCell = 10;
@@ -42,7 +49,11 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
   let environment: string | undefined;
   let capabilities: string | undefined;
   let rules: string | undefined;
-  const selectedSources = new Map<string, SelectedAuditSource>();
+  const selectedSources = new Map<string, SelectedSource>();
+  let profile: DoctorProfile | undefined;
+  let settings: string | undefined;
+  let doctorExample: "before" | "after" | undefined;
+  const requirements = new Set<DoctorRequirement>();
   const variants = new Set<string>();
   const testEvidence = new Set<string>();
   let account: string | undefined;
@@ -65,6 +76,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     if (
       (seen.has(flag) &&
         flag !== "--source" &&
+        flag !== "--require" &&
         flag !== "--variant" &&
         flag !== "--test-evidence") ||
       (separator !== -1 && flag !== "--rp" && flag !== "--explain-account")
@@ -82,7 +94,8 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
       continue;
     }
     if (flag === "--detail") {
-      if (kind !== "report") throw new CliFault(2, "INVALID_ARGUMENTS");
+      if (kind !== "report" && kind !== "doctor")
+        throw new CliFault(2, "INVALID_ARGUMENTS");
       detail = true;
       continue;
     }
@@ -122,7 +135,28 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         if (kind !== "generate") throw new CliFault(2, "INVALID_ARGUMENTS");
         population = value;
         break;
+      case "--settings":
+        if (kind !== "doctor") throw new CliFault(2, "INVALID_ARGUMENTS");
+        settings = value;
+        break;
+      case "--profile":
+        if (kind !== "doctor") throw new CliFault(2, "INVALID_ARGUMENTS");
+        profile = doctorProfiles.find((p) => p === value);
+        if (!profile) throw new CliFault(2, "DOCTOR_PROFILE", "/profile");
+        break;
+      case "--require": {
+        if (kind !== "doctor") throw new CliFault(2, "INVALID_ARGUMENTS");
+        const id = doctorRequirements.find((i) => i === value);
+        if (!id || requirements.has(id))
+          throw new CliFault(2, "DOCTOR_REQUIREMENT", "/require");
+        requirements.add(id);
+        break;
+      }
       case "--example":
+        if (kind === "doctor" && (value === "before" || value === "after")) {
+          doctorExample = value;
+          break;
+        }
         if (
           kind === "simulate" &&
           (value === "deadline" || value === "emergency")
@@ -173,7 +207,7 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
         else rules = value;
         break;
       case "--source": {
-        if (kind !== "audit" && kind !== "assess")
+        if (kind !== "audit" && kind !== "assess" && kind !== "doctor")
           throw new CliFault(2, "INVALID_ARGUMENTS");
         const binding = value.indexOf("=");
         const id = value.slice(0, binding);
@@ -185,7 +219,11 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
           selectedSources.has(id) ||
           selectedSources.size >= 64
         )
-          throw new CliFault(2, "INVALID_AUDIT_SOURCE", "/source");
+          throw new CliFault(
+            2,
+            kind === "doctor" ? "DOCTOR_SOURCE" : "INVALID_AUDIT_SOURCE",
+            "/source",
+          );
         selectedSources.set(id, { id, path: value.slice(binding + 1) });
         break;
       }
@@ -316,6 +354,35 @@ export function parseArguments(argv: readonly string[], tty: boolean) {
     format,
     color: tty && out === undefined && !noColor,
   } as const;
+  if (kind === "doctor") {
+    if (detail && format !== "terminal")
+      throw new CliFault(2, "DOCTOR_DETAIL", "/detail");
+    const selected = selectedSources.size > 0;
+    const operator = profile === "supabase" || profile === "keycloak";
+    if (doctorExample && (selected || profile || settings || requirements.size))
+      throw new CliFault(2, "DOCTOR_EXAMPLE", "/example");
+    if (operator !== (settings !== undefined))
+      throw new CliFault(2, "DOCTOR_SETTINGS_REQUIRED", "/settings");
+    if (!selected && requirements.size)
+      throw new CliFault(2, "DOCTOR_GATE_SOURCE", "/require");
+    if (!selected && !operator && profile)
+      throw new CliFault(2, "DOCTOR_SOURCE", "/source");
+    const sources = validateSelection(
+      [...selectedSources.values()],
+      settings,
+      limits,
+    );
+    return {
+      kind,
+      ...common,
+      detail,
+      profile: profile ?? "generic",
+      settings,
+      sources,
+      example: selected || settings ? null : (doctorExample ?? "before"),
+      required: [...requirements].sort(),
+    } as const;
+  }
   if (kind === "simulate") {
     if (scenario === undefined)
       throw new CliFault(2, "SIMULATION_SOURCE_REQUIRED", "/scenario");

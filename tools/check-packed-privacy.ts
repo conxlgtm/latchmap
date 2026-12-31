@@ -190,6 +190,27 @@ export function checkPackedPrivacy(install: PackedInstall): {
     readFileSync(join(install.packageRoot, "dist/examples", environment)),
   );
   put(sourceFile, sourceText);
+  const invalidSettings = filename + "-settings.json";
+  put(
+    invalidSettings,
+    JSON.stringify({
+      kind: "doctor-settings",
+      profile: "keycloak",
+      schemaVersion: "1.0",
+      [name]: source,
+    }),
+  );
+  const doctorSql = filename + ".sql";
+  put(
+    doctorSql,
+    "-- " +
+      source +
+      "\n" +
+      readFileSync(
+        join(install.packageRoot, "dist/examples/doctor/after.sql.txt"),
+        "utf8",
+      ),
+  );
   put(
     input,
     JSON.stringify({
@@ -751,6 +772,51 @@ subscribe('sqlite.db.query', ({sql}) => {
       ],
     },
     "audit",
+  );
+  const selectedDoctor = [
+    "doctor",
+    "--source",
+    "auth=" + sourceFile,
+    "--source",
+    "db=" + doctorSql,
+    "--require",
+    "event-link",
+  ];
+  matches(
+    json(run("doctor", selectedDoctor, { out: "out/doctor.json" }), "doctor"),
+    {
+      kind: "doctor-result",
+      mode: "selected",
+      runtime: "unverified",
+      gate: { status: "passed" },
+    },
+    "doctor",
+  );
+  run("doctor-detail", [...selectedDoctor, "--format", "terminal", "--detail"]);
+  matches(
+    json(
+      run(
+        "doctor-settings",
+        ["doctor", "--profile", "keycloak", "--settings", invalidSettings],
+        { status: 2, out: "out/invalid.json" },
+      ),
+      "doctor-settings",
+    ),
+    { code: "DOCTOR_SETTINGS" },
+    "doctor-settings",
+  );
+  // A full inventory hits the byte limit before the settings decoder.
+  matches(
+    json(
+      run(
+        "doctor-oversize",
+        ["doctor", "--profile", "keycloak", "--settings", input],
+        { status: 3 },
+      ),
+      "doctor-oversize",
+    ),
+    { code: "input-byte-limit" },
+    "doctor-oversize",
   );
   assert.ok(
     snapshot(install.packageRoot) === installedBefore,

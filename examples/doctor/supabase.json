@@ -1,0 +1,11 @@
+{
+  "kind": "doctor-settings",
+  "schemaVersion": "1.0",
+  "profile": "supabase",
+  "version": "2.198.0",
+  "postgresAudit": true,
+  "externalAudit": null,
+  "loginReference": "credential-row",
+  "outcomeStage": "pre-commit",
+  "eventUv": null
+}

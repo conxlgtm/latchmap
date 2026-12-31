@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
-import { LocalFileFault, readLocalFile } from "@latchmap/adapters/local-files";
+import { LocalFileFault } from "@latchmap/adapters/local-files";
 import { inspectPostgres } from "@latchmap/adapters/source-postgresql";
 import {
   SourceScanLimit,
@@ -22,23 +22,15 @@ import {
 import { CliFault } from "./fault.ts";
 import type { AuditSourceReceipt } from "./public-result.ts";
 
-export interface SelectedAuditSource {
-  readonly id: string;
-  readonly path: string;
-}
-
-const sourceExtensions: Readonly<
-  Record<AuditSourceSelection["language"], readonly string[]>
-> = {
-  typescript: [".ts", ".mts", ".cts", ".tsx"],
-  javascript: [".js", ".mjs", ".cjs", ".jsx"],
-  postgresql: [".sql"],
-};
-const maxSourceBytes = 16 * 1024 * 1024;
-const maxFileBytes = 2 * 1024 * 1024;
-const maxPathDepth = 32;
+import {
+  sourceReader,
+  sourceLanguage,
+  scanInput,
+  maxScanItems,
+  type SelectedSource,
+} from "./selected-source.ts";
+export type SelectedAuditSource = SelectedSource;
 const maxSqlMutations = 1024;
-const maxScanItems = 4096;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 interface SqlMutations {
@@ -93,10 +85,7 @@ async function inspect(
     return { ...artifact, scan: null };
   }
   const input = {
-    text,
-    language: declaration.language,
-    jsx: extension === ".tsx" || extension === ".jsx",
-    strictModule: extension === ".mjs" || extension === ".mts",
+    ...scanInput(text, declaration.language, extension),
     patterns,
     fields: declaration.fields ?? [],
   };
@@ -291,7 +280,7 @@ export async function inspectAuditSources(
     environment.components.map((component) => [component.id, component]),
   );
   const files = new Map<string, InspectedFile>();
-  let remaining = maxSourceBytes;
+  const readSource = sourceReader(maxInputBytes, signal);
   let scanItems = 0;
   for (const declaration of declarations.values()) {
     const path = paths.get(declaration.id);
@@ -300,22 +289,10 @@ export async function inspectAuditSources(
     if (!component)
       throw new CliFault(3, "AUDIT_SOURCE_BINDING_FAILED", "/source");
     const extension = extname(path);
-    if (!sourceExtensions[declaration.language].includes(extension))
+    if (sourceLanguage(extension) !== declaration.language)
       throw new CliFault(2, "AUDIT_SOURCE_LANGUAGE_MISMATCH", "/source");
-    if (
-      path.split("/").filter((segment) => segment !== "" && segment !== ".")
-        .length > maxPathDepth
-    )
-      throw new CliFault(3, "AUDIT_SOURCE_LIMIT", "/source");
-    if (remaining === 0) throw new CliFault(3, "AUDIT_SOURCE_LIMIT", "/source");
     try {
-      const content = await readLocalFile(
-        path,
-        Math.min(remaining, maxInputBytes, maxFileBytes),
-        signal,
-        { ownerOnly: true },
-      );
-      remaining -= content.byteLength;
+      const content = await readSource(path);
       const file = await inspect(declaration, component, extension, content);
       scanItems +=
         (file.scan?.observations.length ?? 0) +

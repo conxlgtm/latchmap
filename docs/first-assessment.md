@@ -1,5 +1,7 @@
 # First assessment
 
+No inventory yet? Use [Doctor](doctor.md) in the development build to see what your sign-in records could answer.
+
 ## Run the Supabase demo
 
 Use Node.js 26.14.0. Run the installed CLI on Linux x64 or native Apple Silicon macOS. On macOS, use local APFS with ownership enforced and no ACL grants at private boundaries. Windows is unsupported. Use Linux x64 for source workspace checks.

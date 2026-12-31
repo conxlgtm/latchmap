@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { rolldown } from "rolldown";
+import { doctorExamples } from "../examples/doctor.ts";
 import { orchardExample } from "../examples/orchard-example.ts";
 import { supabaseExample } from "../examples/supabase-example.ts";
 import { contracts } from "../packages/adapters/src/contracts/schemas.ts";
@@ -110,6 +111,11 @@ for (const name of ["LICENSE", "NOTICE"]) {
 const docs = [
   "file-contracts.md",
   "first-assessment.md",
+  "doctor.md",
+  "doctor-js.md",
+  "doctor-sql.md",
+  "doctor-providers.md",
+
   "account-model.md",
   "policy.md",
   "orchard.md",
@@ -146,13 +152,25 @@ const generatedExamples = new Map([
   ["supabase-enriched.json", () => supabaseExample("enriched")],
   ["supabase-verified-f.json", () => supabaseExample("verified-f")],
 ]);
+const doctorSources = new Map<string, string>();
+for (const stage of ["before", "after"] as const) {
+  for (const ext of ["ts", "sql"] as const)
+    doctorSources.set(
+      "doctor/" + stage + "." + ext + ".txt",
+      doctorExamples[stage][ext],
+    );
+}
 const exampleData = new Map<string, Buffer>();
 for (const path of examplePaths) {
   const input = path === "twelve.json" ? "twelve-inventory.json" : path;
   const generate = generatedExamples.get(path);
-  const bytes = generate
-    ? Buffer.from(`${JSON.stringify(generate(), null, 2)}\n`)
-    : readFileSync(new URL(`../examples/${input}`, import.meta.url));
+  const source = doctorSources.get(path);
+  const bytes =
+    source !== undefined
+      ? Buffer.from(source)
+      : generate
+        ? Buffer.from(`${JSON.stringify(generate(), null, 2)}\n`)
+        : readFileSync(new URL(`../examples/${input}`, import.meta.url));
   exampleData.set(path, bytes);
   const destination = join(out, "examples", path);
   mkdirSync(dirname(destination), { recursive: true });

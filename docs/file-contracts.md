@@ -8,6 +8,7 @@ For sensitive work, run the CLI outside the agent's shell. The shell must not be
 
 | Task | Reference |
 | --- | --- |
+| Inspect selected server code, SQL or settings without an inventory | [Doctor inputs, output and structural requirements](doctor.md) |
 | Prepare a private export or record missing data | [Export guide](organization-export.md), [inventory fields and witnesses](#inventory-rows-and-evidence) |
 | Choose an input, decode a CSV cell, or resolve an import error | [Command-line files](#command-line-files), [CSV bundle encoding](#csv-inventory-bundles), [streaming limits and diagnostics](#streaming-import-scratch) |
 | Check a file version, pointer, hash, or random draw | [File versions](#file-versions), [input rules](#input-and-evidence), [canonical bytes](#canonical-bytes), [indexed draws](#indexed-simulation-draws) |

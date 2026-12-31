@@ -1,11 +1,11 @@
 ---
 name: latchmap
-description: Assess passkey migration risk before retiring a WebAuthn algorithm such as ES256. Compare rollout timing, estimate direct sign-in losses and gaps in account recovery, or check rollout limits in CI. Use synthetic data or an operator-approved aggregate; keep private records outside agent access.
+description: Check which passkey sign-in evidence a server could record, or assess passkey migration risk before retiring a WebAuthn algorithm such as ES256. Compare rollout timing, estimate direct sign-in losses and gaps in account recovery, or check rollout limits in CI. Use synthetic data or an operator-approved aggregate; keep private records outside agent access.
 ---
 
 # LatchMap
 
-Use this skill to assess a cutoff or compare rollout strategies. It is not for registering a passkey, troubleshooting a personal login, or migrating a password vault.
+Use this skill to explore sign-in evidence, assess a cutoff or compare rollout strategies. It is not for registering a passkey, troubleshooting a personal login, or migrating a password vault.
 
 ## Keep private data local
 
@@ -33,6 +33,19 @@ If the CLI is missing and npm setup is authorized, run this from a POSIX shell. 
 ```
 
 Set `LATCHMAP_CLI` to the printed path; keep it for later runs. If setup is not allowed or fails, name the missing runtime, executable, tarball, or permission. Do not fall back to an unapproved install.
+
+## Try Doctor without project access
+
+If the user has server code but no inventory, start with the bundled synthetic example. Check the trusted launcher with `"${LATCHMAP_CLI:-latchmap}" doctor --help`. Only use this path if the command is listed. The published 1.1.0 CLI predates Doctor. Do not install that version to get Doctor or infer support from a version number alone.
+
+```sh
+"${LATCHMAP_CLI:-latchmap}" doctor --example before --format terminal
+"${LATCHMAP_CLI:-latchmap}" doctor --example after --format terminal --detail
+```
+
+Explain why either passkey fits the first login. The second schema has a place for a credential reference. Reading the verified result fields does not prove a successful session or a durable event. Suggest testing two synthetic passkeys, failed session creation, a retry and retention.
+
+Never search the project for authentication files or read private copies, settings or reports. The operator runs their own selection outside your access using the installed `dist/docs/doctor.md` guide. Only interpret an approved summary. Keep structural CI requirements separate from assessment thresholds.
 
 ## Run the Supabase demo
 

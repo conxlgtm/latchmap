@@ -536,6 +536,11 @@ const dist = dirname(installed);
 const bundledDocs = [
   "file-contracts",
   "first-assessment",
+  "doctor",
+  "doctor-js",
+  "doctor-sql",
+  "doctor-providers",
+
   "account-model",
   "policy",
   "orchard",
@@ -887,6 +892,58 @@ assert.partialDeepStrictEqual(
     },
   },
 );
+// Exercise the installed parser chunks with private files outside the source tree.
+for (const stage of ["before", "after"] as const) {
+  const selected: string[] = [];
+  for (const [ext, alias] of [
+    ["sql", "db"],
+    ["ts", "auth"],
+  ] as const) {
+    const name = "doctor " + stage + "." + ext;
+    const data = readFileSync(
+      join(dist, "examples", "doctor", stage + "." + ext + ".txt"),
+    );
+    writeFileSync(join(consumer, name), data, { mode: 0o600 });
+    selected.push("--source", alias + "=" + name);
+  }
+  const example = contracts["doctor-result"].parse(
+    installedResult(0, "doctor", "--example", stage),
+  );
+  const before = stage === "before";
+  const paired = contracts["doctor-result"].parse(
+    installedResult(
+      before ? 1 : 0,
+      "doctor",
+      ...selected,
+      "--require",
+      "event-link",
+      "--require",
+      "credential-use",
+    ),
+  );
+  assert.equal(example.mode, "example");
+  assert.equal(paired.mode, "selected");
+  assert.equal(paired.runtime, "unverified");
+  assert.deepEqual(paired.checks, example.checks);
+  assert.equal(paired.gate.status, before ? "failed" : "passed");
+  assert.deepEqual(
+    paired.gate.unmet,
+    before ? ["credential-use", "event-link"] : [],
+  );
+}
+for (const profile of ["supabase", "keycloak"]) {
+  const name = profile + ".json";
+  writeFileSync(
+    join(consumer, name),
+    readFileSync(join(dist, "examples", "doctor", name)),
+    { mode: 0o600 },
+  );
+  const declared = contracts["doctor-result"].parse(
+    installedResult(0, "doctor", "--profile", profile, "--settings", name),
+  );
+  assert.equal(declared.providerChecks.length, 4);
+  assert(declared.checks.every((check) => check.state === "not-checked"));
+}
 for (const [example, strategy, at] of [
   ["deadline", "deadline-driven", "2027-01-03T00:00:00.000Z"],
   ["emergency", "emergency", "2027-01-01T00:00:00.000Z"],
@@ -1338,6 +1395,8 @@ console.log(
       "CSV, JSON and canonical NDJSON agree in validation and assessment; zero-credential accounts preserved; network denied",
     provider:
       "complete mapped assessment and frozen scenario; algorithm totals retain unknown account metrics; strict gate exits 1; no network grant",
+    doctor:
+      "synthetic and selected JS/TS and SQL, both gate outcomes, operator declarations and private output with network denied",
     audit:
       "read-only TypeScript and SQL inspection plus inert capacity check; no network grant",
     integratedAssessment:

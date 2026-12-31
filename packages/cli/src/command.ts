@@ -62,6 +62,8 @@ import {
   readDocument,
   type ObserveInput,
 } from "./document-input.ts";
+import { runDoctor } from "./doctor-input.ts";
+import { renderDoctor } from "./doctor-terminal.ts";
 import { CliFault } from "./fault.ts";
 import { help } from "./help.ts";
 import { readInventory, readValidationInput } from "./inventory-input.ts";
@@ -104,6 +106,33 @@ interface CommandResult {
 }
 
 const guidance: Record<string, string> = {
+  DOCTOR_SOURCE:
+    "Select up to 64 owner-only copies with distinct safe aliases, e.g. --source auth=auth.ts.",
+  DOCTOR_PROFILE: "Choose generic, better-auth, supabase or keycloak.",
+  DOCTOR_EXAMPLE:
+    "Run a synthetic example alone. Select files separately to check a requirement.",
+  DOCTOR_DETAIL: "Use --detail with --format terminal.",
+  DOCTOR_REQUIREMENT:
+    "Use each supported structural ID once. See latchmap doctor --help.",
+  DOCTOR_GATE_SOURCE:
+    "Select a source to check, e.g. --source db=auth.sql --require event-link.",
+  DOCTOR_SETTINGS_REQUIRED:
+    "Pair --settings with --profile supabase or --profile keycloak only.",
+  DOCTOR_DUPLICATE:
+    "Supply each file only once across sources, settings and limits.",
+  DOCTOR_EXTENSION:
+    "Select a JS or TS server file, or a .sql file with PostgreSQL table declarations.",
+  DOCTOR_OPERATOR_SQL:
+    "Add only schema SQL to an operator profile. Inspect server code separately.",
+  DOCTOR_SETTINGS:
+    "Use a strict doctor-settings 1.0 summary with all keys. Use null for unknowns. Omit raw exports.",
+  DOCTOR_PROFILE_MISMATCH: "Use the profile named in the settings summary.",
+  DOCTOR_DEPTH: "Reduce the settings depth or check the selected depth limit.",
+  DOCTOR_ENCODING: "Choose a valid UTF-8 source copy.",
+  DOCTOR_DDL:
+    "Select schema-only PostgreSQL CREATE TABLE statements. Remove data statements and rows.",
+  DOCTOR_PRIVATE:
+    "Use a fresh owner-only copy in a private directory. Leave the original unchanged.",
   INVALID_ARGUMENTS:
     "Use latchmap --help for the supported commands and options.",
   REPORT_INPUT_REQUIRED: "Supply an owner-only saved result with --input.",
@@ -364,6 +393,7 @@ function checkSignal(signal: AbortSignal) {
 async function readLimits(
   name: string | undefined,
   signal: AbortSignal,
+  ownerOnly: boolean,
   observe?: ObserveInput,
 ) {
   if (name === undefined) return defaultLimits;
@@ -373,6 +403,7 @@ async function readLimits(
     signal,
     false,
     observe && ((bytes) => observe("limits", bytes)),
+    { ownerOnly },
   );
   if (document.kind !== "limits") throw new CliFault(2, "EXPECTED_LIMITS");
   return document;
@@ -491,6 +522,9 @@ export async function runCommand(
           if (options.source.kind !== "example")
             sources.push(options.source.path);
           break;
+        case "doctor":
+          sources.push(options.settings, ...options.sources.map((s) => s.path));
+          break;
         case "audit":
           sources.push(
             options.environment,
@@ -519,7 +553,28 @@ export async function runCommand(
       options.bundle
         ? beginResultCapture(options)
         : undefined;
-    const limits = await readLimits(options.limits, signal, capture?.raw);
+    const limits = await readLimits(
+      options.limits,
+      signal,
+      options.kind === "doctor",
+      capture?.raw,
+    );
+    if (options.kind === "doctor") {
+      source = "input";
+      const report = await runDoctor(options, limits, signal);
+      source = "output";
+      const text =
+        options.format === "json"
+          ? JSON.stringify(report) + "\n"
+          : renderDoctor(report, options.detail, options.color);
+      return await completeText(
+        text,
+        limits.maxOutputBytes,
+        signal,
+        options.out,
+        report.gate.status === "failed",
+      );
+    }
     if (options.kind === "normalize") {
       source = "input";
       const location = relative(options.input, options.out);

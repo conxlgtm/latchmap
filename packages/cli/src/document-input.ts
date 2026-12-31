@@ -31,8 +31,9 @@ export async function readDocument(
   signal: AbortSignal,
   allowScenarioYaml = false,
   onBytes?: (bytes: Uint8Array) => void,
+  access?: { readonly ownerOnly: boolean },
 ) {
-  const bytes = await readLocalFile(name, limits.maxInputBytes, signal);
+  const bytes = await readLocalFile(name, limits.maxInputBytes, signal, access);
   signal.throwIfAborted();
   onBytes?.(bytes);
   return decodeLocalDocument(bytes, name, limits, allowScenarioYaml);

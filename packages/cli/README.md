@@ -1,6 +1,17 @@
 # LatchMap
 
-**Rehearse a passkey migration without changing production.**
+**Could your sign-in records tell two passkeys apart?**
+
+This development package includes [Doctor](dist/docs/doctor.md). The public npm version 1.1.0 predates Doctor. Confirm the selected local build with `./node_modules/.bin/latchmap doctor --help`. With that build installed, try the following synthetic exercise.
+
+```sh
+./node_modules/.bin/latchmap doctor --format terminal
+./node_modules/.bin/latchmap doctor --example after --format terminal
+```
+
+The updated handler reads two fields but saves nothing. The schema has room for the answer. Test a completed sign-in separately. For your own server, follow the [private copy instructions](dist/docs/doctor.md#check-my-implementation).
+
+## Rehearse a passkey migration
 
 LatchMap runs offline. Give it a local inventory, sign-in evidence, and a proposed policy. It counts confirmed and possible direct sign-in losses, checks recovery eligibility, and shows which records are missing.
 
