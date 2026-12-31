@@ -27,7 +27,7 @@ If the CLI is missing and npm setup is authorized, run this from a POSIX shell. 
   umask 077
   install_dir=$(mktemp -d)
   cd -P "$install_dir"
-  npm install --ignore-scripts --no-audit --no-fund --cache "$PWD/npm-cache" @latchmap/cli@1.1.0 >&2
+  npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund --cache "$PWD/npm-cache" @latchmap/cli@1.1.0 >&2
   printf '%s\n' "$PWD/node_modules/.bin/latchmap"
 )
 ```

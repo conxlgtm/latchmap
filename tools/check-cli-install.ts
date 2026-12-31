@@ -41,7 +41,10 @@ assert(
 using scratch = mkdtempDisposableSync(join(tmpdir(), "latchmap-install-"));
 const consumer = join(scratch.path, "consumer");
 mkdirSync(consumer);
-writeFileSync(join(consumer, "package.json"), '{"private":true}\n');
+// npm can select an ancestor project when the install directory is empty.
+const parentManifest = join(scratch.path, "package.json");
+const original = '{"private":true}\n';
+writeFileSync(parentManifest, original);
 const userconfig = join(scratch.path, "empty.npmrc");
 writeFileSync(userconfig, "");
 const env = {
@@ -80,9 +83,11 @@ for await (const chunk of createReadStream(tarball)) {
   hash.update(chunk);
 }
 
-run(
-  "npm install --offline --omit=dev --ignore-scripts --no-audit --no-fund ../cli.tgz",
-);
+const install = 'npm install --prefix "$PWD" --ignore-scripts';
+run(`${install} --offline --omit=dev --no-audit --no-fund ../cli.tgz`);
+assert.equal(readFileSync(parentManifest, "utf8"), original);
+assert(!existsSync(join(scratch.path, "package-lock.json")));
+assert(!existsSync(join(scratch.path, "node_modules")));
 const packageRoot = join(consumer, "node_modules", manifest.name);
 const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(path, "utf8"));
@@ -538,6 +543,20 @@ const bundledDocs = [
   "organization-export",
 ] as const;
 const bundledSkill = join(dist, "skills/latchmap/SKILL.md");
+for (const guide of [
+  resolve(import.meta.dirname, "../README.md"),
+  join(packageRoot, "README.md"),
+  bundledSkill,
+]) {
+  const lines = readFileSync(guide, "utf8")
+    .split("\n")
+    .map((line) => line.trim());
+  const commands = lines.filter((line) => line.startsWith("npm install "));
+  assert(
+    commands.length > 0 && commands.every((line) => line.startsWith(install)),
+    guide,
+  );
+}
 const standaloneSkill = join(
   scratch.path,
   "standalone/.agents/skills/latchmap/SKILL.md",

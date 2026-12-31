@@ -13,7 +13,7 @@ Use Node.js 26.14.0 on Linux x64 or native Apple Silicon macOS. On macOS, use lo
 In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
-npm install --ignore-scripts @latchmap/cli@1.1.0 &&
+npm install --prefix "$PWD" --ignore-scripts @latchmap/cli@1.1.0 &&
   ./node_modules/.bin/latchmap assess --example supabase \
     --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
     --format terminal

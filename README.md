@@ -29,9 +29,9 @@ In the seven-account demo, both checks flag four accounts. The inventory check m
 On a [supported system](#quickstart), paste this into your coding agent:
 
 ```text
-Install @latchmap/cli@1.1.0 with npm and --ignore-scripts in a private
-temp directory. Follow its bundled SKILL.md from there to run the
-synthetic Supabase demo.
+Create a private temp directory. From there, run
+npm install --prefix "$PWD" --ignore-scripts @latchmap/cli@1.1.0
+and follow its bundled SKILL.md to run the synthetic Supabase demo.
 
 If we stopped accepting ES256 passkeys, how many accounts would lose
 direct sign-in? What recovery options remain?
@@ -64,7 +64,7 @@ Use Node.js 26.14.0 on [Linux x64 or native Apple Silicon macOS](docs/compatibil
 In an empty directory, install LatchMap and run the bundled assessment:
 
 ```sh
-npm install --ignore-scripts @latchmap/cli@1.1.0 &&
+npm install --prefix "$PWD" --ignore-scripts @latchmap/cli@1.1.0 &&
   ./node_modules/.bin/latchmap assess --example supabase \
     --policy node_modules/@latchmap/cli/dist/examples/cutoff.json \
     --format terminal
