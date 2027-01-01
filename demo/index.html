@@ -1056,12 +1056,10 @@
       #check:not(:has(#field:checked)) .expanded,
       #check:not(:has(#event:checked)) .observed,
       #check:has(#event:checked) .unresolved,
-      #check:has(.guess :checked) .unanswered,
-      #check:not(:has(.guess :checked)) .answered,
-      #check:has(#pick-unknown:checked) .definite,
-      #check:not(:has(#pick-unknown:checked)) .uncertain,
-      #check:has(#pick-q:checked) .other,
-      #check:not(:has(#pick-q:checked)) .picked-q {
+      .decision:has(:checked) .unanswered,
+      .decision:not(:has(:checked)) .answered,
+      .decision:has(.correct:checked) .miss,
+      .decision:not(:has(.correct:checked)) .match {
         display: none;
       }
       .case {
@@ -1222,8 +1220,7 @@
       .answer .answered {
         color: var(--copper);
       }
-      .answer .uncertain,
-      .answer .picked-q {
+      .answer .match {
         color: var(--green);
       }
       .continue {
@@ -1738,15 +1735,16 @@
               </dl>
             </div>
           </div>
-          <div class="decision">
+          <!-- Separate radio groups keep a choice on one record from answering
+               another, even when the browser disables scripts. -->
+          <div class="decision original">
             <fieldset>
               <legend>Your answer</legend>
               <div class="guess">
                 <label
                   ><input
                     type="radio"
-                    name="guess"
-                    id="pick-p"
+                    name="original"
                     value="p"
                     autocomplete="off"
                   />P</label
@@ -1754,8 +1752,7 @@
                 <label
                   ><input
                     type="radio"
-                    name="guess"
-                    id="pick-q"
+                    name="original"
                     value="q"
                     autocomplete="off"
                   />Q</label
@@ -1763,8 +1760,94 @@
                 <label
                   ><input
                     type="radio"
-                    name="guess"
-                    id="pick-unknown"
+                    name="original"
+                    value="unknown"
+                    class="correct"
+                    autocomplete="off"
+                  />Can’t tell</label
+                >
+              </div>
+            </fieldset>
+            <div class="answer" role="status" aria-atomic="true">
+              <b class="unanswered">Start with yesterday’s sign-in.</b>
+              <b class="answered"
+                ><span class="match">Correct. Either passkey fits.</span
+                ><span class="miss">There isn’t enough evidence.</span></b
+              >
+              <p>
+                Both passkeys were on file. The record names River but has no
+                passkey reference. Try adding a field.
+              </p>
+            </div>
+          </div>
+          <div class="decision expanded">
+            <fieldset>
+              <legend>Your answer</legend>
+              <div class="guess">
+                <label
+                  ><input
+                    type="radio"
+                    name="expanded"
+                    value="p"
+                    autocomplete="off"
+                  />P</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="expanded"
+                    value="q"
+                    autocomplete="off"
+                  />Q</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="expanded"
+                    value="unknown"
+                    class="correct"
+                    autocomplete="off"
+                  />Can’t tell</label
+                >
+              </div>
+            </fieldset>
+            <div class="answer" role="status" aria-atomic="true">
+              <b class="unanswered">The schema has changed.</b>
+              <b class="answered"
+                ><span class="match">Correct. Either passkey fits.</span
+                ><span class="miss">There isn’t enough evidence.</span></b
+              >
+              <p>
+                The new fields are blank in yesterday’s record. The handler
+                reads the ID and verification result but saves neither.
+              </p>
+            </div>
+          </div>
+          <div class="decision observed">
+            <fieldset>
+              <legend>Your answer</legend>
+              <div class="guess">
+                <label
+                  ><input
+                    type="radio"
+                    name="observed"
+                    value="p"
+                    autocomplete="off"
+                  />P</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="observed"
+                    value="q"
+                    class="correct"
+                    autocomplete="off"
+                  />Q</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="observed"
                     value="unknown"
                     autocomplete="off"
                   />Can’t tell</label
@@ -1772,36 +1855,16 @@
               </div>
             </fieldset>
             <div class="answer" role="status" aria-atomic="true">
-              <div class="unresolved">
-                <b class="answered"
-                  ><span class="uncertain">Correct. Either passkey fits.</span
-                  ><span class="definite">There isn’t enough evidence.</span></b
-                >
-                <b class="unanswered original"
-                  >Start with yesterday’s sign-in.</b
-                >
-                <b class="unanswered expanded">The schema has changed.</b>
-                <p class="original">
-                  Both passkeys were on file. The record names River but has no
-                  passkey reference. Try adding a field.
-                </p>
-                <p class="expanded">
-                  The new fields are blank in yesterday’s record. The handler
-                  reads the ID and verification result but saves neither.
-                </p>
-              </div>
-              <div class="observed">
-                <b class="answered"
-                  ><span class="picked-q">Correct. This test used Q.</span
-                  ><span class="other">The test event identifies Q.</span></b
-                >
-                <b class="unanswered">Today’s sign-in identifies Q.</b>
-                <p>
-                  This is a separate test event. Doctor checks source patterns.
-                  Runtime writes remain unverified. Yesterday’s passkey is
-                  unknown.
-                </p>
-              </div>
+              <b class="unanswered">Review today’s test sign-in.</b>
+              <b class="answered"
+                ><span class="match">Correct. This test used Q.</span
+                ><span class="miss">The test event identifies Q.</span></b
+              >
+              <p>
+                This is a separate test event. Doctor checks source patterns.
+                Runtime writes remain unverified. Yesterday’s passkey is
+                unknown.
+              </p>
             </div>
           </div>
         </section>
@@ -2461,6 +2524,15 @@
       </details>
     </footer>
     <script>
+      // Returning to a previous step should start a fresh attempt too.
+      document.querySelector(".stages").addEventListener("change", () => {
+        for (const answer of document.querySelectorAll(
+          ".guess input:checked",
+        )) {
+          answer.checked = false;
+        }
+      });
+
       // On short screens, the first command can be below the fold.
       const localGuide = document.querySelector(".continue details");
       const notices = localGuide.querySelectorAll('[role="status"]');

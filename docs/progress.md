@@ -59,6 +59,26 @@ An empty or pending row makes no claim. Record a completed gate only after it pa
 | 51 | Public install and latest tag verified | Maintainer | `f2d5cb05e3915872554862a9f2f42cb20d198a37` | [Linux install and limits of verification](#published-cli-100) |
 | 52 | Maintenance handoff unconfirmed | Maintainer | | [Open launch records](#published-cli-100) |
 
+## Passkey answers in the live demo
+
+After publication we reproduced a problem in the [interactive example](https://conxlgtm.github.io/latchmap/). Choosing **Can’t tell** on the first step selected that answer on the next two steps. At `5e6c87f72ad54dea9638783f39b7abef4bd07d3e` each step has its own choices. Changing steps clears the previous answer, including on a return visit. With scripts disabled, a step can remember its own answer but cannot apply it to another record. The fix is confined to the demo. The 1.2.0 tag and npm package are unchanged.
+
+The new regression check found one checked answer instead of zero on the second step of the published file. Chromium 156 passed all nine answer combinations and the keyboard checks on the revised file, from disk and over loopback, with scripts on and off.
+
+## Published CLI 1.2.0
+
+On 1 January 2027 we published [LatchMap Doctor 1.2.0](https://github.com/conxlgtm/latchmap/releases/tag/v1.2.0) from [`47d11da5c837d0816f1d708f0bf24925da58fed8`](https://github.com/conxlgtm/latchmap/commit/47d11da5c837d0816f1d708f0bf24925da58fed8). The [annotated tag](https://github.com/conxlgtm/latchmap/tree/v1.2.0) points to that commit. Two clean builds produced identical 97-file archives. The [public npm download](https://www.npmjs.com/package/@latchmap/cli/v/1.2.0) matched the reviewed archive byte for byte. Its SHA-256 is `529edd47b3c69de84415cbd0e633d43a489e27d8c66b6caacf968c26af0c8fc6`.
+
+The [Linux check](https://github.com/conxlgtm/latchmap/actions/runs/53040444135/job/164238313156) passed after we fixed the demo layout on narrow screens. With Node 26.14.0, npm 11.21.3 and pnpm 10.34.9 on Linux x64, the workspace suite passed 1,679 tests. The extended run passed 1,688 tests including 10,000 generated histories. Each of three consecutive lab runs passed 14 checks.
+
+The first million-account warmup exceeded the 1,200-second limit. We kept that failure and repeated the checks on the same revision with the same limits. All eight benchmark plans finished. The three timed million-account runs took 935, 934 and 955 seconds. We could not isolate the cause of the first timeout.
+
+Twelve of the 13 release checks passed. The standard verifier reported the missing native Apple Silicon receipt. The owner waived that check and its place before the benchmark for 1.2.0 only. Native Apple Silicon remains unverified. Independent review found two errors in the release instructions. We corrected the order of the public checks and made the release notes check read the file used for publication. We verified both fixes before publication.
+
+The registry initially returned 404 for the new version. After it became available, clean installs of both the pinned version and `latest` reported 1.2.0. The two independent suites passed 29 and 23 calls on the installed CLI with network access blocked. We checked the CI example, installed guides, skill and migration commands. We also checked 16 links against nine tagged files.
+
+The [Pages workflow](https://github.com/conxlgtm/latchmap/actions/runs/53196707342) deployed the [interactive example](https://conxlgtm.github.io/latchmap/) from the release commit. The served HTML matched the Git file. We checked the three sign-in examples and the F and G migration cases at phone and desktop widths. Both copied commands worked in empty directories. Manual selection worked when the browser refused clipboard access.
+
 ## Doctor 1.2.0 development checks
 
 On 31 December 2026 we checked [the first two Doctor examples](doctor.md) and the migration exercises on Linux x64. We used Node 26.14.0, npm 11.21.3, pnpm 10.34.9 and Zig 0.15.2.
@@ -75,7 +95,7 @@ Doctor now points to the missing reference, shows the number of distinct locatio
 - Chromium passed from disk and over loopback, with and without JavaScript. We checked both clipboard commands, manual selection, keyboard use, phone and desktop layouts and 200% zoom. Firefox 157 and Linux WebKit 27.2 passed shorter navigation checks. These were automated runs. We did not test Safari on a physical device.
 - The [Linux job](https://github.com/conxlgtm/latchmap/actions/runs/53038973900/job/164233453415) passed merge verification but failed the demo check. With wider fonts at 390 × 844, the migration explanations reached pixel 848. The verified event also moved the Doctor button down 15 pixels. At `0fae5642839ef1ad4e9fd72ae05431d47fd595c6`, the explanations fit within 825 pixels and the button stayed in place for all nine combinations of stage and answer. The extra phone check failed on the old page. The corrected page passed in Chromium from disk and over loopback, with and without JavaScript. All 1,679 tests in `pnpm check` passed.
 
-These results cover development builds. The release still needs a fresh set of all 13 checks on the final commit on `main`, including native Apple Silicon and the full benchmark, release review and the owner's approval. The published 1.1.0 package predates Doctor.
+These results cover development builds. See [Published CLI 1.2.0](#published-cli-120) for the final checks and platform limits.
 
 ## Doctor development build
 
