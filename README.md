@@ -4,15 +4,11 @@
 
 River has two passkeys. Yesterday’s sign-in succeeded. Could your records tell you which one was used?
 
-**[Try the interactive example](demo/index.html)** · Select **Download raw file** on GitHub, then open the file in a browser. No account or upload required.
-
-> **1.2.0 is in review.** npm still serves 1.1.0. To try Doctor now, use the file above or the [development build](#development). The [live demo](https://conxlgtm.github.io/latchmap/#check) still opens the migration exercise.
+**[Try the interactive example](https://conxlgtm.github.io/latchmap/)** · No install, account or upload required. To use it offline, [download the HTML file](demo/index.html) with **Download raw file** and open it in your browser.
 
 Doctor checks selected server code and PostgreSQL table definitions for the evidence your app could record. Already have sign-in records? [Rehearse a migration](#rehearse-a-migration).
 
 ## Quickstart
-
-These commands require the upcoming 1.2.0 release.
 
 Use Node.js 26.14.0 with npm in a clean directory outside your project. npm may download and cache the CLI. Both examples are synthetic. Doctor opens no project files.
 
@@ -30,7 +26,7 @@ npx --yes --ignore-scripts @latchmap/cli@1.2.0 doctor --example after --format t
 
 **Credential reference on the login event** changes from **Not seen** to **Found**. The handler reads the credential ID and user verification result, then discards both. Yesterday’s event is still ambiguous. Test a sign-in with each passkey and check which internal reference survives each completed session.
 
-Use [Linux x64 or native Apple Silicon macOS](docs/compatibility.md) with local storage. On macOS, use APFS with ownership enabled. Windows is unsupported and WSL is unverified. If setup is blocked, the browser example includes both results.
+We tested [1.2.0](CHANGELOG.md) on Linux x64 with local storage. Native Apple Silicon macOS remains unverified for this release. See the [platform requirements](docs/compatibility.md) before you install. Windows is unsupported and WSL is unverified. If setup is blocked, the browser example includes both results.
 
 <!-- markdownlint-disable MD033 -->
 
@@ -73,7 +69,7 @@ If setup fails, stop. Keep that shell and install directory for the session. Fro
 
 <!-- markdownlint-enable MD033 -->
 
-[![River has two registered passkeys. Yesterday’s successful sign-in identifies the account but has no field for the passkey.](demo/doctor-demo.png)](demo/index.html)
+[![River has two registered passkeys. Yesterday’s successful sign-in identifies the account but has no field for the passkey.](demo/doctor-demo.png)](https://conxlgtm.github.io/latchmap/)
 
 ## Rehearse a migration
 
