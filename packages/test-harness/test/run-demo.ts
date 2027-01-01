@@ -112,7 +112,7 @@ async function evidence(
     "Passkey Q",
   ]);
   const buttons = page.locator(
-    ".stages label, .guess label, .continue summary",
+    ".stages label, .guess label:visible, .continue summary",
   );
   const initial = await Promise.all(
     (await buttons.all()).map((button) => button.boundingBox()),
@@ -133,6 +133,16 @@ async function evidence(
     ["With a verified test event", "Q", "Yes"],
   ] as const) {
     await page.getByRole("radio", { name, exact: true }).check();
+    assert.equal(
+      await page.locator(".guess input:visible:checked").count(),
+      0,
+      name,
+    );
+    assert.equal(
+      await page.locator(".answer .answered:visible").count(),
+      0,
+      name,
+    );
     assert.deepEqual(await page.locator(".receipt dd").allInnerTexts(), [
       "River",
       "Success",
@@ -221,7 +231,11 @@ async function evidence(
   assert.equal(await page.evaluate("scrollY"), 0);
 }
 
-async function evidenceKeyboard(page: Page, url: string) {
+async function evidenceKeyboard(
+  page: Page,
+  url: string,
+  javaScriptEnabled: boolean,
+) {
   await page.goto(url);
   await page.reload();
   await page.keyboard.press("Tab");
@@ -242,13 +256,30 @@ async function evidenceKeyboard(page: Page, url: string) {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("ArrowRight");
   assert.ok(await page.locator("#field:checked:focus-visible").isVisible());
-  assert.match(await status.innerText(), /Correct.*new fields/s);
+  assert.match(
+    await status.innerText(),
+    /^The schema has changed.*new fields/s,
+  );
+  assert.equal(await page.locator(".guess input:visible:checked").count(), 0);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  assert.match(await status.innerText(), /^There isn’t enough evidence/);
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("ArrowRight");
   assert.ok(await page.locator("#event:checked:focus-visible").isVisible());
-  assert.match(await status.innerText(), /test event identifies Q/);
+  assert.match(await status.innerText(), /^Review today’s test sign-in/);
+  assert.equal(await page.locator(".guess input:visible:checked").count(), 0);
   await page.keyboard.press("Tab");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
   assert.match(await status.innerText(), /Correct. This test used Q/);
+  if (javaScriptEnabled) {
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowLeft");
+    assert.ok(await page.locator("#field:checked:focus-visible").isVisible());
+    assert.equal(await page.locator(".guess input:checked").count(), 0);
+    assert.match(await status.innerText(), /^The schema has changed/);
+    await page.keyboard.press("Tab");
+  }
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await checkCase(page, "enriched");
@@ -305,7 +336,7 @@ async function checkCopy(page: Page, url: string) {
     await second.click();
     await page.evaluate("writes[4].resolve()");
     assert.deepEqual(await statuses.allInnerTexts(), ["", "Copied."]);
-    assert.ok(await page.locator(".answer").isVisible());
+    assert.equal(await page.locator(".answer:visible").count(), 1);
   }
   await page.goto(url + "#manual");
   await page.reload();
@@ -659,7 +690,7 @@ try {
         await page.locator(".local button:not([hidden])").count(),
         0,
       );
-    await evidenceKeyboard(page, url);
+    await evidenceKeyboard(page, url, javaScriptEnabled);
     await keyboard(page, url);
     if (javaScriptEnabled) {
       for (const mode of ["enriched", "verified-f", "export-only"] as const) {
@@ -679,7 +710,7 @@ try {
       await page.goto(url + "#check");
       await page.emulateMedia({ forcedColors: "active" });
       await page.locator("#event").check();
-      await page.locator("#pick-q").check();
+      await page.getByRole("radio", { name: "Q", exact: true }).check();
       assert.match(
         await page.locator(".decision").getByRole("status").innerText(),
         /Correct. This test used Q/,
